@@ -1,16 +1,42 @@
 {
   "sessions": {
-    "web": { "userId": "user-hd-owner", "displayName": "Nguyễn Hải Đăng", "role": "LENDER_OWNER", "orgId": "org-hai-dang" },
-    "ios": { "userId": "user-borrower-1", "displayName": "Minh Anh Demo", "role": "BORROWER", "orgId": null }
+    "web": {
+      "userId": "user-hd-owner",
+      "displayName": "Nguyễn Hải Đăng",
+      "role": "LENDER_OWNER",
+      "orgId": "org-hai-dang"
+    },
+    "ios": {
+      "userId": "user-borrower-1",
+      "displayName": "Minh Anh Demo",
+      "role": "BORROWER",
+      "orgId": null
+    }
   },
   "publicPackage": {
     "id": "pkg-hd-flex",
     "name": "Hải Đăng Linh Hoạt",
     "description": "Khoản vay minh họa cho nhu cầu vốn cá nhân.",
-    "terms": { "minAmountVnd": 5000000, "maxAmountVnd": 100000000, "annualRateBps": 1200, "minTermMonths": 6, "maxTermMonths": 36, "minFhs": 500, "repaymentMethod": "AMORTIZED_FIXED", "conditions": ["Dữ liệu demo tổng hợp"] },
+    "terms": {
+      "minAmountVnd": 5000000,
+      "maxAmountVnd": 100000000,
+      "annualRateBps": 1200,
+      "minTermMonths": 6,
+      "maxTermMonths": 36,
+      "minFhs": 500,
+      "repaymentMethod": "AMORTIZED_FIXED",
+      "conditions": [
+        "Dữ liệu demo tổng hợp"
+      ]
+    },
     "publishedAt": "2026-12-03T00:00:00.000Z",
     "expiresAt": null,
-    "organization": { "id": "org-hai-dang", "name": "Hải Đăng Demo", "kind": "BANK", "summary": "Tổ chức tài chính minh họa." }
+    "organization": {
+      "id": "org-hai-dang",
+      "name": "Hải Đăng Demo",
+      "kind": "BANK",
+      "summary": "Tổ chức tài chính minh họa."
+    }
   },
   "application": {
     "id": "app-demo-001",
@@ -21,13 +47,127 @@
     "borrowerLabel": "Minh Anh Demo",
     "requestedAmountVnd": 12000000,
     "termMonths": 12,
-    "termsSnapshot": { "minAmountVnd": 5000000, "maxAmountVnd": 100000000, "annualRateBps": 1200, "minTermMonths": 6, "maxTermMonths": 36, "minFhs": 500, "repaymentMethod": "AMORTIZED_FIXED", "conditions": ["Dữ liệu demo tổng hợp"] },
+    "termsSnapshot": {
+      "minAmountVnd": 5000000,
+      "maxAmountVnd": 100000000,
+      "annualRateBps": 1200,
+      "minTermMonths": 6,
+      "maxTermMonths": 36,
+      "minFhs": 500,
+      "repaymentMethod": "AMORTIZED_FIXED",
+      "conditions": [
+        "Dữ liệu demo tổng hợp"
+      ]
+    },
     "status": "ASSESSING",
-    "submittedAt": "2026-12-03T00:00:00.000Z"
+    "submittedAt": "2026-12-03T00:00:00.000Z",
+    "organizationName": "Hải Đăng Demo"
   },
   "states": {
-    "loading": { "state": "loading", "message": "Đang tải dữ liệu demo…" },
-    "empty": { "state": "empty", "data": [] },
-    "error": { "state": "error", "error": { "code": "STORAGE_ERROR", "message": "Không thể tải dữ liệu. Vui lòng thử lại." } }
+    "loading": {
+      "state": "loading",
+      "message": "Đang tải dữ liệu demo…"
+    },
+    "empty": {
+      "state": "empty",
+      "data": []
+    },
+    "error": {
+      "state": "error",
+      "error": {
+        "code": "STORAGE_ERROR",
+        "message": "Không thể tải dữ liệu. Vui lòng thử lại."
+      }
+    }
+  },
+  "borrowerAssessment": {
+    "fhs": 720,
+    "mockInsight": "Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.",
+    "recordedAt": "2026-12-03T09:00:00.000Z"
+  },
+  "applicationDetail": {
+    "application": {
+      "id": "app-demo-001",
+      "orgId": "org-hai-dang",
+      "packageId": "pkg-hd-flex",
+      "packageName": "Hải Đăng Linh Hoạt",
+      "borrowerUserId": "user-borrower-1",
+      "borrowerLabel": "Minh Anh Demo",
+      "requestedAmountVnd": 12000000,
+      "termMonths": 12,
+      "termsSnapshot": {
+        "minAmountVnd": 5000000,
+        "maxAmountVnd": 100000000,
+        "annualRateBps": 1200,
+        "minTermMonths": 6,
+        "maxTermMonths": 36,
+        "minFhs": 500,
+        "repaymentMethod": "AMORTIZED_FIXED",
+        "conditions": [
+          "Dữ liệu demo tổng hợp"
+        ]
+      },
+      "assigneeUserId": "user-hd-staff",
+      "status": "ASSESSING",
+      "workProgress": "IN_PROGRESS",
+      "submittedAt": "2026-12-03T09:00:00.000Z"
+    },
+    "assessment": {
+      "id": "assessment-001",
+      "applicationId": "app-demo-001",
+      "fhs": 720,
+      "checks": [
+        {
+          "label": "Lịch sử thanh toán mô phỏng",
+          "outcome": "PASS",
+          "detail": "Dữ liệu giả lập."
+        },
+        {
+          "label": "Thông tin hồ sơ",
+          "outcome": "UNKNOWN",
+          "detail": "Cần kiểm tra thủ công trong kịch bản demo."
+        }
+      ],
+      "mockInsight": "Một số tiêu chí đạt, cần nhân viên xem xét.",
+      "recordedAt": "2026-12-03T09:00:00.000Z"
+    },
+    "transaction": {
+      "id": "tx-demo-001",
+      "orgId": "org-hai-dang",
+      "applicationId": "app-demo-001",
+      "reference": "SIM-TRANSFER-001",
+      "status": "CONFIRMED",
+      "createdAt": "2026-12-03T09:00:00.000Z"
+    }
+  },
+  "applicationDetailNoAssessment": {
+    "application": {
+      "id": "app-demo-no-assessment",
+      "orgId": "org-hai-dang",
+      "packageId": "pkg-hd-flex",
+      "packageName": "Hải Đăng Linh Hoạt",
+      "borrowerUserId": "user-borrower-2",
+      "borrowerLabel": "Khánh Linh Demo",
+      "requestedAmountVnd": 9000000,
+      "termMonths": 12,
+      "termsSnapshot": {
+        "minAmountVnd": 5000000,
+        "maxAmountVnd": 100000000,
+        "annualRateBps": 1200,
+        "minTermMonths": 6,
+        "maxTermMonths": 36,
+        "minFhs": 500,
+        "repaymentMethod": "AMORTIZED_FIXED",
+        "conditions": [
+          "Dữ liệu demo tổng hợp"
+        ]
+      },
+      "assigneeUserId": null,
+      "status": "SUBMITTED",
+      "workProgress": "NEW",
+      "submittedAt": "2026-12-03T09:00:00.000Z"
+    },
+    "assessment": null,
+    "transaction": null
   }
 }

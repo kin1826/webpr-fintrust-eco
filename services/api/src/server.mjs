@@ -305,6 +305,9 @@ function findOrgPackage(snapshot, session, id) {
   ensure(pkg && pkg.orgId === session.orgId, 'NOT_FOUND', 'Không tìm thấy gói vay trong tổ chức hiện tại.');
   return pkg;
 }
+function lenderApplicationDto(snapshot, app) {
+  return { ...clone(app), packageName: byId(snapshot.packages, app.packageId)?.name };
+}
 function lenderOperation(snapshot, session, operation, input) {
   const operations = [
     'getOrganization', 'submitOrganization', 'listPackages', 'getPackage', 'createPackage', 'updatePackage', 'changePackageStatus',
@@ -313,15 +316,16 @@ function lenderOperation(snapshot, session, operation, input) {
   ];
   ensure(operations.includes(operation), 'NOT_FOUND', 'Không có operation lender này.');
   requireLender(session);
-  if (['listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'assignApplication', 'updateProgress', 'listLoans', 'listNotifications'].includes(operation)) {
+  if (['listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'listLoans', 'listNotifications'].includes(operation)) {
     fail('NOT_IMPLEMENTED', 'Chức năng chưa sẵn sàng.');
   }
   const org = orgOf(snapshot, session.orgId);
   ensure(org, 'NOT_FOUND', 'Không tìm thấy tổ chức của phiên hiện tại.');
   if (operation === 'getOrganization') return clone(org);
   if (operation === 'getOrgMemberNames') {
+    requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
     return Object.fromEntries(snapshot.memberships
-      .filter((member) => member.orgId === org.id)
+      .filter((member) => member.orgId === org.id && member.status === 'ACTIVE')
       .map(({ userId }) => [userId, byId(snapshot.users, userId)?.displayName || 'Tài khoản demo']));
   }
   if (operation === 'submitOrganization') {
@@ -332,8 +336,14 @@ function lenderOperation(snapshot, session, operation, input) {
     audit(snapshot, session, org.id, 'ORGANIZATION_SUBMITTED', org.id);
     return clone(org);
   }
-  if (operation === 'listPackages') return snapshot.packages.filter((pkg) => pkg.orgId === org.id).map(packageView);
-  if (operation === 'getPackage') return packageView(findOrgPackage(snapshot, session, input.id));
+  if (operation === 'listPackages') {
+    requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
+    return snapshot.packages.filter((pkg) => pkg.orgId === org.id).map(packageView);
+  }
+  if (operation === 'getPackage') {
+    requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
+    return packageView(findOrgPackage(snapshot, session, input.id));
+  }
   if (operation === 'createPackage') {
     requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
     const value = validatePackageInput(input);
@@ -374,12 +384,41 @@ function lenderOperation(snapshot, session, operation, input) {
   }
   if (operation === 'listApplications') {
     const query = normalizeText(input.q || '');
-    return snapshot.applications.filter((app) => app.orgId === org.id && (session.role !== 'LENDER_STAFF' || app.assigneeUserId === session.userId) && (!input.status || app.status === input.status) && (!query || normalizeText(app.id + ' ' + app.borrowerLabel).includes(query))).sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || a.id.localeCompare(b.id)).map((app) => ({ ...clone(app), packageName: byId(snapshot.packages, app.packageId)?.name }));
+    return snapshot.applications.filter((app) => {
+      const packageName = byId(snapshot.packages, app.packageId)?.name || '';
+      const matchesQuery = !query || normalizeText(app.id + ' ' + app.borrowerLabel + ' ' + packageName).includes(query);
+      return app.orgId === org.id &&
+        (session.role !== 'LENDER_STAFF' || app.assigneeUserId === session.userId) &&
+        (!input.status || app.status === input.status) &&
+        matchesQuery;
+    }).sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || a.id.localeCompare(b.id)).map((app) => lenderApplicationDto(snapshot, app));
   }
   if (operation === 'getApplication') {
     const app = snapshot.applications.find((item) => item.id === input.id && item.orgId === org.id && (session.role !== 'LENDER_STAFF' || item.assigneeUserId === session.userId));
     ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ trong phạm vi phiên hiện tại.');
-    return { application: clone(app), assessment: clone(snapshot.assessments.find((item) => item.applicationId === app.id) || null), transaction: clone(snapshot.transactions.find((item) => item.applicationId === app.id && item.orgId === org.id) || null) };
+    return { application: lenderApplicationDto(snapshot, app), assessment: clone(snapshot.assessments.find((item) => item.applicationId === app.id) || null), transaction: clone(snapshot.transactions.find((item) => item.applicationId === app.id && item.orgId === org.id) || null) };
+  }
+  if (operation === 'assignApplication') {
+    requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
+    ensure(typeof input.id === 'string' && input.id, 'VALIDATION', 'Thiếu mã hồ sơ.', { id: 'Mã hồ sơ là bắt buộc.' });
+    ensure(typeof input.userId === 'string' && input.userId, 'VALIDATION', 'Thiếu nhân viên được phân công.', { userId: 'Chọn một tài khoản Staff đang hoạt động.' });
+    const app = snapshot.applications.find((item) => item.id === input.id && item.orgId === org.id);
+    ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ trong tổ chức hiện tại.');
+    const member = snapshot.memberships.find((item) => item.orgId === org.id && item.userId === input.userId && item.status === 'ACTIVE' && item.role === 'LENDER_STAFF');
+    ensure(member, 'VALIDATION', 'Nhân viên phải là Staff đang hoạt động trong cùng tổ chức.', { userId: 'Chọn Staff đang hoạt động thuộc tổ chức này.' });
+    app.assigneeUserId = member.userId;
+    audit(snapshot, session, org.id, 'APPLICATION_ASSIGNED', app.id);
+    return lenderApplicationDto(snapshot, app);
+  }
+  if (operation === 'updateProgress') {
+    ensure(typeof input.id === 'string' && input.id, 'VALIDATION', 'Thiếu mã hồ sơ.', { id: 'Mã hồ sơ là bắt buộc.' });
+    const validProgress = ['NEW', 'IN_PROGRESS', 'NEEDS_MANAGER'];
+    ensure(validProgress.includes(input.progress), 'VALIDATION', 'Tiến độ hồ sơ không hợp lệ.', { progress: 'Chọn NEW, IN_PROGRESS hoặc NEEDS_MANAGER.' });
+    const app = snapshot.applications.find((item) => item.id === input.id && item.orgId === org.id && (session.role !== 'LENDER_STAFF' || item.assigneeUserId === session.userId));
+    ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ trong phạm vi phiên hiện tại.');
+    app.workProgress = input.progress;
+    audit(snapshot, session, org.id, 'APPLICATION_PROGRESS_UPDATED', app.id);
+    return lenderApplicationDto(snapshot, app);
   }
   fail('NOT_IMPLEMENTED', 'Chức năng chưa sẵn sàng.');
 }
@@ -540,7 +579,7 @@ async function dispatch(req, res) {
       const operation = decodeURIComponent(lenderMatch[1]);
       const input = await readJson(req);
       const session = currentSession(req);
-      const writes = ['submitOrganization', 'createPackage', 'updatePackage', 'changePackageStatus'];
+      const writes = ['submitOrganization', 'createPackage', 'updatePackage', 'changePackageStatus', 'assignApplication', 'updateProgress'];
       const result = writes.includes(operation)
         ? await transact((snapshot) => lenderOperation(snapshot, session, operation, input))
         : lenderOperation(state, session, operation, input);

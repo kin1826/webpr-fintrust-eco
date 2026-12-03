@@ -99,6 +99,48 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
         '200': { description: Operation result, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /lender/getApplication:
+    post:
+      summary: Read a scoped lender application with assessment and simulated evidence
+      description: Owner and Manager can read applications in their organization. Staff can read only assigned applications. An ID from another organization returns NOT_FOUND.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [id], properties: { id: { type: string } } }
+      responses:
+        '200': { description: Lender application detail, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationDetailResult' }, example: { ok: true, data: { application: { id: app-demo-001, orgId: org-hai-dang, packageId: pkg-hd-flex, packageName: 'Hải Đăng Linh Hoạt', borrowerUserId: user-borrower-1, borrowerLabel: 'Minh Anh Demo', requestedAmountVnd: 12000000, termMonths: 12, termsSnapshot: { minAmountVnd: 5000000, maxAmountVnd: 100000000, annualRateBps: 1200, minTermMonths: 6, maxTermMonths: 36, minFhs: 500, repaymentMethod: AMORTIZED_FIXED, conditions: ['Dữ liệu mô phỏng'] }, assigneeUserId: user-hd-staff, status: ASSESSING, workProgress: IN_PROGRESS, submittedAt: '2026-12-03T09:00:00.000Z' }, assessment: { id: assessment-001, applicationId: app-demo-001, fhs: 720, checks: [{ label: 'Lịch sử thanh toán mô phỏng', outcome: PASS, detail: 'Dữ liệu giả lập.' }], mockInsight: 'Một số tiêu chí đạt, cần nhân viên xem xét.', recordedAt: '2026-12-03T09:00:00.000Z' }, transaction: { id: tx-demo-001, orgId: org-hai-dang, applicationId: app-demo-001, reference: SIM-TRANSFER-001, status: CONFIRMED, createdAt: '2026-12-03T09:00:00.000Z' } } } } } }
+        '401': { description: Missing or expired session }
+        '403': { description: Role has no lender access }
+        '404': { description: Application is outside the current organization or staff assignment }
+  /lender/assignApplication:
+    post:
+      summary: Assign an application to active Staff in the current organization
+      description: Only Owner and Manager can assign. Target must have active LENDER_STAFF membership in the session organization.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [id, userId], properties: { id: { type: string }, userId: { type: string } } }
+      responses:
+        '200': { description: Updated application in Result envelope }
+        '403': { description: Staff cannot assign applications }
+        '404': { description: Application is outside current organization }
+        '422': { description: Target is not active Staff in current organization }
+  /lender/updateProgress:
+    post:
+      summary: Update internal application work progress
+      description: Owner and Manager can update any application in their organization. Staff can update only assigned applications.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [id, progress], properties: { id: { type: string }, progress: { type: string, enum: [NEW, IN_PROGRESS, NEEDS_MANAGER] } } }
+      responses:
+        '200': { description: Updated application in Result envelope }
+        '403': { description: Role has no lender access }
+        '404': { description: Application is outside current organization or staff assignment }
+        '422': { description: Invalid progress }
   /admin/{operation}:
     post:
       summary: Call an allowlisted platform admin operation
@@ -108,9 +150,12 @@ paths:
         '200': { description: Operation result, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
   /borrower/assessment:
     get:
-      summary: Read mock assessment for current borrower
+      summary: Read the current borrower's simulated Financial Health Score
+      description: Borrower-only. The score is demo data, not a lending decision. Returns an object with fhs null when no score is available, or null when the account has no assessment record.
       responses:
-        '200': { description: Assessment or null, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+        '200': { description: Assessment or null, content: { application/json: { schema: { $ref: '#/components/schemas/BorrowerAssessmentResult' }, examples: { scoreAvailable: { value: { ok: true, data: { fhs: 720, mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: '2026-12-03T09:00:00.000Z' } } }, noScore: { value: { ok: true, data: { fhs: null, mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: '2026-12-03T09:00:00.000Z' } } } } } } }
+        '401': { description: Missing or expired session }
+        '403': { description: Borrower role required }
   /borrower/applications:
     get:
       summary: List current borrower's applications
@@ -200,6 +245,81 @@ components:
         termsSnapshot: { $ref: '#/components/schemas/PackageTerms' }
         status: { type: string, enum: [SUBMITTED, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
         submittedAt: { type: string, format: date-time }
+    BorrowerAssessment:
+      type: object
+      required: [fhs, mockInsight, recordedAt]
+      properties:
+        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        mockInsight: { type: string }
+        recordedAt: { type: string, format: date-time }
+    BorrowerAssessmentResult:
+      oneOf:
+        - type: object
+          required: [ok, data]
+          properties:
+            ok: { const: true }
+            data: { oneOf: [{ $ref: '#/components/schemas/BorrowerAssessment' }, { type: 'null' }] }
+        - type: object
+          required: [ok, error]
+          properties:
+            ok: { const: false }
+            error: { type: object }
+    LoanApplication:
+      type: object
+      required: [id, orgId, packageId, packageName, borrowerUserId, borrowerLabel, requestedAmountVnd, termMonths, termsSnapshot, assigneeUserId, status, workProgress, submittedAt]
+      properties:
+        id: { type: string }
+        orgId: { type: string }
+        packageId: { type: string }
+        packageName: { type: string }
+        borrowerUserId: { type: string }
+        borrowerLabel: { type: string }
+        requestedAmountVnd: { type: integer }
+        termMonths: { type: integer }
+        termsSnapshot: { $ref: '#/components/schemas/PackageTerms' }
+        assigneeUserId: { type: [string, 'null'] }
+        status: { type: string, enum: [SUBMITTED, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
+        workProgress: { type: string, enum: [NEW, IN_PROGRESS, NEEDS_MANAGER] }
+        submittedAt: { type: string, format: date-time }
+    FinancialAssessment:
+      type: object
+      required: [id, applicationId, fhs, checks, mockInsight, recordedAt]
+      properties:
+        id: { type: string }
+        applicationId: { type: string }
+        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        checks: { type: array, items: { type: object, required: [label, outcome, detail], properties: { label: { type: string }, outcome: { type: string, enum: [PASS, FAIL, UNKNOWN] }, detail: { type: string } } } }
+        mockInsight: { type: string }
+        recordedAt: { type: string, format: date-time }
+    MockTransaction:
+      type: object
+      required: [id, orgId, applicationId, reference, status, createdAt]
+      properties:
+        id: { type: string }
+        orgId: { type: string }
+        applicationId: { type: string }
+        reference: { type: string, pattern: '^SIM-' }
+        status: { type: string, enum: [PENDING, CONFIRMED, FAILED] }
+        createdAt: { type: string, format: date-time }
+    ApplicationDetail:
+      type: object
+      required: [application, assessment, transaction]
+      properties:
+        application: { $ref: '#/components/schemas/LoanApplication' }
+        assessment: { oneOf: [{ $ref: '#/components/schemas/FinancialAssessment' }, { type: 'null' }] }
+        transaction: { oneOf: [{ $ref: '#/components/schemas/MockTransaction' }, { type: 'null' }] }
+    ApplicationDetailResult:
+      oneOf:
+        - type: object
+          required: [ok, data]
+          properties:
+            ok: { const: true }
+            data: { $ref: '#/components/schemas/ApplicationDetail' }
+        - type: object
+          required: [ok, error]
+          properties:
+            ok: { const: false }
+            error: { type: object }
     Health:
       type: object
       required: [ok, data]
