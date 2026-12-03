@@ -41,3 +41,5 @@ Các route dưới đây thuộc Web. App iOS có điều hướng và màn hìn
 | Sức khỏe tài chính | P1 | Hiển thị FHS mẫu, giải thích theo fixture, trạng thái thiếu dữ liệu và nhãn giả lập |
 
 Dùng SwiftUI với NavigationStack, thành phần native, hỗ trợ Dynamic Type và VoiceOver cho luồng chính. Dùng tiếng Việt và hệ màu đồng bộ thương hiệu giữa hai app.
+
+Tận dụng Liquid Glass native trên iOS 26 trở lên và dùng điều khiển SwiftUI native trên iOS 17–18. Mục 8 của [bản giao việc iOS](prompts/GEMINI-IOS.md) quy định cách xác minh hai nhánh giao diện.

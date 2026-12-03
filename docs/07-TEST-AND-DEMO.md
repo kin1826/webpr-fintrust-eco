@@ -1,6 +1,6 @@
 # Kiểm thử và kịch bản trình diễn
 
-Các lệnh này là hợp đồng sau khi triển khai. Phase 01 thiết lập `npm run dev:api`, `npm run dev:web`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`. Phase 04 bổ sung `npm run test:e2e` cho Web và xác minh app iOS qua Xcode Simulator. Chạy `npm ci` khi đã có lockfile. Báo cáo ghi lệnh, commit, dữ liệu đầu vào và kết quả. Test chưa chạy phải được ghi rõ.
+Các lệnh này là hợp đồng sau khi triển khai. Trong mốc nền, Codex và Gemini Web phối hợp thiết lập `npm run dev:api`, `npm run dev:web`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`. Trong mốc nghiệm thu, bổ sung `npm run test:e2e` cho Web và xác minh app iOS qua Xcode Simulator. Chạy `npm ci` khi đã có lockfile. Báo cáo ghi lệnh, commit, dữ liệu đầu vào và kết quả. Test chưa chạy phải được ghi rõ.
 
 | ID | Cách thử | Kết quả mong đợi |
 |---|---|---|
@@ -48,4 +48,4 @@ Unit ưu tiên T01, T05, T08–T09, T11–T14. Playwright ưu tiên T02, T04, T0
 2. Mở một hồ sơ có chứng cứ `SIM-*`, đọc trạng thái hồ sơ và trạng thái chứng cứ độc lập. Mở hồ sơ thiếu đánh giá để thấy UI fallback.
 3. Chuyển Admin, kiểm tra log và giám sát chứng cứ. Admin dùng metadata giám sát, phần FHS tiếp tục nằm trong Lender view được phép.
 
-Kết thúc bằng cách reset sau buổi thử. Khi trình diễn chính thức có thể giữ nguyên bước cuối đã thống nhất với người trình bày.
+Với iOS, chạy luồng chính trên iOS 26+ và iOS 17/18 để đối chiếu Liquid Glass và fallback theo bản giao việc. Ghi chính xác runtime đã kiểm. Kết thúc bằng cách reset sau buổi thử. Khi trình diễn chính thức có thể giữ nguyên bước cuối đã thống nhất với người trình bày.
