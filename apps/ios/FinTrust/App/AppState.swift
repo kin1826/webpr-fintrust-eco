@@ -1,9 +1,11 @@
 import Foundation
 import Observation
+import SwiftUI
 
 enum RootTab: Hashable {
     case packages
     case applications
+    case fhs
     case account
 }
 
@@ -18,16 +20,19 @@ enum LoadPhase: Equatable {
 @Observable
 final class AppState {
     let isPreview: Bool
-    private let api = DemoAPI()
+    private let api: DemoAPI
 
-    init(isPreview: Bool = false) {
+    init(isPreview: Bool = false, api: DemoAPI = DemoAPI()) {
         self.isPreview = isPreview
+        self.api = api
         accounts = isPreview ? PreviewFixtures.demoAccounts : []
         packages = isPreview ? PreviewFixtures.publicPackages : []
         allApplications = isPreview ? PreviewFixtures.applications : []
     }
 
     var selectedTab: RootTab = .account
+    var packagesPath = NavigationPath()
+    var applicationsPath = NavigationPath()
 
     // Demo session & accounts
     var accounts: [DemoAccount]
@@ -46,10 +51,15 @@ final class AppState {
     var applicationsPhase: LoadPhase = .loaded
     var selectedApplicationStatus: ApplicationStatus? = nil
 
+    // Borrower FHS assessment
+    var assessment: BorrowerAssessment? = nil
+    var assessmentPhase: LoadPhase = .idle
+
     // Preview simulation controls (for testing UI states prior to API P0 checkpoint)
     var previewAccountMode: PreviewNetworkMode = .normal
     var previewPackagesMode: PreviewNetworkMode = .normal
     var previewApplicationsMode: PreviewNetworkMode = .normal
+    var previewAssessmentMode: PreviewNetworkMode = .normal
     var previewSubmitBehavior: PreviewSubmitBehavior = .success
 
     // Active submission tracking (idempotent requestId per draft)
@@ -175,6 +185,10 @@ final class AppState {
                     role: identity.role, orgId: identity.orgId, token: response.token
                 )
                 allApplications = []
+                assessment = nil
+                assessmentPhase = .idle
+                packagesPath = NavigationPath()
+                applicationsPath = NavigationPath()
                 currentSession = session
                 accountsPhase = .loaded
                 return .success(session)
@@ -201,6 +215,10 @@ final class AppState {
             token: "preview-token-\(account.userId)"
         )
         currentSession = session
+        packagesPath = NavigationPath()
+        applicationsPath = NavigationPath()
+        assessment = PreviewFixtures.assessmentsByUserId[account.userId]
+        assessmentPhase = .loaded
         accountsPhase = .loaded
         return .success(session)
     }
@@ -209,6 +227,10 @@ final class AppState {
         let token = currentSession?.token
         currentSession = nil
         selectedApplicationStatus = nil
+        packagesPath = NavigationPath()
+        applicationsPath = NavigationPath()
+        assessment = nil
+        assessmentPhase = .idle
         if !isPreview {
             allApplications = []
             if let token {
@@ -285,6 +307,49 @@ final class AppState {
             applicationsPhase = .loaded
         case .networkError:
             applicationsPhase = .failed("Không thể đồng bộ danh sách hồ sơ của bạn (Preview giả lập).")
+        }
+    }
+
+    func refreshAssessment() async {
+        assessmentPhase = .loading
+        guard let session = currentSession else {
+            assessment = nil
+            assessmentPhase = .loaded
+            return
+        }
+
+        if !isPreview {
+            let result: Result<BorrowerAssessment?, FinTrustAppError> = await api.requestOptional(
+                "borrower/assessment", token: session.token
+            )
+            guard currentSession?.token == session.token else { return }
+            switch result {
+            case .success(let value):
+                assessment = value
+                assessmentPhase = .loaded
+            case .failure(let error):
+                if error.code == .unauthenticated {
+                    signOut()
+                    selectedTab = .account
+                }
+                assessmentPhase = .failed(error.message)
+            }
+            return
+        }
+
+        try? await Task.sleep(for: .milliseconds(300))
+
+        switch previewAssessmentMode {
+        case .normal:
+            assessment = PreviewFixtures.assessmentsByUserId[session.userId]
+            assessmentPhase = .loaded
+        case .loading:
+            assessmentPhase = .loading
+        case .empty:
+            assessment = nil
+            assessmentPhase = .loaded
+        case .networkError:
+            assessmentPhase = .failed("Không thể tải đánh giá FHS (Preview giả lập). Vui lòng thử lại.")
         }
     }
 
@@ -413,10 +478,13 @@ final class AppState {
         previewAccountMode = .normal
         previewPackagesMode = .normal
         previewApplicationsMode = .normal
+        previewAssessmentMode = .normal
         previewSubmitBehavior = .success
         accountsPhase = .loaded
         packagesPhase = .loaded
         applicationsPhase = .loaded
+        assessmentPhase = .loaded
+        assessment = currentSession.flatMap { PreviewFixtures.assessmentsByUserId[$0.userId] }
         resetFilters()
     }
 }

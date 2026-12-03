@@ -41,6 +41,17 @@
                ReferencedContainer = "container:FinTrust.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "FT000000000000000000004A"
+               BuildableName = "FinTrustUITests.xctest"
+               BlueprintName = "FinTrustUITests"
+               ReferencedContainer = "container:FinTrust.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

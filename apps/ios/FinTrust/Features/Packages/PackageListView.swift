@@ -133,9 +133,7 @@ struct PackageListView: View {
             } else {
                 LazyVStack(spacing: BrandSpacing.sm) {
                     ForEach(results) { pkg in
-                        NavigationLink {
-                            PackageDetailView(package: pkg)
-                        } label: {
+                        NavigationLink(value: pkg) {
                             PackageRowCard(package: pkg)
                         }
                         .buttonStyle(.plain)
@@ -146,7 +144,16 @@ struct PackageListView: View {
     }
 }
 
+extension PackageListView {
+    @ViewBuilder
+    static func destination(for package: PublicPackage) -> some View {
+        PackageDetailView(package: package)
+    }
+}
+
 private struct PackageRowCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let package: PublicPackage
 
     var body: some View {
@@ -171,24 +178,42 @@ private struct PackageRowCard: View {
                 Text(package.description)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .multilineTextAlignment(.leading)
 
                 Divider()
 
-                HStack(spacing: BrandSpacing.md) {
-                    metricBlock(
-                        title: "Lãi suất",
-                        value: FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps)
-                    )
-                    metricBlock(
-                        title: "Hạn mức",
-                        value: "\(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
-                    )
-                    metricBlock(
-                        title: "Kỳ hạn",
-                        value: "\(package.terms.minTermMonths)–\(package.terms.maxTermMonths) tháng"
-                    )
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        KeyValueRow(
+                            "Lãi suất",
+                            value: FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps),
+                            emphasize: true
+                        )
+                        KeyValueRow(
+                            "Hạn mức",
+                            value: "\(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
+                        )
+                        KeyValueRow(
+                            "Kỳ hạn",
+                            value: "\(package.terms.minTermMonths)–\(package.terms.maxTermMonths) tháng"
+                        )
+                    }
+                } else {
+                    HStack(spacing: BrandSpacing.md) {
+                        metricBlock(
+                            title: "Lãi suất",
+                            value: FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps)
+                        )
+                        metricBlock(
+                            title: "Hạn mức",
+                            value: "\(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
+                        )
+                        metricBlock(
+                            title: "Kỳ hạn",
+                            value: "\(package.terms.minTermMonths)–\(package.terms.maxTermMonths) tháng"
+                        )
+                    }
                 }
 
                 if let minFhs = package.terms.minFhs {

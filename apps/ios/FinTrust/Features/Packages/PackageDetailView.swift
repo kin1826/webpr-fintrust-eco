@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PackageDetailView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let package: PublicPackage
 
@@ -210,22 +211,43 @@ struct PackageDetailView: View {
 
     private var floatingActionBar: some View {
         FinTrustFloatingBar {
-            HStack(spacing: BrandSpacing.sm) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ước tính/tháng")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(estimate.map { FinTrustFormatters.vnd($0.monthlyVnd) } ?? "—")
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(BrandColors.navy)
-                }
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        KeyValueRow(
+                            "Ước tính/tháng",
+                            value: estimate.map { FinTrustFormatters.vnd($0.monthlyVnd) } ?? "—",
+                            emphasize: true
+                        )
+                        FinTrustPrimaryButton("Đăng ký gói vay mẫu", systemImage: "square.and.pencil") {
+                            if appState.currentSession == nil {
+                                showAccountRequiredAlert = true
+                            } else {
+                                showApplicationForm = true
+                            }
+                        }
+                    }
+                } else {
+                    HStack(spacing: BrandSpacing.sm) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ước tính/tháng")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(estimate.map { FinTrustFormatters.vnd($0.monthlyVnd) } ?? "—")
+                                .font(.headline)
+                                .monospacedDigit()
+                                .foregroundStyle(BrandColors.navy)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
 
-                FinTrustPrimaryButton("Đăng ký gói vay mẫu", systemImage: "square.and.pencil") {
-                    if appState.currentSession == nil {
-                        showAccountRequiredAlert = true
-                    } else {
-                        showApplicationForm = true
+                        FinTrustPrimaryButton("Đăng ký gói vay mẫu", systemImage: "square.and.pencil") {
+                            if appState.currentSession == nil {
+                                showAccountRequiredAlert = true
+                            } else {
+                                showApplicationForm = true
+                            }
+                        }
                     }
                 }
             }

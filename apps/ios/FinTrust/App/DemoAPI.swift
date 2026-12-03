@@ -1,21 +1,30 @@
 import Foundation
 
-struct DemoAPI {
-    private let baseURL = URL(string: "http://127.0.0.1:4010/api/v1/")!
+struct DemoAPI: Sendable {
+    private let baseURL: URL
+    private let session: URLSession
 
-    struct Identity: Decodable {
+    init(
+        baseURL: URL = URL(string: "http://127.0.0.1:4010/api/v1/")!,
+        session: URLSession = .shared
+    ) {
+        self.baseURL = baseURL
+        self.session = session
+    }
+
+    struct Identity: Decodable, Sendable {
         let userId: String
         let displayName: String
         let role: String
         let orgId: String?
     }
 
-    struct SessionResponse: Decodable {
+    struct SessionResponse: Decodable, Sendable {
         let token: String
         let session: Identity
     }
 
-    struct EmptyResponse: Decodable {}
+    struct EmptyResponse: Decodable, Sendable {}
 
     private struct APIError: Decodable {
         let code: FinTrustErrorCode
@@ -35,6 +44,35 @@ struct DemoAPI {
         token: String? = nil,
         body: [String: Any]? = nil
     ) async -> Result<Value, FinTrustAppError> {
+        let result: Result<Value?, FinTrustAppError> = await requestOptional(
+            path,
+            method: method,
+            token: token,
+            body: body
+        )
+        switch result {
+        case .success(let value):
+            if let value {
+                return .success(value)
+            }
+            if let empty = EmptyResponse() as? Value {
+                return .success(empty)
+            }
+            return .failure(FinTrustAppError(
+                code: .storageError,
+                message: "API FinTrust trả về dữ liệu chưa đầy đủ."
+            ))
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    func requestOptional<Value: Decodable>(
+        _ path: String,
+        method: String = "GET",
+        token: String? = nil,
+        body: [String: Any]? = nil
+    ) async -> Result<Value?, FinTrustAppError> {
         guard let url = URL(string: path, relativeTo: baseURL) else {
             return .failure(FinTrustAppError(code: .validation, message: "Địa chỉ API demo không hợp lệ."))
         }
@@ -50,10 +88,11 @@ struct DemoAPI {
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             }
 
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, _) = try await session.data(for: request)
             let envelope = try JSONDecoder().decode(Envelope<Value>.self, from: data)
-            if envelope.ok, let value = envelope.data { return .success(value) }
-            if envelope.ok, let value = EmptyResponse() as? Value { return .success(value) }
+            if envelope.ok {
+                return .success(envelope.data)
+            }
             if let error = envelope.error {
                 return .failure(FinTrustAppError(
                     code: error.code, message: error.message, fieldErrors: error.fieldErrors ?? [:]

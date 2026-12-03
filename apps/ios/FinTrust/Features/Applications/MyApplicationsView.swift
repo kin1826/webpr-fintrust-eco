@@ -130,9 +130,7 @@ struct MyApplicationsView: View {
             } else {
                 LazyVStack(spacing: BrandSpacing.sm) {
                     ForEach(items) { application in
-                        NavigationLink {
-                            ApplicationDetailView(application: application)
-                        } label: {
+                        NavigationLink(value: application) {
                             ApplicationRowCard(application: application)
                         }
                         .buttonStyle(.plain)
@@ -144,6 +142,8 @@ struct MyApplicationsView: View {
 }
 
 private struct ApplicationRowCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let application: BorrowerApplication
 
     var body: some View {
@@ -171,26 +171,36 @@ private struct ApplicationRowCard: View {
 
                 Divider()
 
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Số tiền đề nghị")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(FinTrustFormatters.vnd(application.requestedAmountVnd))
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(BrandColors.navy)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        KeyValueRow("Số tiền đề nghị", value: FinTrustFormatters.vnd(application.requestedAmountVnd), emphasize: true)
+                        KeyValueRow(
+                            "Kỳ hạn • Lãi snapshot",
+                            value: "\(application.termMonths) tháng • \(FinTrustFormatters.annualRatePercent(fromBps: application.termsSnapshot.annualRateBps))"
+                        )
                     }
+                } else {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Số tiền đề nghị")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(FinTrustFormatters.vnd(application.requestedAmountVnd))
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(BrandColors.navy)
+                        }
 
-                    Spacer()
+                        Spacer()
 
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("Kỳ hạn • Lãi snapshot")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text("\(application.termMonths) tháng • \(FinTrustFormatters.annualRatePercent(fromBps: application.termsSnapshot.annualRateBps))")
-                            .font(.subheadline.weight(.medium))
-                            .monospacedDigit()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("Kỳ hạn • Lãi snapshot")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text("\(application.termMonths) tháng • \(FinTrustFormatters.annualRatePercent(fromBps: application.termsSnapshot.annualRateBps))")
+                                .font(.subheadline.weight(.medium))
+                                .monospacedDigit()
+                        }
                     }
                 }
 

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DemoAccountView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isSelectingAccountId: String? = nil
     @State private var selectionAlertMessage: String? = nil
     @State private var showPreviewControls: Bool = false
@@ -69,13 +70,35 @@ struct DemoAccountView: View {
 
                     Divider()
 
-                    HStack(spacing: BrandSpacing.sm) {
-                        FinTrustPrimaryButton("Tìm gói vay", systemImage: "magnifyingglass") {
-                            appState.selectedTab = .packages
-                        }
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(spacing: BrandSpacing.xs) {
+                            FinTrustPrimaryButton("Tìm gói vay", systemImage: "magnifyingglass") {
+                                appState.selectedTab = .packages
+                            }
 
-                        FinTrustSecondaryButton("Đăng xuất", systemImage: "rectangle.portrait.and.arrow.right") {
-                            appState.signOut()
+                            FinTrustSecondaryButton("Xem Sức khỏe FHS", systemImage: "heart.text.square") {
+                                appState.selectedTab = .fhs
+                            }
+
+                            FinTrustSecondaryButton("Đăng xuất", systemImage: "rectangle.portrait.and.arrow.right") {
+                                appState.signOut()
+                            }
+                        }
+                    } else {
+                        VStack(spacing: BrandSpacing.xs) {
+                            HStack(spacing: BrandSpacing.sm) {
+                                FinTrustPrimaryButton("Tìm gói vay", systemImage: "magnifyingglass") {
+                                    appState.selectedTab = .packages
+                                }
+
+                                FinTrustSecondaryButton("Đăng xuất", systemImage: "rectangle.portrait.and.arrow.right") {
+                                    appState.signOut()
+                                }
+                            }
+
+                            FinTrustSecondaryButton("Xem Sức khỏe tài chính (FHS)", systemImage: "heart.text.square") {
+                                appState.selectedTab = .fhs
+                            }
                         }
                     }
                 }
@@ -273,6 +296,20 @@ struct DemoAccountView: View {
                         .pickerStyle(.menu)
                         .onChange(of: state.previewApplicationsMode) { _, _ in
                             Task { await appState.refreshApplications() }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                        Text("Trạng thái Sức khỏe tài chính (FHS)")
+                            .font(.caption.weight(.semibold))
+                        Picker("Sức khỏe tài chính", selection: $state.previewAssessmentMode) {
+                            ForEach(PreviewNetworkMode.allCases) { mode in
+                                Text(mode.labelVi).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .onChange(of: state.previewAssessmentMode) { _, _ in
+                            Task { await appState.refreshAssessment() }
                         }
                     }
 
