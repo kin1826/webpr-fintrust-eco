@@ -1,0 +1,33 @@
+{
+  "sessions": {
+    "web": { "userId": "user-hd-owner", "displayName": "Nguyễn Hải Đăng", "role": "LENDER_OWNER", "orgId": "org-hai-dang" },
+    "ios": { "userId": "user-borrower-1", "displayName": "Minh Anh Demo", "role": "BORROWER", "orgId": null }
+  },
+  "publicPackage": {
+    "id": "pkg-hd-flex",
+    "name": "Hải Đăng Linh Hoạt",
+    "description": "Khoản vay minh họa cho nhu cầu vốn cá nhân.",
+    "terms": { "minAmountVnd": 5000000, "maxAmountVnd": 100000000, "annualRateBps": 1200, "minTermMonths": 6, "maxTermMonths": 36, "minFhs": 500, "repaymentMethod": "AMORTIZED_FIXED", "conditions": ["Dữ liệu demo tổng hợp"] },
+    "publishedAt": "2026-12-03T00:00:00.000Z",
+    "expiresAt": null,
+    "organization": { "id": "org-hai-dang", "name": "Hải Đăng Demo", "kind": "BANK", "summary": "Tổ chức tài chính minh họa." }
+  },
+  "application": {
+    "id": "app-demo-001",
+    "orgId": "org-hai-dang",
+    "packageId": "pkg-hd-flex",
+    "packageName": "Hải Đăng Linh Hoạt",
+    "borrowerUserId": "user-borrower-1",
+    "borrowerLabel": "Minh Anh Demo",
+    "requestedAmountVnd": 12000000,
+    "termMonths": 12,
+    "termsSnapshot": { "minAmountVnd": 5000000, "maxAmountVnd": 100000000, "annualRateBps": 1200, "minTermMonths": 6, "maxTermMonths": 36, "minFhs": 500, "repaymentMethod": "AMORTIZED_FIXED", "conditions": ["Dữ liệu demo tổng hợp"] },
+    "status": "ASSESSING",
+    "submittedAt": "2026-12-03T00:00:00.000Z"
+  },
+  "states": {
+    "loading": { "state": "loading", "message": "Đang tải dữ liệu demo…" },
+    "empty": { "state": "empty", "data": [] },
+    "error": { "state": "error", "error": { "code": "STORAGE_ERROR", "message": "Không thể tải dữ liệu. Vui lòng thử lại." } }
+  }
+}
