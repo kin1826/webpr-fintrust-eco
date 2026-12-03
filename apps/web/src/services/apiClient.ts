@@ -13,6 +13,7 @@ import type {
   PublicQuery,
   Result,
   Session,
+  WorkProgress,
 } from '../types/contracts';
 
 const sessionKey = 'fintrust.demo.api.session';
@@ -121,6 +122,12 @@ export const apiClient = {
     getApplication: (id: string) =>
       operation<ApplicationDetail>('lender', 'getApplication', { id }),
     getOrgMemberNames: () => operation<Record<string, string>>('lender', 'getOrgMemberNames'),
+    getApplicationAssignees: () =>
+      operation<Record<string, string>>('lender', 'getOrgMemberNames', { activeStaffOnly: true }),
+    assignApplication: (id: string, userId: string) =>
+      operation<LoanApplication>('lender', 'assignApplication', { id, userId }),
+    updateProgress: (id: string, progress: WorkProgress) =>
+      operation<LoanApplication>('lender', 'updateProgress', { id, progress }),
   },
   admin: {
     listOrganizations: () => operation<Organization[]>('admin', 'listOrganizations'),

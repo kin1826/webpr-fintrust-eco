@@ -101,6 +101,8 @@ struct FinTrustErrorView: View {
 }
 
 struct KeyValueRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let label: String
     let value: String
     let emphasize: Bool
@@ -112,16 +114,31 @@ struct KeyValueRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
-            Text(label)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: BrandSpacing.xs)
-            Text(value)
-                .font(emphasize ? .subheadline.weight(.semibold) : .subheadline)
-                .monospacedDigit()
-                .foregroundStyle(emphasize ? BrandColors.navy : .primary)
-                .multilineTextAlignment(.trailing)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(value)
+                        .font(emphasize ? .subheadline.weight(.semibold) : .subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(emphasize ? BrandColors.navy : .primary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+                    Text(label)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: BrandSpacing.xs)
+                    Text(value)
+                        .font(emphasize ? .subheadline.weight(.semibold) : .subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(emphasize ? BrandColors.navy : .primary)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
     }

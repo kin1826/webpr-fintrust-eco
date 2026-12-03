@@ -14,11 +14,19 @@
 			remoteGlobalIDString = FT0000000000000000000010 /* FinTrust */;
 			remoteInfo = FinTrust;
 		};
+		FT0000000000000000000040 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FT0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FT0000000000000000000010 /* FinTrust */;
+			remoteInfo = FinTrust;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		FT0000000000000000000011 /* FinTrust.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FinTrust.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FT0000000000000000000021 /* FinTrustTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FinTrustTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FT0000000000000000000041 /* FinTrustUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FinTrustUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -45,6 +53,11 @@
 			path = FinTrustTests;
 			sourceTree = "<group>";
 		};
+		FT0000000000000000000042 /* FinTrustUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FinTrustUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -62,6 +75,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FT0000000000000000000043 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -70,6 +90,7 @@
 			children = (
 				FT0000000000000000000030 /* FinTrust */,
 				FT0000000000000000000031 /* FinTrustTests */,
+				FT0000000000000000000042 /* FinTrustUITests */,
 				FT0000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -79,6 +100,7 @@
 			children = (
 				FT0000000000000000000011 /* FinTrust.app */,
 				FT0000000000000000000021 /* FinTrustTests.xctest */,
+				FT0000000000000000000041 /* FinTrustUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -131,6 +153,29 @@
 			productReference = FT0000000000000000000021 /* FinTrustTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		FT000000000000000000004A /* FinTrustUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FT0000000000000000000045 /* Build configuration list for PBXNativeTarget "FinTrustUITests" */;
+			buildPhases = (
+				FT0000000000000000000044 /* Sources */,
+				FT0000000000000000000043 /* Frameworks */,
+				FT0000000000000000000046 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FT0000000000000000000047 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FT0000000000000000000042 /* FinTrustUITests */,
+			);
+			name = FinTrustUITests;
+			packageProductDependencies = (
+			);
+			productName = FinTrustUITests;
+			productReference = FT0000000000000000000041 /* FinTrustUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -145,6 +190,10 @@
 						CreatedOnToolsVersion = 26.6;
 					};
 					FT000000000000000000002A = {
+						CreatedOnToolsVersion = 26.6;
+						TestTargetID = FT0000000000000000000010;
+					};
+					FT000000000000000000004A = {
 						CreatedOnToolsVersion = 26.6;
 						TestTargetID = FT0000000000000000000010;
 					};
@@ -166,6 +215,7 @@
 			targets = (
 				FT0000000000000000000010 /* FinTrust */,
 				FT000000000000000000002A /* FinTrustTests */,
+				FT000000000000000000004A /* FinTrustUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -179,6 +229,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		FT0000000000000000000024 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FT0000000000000000000046 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -202,6 +259,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FT0000000000000000000044 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -209,6 +273,11 @@
 			isa = PBXTargetDependency;
 			target = FT0000000000000000000010 /* FinTrust */;
 			targetProxy = FT0000000000000000000020 /* PBXContainerItemProxy */;
+		};
+		FT0000000000000000000047 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FT0000000000000000000010 /* FinTrust */;
+			targetProxy = FT0000000000000000000040 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -424,6 +493,38 @@
 			};
 			name = Release;
 		};
+		FT0000000000000000000048 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = vn.fintrust.demo.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FinTrust;
+			};
+			name = Debug;
+		};
+		FT0000000000000000000049 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = vn.fintrust.demo.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = FinTrust;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -450,6 +551,15 @@
 			buildConfigurations = (
 				FT0000000000000000000027 /* Debug */,
 				FT0000000000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FT0000000000000000000045 /* Build configuration list for PBXNativeTarget "FinTrustUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FT0000000000000000000048 /* Debug */,
+				FT0000000000000000000049 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

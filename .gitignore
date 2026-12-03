@@ -2,3 +2,5 @@ node_modules/
 services/api/.runtime/
 *.log
 .DS_Store
+
+xcuserdata/

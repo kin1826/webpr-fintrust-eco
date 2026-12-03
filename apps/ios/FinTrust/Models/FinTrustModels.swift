@@ -120,6 +120,39 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
     let requestId: String?
 }
 
+struct BorrowerAssessment: Codable, Sendable, Equatable {
+    let fhs: Int?
+    let mockInsight: String
+    let recordedAt: String
+}
+
+enum FhsTier: Sendable, Equatable {
+    case good
+    case fair
+    case needsAttention
+
+    init(score: Int) {
+        if score >= 700 {
+            self = .good
+        } else if score >= 550 {
+            self = .fair
+        } else {
+            self = .needsAttention
+        }
+    }
+
+    var labelVi: String {
+        switch self {
+        case .good:
+            return "Mức tốt (mẫu)"
+        case .fair:
+            return "Trung bình (mẫu)"
+        case .needsAttention:
+            return "Cần cải thiện (mẫu)"
+        }
+    }
+}
+
 struct DemoAccount: Codable, Sendable, Equatable, Hashable, Identifiable {
     let userId: String
     let displayName: String

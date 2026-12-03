@@ -2,7 +2,7 @@
 
 FinTrust là nền tảng kết nối khách tìm gói vay với tổ chức cho vay. Bản demo gồm Web cho khách, Lender và Admin, cùng app iOS riêng cho người vay. Hai ứng dụng nằm chung repo và truy cập dữ liệu giả lập qua cùng API HTTP.
 
-## Chạy demo P0
+## Chạy demo Web và iOS
 
 Tại thư mục `fintrust-pr`, cài dependency bằng `npm ci`. Chạy `npm run dev:api` trong Terminal thứ nhất và `npm run dev:web` trong Terminal thứ hai. Web mở tại [127.0.0.1:5173](http://127.0.0.1:5173). Hai client dùng chung API cổng 4010.
 
@@ -10,10 +10,13 @@ Tại thư mục `fintrust-pr`, cài dependency bằng `npm ci`. Chạy `npm run
 
 1. Chạy `open apps/ios/FinTrust.xcodeproj` từ root repo hoặc mở project bằng Xcode.
 2. Chọn scheme **FinTrust**, chọn **iPhone 17 Pro (iOS 26.5)** nếu có, rồi nhấn **Run (⌘R)**. Giữ API chạy khi dùng Simulator.
-3. Trong app chọn một tài khoản người vay mẫu, mở **Gói vay → Hải Đăng Linh Hoạt**, điền số tiền/kỳ hạn và gửi hồ sơ. Ghi lại mã hiển thị.
-4. Trên Web vào [Chọn phiên demo](http://127.0.0.1:5173/demo), chọn **Owner Hải Đăng Demo**, mở **Hồ sơ vay** và tìm cùng mã. Làm mới trang nếu đã mở danh sách trước khi gửi.
+3. Trong app, chọn **Minh Anh Demo**, mở tab **Sức khỏe** và kiểm FHS mẫu **720/1.000**.
+4. Mở **Gói vay → Hải Đăng Linh Hoạt**, dùng **20.000.000 đồng / 12 tháng**, chọn **Xem lại và xác nhận → Xác nhận gửi hồ sơ**. Ghi lại mã `app-…` và mở **Hồ sơ của tôi** để đối chiếu.
+5. Trên [Web Demo](http://127.0.0.1:5173/demo), chọn **Nguyễn Hải Đăng (Owner, Hải Đăng Demo)**. Vào **Hồ sơ vay**, tìm mã vừa nhận và mở chi tiết. Kiểm số tiền, kỳ hạn và điều khoản lúc nộp. Hồ sơ mới hiển thị chưa có đánh giá và chứng cứ.
+6. Trong **Phân công & Tiến độ xử lý nội bộ**, chọn **Lê Quốc Bảo → Lưu phân công**. Chọn **Đang xử lý → Lưu tiến độ**. Nếu muốn kiểm quyền Staff, chuyển sang **Lê Quốc Bảo** và mở lại cùng mã.
+7. Để xem hồ sơ mẫu đã có đánh giá, dùng phiên Owner mở `app-demo-001` và kiểm FHS **720**, chứng cứ **SIM-TRANSFER-001**.
 
-Bản iOS yêu cầu Xcode 26 trở lên để biên dịch Liquid Glass. Deployment target là iOS 17. Các màn hình P1 có mục hiện vẫn ở trạng thái chờ triển khai.
+Bản iOS yêu cầu Xcode 26 trở lên để biên dịch Liquid Glass. Deployment target là iOS 17. Quản lý lời mời nhân viên, hoạt động khoản vay và phần giám sát mở rộng nằm ở các mốc sau.
 
 | Tài liệu | Nội dung |
 |---|---|

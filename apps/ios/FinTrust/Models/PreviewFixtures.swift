@@ -134,6 +134,19 @@ enum PreviewFixtures {
         )
     ]
 
+    static let assessmentsByUserId: [String: BorrowerAssessment] = [
+        "borrower-minh-anh": BorrowerAssessment(
+            fhs: 720,
+            mockInsight: "Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.",
+            recordedAt: "2026-12-03T09:00:00Z"
+        ),
+        "borrower-quoc-bao": BorrowerAssessment(
+            fhs: nil,
+            mockInsight: "Chưa có đánh giá mô phỏng cho tài khoản này.",
+            recordedAt: "2026-12-03T09:00:00Z"
+        )
+    ]
+
     static let applications: [BorrowerApplication] = [
         BorrowerApplication(
             id: "APP-DEMO-1001",

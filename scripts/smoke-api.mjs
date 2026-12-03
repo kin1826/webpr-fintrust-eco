@@ -127,6 +127,10 @@ async function main() {
 
   // Owner/Manager assignment and progress permissions; Staff sees assigned rows only.
   const manager = await select('user-hd-manager');
+  const assignees = await lender(manager.token, 'getOrgMemberNames', { activeStaffOnly: true });
+  assert(Object.keys(assignees).join(',') === 'user-hd-staff', 'assignee list must contain only active Staff in the current organization');
+  const otherAssignees = await lender((await select('user-ma-owner')).token, 'getOrgMemberNames', { activeStaffOnly: true });
+  assert(Object.keys(otherAssignees).length === 0, 'assignee list leaked members from another organization');
   const assignedByManager = await lender(manager.token, 'assignApplication', { id: application.id, userId: 'user-hd-staff' });
   assert(assignedByManager.assigneeUserId === 'user-hd-staff', 'Manager assignment failed');
   const assignedByOwner = await lender(owner.token, 'assignApplication', { id: 'app-demo-002', userId: 'user-hd-staff' });

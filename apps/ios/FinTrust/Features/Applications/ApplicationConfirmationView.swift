@@ -49,9 +49,14 @@ struct ApplicationConfirmationView: View {
             FinTrustErrorView(
                 title: "Gửi hồ sơ chưa thành công",
                 message: submissionError.message,
-                retryTitle: "Thử gửi lại (giữ requestId)"
+                retryTitle: submissionError.code == .unauthenticated ? "Chọn lại tài khoản mẫu" : "Thử gửi lại (giữ requestId)"
             ) {
-                performSubmit()
+                if submissionError.code == .unauthenticated {
+                    appState.selectedTab = .account
+                    onFinishDismiss()
+                } else {
+                    performSubmit()
+                }
             }
         }
 

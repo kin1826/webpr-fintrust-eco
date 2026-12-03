@@ -113,6 +113,16 @@ paths:
         '401': { description: Missing or expired session }
         '403': { description: Role has no lender access }
         '404': { description: Application is outside the current organization or staff assignment }
+  /lender/getOrgMemberNames:
+    post:
+      summary: List active organization member names for Owner or Manager
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { activeStaffOnly: { type: boolean, default: false } } }
+      responses:
+        '200': { description: Map of user IDs to display names in Result envelope }
+        '403': { description: Only Owner or Manager can read the directory }
   /lender/assignApplication:
     post:
       summary: Assign an application to active Staff in the current organization

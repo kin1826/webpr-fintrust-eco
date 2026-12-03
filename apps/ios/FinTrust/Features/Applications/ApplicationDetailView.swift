@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct ApplicationDetailView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
     let application: BorrowerApplication
 
     private var estimatedSnapshotPayment: Estimate? {
@@ -114,13 +117,30 @@ struct ApplicationDetailView: View {
 
     private var fhsPlaceholderCard: some View {
         FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Label("Đánh giá FHS giả lập (Chờ mục 7)", systemImage: "heart.text.square")
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                Label("Sức khỏe tài chính FHS (Giả lập)", systemImage: "heart.text.square")
                     .font(.headline)
                     .foregroundStyle(BrandColors.navy)
-                Text("Màn hình và dữ liệu FHS của Borrower sẽ được nối trực tiếp sau khi nhận checkpoint API P0 và API FHS từ Codex.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+
+                if let assessment = appState.assessment {
+                    if let fhs = assessment.fhs {
+                        KeyValueRow("Điểm FHS tài khoản", value: "\(fhs) / 1.000", emphasize: true)
+                    } else {
+                        KeyValueRow("Điểm FHS tài khoản", value: "Chưa có dữ liệu")
+                    }
+                    Text(assessment.mockInsight)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Xem chỉ số FHS giả lập của tài khoản Borrower tại tab Sức khỏe.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                FinTrustSecondaryButton("Mở màn hình Sức khỏe tài chính", systemImage: "heart.text.square") {
+                    appState.selectedTab = .fhs
+                    dismiss()
+                }
             }
         }
     }

@@ -325,7 +325,8 @@ function lenderOperation(snapshot, session, operation, input) {
   if (operation === 'getOrgMemberNames') {
     requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
     return Object.fromEntries(snapshot.memberships
-      .filter((member) => member.orgId === org.id && member.status === 'ACTIVE')
+      .filter((member) => member.orgId === org.id && member.status === 'ACTIVE' &&
+        (input.activeStaffOnly !== true || member.role === 'LENDER_STAFF'))
       .map(({ userId }) => [userId, byId(snapshot.users, userId)?.displayName || 'Tài khoản demo']));
   }
   if (operation === 'submitOrganization') {

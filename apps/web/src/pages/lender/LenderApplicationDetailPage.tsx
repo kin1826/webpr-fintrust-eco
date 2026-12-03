@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
   CheckCircle2,
-  Clock,
   FileCheck2,
   FileSpreadsheet,
   Info,
@@ -14,7 +13,9 @@ import {
 import { PortalGuard } from '../../components/PortalGuard';
 import { useSession } from '../../context/SessionContext';
 import { apiClient } from '../../services/apiClient';
-import type { ApplicationDetail } from '../../types/contracts';
+import type { ApplicationDetail, WorkProgress } from '../../types/contracts';
+import { Button } from '../../components/Button';
+import { FormField } from '../../components/FormField';
 import {
   formatAnnualRate,
   formatDateTime,
@@ -30,10 +31,18 @@ import {
 } from '../../components/StatusBadge';
 import { ErrorState, LoadingState } from '../../components/StateBlocks';
 
+const progressOptions: Record<WorkProgress, string> = {
+  NEW: 'Mới tiếp nhận',
+  IN_PROGRESS: 'Đang xử lý',
+  NEEDS_MANAGER: 'Cần quản lý xem',
+};
+
 export function LenderApplicationDetailPage() {
   const { applicationId } = useParams<{ applicationId: string }>();
   const location = useLocation();
   const { session } = useSession();
+  const canAssign = session?.role === 'LENDER_OWNER' || session?.role === 'LENDER_MANAGER';
+  const isStaff = session?.role === 'LENDER_STAFF';
 
   const statePackageName = (
     location.state as { packageName?: string } | null
@@ -44,6 +53,10 @@ export function LenderApplicationDetailPage() {
     statePackageName,
   );
   const [memberNames, setMemberNames] = useState<Record<string, string>>({});
+  const [eligibleStaff, setEligibleStaff] = useState<Record<string, string>>({});
+  const [assigneesError, setAssigneesError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<'assignment' | 'progress' | null>(null);
+  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,10 +69,12 @@ export function LenderApplicationDetailPage() {
 
     setLoading(true);
     setError(null);
+    setMessage(null);
 
-    const [detailRes, namesRes] = await Promise.all([
+    const [detailRes, namesRes, staffRes] = await Promise.all([
       apiClient.lender.getApplication(applicationId),
-      apiClient.lender.getOrgMemberNames(),
+      canAssign ? apiClient.lender.getOrgMemberNames() : null,
+      canAssign ? apiClient.lender.getApplicationAssignees() : null,
     ]);
 
     if (!detailRes.ok) {
@@ -70,9 +85,9 @@ export function LenderApplicationDetailPage() {
     }
 
     setDetail(detailRes.data);
-    if (namesRes.ok) {
-      setMemberNames(namesRes.data);
-    }
+    setMemberNames(namesRes?.ok ? namesRes.data : {});
+    setEligibleStaff(staffRes?.ok ? staffRes.data : {});
+    setAssigneesError(staffRes && !staffRes.ok ? staffRes.error.message : null);
 
     const app = detailRes.data.application;
     if (app.packageName) {
@@ -85,7 +100,7 @@ export function LenderApplicationDetailPage() {
     }
 
     setLoading(false);
-  }, [applicationId, session?.role, statePackageName]);
+  }, [applicationId, canAssign, session?.role, statePackageName]);
 
   useEffect(() => {
     void loadDetail();
@@ -94,7 +109,36 @@ export function LenderApplicationDetailPage() {
   const app = detail?.application;
   const assessment = detail?.assessment ?? null;
   const transaction = detail?.transaction ?? null;
-  const isStaff = session?.role === 'LENDER_STAFF';
+  const assigneeName = app?.assigneeUserId
+    ? memberNames[app.assigneeUserId] ??
+      (app.assigneeUserId === session?.userId ? session.displayName : app.assigneeUserId)
+    : 'Chưa phân công';
+
+  async function saveWorkflow(event: FormEvent<HTMLFormElement>, action: 'assignment' | 'progress') {
+    event.preventDefault();
+    if (!app || saving) return;
+
+    const form = new FormData(event.currentTarget);
+    setSaving(action);
+    setMessage(null);
+    const result = action === 'assignment'
+      ? await apiClient.lender.assignApplication(app.id, String(form.get('assignee') ?? ''))
+      : await apiClient.lender.updateProgress(app.id, form.get('progress') as WorkProgress);
+
+    setSaving(null);
+    if (!result.ok) {
+      setMessage({ text: result.error.message, isError: true });
+      return;
+    }
+
+    setDetail((current) => current?.application.id === app.id
+      ? { ...current, application: result.data }
+      : current);
+    setMessage({
+      text: action === 'assignment' ? 'Đã phân công hồ sơ.' : 'Đã cập nhật tiến độ.',
+      isError: false,
+    });
+  }
 
   return (
     <PortalGuard
@@ -251,7 +295,7 @@ export function LenderApplicationDetailPage() {
                   </dt>
                   <dd style={{ margin: 0, fontWeight: 600 }}>
                     {app.assigneeUserId ? (
-                      memberNames[app.assigneeUserId] ?? app.assigneeUserId
+                      assigneeName
                     ) : (
                       <span style={{ color: 'var(--ft-text-muted)' }}>
                         Chưa phân công
@@ -729,7 +773,6 @@ export function LenderApplicationDetailPage() {
                 </p>
               </section>
 
-              {/* Assignment & Progress Update (Pending Codex API P1) */}
               <section
                 className="ft-card ft-card-pad ft-stack-md"
                 aria-labelledby="workflow-heading"
@@ -766,9 +809,7 @@ export function LenderApplicationDetailPage() {
                       Nhân sự phụ trách hiện tại
                     </span>
                     <strong>
-                      {app.assigneeUserId
-                        ? memberNames[app.assigneeUserId] ?? app.assigneeUserId
-                        : 'Chưa phân công'}
+                      {assigneeName}
                     </strong>
                   </div>
                   <div className="ft-row-between">
@@ -779,19 +820,73 @@ export function LenderApplicationDetailPage() {
                   </div>
                 </div>
 
-                <div className="ft-alert ft-alert-warning" role="status">
-                  <Clock size={18} aria-hidden="true" />
-                  <div className="ft-stack-sm" style={{ gap: 4 }}>
-                    <strong>
-                      Thao tác phân công và cập nhật tiến độ đang chờ API P1
-                    </strong>
-                    <span style={{ fontSize: '0.875rem' }}>
-                      {isStaff
-                        ? 'API cập nhật tiến độ (updateProgress) của Codex hiện trả 501 NOT_IMPLEMENTED.'
-                        : 'Các endpoint phân công nhân sự (assignApplication) và cập nhật tiến độ (updateProgress) trong bản API P0 hiện trả 501 NOT_IMPLEMENTED, sẽ được nối ở lần cập nhật API P1 tiếp theo.'}
-                    </span>
+                {canAssign && (
+                  <form className="ft-stack-sm" onSubmit={(event) => void saveWorkflow(event, 'assignment')}>
+                    <FormField
+                      label="Nhân viên xử lý"
+                      error={assigneesError ?? undefined}
+                      helpText={Object.keys(eligibleStaff).length === 0 && !assigneesError
+                        ? 'Tổ chức chưa có nhân viên Staff đang hoạt động.'
+                        : undefined}
+                    >
+                      {(props) => (
+                        <select
+                          {...props}
+                          key={`${app.id}:${app.assigneeUserId}`}
+                          name="assignee"
+                          className="ft-select"
+                          defaultValue={app.assigneeUserId ?? ''}
+                          disabled={Boolean(saving) || Object.keys(eligibleStaff).length === 0}
+                          required
+                        >
+                          <option value="" disabled>Chọn nhân viên</option>
+                          {Object.entries(eligibleStaff).map(([id, name]) => (
+                            <option key={id} value={id}>{name}</option>
+                          ))}
+                        </select>
+                      )}
+                    </FormField>
+                    <div>
+                      <Button type="submit" size="sm" loading={saving === 'assignment'}
+                        disabled={Boolean(saving) || Object.keys(eligibleStaff).length === 0}>
+                        Lưu phân công
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
+                {(canAssign || isStaff) && (
+                  <form className="ft-stack-sm" onSubmit={(event) => void saveWorkflow(event, 'progress')}>
+                    <FormField label="Tiến độ xử lý">
+                      {(props) => (
+                        <select
+                          {...props}
+                          key={`${app.id}:${app.workProgress}`}
+                          name="progress"
+                          className="ft-select"
+                          defaultValue={app.workProgress}
+                          disabled={Boolean(saving)}
+                        >
+                          {Object.entries(progressOptions).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      )}
+                    </FormField>
+                    <div>
+                      <Button type="submit" size="sm" loading={saving === 'progress'} disabled={Boolean(saving)}>
+                        Lưu tiến độ
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
+                {message && (
+                  <div className={`ft-alert ft-alert-${message.isError ? 'danger' : 'success'}`}
+                    role={message.isError ? 'alert' : 'status'}>
+                    {message.text}
                   </div>
-                </div>
+                )}
               </section>
             </div>
           </div>

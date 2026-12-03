@@ -7,21 +7,35 @@ struct RootTabView: View {
         @Bindable var state = appState
 
         TabView(selection: $state.selectedTab) {
-            NavigationStack {
+            NavigationStack(path: $state.packagesPath) {
                 PackageListView()
+                    .navigationDestination(for: PublicPackage.self) { pkg in
+                        PackageDetailView(package: pkg)
+                    }
             }
             .tabItem {
                 Label("Gói vay", systemImage: "banknote")
             }
             .tag(RootTab.packages)
 
-            NavigationStack {
+            NavigationStack(path: $state.applicationsPath) {
                 MyApplicationsView()
+                    .navigationDestination(for: BorrowerApplication.self) { app in
+                        ApplicationDetailView(application: app)
+                    }
             }
             .tabItem {
                 Label("Hồ sơ", systemImage: "doc.text.fill")
             }
             .tag(RootTab.applications)
+
+            NavigationStack {
+                FinancialHealthView()
+            }
+            .tabItem {
+                Label("Sức khỏe", systemImage: "heart.text.square")
+            }
+            .tag(RootTab.fhs)
 
             NavigationStack {
                 DemoAccountView()
@@ -34,4 +48,3 @@ struct RootTabView: View {
         .tint(BrandColors.green)
     }
 }
-
