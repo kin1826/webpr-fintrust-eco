@@ -70,6 +70,7 @@ export function LenderApplicationsPage() {
       render: (row) => (
         <Link
           to={`/lender/applications/${row.id}`}
+          state={{ packageName: row.packageName }}
           style={{ fontWeight: 700 }}
         >
           <code>{row.id}</code>

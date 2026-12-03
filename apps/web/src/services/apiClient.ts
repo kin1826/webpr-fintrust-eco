@@ -1,4 +1,5 @@
 import type {
+  ApplicationDetail,
   DemoAccount,
   Estimate,
   LoanApplication,
@@ -117,6 +118,8 @@ export const apiClient = {
         q: query?.q,
         status: query?.status === 'ALL' ? undefined : query?.status,
       }),
+    getApplication: (id: string) =>
+      operation<ApplicationDetail>('lender', 'getApplication', { id }),
     getOrgMemberNames: () => operation<Record<string, string>>('lender', 'getOrgMemberNames'),
   },
   admin: {

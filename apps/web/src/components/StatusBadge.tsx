@@ -1,15 +1,19 @@
 import type {
   ApplicationStatus,
+  CheckOutcome,
   EffectivePackageStatus,
+  MockTransactionStatus,
   OrganizationStatus,
   SessionRole,
   WorkProgress,
 } from '../types/contracts';
 import {
   labelApplicationStatus,
+  labelCheckOutcome,
   labelOrgStatus,
   labelPackageStatus,
   labelRole,
+  labelTransactionStatus,
   labelWorkProgress,
 } from '../utils/format';
 
@@ -89,4 +93,28 @@ export function RoleBadge({ role }: { role: SessionRole }) {
     BORROWER: 'demo',
   };
   return <Badge tone={toneMap[role]}>{labelRole(role)}</Badge>;
+}
+
+export function CheckOutcomeBadge({ outcome }: { outcome: CheckOutcome }) {
+  const toneMap: Record<CheckOutcome, BadgeTone> = {
+    PASS: 'success',
+    FAIL: 'danger',
+    UNKNOWN: 'warning',
+  };
+  return <Badge tone={toneMap[outcome]}>{labelCheckOutcome(outcome)}</Badge>;
+}
+
+export function TransactionStatusBadge({
+  status,
+}: {
+  status: MockTransactionStatus;
+}) {
+  const toneMap: Record<MockTransactionStatus, BadgeTone> = {
+    PENDING: 'warning',
+    CONFIRMED: 'success',
+    FAILED: 'danger',
+  };
+  return (
+    <Badge tone={toneMap[status]}>{labelTransactionStatus(status)}</Badge>
+  );
 }

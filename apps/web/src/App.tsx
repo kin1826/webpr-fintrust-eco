@@ -12,6 +12,7 @@ import { LenderOrganizationPage } from './pages/lender/LenderOrganizationPage';
 import { LenderPackagesPage } from './pages/lender/LenderPackagesPage';
 import { LenderPackageFormPage } from './pages/lender/LenderPackageFormPage';
 import { LenderApplicationsPage } from './pages/lender/LenderApplicationsPage';
+import { LenderApplicationDetailPage } from './pages/lender/LenderApplicationDetailPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminOrganizationsPage } from './pages/admin/AdminOrganizationsPage';
 import { AdminOrganizationDetailPage } from './pages/admin/AdminOrganizationDetailPage';
@@ -65,20 +66,12 @@ export function App() {
                 path="/lender/applications"
                 element={<LenderApplicationsPage />}
               />
-
-              {/* Lender P1 stubs */}
               <Route
                 path="/lender/applications/:applicationId"
-                element={
-                  <P1PlaceholderPage
-                    scope="lender"
-                    title="Chi tiết hồ sơ & FHS (P1)"
-                    description="Xem snapshot điều khoản lúc nộp, điểm FHS, kiểm tra đạt/chưa đạt, phân công Staff và chứng cứ SIM-* thuộc giai đoạn P1."
-                    backTo="/lender/applications"
-                    backLabel="Quay lại danh sách hồ sơ"
-                  />
-                }
+                element={<LenderApplicationDetailPage />}
               />
+
+              {/* Lender P1 stubs */}
               <Route
                 path="/lender/staff"
                 element={
