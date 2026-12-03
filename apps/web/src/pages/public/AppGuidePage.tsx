@@ -147,8 +147,8 @@ export function AppGuidePage() {
               }}
             >
               <li>
-                <strong>Khởi động API dùng chung (cổng 4000):</strong> Đảm bảo
-                backend demo chạy tại <code>http://127.0.0.1:4000/api/v1</code>{' '}
+                <strong>Khởi động API dùng chung (cổng 4010):</strong> Đảm bảo
+                backend demo chạy tại <code>http://127.0.0.1:4010/api/v1</code>{' '}
                 để Web và iOS đọc cùng nguồn dữ liệu.
               </li>
               <li>
@@ -187,8 +187,7 @@ export function AppGuidePage() {
               <Terminal size={18} aria-hidden="true" />
               <span style={{ fontSize: '0.875rem' }}>
                 Mẹo trình diễn: Đặt cửa sổ trình duyệt Web bên cạnh iPhone
-                Simulator để xem đồng bộ gói công khai và mã hồ sơ ngay lập tức
-                khi tích hợp API.
+                Simulator để đối chiếu gói công khai và mã hồ sơ trên hai màn hình.
               </span>
             </div>
 

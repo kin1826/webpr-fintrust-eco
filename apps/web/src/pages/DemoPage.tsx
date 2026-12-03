@@ -10,7 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PublicLayout } from '../layouts/PublicLayout';
-import { apiClient, DATA_SOURCE_MODE } from '../services/apiClient';
+import { apiClient } from '../services/apiClient';
 import { useSession } from '../context/SessionContext';
 import { useCompare } from '../context/CompareContext';
 import { useToast } from '../context/ToastContext';
@@ -117,16 +117,6 @@ export function DemoPage() {
               Quay về Public
             </Link>
           </div>
-
-          {DATA_SOURCE_MODE === 'PREVIEW_FIXTURE' && (
-            <div className="ft-alert ft-alert-info">
-              <span>
-                <strong>Đang dùng Preview Fixture cục bộ:</strong> Các thay đổi
-                trong Portal được lưu tạm theo tab trình duyệt để kiểm thử UI
-                trước khi nối API P0 từ Codex.
-              </span>
-            </div>
-          )}
 
           {redirectState?.notice && !session && (
             <div className="ft-alert ft-alert-warning" role="status">

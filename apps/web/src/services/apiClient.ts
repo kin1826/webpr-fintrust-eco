@@ -13,83 +13,117 @@ import type {
   Result,
   Session,
 } from '../types/contracts';
-import { previewStore } from './previewStore';
 
-/**
- * Facade HTTP/Preview dùng chung cho toàn bộ Web UI.
- * Trong Mục 1–4 (khi chưa có checkpoint API P0 từ Codex), client chạy trên
- * previewStore cục bộ. Ở Mục 5 sẽ nối các method sang /api/v1/*.
- */
-export const DATA_SOURCE_MODE = 'PREVIEW_FIXTURE' as const;
+const sessionKey = 'fintrust.demo.api.session';
+
+async function request<T>(
+  path: string,
+  { method = 'GET', body }: { method?: string; body?: object } = {},
+): Promise<Result<T>> {
+  const token = sessionStorage.getItem(sessionKey);
+  const headers = new Headers({ Accept: 'application/json' });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (body) headers.set('Content-Type', 'application/json');
+
+  try {
+    const response = await fetch(`/api/v1${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const result: Result<T> = await response.json();
+    if (response.status === 401 && sessionStorage.getItem(sessionKey) === token) {
+      sessionStorage.removeItem(sessionKey);
+    }
+    return result;
+  } catch {
+    return {
+      ok: false,
+      error: { code: 'STORAGE_ERROR', message: 'Không kết nối được API FinTrust. Hãy kiểm tra máy chủ demo và thử lại.' },
+    };
+  }
+}
+
+function operation<T>(area: 'lender' | 'admin', name: string, body = {}) {
+  return request<T>(`/${area}/${name}`, { method: 'POST', body });
+}
+
+function packageQuery(query?: PublicQuery) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  return params.size ? `?${params}` : '';
+}
 
 export const apiClient = {
   auth: {
-    listAccounts: (): Promise<Result<DemoAccount[]>> =>
-      previewStore.listAccounts(),
-    getSession: (): Promise<Result<Session | null>> =>
-      previewStore.getSession(),
-    selectAccount: (
-      userId: string,
-      orgId?: string | null,
-    ): Promise<Result<Session>> => previewStore.selectAccount(userId, orgId),
-    signOut: (): Promise<Result<null>> => previewStore.signOut(),
+    listAccounts: () => request<DemoAccount[]>('/demo/accounts?client=web'),
+    async getSession(): Promise<Result<Session | null>> {
+      if (!sessionStorage.getItem(sessionKey)) return { ok: true, data: null };
+      const result = await request<Session>('/demo/session');
+      if (!result.ok && result.error.code === 'UNAUTHENTICATED') return { ok: true, data: null };
+      return result;
+    },
+    async selectAccount(userId: string, orgId?: string | null): Promise<Result<Session>> {
+      const result = await request<{ token: string; session: Session }>('/demo/sessions', {
+        method: 'POST',
+        body: { client: 'web', userId, orgId },
+      });
+      if (!result.ok) return result;
+      sessionStorage.setItem(sessionKey, result.data.token);
+      return { ok: true, data: result.data.session };
+    },
+    async signOut(): Promise<Result<null>> {
+      if (sessionStorage.getItem(sessionKey)) {
+        const result = await request<null>('/demo/session', { method: 'DELETE' });
+        if (!result.ok && result.error.code !== 'UNAUTHENTICATED') return result;
+      }
+      sessionStorage.removeItem(sessionKey);
+      return { ok: true, data: null };
+    },
   },
   demo: {
-    reset: (): Promise<Result<null>> => previewStore.resetDemo(),
+    async reset() {
+      const result = await request<null>('/demo/reset', { method: 'POST' });
+      if (result.ok) sessionStorage.removeItem(sessionKey);
+      return result;
+    },
   },
   public: {
-    listPackages: (query?: PublicQuery): Promise<Result<PublicPackage[]>> =>
-      previewStore.listPublicPackages(query),
-    getPackage: (id: string): Promise<Result<PublicPackage>> =>
-      previewStore.getPublicPackage(id),
-    listOrganizations: (): Promise<Result<PublicOrganization[]>> =>
-      previewStore.listPublicOrganizations(),
-    estimatePayment: (params: {
+    listPackages: (query?: PublicQuery) => request<PublicPackage[]>(`/public/packages${packageQuery(query)}`),
+    getPackage: (id: string) => request<PublicPackage>(`/public/packages/${encodeURIComponent(id)}`),
+    listOrganizations: () => request<PublicOrganization[]>('/public/organizations'),
+    estimatePayment: ({ packageId, amountVnd, termMonths }: {
       packageId: string;
       amountVnd: number;
       termMonths: number;
-    }): Promise<Result<Estimate>> => previewStore.estimatePayment(params),
+    }) => request<Estimate>(`/public/packages/${encodeURIComponent(packageId)}/estimate`, {
+      method: 'POST',
+      body: { amountVnd, termMonths },
+    }),
   },
   lender: {
-    getOrganization: (): Promise<Result<Organization>> =>
-      previewStore.lenderGetOrganization(),
-    submitOrganization: (input: { summary: string }): Promise<Result<Organization>> =>
-      previewStore.lenderSubmitOrganization(input),
-    listPackages: (): Promise<Result<PackageView[]>> =>
-      previewStore.lenderListPackages(),
-    getPackage: (id: string): Promise<Result<PackageView>> =>
-      previewStore.lenderGetPackage(id),
-    createPackage: (input: PackageInput): Promise<Result<PackageView>> =>
-      previewStore.lenderCreatePackage(input),
-    updatePackage: (
-      id: string,
-      input: PackageInput,
-    ): Promise<Result<PackageView>> =>
-      previewStore.lenderUpdatePackage(id, input),
-    changePackageStatus: (
-      id: string,
-      action: PackageAction,
-    ): Promise<Result<PackageView>> =>
-      previewStore.lenderChangePackageStatus(id, action),
-    listApplications: (query?: {
-      q?: string;
-      status?: string;
-    }): Promise<Result<LoanApplication[]>> =>
-      previewStore.lenderListApplications(query),
-    getOrgMemberNames: (): Promise<Result<Record<string, string>>> =>
-      previewStore.lenderGetOrgMemberNames(),
+    getOrganization: () => operation<Organization>('lender', 'getOrganization'),
+    submitOrganization: (input: { summary: string }) => operation<Organization>('lender', 'submitOrganization', input),
+    listPackages: () => operation<PackageView[]>('lender', 'listPackages'),
+    getPackage: (id: string) => operation<PackageView>('lender', 'getPackage', { id }),
+    createPackage: (input: PackageInput) => operation<PackageView>('lender', 'createPackage', input),
+    updatePackage: (id: string, input: PackageInput) => operation<PackageView>('lender', 'updatePackage', { id, ...input }),
+    changePackageStatus: (id: string, action: PackageAction) =>
+      operation<PackageView>('lender', 'changePackageStatus', { id, action }),
+    listApplications: (query?: { q?: string; status?: string }) =>
+      operation<LoanApplication[]>('lender', 'listApplications', {
+        q: query?.q,
+        status: query?.status === 'ALL' ? undefined : query?.status,
+      }),
+    getOrgMemberNames: () => operation<Record<string, string>>('lender', 'getOrgMemberNames'),
   },
   admin: {
-    listOrganizations: (): Promise<Result<Organization[]>> =>
-      previewStore.adminListOrganizations(),
-    getOrganization: (id: string): Promise<Result<Organization>> =>
-      previewStore.adminGetOrganization(id),
-    changeOrganizationStatus: (
-      id: string,
-      action: OrganizationAction,
-    ): Promise<Result<Organization>> =>
-      previewStore.adminChangeOrganizationStatus(id, action),
-    listPackagesSummary: (): Promise<Result<PackageView[]>> =>
-      previewStore.adminListPackagesSummary(),
+    listOrganizations: () => operation<Organization[]>('admin', 'listOrganizations'),
+    getOrganization: (id: string) => operation<Organization>('admin', 'getOrganization', { id }),
+    changeOrganizationStatus: (id: string, action: OrganizationAction) =>
+      operation<Organization>('admin', 'changeOrganizationStatus', { id, action }),
+    listPackagesSummary: () => operation<PackageView[]>('admin', 'listPackages'),
   },
 };

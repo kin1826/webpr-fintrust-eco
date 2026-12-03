@@ -22,7 +22,7 @@ flowchart LR
 
 ## Chạy demo sau khi triển khai
 
-- Dự kiến `npm ci`, `npm run dev:api` trên cổng 4000 và `npm run dev:web` trên cổng 5173. Web gọi đường dẫn tương đối `/api/v1` qua Vite proxy. Nếu build tĩnh, cấu hình fallback của client về `index.html` và proxy riêng cho API.
-- Mở `apps/ios/FinTrust.xcodeproj`, chọn scheme `FinTrust` và iPhone Simulator, nhấn Run. Simulator chạy trên cùng Mac gọi base URL mặc định `http://127.0.0.1:4000/api/v1` qua cấu hình Debug cục bộ. Gemini iOS xác minh cấu hình truy cập HTTP trong Debug. Codex cung cấp base URL và smoke API. Thiết bị iPhone vật lý và phát hành App Store thuộc bước sau.
+- Dự kiến `npm ci`, `npm run dev:api` trên cổng 4010 và `npm run dev:web` trên cổng 5173. Web gọi đường dẫn tương đối `/api/v1` qua Vite proxy. Nếu build tĩnh, cấu hình fallback của client về `index.html` và proxy riêng cho API.
+- Mở `apps/ios/FinTrust.xcodeproj`, chọn scheme `FinTrust` và iPhone Simulator, nhấn Run. Simulator chạy trên cùng Mac gọi base URL mặc định `http://127.0.0.1:4010/api/v1` qua cấu hình Debug cục bộ. Gemini iOS xác minh cấu hình truy cập HTTP trong Debug. Codex cung cấp base URL và smoke API. Thiết bị iPhone vật lý và phát hành App Store thuộc bước sau.
 - Web và iOS giữ token demo riêng. API trả session từ token và tra quyền hiện hành cho từng request. Web giữ token theo tab, iOS giữ token trong bộ nhớ phiên demo. API xử lý cấp quyền, kiểm tra scope và lỗi chuẩn. Cả hai client làm mới từ API khi quay lại màn hình hoặc có thao tác cập nhật.
 - Lưu snapshot JSON có schemaVersion và revision tại thư mục runtime được gitignore. Xếp hàng thao tác ghi trên một tiến trình API và thay file atomically, sau đó mới trả thành công. Snapshot hỏng phục hồi seed có ghi log. Reset do Admin xác nhận, phục hồi seed và vô hiệu hóa token cũ, hai client xử lý hết phiên bằng cách quay lại màn hình chọn tài khoản.

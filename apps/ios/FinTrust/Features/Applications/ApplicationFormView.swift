@@ -55,8 +55,8 @@ struct ApplicationFormView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 DemoDataBanner(
-                    modeTitle: "Gửi hồ sơ mẫu (Chế độ Preview)",
-                    detail: "Dữ liệu chỉ lưu trong bộ nhớ preview cục bộ cho đến khi có checkpoint API P0."
+                    modeTitle: "Gửi hồ sơ mẫu",
+                    detail: "Hồ sơ mô phỏng sẽ xuất hiện trong Lender Web sau khi gửi."
                 )
 
                 packageSummaryCard
@@ -67,7 +67,7 @@ struct ApplicationFormView: View {
                     estimatePreviewCard(liveEstimate)
                 }
 
-                previewBehaviorCard(state: state)
+                if appState.isPreview { previewBehaviorCard(state: state) }
 
                 FinTrustPrimaryButton("Xem lại và xác nhận", systemImage: "arrow.right.circle.fill") {
                     validateAndContinue()

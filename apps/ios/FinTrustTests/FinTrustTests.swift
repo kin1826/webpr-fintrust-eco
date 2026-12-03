@@ -51,7 +51,7 @@ struct FinTrustTests {
     @MainActor
     @Test
     func selectDemoAccountAndFilterPackages() async throws {
-        let state = AppState()
+        let state = AppState(isPreview: true)
         #expect(state.currentSession == nil)
 
         let lockedAccount = try #require(state.accounts.first { !$0.selectable })
@@ -77,7 +77,7 @@ struct FinTrustTests {
     @MainActor
     @Test
     func submitApplicationIdempotentAndErrorHandling() async throws {
-        let state = AppState()
+        let state = AppState(isPreview: true)
         let account = try #require(state.accounts.first { $0.selectable })
         _ = await state.selectAccount(account)
 

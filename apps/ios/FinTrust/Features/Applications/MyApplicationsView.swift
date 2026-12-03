@@ -7,7 +7,7 @@ struct MyApplicationsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 DemoDataBanner(
-                    modeTitle: "Hồ sơ của tôi (Preview)",
+                    modeTitle: "Hồ sơ của tôi",
                     detail: "Theo dõi trạng thái và snapshot điều khoản tại thời điểm gửi. Kéo xuống để làm mới."
                 )
 
@@ -33,6 +33,11 @@ struct MyApplicationsView: View {
                     }
                     .accessibilityLabel("Tài khoản hiện tại: \(session.displayName)")
                 }
+            }
+        }
+        .task(id: appState.selectedTab) {
+            if !appState.isPreview, appState.selectedTab == .applications {
+                await appState.refreshApplications()
             }
         }
         .refreshable {
@@ -154,7 +159,7 @@ private struct ApplicationRowCard: View {
                             .font(.headline)
                             .foregroundStyle(BrandColors.navy)
                             .multilineTextAlignment(.leading)
-                        Text(application.organizationName)
+                        Text(application.organizationName ?? "Tổ chức demo")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

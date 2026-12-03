@@ -9,7 +9,7 @@ struct PackageListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 DemoDataBanner(
-                    modeTitle: "Danh mục gói vay công khai (Preview)",
+                    modeTitle: "Danh mục gói vay công khai",
                     detail: "Hiển thị dữ liệu giả lập theo hợp đồng PublicPackage. Chọn gói để ước tính khoản trả hoặc gửi hồ sơ."
                 )
 
@@ -38,6 +38,11 @@ struct PackageListView: View {
                     Label("Sắp xếp", systemImage: "arrow.up.arrow.down")
                 }
                 .accessibilityLabel("Sắp xếp danh sách gói vay")
+            }
+        }
+        .task(id: appState.selectedTab) {
+            if !appState.isPreview, appState.selectedTab == .packages {
+                await appState.refreshPackages()
             }
         }
         .refreshable {

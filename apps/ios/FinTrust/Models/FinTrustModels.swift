@@ -107,7 +107,7 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
 struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable {
     let id: String
     let orgId: String
-    let organizationName: String
+    let organizationName: String?
     let packageId: String
     let packageName: String
     let borrowerUserId: String
@@ -127,7 +127,7 @@ struct DemoAccount: Codable, Sendable, Equatable, Hashable, Identifiable {
     let role: String
     let orgId: String?
     let selectable: Bool
-    let personaNote: String
+    let personaNote: String?
 
     var id: String { userId }
 }

@@ -17,22 +17,32 @@ enum LoadPhase: Equatable {
 @MainActor
 @Observable
 final class AppState {
+    let isPreview: Bool
+    private let api = DemoAPI()
+
+    init(isPreview: Bool = false) {
+        self.isPreview = isPreview
+        accounts = isPreview ? PreviewFixtures.demoAccounts : []
+        packages = isPreview ? PreviewFixtures.publicPackages : []
+        allApplications = isPreview ? PreviewFixtures.applications : []
+    }
+
     var selectedTab: RootTab = .account
 
     // Demo session & accounts
-    var accounts: [DemoAccount] = PreviewFixtures.demoAccounts
+    var accounts: [DemoAccount]
     var accountsPhase: LoadPhase = .loaded
     var currentSession: DemoSession?
 
     // Public packages
-    var packages: [PublicPackage] = PreviewFixtures.publicPackages
+    var packages: [PublicPackage]
     var packagesPhase: LoadPhase = .loaded
     var searchText: String = ""
     var selectedOrgId: String? = nil
     var sortOption: PackageSortOption = .newest
 
     // Borrower applications
-    var allApplications: [BorrowerApplication] = PreviewFixtures.applications
+    var allApplications: [BorrowerApplication]
     var applicationsPhase: LoadPhase = .loaded
     var selectedApplicationStatus: ApplicationStatus? = nil
 
@@ -115,6 +125,17 @@ final class AppState {
 
     func refreshAccounts() async {
         accountsPhase = .loading
+        if !isPreview {
+            let result: Result<[DemoAccount], FinTrustAppError> = await api.request("demo/accounts?client=ios")
+            switch result {
+            case .success(let value):
+                accounts = value
+                accountsPhase = .loaded
+            case .failure(let error):
+                accountsPhase = .failed(error.message)
+            }
+            return
+        }
         try? await Task.sleep(for: .milliseconds(350))
 
         switch previewAccountMode {
@@ -141,6 +162,28 @@ final class AppState {
             return .failure(error)
         }
 
+        if !isPreview {
+            accountsPhase = .loading
+            let result: Result<DemoAPI.SessionResponse, FinTrustAppError> = await api.request(
+                "demo/sessions", method: "POST", body: ["client": "ios", "userId": account.userId]
+            )
+            switch result {
+            case .success(let response):
+                let identity = response.session
+                let session = DemoSession(
+                    userId: identity.userId, displayName: identity.displayName,
+                    role: identity.role, orgId: identity.orgId, token: response.token
+                )
+                allApplications = []
+                currentSession = session
+                accountsPhase = .loaded
+                return .success(session)
+            case .failure(let error):
+                accountsPhase = .failed(error.message)
+                return .failure(error)
+            }
+        }
+
         if previewAccountMode == .networkError {
             let message = "Không thể khởi tạo phiên đăng nhập mẫu do lỗi kết nối (Preview)."
             accountsPhase = .failed(message)
@@ -163,12 +206,34 @@ final class AppState {
     }
 
     func signOut() {
+        let token = currentSession?.token
         currentSession = nil
         selectedApplicationStatus = nil
+        if !isPreview {
+            allApplications = []
+            if let token {
+                Task {
+                    let _: Result<DemoAPI.EmptyResponse, FinTrustAppError> = await api.request(
+                        "demo/session", method: "DELETE", token: token
+                    )
+                }
+            }
+        }
     }
 
     func refreshPackages() async {
         packagesPhase = .loading
+        if !isPreview {
+            let result: Result<[PublicPackage], FinTrustAppError> = await api.request("public/packages")
+            switch result {
+            case .success(let value):
+                packages = value
+                packagesPhase = .loaded
+            case .failure(let error):
+                packagesPhase = .failed(error.message)
+            }
+            return
+        }
         try? await Task.sleep(for: .milliseconds(400))
 
         switch previewPackagesMode {
@@ -187,6 +252,28 @@ final class AppState {
 
     func refreshApplications() async {
         applicationsPhase = .loading
+        if !isPreview {
+            guard let session = currentSession else {
+                applicationsPhase = .loaded
+                return
+            }
+            let result: Result<[BorrowerApplication], FinTrustAppError> = await api.request(
+                "borrower/applications", token: session.token
+            )
+            guard currentSession?.token == session.token else { return }
+            switch result {
+            case .success(let value):
+                allApplications = value
+                applicationsPhase = .loaded
+            case .failure(let error):
+                if error.code == .unauthenticated {
+                    signOut()
+                    selectedTab = .account
+                }
+                applicationsPhase = .failed(error.message)
+            }
+            return
+        }
         try? await Task.sleep(for: .milliseconds(350))
 
         switch previewApplicationsMode {
@@ -237,6 +324,28 @@ final class AppState {
         isSubmittingApplication = true
         lastSubmissionError = nil
         defer { isSubmittingApplication = false }
+
+        if !isPreview {
+            let result: Result<BorrowerApplication, FinTrustAppError> = await api.request(
+                "borrower/applications", method: "POST", token: session.token,
+                body: ["packageId": package.id, "amountVnd": amountVnd,
+                       "termMonths": termMonths, "requestId": requestId]
+            )
+            if currentSession?.token == session.token {
+                switch result {
+                case .success(let application):
+                    allApplications.removeAll { $0.id == application.id }
+                    allApplications.insert(application, at: 0)
+                case .failure(let error):
+                    lastSubmissionError = error
+                    if error.code == .unauthenticated {
+                        signOut()
+                        selectedTab = .account
+                    }
+                }
+            }
+            return result
+        }
 
         try? await Task.sleep(for: .milliseconds(700))
 

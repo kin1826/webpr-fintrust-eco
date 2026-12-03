@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const API_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = process.env.FINTRUST_DATA_DIR || path.join(API_ROOT, '.runtime');
 const SNAPSHOT_FILE = path.join(DATA_DIR, 'state.json');
-const PORT = Number(process.env.PORT || 4000);
+const PORT = Number(process.env.PORT || 4010);
 const PREFIX = '/api/v1';
 const nowIso = () => new Date().toISOString();
 const plusDays = (days) => new Date(Date.now() + days * 86400000).toISOString();
@@ -193,7 +193,8 @@ function userAccount(user, snapshot, orgId) {
   const memberships = snapshot.memberships.filter((item) => item.userId === user.id && item.status === 'ACTIVE');
   const member = memberships.find((item) => item.orgId === orgId) || memberships[0];
   if (!member) return null;
-  return { userId: user.id, displayName: user.displayName, role: member.role, orgId: member.orgId, email: user.email, selectable: true };
+  const org = orgOf(snapshot, member.orgId);
+  return { userId: user.id, displayName: user.displayName, role: member.role, orgId: member.orgId, email: user.email, selectable: true, orgName: org?.name, orgStatus: org?.status };
 }
 function selectAccount(snapshot, input) {
   const client = input.client;
@@ -308,7 +309,7 @@ function lenderOperation(snapshot, session, operation, input) {
   const operations = [
     'getOrganization', 'submitOrganization', 'listPackages', 'getPackage', 'createPackage', 'updatePackage', 'changePackageStatus',
     'listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'listApplications', 'getApplication', 'assignApplication',
-    'updateProgress', 'listLoans', 'listNotifications'
+    'updateProgress', 'listLoans', 'listNotifications', 'getOrgMemberNames'
   ];
   ensure(operations.includes(operation), 'NOT_FOUND', 'Không có operation lender này.');
   requireLender(session);
@@ -318,6 +319,11 @@ function lenderOperation(snapshot, session, operation, input) {
   const org = orgOf(snapshot, session.orgId);
   ensure(org, 'NOT_FOUND', 'Không tìm thấy tổ chức của phiên hiện tại.');
   if (operation === 'getOrganization') return clone(org);
+  if (operation === 'getOrgMemberNames') {
+    return Object.fromEntries(snapshot.memberships
+      .filter((member) => member.orgId === org.id)
+      .map(({ userId }) => [userId, byId(snapshot.users, userId)?.displayName || 'Tài khoản demo']));
+  }
   if (operation === 'submitOrganization') {
     requireLender(session, ['LENDER_OWNER']);
     ensure(['DRAFT', 'REJECTED'].includes(org.status), 'CONFLICT', 'Tổ chức không ở trạng thái có thể gửi xác minh.');
@@ -368,7 +374,7 @@ function lenderOperation(snapshot, session, operation, input) {
   }
   if (operation === 'listApplications') {
     const query = normalizeText(input.q || '');
-    return snapshot.applications.filter((app) => app.orgId === org.id && (session.role !== 'LENDER_STAFF' || app.assigneeUserId === session.userId) && (!input.status || app.status === input.status) && (!query || normalizeText(app.id + ' ' + app.borrowerLabel).includes(query))).sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || a.id.localeCompare(b.id)).map(clone);
+    return snapshot.applications.filter((app) => app.orgId === org.id && (session.role !== 'LENDER_STAFF' || app.assigneeUserId === session.userId) && (!input.status || app.status === input.status) && (!query || normalizeText(app.id + ' ' + app.borrowerLabel).includes(query))).sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || a.id.localeCompare(b.id)).map((app) => ({ ...clone(app), packageName: byId(snapshot.packages, app.packageId)?.name }));
   }
   if (operation === 'getApplication') {
     const app = snapshot.applications.find((item) => item.id === input.id && item.orgId === org.id && (session.role !== 'LENDER_STAFF' || item.assigneeUserId === session.userId));
@@ -406,7 +412,7 @@ function adminOperation(snapshot, session, operation, input) {
 }
 function borrowerApplicationDto(snapshot, app) {
   const pkg = byId(snapshot.packages, app.packageId);
-  return { id: app.id, orgId: app.orgId, packageId: app.packageId, packageName: pkg?.name || 'Gói demo', borrowerUserId: app.borrowerUserId, borrowerLabel: app.borrowerLabel, requestedAmountVnd: app.requestedAmountVnd, termMonths: app.termMonths, termsSnapshot: clone(app.termsSnapshot), status: app.status, submittedAt: app.submittedAt };
+  return { id: app.id, orgId: app.orgId, organizationName: orgOf(snapshot, app.orgId)?.name || 'Tổ chức demo', packageId: app.packageId, packageName: pkg?.name || 'Gói demo', borrowerUserId: app.borrowerUserId, borrowerLabel: app.borrowerLabel, requestedAmountVnd: app.requestedAmountVnd, termMonths: app.termMonths, termsSnapshot: clone(app.termsSnapshot), status: app.status, submittedAt: app.submittedAt };
 }
 function validateApplicationRequest(input) {
   const errors = {};

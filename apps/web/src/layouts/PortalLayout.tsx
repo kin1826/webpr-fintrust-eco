@@ -19,7 +19,6 @@ import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { DemoDataBadge, RoleBadge } from '../components/StatusBadge';
 import { Button } from '../components/Button';
-import { DATA_SOURCE_MODE } from '../services/apiClient';
 
 interface NavItem {
   to: string;
@@ -314,19 +313,6 @@ export function PortalLayout({
         </header>
 
         <div className="ft-portal-content">
-          {DATA_SOURCE_MODE === 'PREVIEW_FIXTURE' && (
-            <div
-              className="ft-alert ft-alert-info"
-              style={{ marginBottom: 20 }}
-            >
-              <span style={{ fontSize: '0.875rem' }}>
-                <strong>Chế độ Preview Fixture cục bộ:</strong> Giao diện đang
-                hiển thị trên dữ liệu mẫu trong trình duyệt (lưu tạm theo tab)
-                trong lúc chờ checkpoint API P0 từ Codex.
-              </span>
-            </div>
-          )}
-
           <main id="portal-main">{children}</main>
         </div>
       </div>

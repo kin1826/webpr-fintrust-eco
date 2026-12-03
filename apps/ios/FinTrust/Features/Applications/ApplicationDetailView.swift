@@ -37,7 +37,7 @@ struct ApplicationDetailView: View {
                         Text(application.packageName)
                             .font(.title3.weight(.bold))
                             .foregroundStyle(BrandColors.navy)
-                        Text(application.organizationName)
+                        Text(application.organizationName ?? "Tổ chức demo")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

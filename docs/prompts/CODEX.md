@@ -8,7 +8,7 @@ Codex chuẩn bị đầu vào để hai Gemini tự phát triển Web và iOS. 
 |---|---|---|---|
 | 1 | Kiểm Git, Node/npm và Xcode, xác định API local và kiểm runtime Simulator nếu môi trường cho phép | Baseline và đúng worktree | Report môi trường kèm trở ngại liên quan hai Gemini |
 | 2 | Chuẩn hóa OpenAPI, envelope JSON, DTO, enum và fixture preview cho cả hai client | 1 và tài liệu contract | Có response mẫu cho session mỗi client, danh mục, hồ sơ, FHS, loading/empty/error scenario |
-| 3 | Dựng cấu hình root, workspace API/contracts, scripts `dev:api`, thiết lập dependency lock và health endpoint | 2 | API chạy local ở cổng 4000, smoke health và commit checkpoint để Web/iOS nối |
+| 3 | Dựng cấu hình root, workspace API/contracts, scripts `dev:api`, thiết lập dependency lock và health endpoint | 2 | API chạy local ở cổng 4010, smoke health và commit checkpoint để Web/iOS nối |
 | 4 | Làm fixture giả lập dùng chung, snapshot API và API phiên Web/iOS | 3 | Dữ liệu seed và account đủ cho các màn hình P0, scope lấy từ phiên |
 | 5 | Làm các endpoint tổ chức, tạo/công bố gói, Marketplace, estimator và audit | 4 | Kịch bản Admin duyệt → Lender công bố → cả hai client đọc gói qua cùng URL |
 | 6 | Làm endpoint Borrower gửi và theo dõi hồ sơ, Lender query cùng mã hồ sơ, xử lý thử lại qua requestId | 5 | Smoke một gói Web được dùng để nộp từ iOS, cách ly khác borrower và tổ chức |
