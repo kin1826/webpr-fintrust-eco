@@ -41,7 +41,7 @@ struct ApplicationConfirmationView: View {
     @ViewBuilder
     private var reviewStateView: some View {
         DemoDataBanner(
-            modeTitle: "Xác nhận trước khi gửi (Preview)",
+            modeTitle: "Xác nhận trước khi gửi",
             detail: "Khi nhấn gửi, nút thao tác được khóa để tránh gửi lặp và giữ nguyên requestId nếu cần thử lại."
         )
 
@@ -115,7 +115,7 @@ struct ApplicationConfirmationView: View {
                             Text("Gửi hồ sơ mẫu thành công")
                                 .font(.title3.weight(.bold))
                                 .foregroundStyle(BrandColors.navy)
-                            Text("Mã hồ sơ của bạn đã được ghi nhận trong danh sách Preview.")
+                            Text("Mã hồ sơ của bạn đã được ghi nhận.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -133,8 +133,8 @@ struct ApplicationConfirmationView: View {
             }
 
             DemoDataBanner(
-                modeTitle: "Lưu ý chế độ Preview",
-                detail: "Mã hồ sơ \(application.id) hiện đang lưu trong dữ liệu giả lập cục bộ. Khi có API P0, mã này sẽ được đồng bộ trực tiếp sang Lender Web."
+                modeTitle: "Tra cứu trên Lender Web",
+                detail: "Mã hồ sơ \(application.id) có thể được tra cứu trên Lender Web của tổ chức cho vay."
             )
 
             FinTrustPrimaryButton("Xem trong Hồ sơ của tôi", systemImage: "doc.text.fill") {

@@ -1,0 +1,11 @@
+{
+  "name": "@fintrust/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./types": "./src/types.ts",
+    "./openapi.yaml": "./openapi.yaml",
+    "./fixtures/*": "./fixtures/*"
+  }
+}

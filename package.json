@@ -1,0 +1,15 @@
+{
+  "name": "fintrust-demo",
+  "private": true,
+  "workspaces": [
+    "packages/contracts",
+    "services/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @fintrust/api",
+    "start:api": "npm run start -w @fintrust/api",
+    "smoke:api": "node scripts/smoke-api.mjs",
+    "dev:web": "npm run dev -w @fintrust/web"
+  }
+}

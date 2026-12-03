@@ -1,0 +1,129 @@
+import type {
+  DemoAccount,
+  Estimate,
+  LoanApplication,
+  Organization,
+  OrganizationAction,
+  PackageAction,
+  PackageInput,
+  PackageView,
+  PublicOrganization,
+  PublicPackage,
+  PublicQuery,
+  Result,
+  Session,
+} from '../types/contracts';
+
+const sessionKey = 'fintrust.demo.api.session';
+
+async function request<T>(
+  path: string,
+  { method = 'GET', body }: { method?: string; body?: object } = {},
+): Promise<Result<T>> {
+  const token = sessionStorage.getItem(sessionKey);
+  const headers = new Headers({ Accept: 'application/json' });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (body) headers.set('Content-Type', 'application/json');
+
+  try {
+    const response = await fetch(`/api/v1${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const result: Result<T> = await response.json();
+    if (response.status === 401 && sessionStorage.getItem(sessionKey) === token) {
+      sessionStorage.removeItem(sessionKey);
+    }
+    return result;
+  } catch {
+    return {
+      ok: false,
+      error: { code: 'STORAGE_ERROR', message: 'Không kết nối được API FinTrust. Hãy kiểm tra máy chủ demo và thử lại.' },
+    };
+  }
+}
+
+function operation<T>(area: 'lender' | 'admin', name: string, body = {}) {
+  return request<T>(`/${area}/${name}`, { method: 'POST', body });
+}
+
+function packageQuery(query?: PublicQuery) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  return params.size ? `?${params}` : '';
+}
+
+export const apiClient = {
+  auth: {
+    listAccounts: () => request<DemoAccount[]>('/demo/accounts?client=web'),
+    async getSession(): Promise<Result<Session | null>> {
+      if (!sessionStorage.getItem(sessionKey)) return { ok: true, data: null };
+      const result = await request<Session>('/demo/session');
+      if (!result.ok && result.error.code === 'UNAUTHENTICATED') return { ok: true, data: null };
+      return result;
+    },
+    async selectAccount(userId: string, orgId?: string | null): Promise<Result<Session>> {
+      const result = await request<{ token: string; session: Session }>('/demo/sessions', {
+        method: 'POST',
+        body: { client: 'web', userId, orgId },
+      });
+      if (!result.ok) return result;
+      sessionStorage.setItem(sessionKey, result.data.token);
+      return { ok: true, data: result.data.session };
+    },
+    async signOut(): Promise<Result<null>> {
+      if (sessionStorage.getItem(sessionKey)) {
+        const result = await request<null>('/demo/session', { method: 'DELETE' });
+        if (!result.ok && result.error.code !== 'UNAUTHENTICATED') return result;
+      }
+      sessionStorage.removeItem(sessionKey);
+      return { ok: true, data: null };
+    },
+  },
+  demo: {
+    async reset() {
+      const result = await request<null>('/demo/reset', { method: 'POST' });
+      if (result.ok) sessionStorage.removeItem(sessionKey);
+      return result;
+    },
+  },
+  public: {
+    listPackages: (query?: PublicQuery) => request<PublicPackage[]>(`/public/packages${packageQuery(query)}`),
+    getPackage: (id: string) => request<PublicPackage>(`/public/packages/${encodeURIComponent(id)}`),
+    listOrganizations: () => request<PublicOrganization[]>('/public/organizations'),
+    estimatePayment: ({ packageId, amountVnd, termMonths }: {
+      packageId: string;
+      amountVnd: number;
+      termMonths: number;
+    }) => request<Estimate>(`/public/packages/${encodeURIComponent(packageId)}/estimate`, {
+      method: 'POST',
+      body: { amountVnd, termMonths },
+    }),
+  },
+  lender: {
+    getOrganization: () => operation<Organization>('lender', 'getOrganization'),
+    submitOrganization: (input: { summary: string }) => operation<Organization>('lender', 'submitOrganization', input),
+    listPackages: () => operation<PackageView[]>('lender', 'listPackages'),
+    getPackage: (id: string) => operation<PackageView>('lender', 'getPackage', { id }),
+    createPackage: (input: PackageInput) => operation<PackageView>('lender', 'createPackage', input),
+    updatePackage: (id: string, input: PackageInput) => operation<PackageView>('lender', 'updatePackage', { id, ...input }),
+    changePackageStatus: (id: string, action: PackageAction) =>
+      operation<PackageView>('lender', 'changePackageStatus', { id, action }),
+    listApplications: (query?: { q?: string; status?: string }) =>
+      operation<LoanApplication[]>('lender', 'listApplications', {
+        q: query?.q,
+        status: query?.status === 'ALL' ? undefined : query?.status,
+      }),
+    getOrgMemberNames: () => operation<Record<string, string>>('lender', 'getOrgMemberNames'),
+  },
+  admin: {
+    listOrganizations: () => operation<Organization[]>('admin', 'listOrganizations'),
+    getOrganization: (id: string) => operation<Organization>('admin', 'getOrganization', { id }),
+    changeOrganizationStatus: (id: string, action: OrganizationAction) =>
+      operation<Organization>('admin', 'changeOrganizationStatus', { id, action }),
+    listPackagesSummary: () => operation<PackageView[]>('admin', 'listPackages'),
+  },
+};

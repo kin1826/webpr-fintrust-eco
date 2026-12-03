@@ -13,19 +13,24 @@ struct DemoAccountView: View {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 DemoDataBanner(
                     modeTitle: "Phiên Borrower giả lập",
-                    detail: "Chọn tài khoản người vay mẫu để xem hồ sơ cá nhân và nộp đơn vay thử nghiệm (dữ liệu preview cục bộ)."
+                    detail: "Chọn tài khoản người vay mẫu để xem hồ sơ cá nhân và nộp đơn vay thử nghiệm (dữ liệu giả lập)."
                 )
 
                 currentSessionSection
 
                 accountsSection
 
-                previewSimulationSection
+                if appState.isPreview { previewSimulationSection }
             }
             .padding(BrandSpacing.md)
         }
         .background(BrandColors.groupedBackground)
         .navigationTitle("Tài khoản demo")
+        .task(id: appState.selectedTab) {
+            if !appState.isPreview, appState.selectedTab == .account {
+                await appState.refreshAccounts()
+            }
+        }
         .refreshable {
             await appState.refreshAccounts()
         }
@@ -183,7 +188,7 @@ struct DemoAccountView: View {
                     }
                 }
 
-                Text(account.personaNote)
+                Text(account.personaNote ?? "Tài khoản người vay mô phỏng")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 

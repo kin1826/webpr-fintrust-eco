@@ -1,0 +1,208 @@
+openapi: 3.1.0
+info:
+  title: FinTrust Demo API
+  version: 1.0.0
+  description: Local mock API shared by the Web and iOS demo clients.
+servers:
+  - url: http://127.0.0.1:4010/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: API liveness and storage readiness
+      responses:
+        '200': { description: Healthy, content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } } }
+  /demo/accounts:
+    get:
+      security: []
+      summary: List selectable demo accounts for a client
+      parameters:
+        - { in: query, name: client, required: true, schema: { type: string, enum: [web, ios] } }
+      responses:
+        '200': { description: Account list, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /demo/sessions:
+    post:
+      security: []
+      summary: Select a demo account and issue a bearer token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [client, userId], properties: { client: { type: string, enum: [web, ios] }, userId: { type: string }, orgId: { type: string } } }
+      responses:
+        '201': { description: Selected session, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /demo/session:
+    get:
+      summary: Read current demo session
+      responses:
+        '200': { description: Session, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+    delete:
+      summary: End current demo session
+      responses:
+        '200': { description: Signed out, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /demo/reset:
+    post:
+      summary: Restore seed data and invalidate all sessions
+      responses:
+        '200': { description: Demo reset, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /public/packages:
+    get:
+      security: []
+      summary: Search public loan packages
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: amountVnd, schema: { type: integer } }
+        - { in: query, name: maxAnnualRateBps, schema: { type: integer } }
+        - { in: query, name: termMonths, schema: { type: integer } }
+        - { in: query, name: orgId, schema: { type: string } }
+        - { in: query, name: sort, schema: { type: string, enum: [NEWEST, RATE_ASC, AMOUNT_DESC] } }
+      responses:
+        '200': { description: Public packages, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /public/packages/{id}:
+    get:
+      security: []
+      summary: Read a currently public package
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Public package, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /public/packages/{id}/estimate:
+    post:
+      security: []
+      summary: Estimate a fixed monthly payment from package terms
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [amountVnd, termMonths], properties: { amountVnd: { type: integer }, termMonths: { type: integer } } }
+      responses:
+        '200': { description: Estimate, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /public/organizations:
+    get:
+      security: []
+      summary: List active organizations
+      responses:
+        '200': { description: Organizations, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /public/organizations/{id}:
+    get:
+      security: []
+      summary: Read an active organization
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Organization, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /lender/{operation}:
+    post:
+      summary: Call an allowlisted lender operation
+      parameters: [{ in: path, name: operation, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Operation result, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /admin/{operation}:
+    post:
+      summary: Call an allowlisted platform admin operation
+      parameters: [{ in: path, name: operation, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Operation result, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /borrower/assessment:
+    get:
+      summary: Read mock assessment for current borrower
+      responses:
+        '200': { description: Assessment or null, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /borrower/applications:
+    get:
+      summary: List current borrower's applications
+      responses:
+        '200': { description: Applications, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+    post:
+      summary: Submit an application idempotently
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [packageId, amountVnd, termMonths, requestId], properties: { packageId: { type: string }, amountVnd: { type: integer }, termMonths: { type: integer }, requestId: { type: string } } }
+      responses:
+        '201': { description: Submitted application, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /borrower/applications/{id}:
+    get:
+      summary: Read an application owned by current borrower
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Borrower-safe application DTO, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  schemas:
+    Result:
+      oneOf:
+        - { type: object, required: [ok, data], properties: { ok: { const: true }, data: {} } }
+        - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object, additionalProperties: { type: string } } } } } }
+    Session:
+      type: object
+      required: [userId, displayName, role, orgId]
+      properties:
+        userId: { type: string }
+        displayName: { type: string }
+        role: { type: string, enum: [LENDER_OWNER, LENDER_MANAGER, LENDER_STAFF, PLATFORM_ADMIN, BORROWER] }
+        orgId: { type: [string, 'null'] }
+    PackageTerms:
+      type: object
+      required: [minAmountVnd, maxAmountVnd, annualRateBps, minTermMonths, maxTermMonths, minFhs, repaymentMethod, conditions]
+      properties:
+        minAmountVnd: { type: integer, minimum: 1, maximum: 10000000000 }
+        maxAmountVnd: { type: integer, minimum: 1, maximum: 10000000000 }
+        annualRateBps: { type: integer, minimum: 0, maximum: 10000 }
+        minTermMonths: { type: integer, minimum: 1, maximum: 120 }
+        maxTermMonths: { type: integer, minimum: 1, maximum: 120 }
+        minFhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        repaymentMethod: { const: AMORTIZED_FIXED }
+        conditions: { type: array, items: { type: string } }
+    PublicOrganization:
+      type: object
+      required: [id, name, kind, summary]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [BANK, FINANCE_COMPANY] }
+        summary: { type: string }
+    PublicPackage:
+      type: object
+      required: [id, name, description, terms, publishedAt, expiresAt, organization]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        terms: { $ref: '#/components/schemas/PackageTerms' }
+        publishedAt: { type: string, format: date-time }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        organization: { $ref: '#/components/schemas/PublicOrganization' }
+    Estimate:
+      type: object
+      required: [monthlyVnd, totalInterestVnd, totalPaidVnd]
+      properties:
+        monthlyVnd: { type: integer }
+        totalInterestVnd: { type: integer }
+        totalPaidVnd: { type: integer }
+    BorrowerApplication:
+      type: object
+      required: [id, orgId, packageId, packageName, borrowerUserId, borrowerLabel, requestedAmountVnd, termMonths, termsSnapshot, status, submittedAt]
+      properties:
+        id: { type: string }
+        orgId: { type: string }
+        packageId: { type: string }
+        packageName: { type: string }
+        borrowerUserId: { type: string }
+        borrowerLabel: { type: string }
+        requestedAmountVnd: { type: integer }
+        termMonths: { type: integer }
+        termsSnapshot: { $ref: '#/components/schemas/PackageTerms' }
+        status: { type: string, enum: [SUBMITTED, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
+        submittedAt: { type: string, format: date-time }
+    Health:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { const: true }
+        data: { type: object, required: [status, service, storage], properties: { status: { const: 'ok' }, service: { const: 'fintrust-api' }, storage: { type: string, enum: [ready, memory] } } }
