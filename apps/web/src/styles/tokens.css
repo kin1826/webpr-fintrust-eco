@@ -1,0 +1,80 @@
+/* FinTrust Brand & Design System Tokens (synced with Gemini iOS) */
+:root {
+  /* Brand Colors */
+  --ft-navy: #0f172a;
+  --ft-navy-soft: #1e293b;
+  --ft-primary: #047857;
+  --ft-primary-hover: #065f46;
+  --ft-primary-active: #064e3b;
+  --ft-mint: #d1fae5;
+  --ft-mint-soft: #ecfdf5;
+
+  /* Surfaces & Neutrals */
+  --ft-bg: #f8fafc;
+  --ft-surface: #ffffff;
+  --ft-surface-muted: #f1f5f9;
+  --ft-border: #e2e8f0;
+  --ft-border-strong: #cbd5e1;
+
+  /* Typography Colors */
+  --ft-text: #0f172a;
+  --ft-text-secondary: #475569;
+  --ft-text-muted: #64748b;
+  --ft-text-on-primary: #ffffff;
+  --ft-text-on-navy: #f8fafc;
+
+  /* Semantic Status Colors */
+  --ft-success-text: #047857;
+  --ft-success-bg: #ecfdf5;
+  --ft-success-border: #a7f3d0;
+
+  --ft-warning-text: #b45309;
+  --ft-warning-bg: #fffbeb;
+  --ft-warning-border: #fde68a;
+
+  --ft-danger-text: #b91c1c;
+  --ft-danger-bg: #fef2f2;
+  --ft-danger-border: #fecaca;
+
+  --ft-info-text: #0369a1;
+  --ft-info-bg: #f0f9ff;
+  --ft-info-border: #bae6fd;
+
+  --ft-neutral-text: #334155;
+  --ft-neutral-bg: #f1f5f9;
+  --ft-neutral-border: #cbd5e1;
+
+  /* Typography */
+  --ft-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Spacing Scale (4/8/12/16/24/32/48 px) */
+  --ft-space-1: 4px;
+  --ft-space-2: 8px;
+  --ft-space-3: 12px;
+  --ft-space-4: 16px;
+  --ft-space-6: 24px;
+  --ft-space-8: 32px;
+  --ft-space-12: 48px;
+
+  /* Radius */
+  --ft-radius-sm: 8px;
+  --ft-radius-md: 10px;
+  --ft-radius-lg: 12px;
+  --ft-radius-pill: 9999px;
+
+  /* Shadows */
+  --ft-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --ft-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+  --ft-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08),
+    0 2px 4px rgba(15, 23, 42, 0.04);
+  --ft-shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+
+  /* Focus Ring */
+  --ft-focus-ring: 0 0 0 3px rgba(4, 120, 87, 0.28);
+
+  /* Layout */
+  --ft-container-max: 1200px;
+  --ft-sidebar-width: 264px;
+}
