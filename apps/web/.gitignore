@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.vite/
+coverage/
+package-lock.json
+*.tsbuildinfo
+*.local
