@@ -1,6 +1,8 @@
 import type {
   ApplicationStatus,
+  CheckOutcome,
   EffectivePackageStatus,
+  MockTransactionStatus,
   OrganizationKind,
   OrganizationStatus,
   SessionRole,
@@ -150,5 +152,27 @@ export function labelWorkProgress(progress: WorkProgress): string {
       return 'Đang xử lý';
     case 'NEEDS_MANAGER':
       return 'Cần quản lý xem';
+  }
+}
+
+export function labelCheckOutcome(outcome: CheckOutcome): string {
+  switch (outcome) {
+    case 'PASS':
+      return 'Đạt';
+    case 'FAIL':
+      return 'Chưa đạt';
+    case 'UNKNOWN':
+      return 'Thiếu / Chưa rõ';
+  }
+}
+
+export function labelTransactionStatus(status: MockTransactionStatus): string {
+  switch (status) {
+    case 'PENDING':
+      return 'Đang chờ (Mô phỏng)';
+    case 'CONFIRMED':
+      return 'Đã xác nhận (Mô phỏng)';
+    case 'FAILED':
+      return 'Thất bại (Mô phỏng)';
   }
 }
