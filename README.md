@@ -1,14 +1,14 @@
-# FinTrust Web Prototype v0.1
+# FinTrust Prototype v0.1
 
-FinTrust là nền tảng kết nối khách tìm gói vay với tổ chức cho vay. Bản demo nằm trong một web app với Public Website, Lender Portal và Admin Portal, cùng dùng dữ liệu giả lập.
+FinTrust là nền tảng kết nối khách tìm gói vay với tổ chức cho vay. Bản demo gồm Web cho khách, Lender và Admin, cùng app iOS riêng cho người vay. Hai ứng dụng nằm chung repo và truy cập dữ liệu giả lập qua cùng API HTTP.
 
-**Trạng thái ngày 03/12/2026** — Bản kế hoạch chờ duyệt. Chưa triển khai app hoặc khởi chạy các phiên Gemini và Codex.
+**Trạng thái ngày 03/12/2026** — Bản kế hoạch chờ duyệt. Chưa triển khai Web, iOS hoặc API hoặc khởi chạy các phiên Gemini và Codex.
 
 | Tài liệu | Nội dung |
 |---|---|
 | [Sản phẩm và phạm vi](docs/01-PRODUCT-SCOPE.md) | Mục tiêu, vai trò, luồng và quyết định mở |
 | [Màn hình và UX](docs/02-SCREENS-UX.md) | Sitemap, tương tác và tiêu chí giao diện |
-| [Kiến trúc](docs/03-ARCHITECTURE.md) | Cấu trúc ứng dụng, xác thực giả lập và lưu trữ |
+| [Kiến trúc](docs/03-ARCHITECTURE.md) | Cấu trúc monorepo, Xcode và API dùng chung |
 | [Hợp đồng dữ liệu](docs/04-DATA-CONTRACT.md) | Schema, service, quyền, validation và seed |
 | [Kế hoạch và phân công](docs/05-DELIVERY-PLAN.md) | Giai đoạn, phụ thuộc, quyền sửa và nghiệm thu |
 | [Git và worktree](docs/06-GIT-WORKFLOW.md) | Vị trí, nhánh, đồng bộ và trình tự tích hợp |

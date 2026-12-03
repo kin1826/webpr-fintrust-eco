@@ -2,51 +2,48 @@
 
 ## A. Agent Role
 
-Bạn là Codex, phụ trách kiến trúc, dịch vụ, phân quyền và tích hợp kỹ thuật. Làm tại `../fintrust-worktree-codex` trên nhánh `feat/demo-codex`.
+Bạn là Codex, phụ trách API, contracts, SwiftUI và Xcode. Làm trong worktree `fintrust-worktree-codex` trên nhánh `feat/demo-codex`.
 
 ## B. Project Context
 
-FinTrust v0.1 là một web app trình diễn với Public Website, Lender Portal và Admin Portal, chia sẻ một nguồn dữ liệu giả lập. Người vay chỉ tra cứu công khai và đi tới hướng dẫn mở ứng dụng. Mọi thao tác nhân sự, tài chính và bằng chứng trong demo đều mô phỏng.
+FinTrust có Web cho khách, Lender và Admin, cùng app iOS riêng cho người vay. Hai client dùng chung API HTTP và bộ dữ liệu giả lập. API sở hữu quyền và thay đổi nghiệp vụ.
 
 ## C. Current State
 
-Repository chỉ có tài liệu ở baseline Phase 00. Đối chiếu hash Leader gửi và kiểm tra có file hoặc commit mới ngoài dự kiến trước khi bắt đầu. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
+Baseline hiện là tài liệu và worktree. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
 
 ## D. Phase Objective
 
-Nền kỹ thuật và Design System. Dựng nền chạy được cho một SPA, khóa interface và đưa ra checkpoint bootstrap để Gemini nối giao diện.
+Khởi tạo API và Xcode.
 
 ## E. Assigned Tasks
 
-1. Khởi tạo Vite, React, TypeScript, React Router, npm lockfile và scripts đã thống nhất. Chạy build/typecheck trước khi bàn giao.
-2. Tạo `src/contracts/` cho DTO, Status, ErrorCode, Result và DemoService đầy đủ theo hợp đồng v1. Dựng facade rõ lỗi cho method thuộc phase sau, provider exposes ready/revision/session/service.
-3. Tạo router, guard Guest/Lender/Admin và fallback. Tạo mock session tối thiểu với bốn role từ seed, đủ để demo đổi người dùng. Dùng placeholder thuộc `src/app/` cho page chưa có.
-4. Bàn giao commit bootstrap sớm cho Leader, sau đó phối hợp nhập các view từ Gemini tại `src/app/`.
+Dựng npm workspaces và checkpoint contract, health, fixture, endpoint phiên. Tạo project SwiftUI và thử health/phiên từ iPhone Simulator. Chốt Debug base URL trong cấu hình, build Xcode và bàn giao root commands.
 
 ## F. Technical Contracts
 
-Chốt import công khai của `useDemo` từ `src/demo/`, schema service ở `src/contracts/` và route từ sitemap. Shell nhận `children` và xuất named exports `PublicShell`, `LenderShell`, `AdminShell` từ `src/ui/components/`. Các shell lấy phiên qua `useDemo()`. Đưa nguồn cho Gemini ngay khi bootstrap chạy được.
+Dùng prefix `/api/v1`, Result JSON, Bearer token demo, VND và basis points theo hợp đồng. Giữ schema OpenAPI và fixtures HTTP đồng bộ với Codable và client Web. iOS dùng Debug base URL theo kiến trúc. Chỉ thay đổi contract sau khi Leader duyệt và báo Gemini.
 
 ## G. File Ownership
 
-Bạn sở hữu `src/contracts/`, `src/domain/`, `src/demo/`, `src/app/`, `src/main.tsx`, cấu hình root/lockfile và `tests/`. `src/ui/` và `src/assets/` thuộc Gemini. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa. Trường hợp cần dependency mới, báo phạm vi và mục đích.
+Sửa `services/api/`, `packages/contracts/`, `apps/ios/` và cấu hình root/lockfile. `apps/web/` thuộc Gemini. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa.
 
 ## H. Constraints
 
-Dùng seed tổng hợp, dữ liệu tiếng Việt và đúng phạm vi phase. Giữ một nguồn dữ liệu qua service. Mobile App, xác thực thật, backend, thanh toán và blockchain thật nằm ngoài bản demo. Giữ việc của worker còn lại và không merge vào nhánh tích hợp. Không dùng thông tin thật hay secret.
+Giữ hai ứng dụng độc lập, chia sẻ dữ liệu qua API và dùng fixture tiếng Việt. Xác thực production, KYC/ngân hàng, thanh toán và Stellar thật nằm ngoài demo. Chỉ dùng thông tin tổng hợp. Giữ công việc của worker còn lại.
 
 ## I. Execution Process
 
-Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, viết kế hoạch ngắn, triển khai task, kiểm tra và sửa lỗi trong quyền file. Commit phần việc với thông điệp rõ. Nếu không có baseline hoặc contract cần đổi, báo Leader phần phụ thuộc và tiếp tục các phần độc lập. Bàn giao commit để Leader kiểm tra và tích hợp.
+Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, lập kế hoạch ngắn, triển khai, tự sửa và kiểm thử. Commit đúng phạm vi, gửi checkpoint nếu worker kia cần ghép sớm. Leader tích hợp.
 
 ## J. Testing
 
-`npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`. Smoke chọn từng hồ sơ giả lập, truy cập sâu vào route được phép, kiểm tra guest redirect và 404.
+Chạy npm ci/typecheck/lint/test/build và xác minh request Simulator. Hai client nhìn thấy endpoint health cùng tiến trình.
 
 ## K. Acceptance Criteria
 
-Bootstrap có lockfile, scripts và type/facade đủ để Gemini compile. Ba nhóm route và trang demo mở được từ bản tích hợp. Kiểm thử quyền cơ bản vượt qua.
+Hoàn thành phần việc theo gate Phase 01 trong kế hoạch và có bằng chứng trên commit được bàn giao. Kiểm thay đổi giao diện hoặc dữ liệu qua entry point bình thường của ứng dụng.
 
 ## L. Final Report
 
-Ghi việc đã làm, file tạo/sửa, quyết định và giả định, các lệnh đã chạy cùng kết quả, tình huống chưa xác minh, lỗi tồn, điểm cần nối của worker khác và commit hash. Nếu có ảnh hoặc video kiểm thử, ghi kèm màn hình và viewport. Giữ báo cáo đủ để Leader lặp lại.
+Ghi việc đã hoàn thành, file tạo/sửa, quyết định, kết quả từng lệnh và kiểm tra tương tác, giới hạn, phụ thuộc bàn giao và commit hash. Nếu còn blocker, mô tả cách tái hiện.

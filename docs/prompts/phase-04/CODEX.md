@@ -2,50 +2,48 @@
 
 ## A. Agent Role
 
-Bạn là Codex, phụ trách kiến trúc, dịch vụ, phân quyền và tích hợp kỹ thuật. Làm tại `../fintrust-worktree-codex` trên nhánh `feat/demo-codex`.
+Bạn là Codex, phụ trách API, contracts, SwiftUI và Xcode. Làm trong worktree `fintrust-worktree-codex` trên nhánh `feat/demo-codex`.
 
 ## B. Project Context
 
-FinTrust v0.1 là một web app trình diễn với Public Website, Lender Portal và Admin Portal, chia sẻ một nguồn dữ liệu giả lập. Người vay chỉ tra cứu công khai và đi tới hướng dẫn mở ứng dụng. Mọi thao tác nhân sự, tài chính và bằng chứng trong demo đều mô phỏng.
+FinTrust có Web cho khách, Lender và Admin, cùng app iOS riêng cho người vay. Hai client dùng chung API HTTP và bộ dữ liệu giả lập. API sở hữu quyền và thay đổi nghiệp vụ.
 
 ## C. Current State
 
-P0/P1 đã tích hợp. Nhận commit Phase 03, danh sách lỗi cần tái kiểm tra và bằng chứng trước khi sửa. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
+Nhận hash và báo cáo nghiệm thu từ Leader, đối chiếu trạng thái trên commit tích hợp trước khi bắt đầu. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
 
 ## D. Phase Objective
 
-Nghiệm thu và chạy thử demo. Xác minh bản demo từ install sạch và hoàn thiện hồi quy trọng yếu.
+Nghiệm thu API/iOS.
 
 ## E. Assigned Tasks
 
-1. Kiểm npm ci, chạy typecheck/lint/unit/build. Thêm Playwright và lệnh test:e2e cho các luồng có rủi ro đã chọn trong test plan.
-2. Tự động hóa luồng duyệt → publish → Public, reload/reset và chặn Staff/cross-org. Giữ test dựa vào seed và đi qua giao diện hoặc service đúng mức.
-3. Sửa lỗi logic, storage, RBAC trong phạm vi sở hữu. Lặp test sau merge UI và ghi commit đã xác minh.
+Chạy install sạch, test API, build và chạy iPhone Simulator. Kiểm lưu dữ liệu, reset, scope, chống gửi trùng và thử dừng/bật API. Ghi lệnh Xcode đã chạy và phiên bản công cụ thực tế.
 
 ## F. Technical Contracts
 
-Giữ hợp đồng v1. Nếu cần test locator mới, trao đổi với Gemini bằng tên label/role trước. Cấu hình test và lockfile thuộc Codex.
+Dùng prefix `/api/v1`, Result JSON, Bearer token demo, VND và basis points theo hợp đồng. Giữ schema OpenAPI và fixtures HTTP đồng bộ với Codable và client Web. iOS dùng Debug base URL theo kiến trúc. Chỉ thay đổi contract sau khi Leader duyệt và báo Gemini.
 
 ## G. File Ownership
 
-Bạn sở hữu `src/contracts/`, `src/domain/`, `src/demo/`, `src/app/`, `src/main.tsx`, cấu hình root/lockfile và `tests/`. `src/ui/` và `src/assets/` thuộc Gemini. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa. Trường hợp cần dependency mới, báo phạm vi và mục đích.
+Sửa `services/api/`, `packages/contracts/`, `apps/ios/` và cấu hình root/lockfile. `apps/web/` thuộc Gemini. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa.
 
 ## H. Constraints
 
-Dùng seed tổng hợp, dữ liệu tiếng Việt và đúng phạm vi phase. Giữ một nguồn dữ liệu qua service. Mobile App, xác thực thật, backend, thanh toán và blockchain thật nằm ngoài bản demo. Giữ việc của worker còn lại và không merge vào nhánh tích hợp. Không dùng thông tin thật hay secret.
+Giữ hai ứng dụng độc lập, chia sẻ dữ liệu qua API và dùng fixture tiếng Việt. Xác thực production, KYC/ngân hàng, thanh toán và Stellar thật nằm ngoài demo. Chỉ dùng thông tin tổng hợp. Giữ công việc của worker còn lại.
 
 ## I. Execution Process
 
-Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, viết kế hoạch ngắn, triển khai task, kiểm tra và sửa lỗi trong quyền file. Commit phần việc với thông điệp rõ. Nếu không có baseline hoặc contract cần đổi, báo Leader phần phụ thuộc và tiếp tục các phần độc lập. Bàn giao commit để Leader kiểm tra và tích hợp.
+Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, lập kế hoạch ngắn, triển khai, tự sửa và kiểm thử. Commit đúng phạm vi, gửi checkpoint nếu worker kia cần ghép sớm. Leader tích hợp.
 
 ## J. Testing
 
-Chạy tất cả scripts chung và test:e2e. Ghi kết quả từng hành trình, lần chạy sạch và trạng thái khi reload/reset.
+T19–T21 qua với API thật của demo. Handoff ghi commit, kết quả tests, Simulator và bước lặp.
 
 ## K. Acceptance Criteria
 
-Full gate qua ở commit tích hợp hoặc có blocker tái hiện cụ thể. Hai kịch bản quyền và công bố được tự động hóa theo phạm vi tối thiểu.
+Hoàn thành phần việc theo gate Phase 04 trong kế hoạch và có bằng chứng trên commit được bàn giao. Kiểm thay đổi giao diện hoặc dữ liệu qua entry point bình thường của ứng dụng.
 
 ## L. Final Report
 
-Ghi việc đã làm, file tạo/sửa, quyết định và giả định, các lệnh đã chạy cùng kết quả, tình huống chưa xác minh, lỗi tồn, điểm cần nối của worker khác và commit hash. Nếu có ảnh hoặc video kiểm thử, ghi kèm màn hình và viewport. Giữ báo cáo đủ để Leader lặp lại.
+Ghi việc đã hoàn thành, file tạo/sửa, quyết định, kết quả từng lệnh và kiểm tra tương tác, giới hạn, phụ thuộc bàn giao và commit hash. Nếu còn blocker, mô tả cách tái hiện.

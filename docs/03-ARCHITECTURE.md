@@ -1,35 +1,28 @@
 # Kiến trúc
 
-Repository bắt đầu trống. Sau duyệt, khởi tạo một SPA với Vite, React, TypeScript và React Router. Dùng CSS tokens/component styles và npm. Vitest dùng cho logic, Playwright dùng cho các hành trình chính ở giai đoạn nghiệm thu. Chốt phiên bản trong commit nền và lockfile khi khởi tạo. Một SPA phù hợp với demo chạy cùng origin, dữ liệu nằm trong trình duyệt, build tĩnh. Khi triển khai trên static host cần cấu hình SPA fallback về `index.html` để mở sâu hoặc tải lại route trực tiếp. Môi trường trình diễn mặc định chạy local.
+FinTrust dùng một monorepo. Web và iOS chạy độc lập và giao tiếp qua cùng hợp đồng JSON của API. Mỗi client có UI, trạng thái và build riêng. API sở hữu fixture, quyền, quy tắc và dữ liệu thay đổi trong demo.
 
 ```mermaid
 flowchart LR
-  Public[Public Website] --> Router[Router và UI]
-  Lender[Lender Portal] --> Router
-  Admin[Admin Portal] --> Router
-  Router --> Hooks[Provider và hooks]
-  Hooks --> Service[DemoService]
-  Service --> Rules[Quyền, validation và nghiệp vụ]
-  Service --> Store[Store trong trình duyệt]
-  Seed[Dữ liệu giả lập] --> Store
-  Store <--> Storage[localStorage]
+  Web[Web React] -->|HTTP JSON| Api[Mock API]
+  Ios[iOS SwiftUI] -->|HTTP JSON| Api
+  Api --> Rules[Xác thực demo và nghiệp vụ]
+  Rules --> Store[Snapshot JSON cục bộ]
+  Seed[Dữ liệu tổng hợp] --> Store
 ```
 
-## Cấu trúc dự kiến
-
-| Vị trí | Trách nhiệm |
+| Vị trí dự kiến | Trách nhiệm |
 |---|---|
-| `src/main.tsx`, `src/app/`, `src/demo/` | Bootstrap, route mapping, guard, provider và service |
-| `src/contracts/` | Types, DTO, cấu trúc lỗi, API của mock service |
-| `src/domain/` | Chính sách quyền, hiển thị công khai, validation, máy tính khoản trả |
-| `src/ui/pages/`, `src/ui/components/`, `src/ui/styles/` | Màn hình, layout, Design System |
-| `src/assets/` | Asset được phép dùng trong UI |
-| `tests/unit/`, `tests/e2e/` | Kiểm thử logic và kịch bản |
-| `docs/` | Nguồn điều phối và hợp đồng, Leader sở hữu |
+| `apps/web/` | Web Vite, React, TypeScript, React Router. Public, Lender và Admin |
+| `apps/ios/FinTrust.xcodeproj` | App người vay với SwiftUI và URLSession. Scheme dự kiến `FinTrust` |
+| `services/api/` | Mock API Node.js/TypeScript, quyền theo phiên, fixture, file lưu snapshot. Vitest cho logic và API |
+| `packages/contracts/` | Hợp đồng JSON dùng chung. Phase 01 tạo OpenAPI, example response và type TypeScript cần thiết. Swift dùng Codable theo cùng schema |
+| `docs/` | Tài liệu và prompt của Leader |
+| `package.json` và lockfile ở root | npm workspaces cho Web, API và contracts. iOS build bằng Xcode |
 
-## Trạng thái dữ liệu và route
+## Chạy demo sau khi triển khai
 
-- `DemoProvider` mở một store trên client. `useDemo()` trả về `ready`, `revision`, `session`, `service`. Page query theo `revision` và render các trạng thái. Thiết lập filter, modal và compare tray dùng UI state, bộ lọc tìm kiếm có thể lưu qua URL.
-- Mock service dùng Promise và cùng kiểu kết quả cho query/mutation. Auth giả lập chọn một ID tài khoản seed, tra năng lực từ membership hiện tại ở mỗi lệnh. Guard trang và action UX dùng thông tin quyền từ service. Service kiểm tra lại vai trò, membership, tài nguyên và phạm vi tổ chức trước khi đọc hoặc ghi. Frontend demo có dữ liệu seed trong bundle, môi trường thật cần kiểm tra ở Backend.
-- Khóa lưu trữ `fintrust.demo.v1` chứa schemaVersion, revision, session và dữ liệu được phép lưu. Một mutation tạo snapshot mới, ghi thành công rồi mới phát revision. Nếu lưu lỗi, trả về `STORAGE_ERROR` và giữ snapshot trước. Snapshot hỏng hoặc sai schema đưa về dữ liệu seed với thông báo khôi phục. Reset phục hồi seed, xóa phiên và lựa chọn UI, quay về `/demo`. Trình diễn chuẩn dùng một tab. Nếu có tab thứ hai, listener chỉ đồng bộ bản đã được lưu, môi trường demo không bảo đảm hai thao tác ghi đồng thời giữa các tab.
-- Public query lấy DTO từ một hàm kiểm tra gói công khai. Route, Featured, Marketplace, compare và danh bạ dùng chung quy tắc. Sau khi tích hợp Backend, thay adapter của service và giữ DTO phù hợp, auth và quyền thực thi ở server.
+- Dự kiến `npm ci`, `npm run dev:api` trên cổng 4000 và `npm run dev:web` trên cổng 5173. Web gọi đường dẫn tương đối `/api/v1` qua Vite proxy. Nếu build tĩnh, cấu hình fallback của client về `index.html` và proxy riêng cho API.
+- Mở `apps/ios/FinTrust.xcodeproj`, chọn scheme `FinTrust` và iPhone Simulator, nhấn Run. Simulator chạy trên cùng Mac gọi base URL mặc định `http://127.0.0.1:4000/api/v1` qua cấu hình Debug cục bộ. Codex xác minh cấu hình truy cập HTTP trong Debug với công cụ Xcode thực tế. Thiết bị iPhone vật lý và phát hành App Store thuộc bước sau.
+- Web và iOS giữ token demo riêng. API trả session từ token và tra quyền hiện hành cho từng request. Web giữ token theo tab, iOS giữ token trong bộ nhớ phiên demo. API xử lý cấp quyền, kiểm tra scope và lỗi chuẩn. Cả hai client làm mới từ API khi quay lại màn hình hoặc có thao tác cập nhật.
+- Lưu snapshot JSON có schemaVersion và revision tại thư mục runtime được gitignore. Xếp hàng thao tác ghi trên một tiến trình API và thay file atomically, sau đó mới trả thành công. Snapshot hỏng phục hồi seed có ghi log. Reset do Admin xác nhận, phục hồi seed và vô hiệu hóa token cũ, hai client xử lý hết phiên bằng cách quay lại màn hình chọn tài khoản.

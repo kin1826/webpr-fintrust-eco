@@ -2,51 +2,48 @@
 
 ## A. Agent Role
 
-Bạn là Gemini, phụ trách UX/UI, Design System, nội dung giao diện và responsive. Làm tại `../fintrust-worktree-gemini` trên nhánh `feat/demo-gemini`.
+Bạn là Gemini, phụ trách Web, UX/UI, React, route và kết nối API. Làm trong worktree `fintrust-worktree-gemini` trên nhánh `feat/demo-gemini`.
 
 ## B. Project Context
 
-FinTrust v0.1 là một web app trình diễn với Public Website, Lender Portal và Admin Portal, chia sẻ một nguồn dữ liệu giả lập. Người vay chỉ tra cứu công khai và đi tới hướng dẫn mở ứng dụng. Mọi thao tác nhân sự, tài chính và bằng chứng trong demo đều mô phỏng.
+FinTrust có Web cho khách, Lender và Admin, cùng app iOS riêng cho người vay. Hai client dùng chung API HTTP và bộ dữ liệu giả lập. API sở hữu quyền và thay đổi nghiệp vụ.
 
 ## C. Current State
 
-Repository chỉ có tài liệu ở baseline Phase 00. Đối chiếu hash Leader gửi và kiểm tra có file hoặc commit mới ngoài dự kiến trước khi bắt đầu. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
+Baseline hiện là tài liệu và worktree. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
 
 ## D. Phase Objective
 
-Nền kỹ thuật và Design System. Thiết kế và triển khai bộ giao diện nền nhất quán cho cả ba không gian.
+Khởi tạo Web và Design System.
 
 ## E. Assigned Tasks
 
-1. Trong lúc Codex bootstrap, viết CSS tokens, typography, Button, Field, StatusBadge, FeedbackState và Dialog trong cây UI sở hữu.
-2. Thiết kế ba shell có điều hướng, nhãn demo và vai trò hiện tại. Dùng shell cho desktop và menu gọn trên màn hình nhỏ.
-3. Sau checkpoint bootstrap, nối trang chọn tài khoản/đăng xuất qua auth mock. Bàn giao named exports của Shell và trang để Codex nối routes.
-4. Thiết kế chuẩn loading/empty/error, trạng thái field lỗi và focus tương tác.
+Dựng Vite, React Router, ba shell, tokens, trạng thái chung, route guard và trang chọn phiên. Kết nối Vite proxy và fetch client vào checkpoint API của Codex. Phối hợp sửa lockfile qua Codex.
 
 ## F. Technical Contracts
 
-Named exports `PublicShell`, `LenderShell`, `AdminShell` từ `src/ui/components/`, prop `children`. Phiên đọc từ `useDemo()` ở `src/demo/`. Trang chọn phiên dùng `auth.listAccounts/selectAccount/signOut` và render Result.
+Dùng prefix `/api/v1`, Result JSON, Bearer token demo, VND và basis points theo hợp đồng. Web dùng relative URL và proxy. Route Web theo sitemap, bắt và hiển thị lỗi server, không tính lại quyền trong UI.
 
 ## G. File Ownership
 
-Bạn sở hữu `src/ui/` và `src/assets/`. Cấu hình, router, types, service, store và tests tự động thuộc Codex. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa. Trường hợp cần dependency mới, báo phạm vi và mục đích.
+Sửa `apps/web/`. `services/api/`, `packages/contracts/`, `apps/ios/` và cấu hình root/lockfile thuộc Codex. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa.
 
 ## H. Constraints
 
-Dùng seed tổng hợp, dữ liệu tiếng Việt và đúng phạm vi phase. Giữ một nguồn dữ liệu qua service. Mobile App, xác thực thật, backend, thanh toán và blockchain thật nằm ngoài bản demo. Giữ việc của worker còn lại và không merge vào nhánh tích hợp. Không dùng thông tin thật hay secret.
+Giữ hai ứng dụng độc lập, chia sẻ dữ liệu qua API và dùng fixture tiếng Việt. Xác thực production, KYC/ngân hàng, thanh toán và Stellar thật nằm ngoài demo. Chỉ dùng thông tin tổng hợp. Giữ công việc của worker còn lại.
 
 ## I. Execution Process
 
-Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, viết kế hoạch ngắn, triển khai task, kiểm tra và sửa lỗi trong quyền file. Commit phần việc với thông điệp rõ. Nếu không có baseline hoặc contract cần đổi, báo Leader phần phụ thuộc và tiếp tục các phần độc lập. Bàn giao commit để Leader kiểm tra và tích hợp.
+Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, lập kế hoạch ngắn, triển khai, tự sửa và kiểm thử. Commit đúng phạm vi, gửi checkpoint nếu worker kia cần ghép sớm. Leader tích hợp.
 
 ## J. Testing
 
-Chạy typecheck và build sau bootstrap. Kiểm thử trang mẫu ở 390/768/1440 px, dùng Tab/Escape, kiểm tra menu mobile và trạng thái nút.
+Build Web và kiểm phiên Guest/Owner/Manager/Staff/Admin. Kiểm 390/768/1440 px và thao tác bàn phím.
 
 ## K. Acceptance Criteria
 
-Ba shell dùng chung bộ token, hiển thị được tiếng Việt và vai trò đang hoạt động. Điều hướng và dialog hoạt động bằng bàn phím. Báo tên export và ảnh ba viewport.
+Hoàn thành phần việc theo gate Phase 01 trong kế hoạch và có bằng chứng trên commit được bàn giao. Kiểm thay đổi giao diện hoặc dữ liệu qua entry point bình thường của ứng dụng.
 
 ## L. Final Report
 
-Ghi việc đã làm, file tạo/sửa, quyết định và giả định, các lệnh đã chạy cùng kết quả, tình huống chưa xác minh, lỗi tồn, điểm cần nối của worker khác và commit hash. Nếu có ảnh hoặc video kiểm thử, ghi kèm màn hình và viewport. Giữ báo cáo đủ để Leader lặp lại.
+Ghi việc đã hoàn thành, file tạo/sửa, quyết định, kết quả từng lệnh và kiểm tra tương tác, giới hạn, phụ thuộc bàn giao và commit hash. Nếu còn blocker, mô tả cách tái hiện.

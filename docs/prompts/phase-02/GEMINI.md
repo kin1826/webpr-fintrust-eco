@@ -2,51 +2,48 @@
 
 ## A. Agent Role
 
-Bạn là Gemini, phụ trách UX/UI, Design System, nội dung giao diện và responsive. Làm tại `../fintrust-worktree-gemini` trên nhánh `feat/demo-gemini`.
+Bạn là Gemini, phụ trách Web, UX/UI, React, route và kết nối API. Làm trong worktree `fintrust-worktree-gemini` trên nhánh `feat/demo-gemini`.
 
 ## B. Project Context
 
-FinTrust v0.1 là một web app trình diễn với Public Website, Lender Portal và Admin Portal, chia sẻ một nguồn dữ liệu giả lập. Người vay chỉ tra cứu công khai và đi tới hướng dẫn mở ứng dụng. Mọi thao tác nhân sự, tài chính và bằng chứng trong demo đều mô phỏng.
+FinTrust có Web cho khách, Lender và Admin, cùng app iOS riêng cho người vay. Hai client dùng chung API HTTP và bộ dữ liệu giả lập. API sở hữu quyền và thay đổi nghiệp vụ.
 
 ## C. Current State
 
-Phase 01 phải có hash tích hợp, provider, scripts và báo cáo nghiệm thu. Kiểm tra API stub trong facade và UI shell trước khi nối. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
+Nhận hash và báo cáo nghiệm thu từ Leader, đối chiếu trạng thái trên commit tích hợp trước khi bắt đầu. Đọc `README.md`, `docs/02-SCREENS-UX.md`, `docs/03-ARCHITECTURE.md`, `docs/04-DATA-CONTRACT.md`, `docs/05-DELIVERY-PLAN.md`, `docs/06-GIT-WORKFLOW.md` và `docs/07-TEST-AND-DEMO.md`.
 
 ## D. Phase Objective
 
-Luồng chính duyệt tổ chức, công bố và Marketplace. Dựng các trang P0 đủ để trình diễn trọn luồng qua ba không gian.
+Màn hình Web P0.
 
 ## E. Assigned Tasks
 
-1. Làm Home, Marketplace, detail, estimator và app-guide. Ít nhất có search, bộ lọc, sort và link từ gói về tổ chức khi trang tương ứng đã sẵn sàng.
-2. Làm Lender dashboard, hồ sơ tổ chức, danh sách gói, form thêm/sửa và nhóm hành động theo trạng thái. Thêm xác nhận cho đóng gói.
-3. Làm Admin dashboard, hàng đợi và detail xác minh với hành động duyệt/từ chối/khóa/mở lại.
-4. Nối reset có xác nhận. Giữ UI form khi service lỗi, phân biệt empty và lỗi. Chuyển ngữ cảnh gói qua app-guide.
+Làm Home, Marketplace, chi tiết/estimator, app-guide, Lender dashboard, xác minh, package CRUD, Admin duyệt/khóa và reset. Thêm danh sách hồ sơ P0 để nhận hồ sơ vừa gửi từ iOS. Làm rõ lỗi mất API và quyền.
 
 ## F. Technical Contracts
 
-Dùng `useDemo` và DTO Public, tổ chức, gói. Format vi-VN, nhập lãi suất hiển thị theo %/năm và chuyển sang bps ở biên form. Tra route trong sitemap. Trong khi chờ checkpoint chỉ dùng props để dựng trạng thái UI.
+Dùng prefix `/api/v1`, Result JSON, Bearer token demo, VND và basis points theo hợp đồng. Web dùng relative URL và proxy. Route Web theo sitemap, bắt và hiển thị lỗi server, không tính lại quyền trong UI.
 
 ## G. File Ownership
 
-Bạn sở hữu `src/ui/` và `src/assets/`. Cấu hình, router, types, service, store và tests tự động thuộc Codex. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa. Trường hợp cần dependency mới, báo phạm vi và mục đích.
+Sửa `apps/web/`. `services/api/`, `packages/contracts/`, `apps/ios/` và cấu hình root/lockfile thuộc Codex. Tài liệu thuộc Leader. Đề xuất thay đổi hợp đồng qua Leader kèm method, lý do và ảnh hưởng trước khi sửa.
 
 ## H. Constraints
 
-Dùng seed tổng hợp, dữ liệu tiếng Việt và đúng phạm vi phase. Giữ một nguồn dữ liệu qua service. Mobile App, xác thực thật, backend, thanh toán và blockchain thật nằm ngoài bản demo. Giữ việc của worker còn lại và không merge vào nhánh tích hợp. Không dùng thông tin thật hay secret.
+Giữ hai ứng dụng độc lập, chia sẻ dữ liệu qua API và dùng fixture tiếng Việt. Xác thực production, KYC/ngân hàng, thanh toán và Stellar thật nằm ngoài demo. Chỉ dùng thông tin tổng hợp. Giữ công việc của worker còn lại.
 
 ## I. Execution Process
 
-Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, viết kế hoạch ngắn, triển khai task, kiểm tra và sửa lỗi trong quyền file. Commit phần việc với thông điệp rõ. Nếu không có baseline hoặc contract cần đổi, báo Leader phần phụ thuộc và tiếp tục các phần độc lập. Bàn giao commit để Leader kiểm tra và tích hợp.
+Kiểm tra `git status --short --branch`, `git rev-parse --show-toplevel` và `git rev-parse HEAD`. Đối chiếu baseline, lập kế hoạch ngắn, triển khai, tự sửa và kiểm thử. Commit đúng phạm vi, gửi checkpoint nếu worker kia cần ghép sớm. Leader tích hợp.
 
 ## J. Testing
 
-Chạy build/typecheck, kiểm tra T02–T04, T06–T10 và T15/T17 trên bản đã nối; kiểm tra 390/768/1440 px, thông báo validation và menu.
+Kiểm T01–T10, T15, T17–T20 ở Web. Kịch bản A qua đủ Web → iOS → Web mà không sao chép dữ liệu.
 
 ## K. Acceptance Criteria
 
-Kịch bản A chạy được với dịch vụ thật trong prototype. CTA mở hướng dẫn, trạng thái bị chặn rõ ràng, URL công khai phản ánh ngay thay đổi đã lưu.
+Hoàn thành phần việc theo gate Phase 02 trong kế hoạch và có bằng chứng trên commit được bàn giao. Kiểm thay đổi giao diện hoặc dữ liệu qua entry point bình thường của ứng dụng.
 
 ## L. Final Report
 
-Ghi việc đã làm, file tạo/sửa, quyết định và giả định, các lệnh đã chạy cùng kết quả, tình huống chưa xác minh, lỗi tồn, điểm cần nối của worker khác và commit hash. Nếu có ảnh hoặc video kiểm thử, ghi kèm màn hình và viewport. Giữ báo cáo đủ để Leader lặp lại.
+Ghi việc đã hoàn thành, file tạo/sửa, quyết định, kết quả từng lệnh và kiểm tra tương tác, giới hạn, phụ thuộc bàn giao và commit hash. Nếu còn blocker, mô tả cách tái hiện.

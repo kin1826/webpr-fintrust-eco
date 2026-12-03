@@ -1,54 +1,46 @@
 # Kế hoạch triển khai và phân công
 
-**Phase 00 đang chờ duyệt.** Người dùng là người duyệt phạm vi và mở hai phiên worker. Leader giữ hợp đồng và kiểm tra kết quả. Codex phụ trách kỹ thuật, Gemini phụ trách UI. Phiên lập kế hoạch chỉ tạo tài liệu và hạ tầng Git theo yêu cầu.
+**Phase 00 đang chờ duyệt bản cập nhật Web + iOS.** Chủ dự án duyệt phạm vi và mở hai phiên. Leader quản lý tài liệu, mốc tích hợp và nghiệm thu. Hai worktree giữ nguyên tên và nhánh.
 
-| Phạm vi sửa | Chủ sở hữu | Ghi chú |
+| Phạm vi sửa | Chủ sở hữu | Trách nhiệm |
 |---|---|---|
-| `src/contracts/`, `src/domain/`, `src/demo/`, `src/app/`, `src/main.tsx`, cấu hình root/lockfile, `tests/` | Codex | Codex quản lý wiring route và interface. Gemini báo nhu cầu dependency hoặc route qua Leader |
-| `src/ui/`, `src/assets/` | Gemini | Gemini quản lý layout, copy, CSS và asset. Codex giữ chỗ import/view sau baseline, không sửa UI của Gemini |
-| `README.md`, `docs/`, quyết định tích hợp | Leader | Worker đọc và báo diff đề xuất. Khi hợp đồng đổi, Leader duyệt, Codex cập nhật type, rồi đồng bộ hai nhánh |
+| `services/api/`, `packages/contracts/`, `apps/ios/`, npm workspaces và cấu hình root | Codex | API, fixture, quyền và kiểm thử server. SwiftUI, URLSession và kiểm thử Xcode. Cập nhật lockfile khi có dependency đã phối hợp |
+| `apps/web/` | Gemini | Web từ bootstrap tới UI, route, client HTTP và test Web |
+| `README.md`, `docs/`, quyết định tích hợp | Leader | Duyệt thay đổi scope và API trước khi hai client cập nhật |
 
-### Phase 00 — Tài liệu và worktree
+### Phase 00 — Kế hoạch và worktree
 
-- **Mục tiêu và đầu vào** — Master Context và workspace trống. Chốt sitemap, đề xuất demo, thiết kế hợp đồng và chia việc.
-- **Đầu ra và DoD** — Markdown có link nội bộ, prompt riêng cho các phase triển khai, worktree cùng commit nền nếu quyền cho phép. Chủ dự án xác nhận trước khi mở phiên triển khai.
-- **Trạng thái** — Tài liệu được chuẩn bị. Phạm vi, contract và stack chờ duyệt. Không có báo cáo test ứng dụng ở giai đoạn này.
+- **Đầu ra** — Phạm vi, sitemap cho hai ứng dụng, hợp đồng HTTP, kế hoạch kiểm thử và prompt từng worker. Hai worktree sạch từ cùng mốc tài liệu.
+- **Điểm duyệt** — Chủ dự án xác nhận bản Markdown trước khi bắt đầu triển khai.
 
-### Phase 01 — Nền kỹ thuật và Design System
+### Phase 01 — Nền monorepo, API và hai client
 
-- **Bắt đầu khi** chủ dự án duyệt và hai worktree trỏ đến cùng baseline tài liệu.
-- **Codex** khởi tạo app, scripts, types, provider, facade và route skeleton. Đầu tiên bàn giao commit bootstrap chạy được chứa cấu hình, interface và một entry UI stub. Leader đưa commit này lên `develop`, Gemini fast-forward trước khi kết nối.
-- **Gemini** lên token/layout/components song song với bootstrap bằng CSS và module UI sở hữu. Sau bootstrap thêm shell Public, Lender, Admin, trang chọn demo và trạng thái dùng chung. Codex dùng cùng Shell props từ tài liệu, wiring route sau khi phần UI đã sẵn sàng.
-- **Hợp đồng** — `useDemo()`, `Result<T>`, ma trận route và smoke seed account. Codex quản lý kỹ thuật, Gemini chỉ sửa UI. Nếu cần route adapter gọi tên page chưa tồn tại, Codex giữ placeholder trong `src/app/` đến khi Gemini bàn giao page.
-- **Rủi ro/tích hợp** — Divergence ở config hoặc interface. Bootstrap nhập trước, hai nhánh phần còn lại nối vào cùng commit. Chạy build độc lập rồi kiểm tra route fallback và layout trong bản phối hợp.
-- **Nghiệm thu/DoD** — Dev server lên, typecheck/lint/build qua, mở ba layout và `/demo`, thử phiên giả lập và trạng thái focus. Leader nhận commit + báo cáo và chốt baseline Phase 02.
+- **Bắt đầu** — Plan đã duyệt và cả hai worktree cùng baseline.
+- **Codex** tạo npm workspaces, mock API health, OpenAPI/example JSON, fixture và endpoint chọn phiên tối thiểu. Tạo project SwiftUI và trình diễn một request vào API từ Simulator. Với địa chỉ loopback, xác minh cách kết nối bằng Debug.
+- **Gemini** dựng Web Vite và Design System, ba shell, route guard, trang chọn phiên và lớp fetch. Có thể chuẩn bị UI song song với API. Codex bàn giao checkpoint root + contract, Gemini tích hợp với endpoint phiên.
+- **Tích hợp và DoD** — Có lockfile dùng chung. Web và iOS gọi được API cùng tiến trình. Từng build chạy qua, chọn đúng role theo client và smoke trực tiếp ở URL API. Rủi ro chính là dependency root và cấu hình Simulator. Người sở hữu xử lý ngay ở checkpoint trước khi tích hợp.
 
-### Phase 02 — Luồng dọc duyệt tổ chức → công bố → Marketplace
+### Phase 02 — Luồng dọc Web → iOS → Web
 
-- **Bắt đầu khi** nền ứng dụng và contract v1 đã tích hợp.
-- **Codex** làm seed/persistence/reset, scope/guard, tổ chức, package, Public query, estimator và audit tạo từ mutation. Bàn giao một checkpoint service để Gemini nối UI thật.
-- **Gemini** làm nhóm P0 ở sitemap, form có validation, dashboard tối thiểu, màn hình quản trị tổ chức, Public/Marketplace/chi tiết/app-guide. Có thể dựng loading/empty/error bằng component props cho đến khi service sẵn sàng.
-- **Hợp đồng** — DTO Public, trạng thái tổ chức và gói, query/estimator và lỗi. Codex nối route ở `src/app/`; Gemini giữ toàn bộ UI P0. Không tạo nguồn dữ liệu thứ hai hoặc logic quyền riêng trong UI.
-- **Rủi ro/tích hợp** — Public thấy dữ liệu cũ hoặc gói của tổ chức bị khóa. Nhập checkpoint Codex trước, cập nhật Gemini từ cùng baseline, tích hợp hoàn chỉnh rồi chạy kiểm thử T01–T10 và T15–T18. Các phần chưa được phép tích hợp phải ở nhánh worker.
-- **Nghiệm thu/DoD** — Trình bày được kịch bản A qua một app, reload giữ thay đổi, reset trở về seed, gói ẩn chính xác. Có bằng chứng build, test, route và bàn giao.
+- **Bắt đầu** — Hai client và API đã qua smoke test.
+- **Codex** làm persistence, reset, quyền, tổ chức, gói, query Public, estimator, audit và hồ sơ Borrower, kèm query danh sách hồ sơ Lender cơ bản. Trên iOS, làm chọn phiên, danh mục, chi tiết, gửi và xem hồ sơ của mình.
+- **Gemini** làm các trang Web P0. Thêm danh sách hồ sơ cơ bản cho Owner/Manager để thấy hồ sơ phát sinh từ iOS. Dùng DTO của API cho form, trang chi tiết và trang duyệt.
+- **Tích hợp và DoD** — Chủ tổ chức gửi xác minh, Admin duyệt, Lender công bố, Web/iOS nhìn thấy gói, iOS gửi hồ sơ, Lender Web đọc cùng mã hồ sơ. Chạy T01–T10, T17–T21 theo phạm vi. Kiểm visibility sau khóa, reload và reset. Đề phòng hai client hiển thị cache cũ, làm mới dữ liệu khi mở lại danh sách.
 
-### Phase 03 — Chiều sâu lender, so sánh và giám sát
+### Phase 03 — Phân quyền, FHS và giám sát
 
-- **Bắt đầu khi** Phase 02 đã qua gate và nhánh được đồng bộ commit tích hợp.
-- **Codex** hiện thực lời mời, thay đổi quyền, hồ sơ, phân công/tiến độ, khoản vay/kỳ trả, thông báo và API giám sát. Cố định output tổ chức/gói công khai cho directory và compare.
-- **Gemini** làm các route P1, gồm compare, directory, hồ sơ/FHS, nhân viên, hoạt động và admin monitoring. Dùng chung shell, form, status, table từ phase trước.
-- **Hợp đồng** — Session phải đọc quyền hiện hành, hồ sơ giữ snapshot, quyền staff theo phân công, Admin đọc metadata chứng cứ. Phần UI và phần mock chạy song song sau khi chốt DTO. Kết nối khi Codex bàn giao method chạy được.
-- **Rủi ro/tích hợp** — Đổi vai trò gây state cũ hoặc rò rỉ qua deep link. Ưu tiên nhập service và unit tests trước. Sau kết nối thử với hai tổ chức, session bị thu hồi và hồ sơ thiếu assessment.
-- **Nghiệm thu/DoD** — T11–T16, T18 và các regression T01–T10 đạt. Kịch bản B và C chạy được. Build tích hợp, screenshot và báo cáo bàn giao hoàn chỉnh.
+- **Bắt đầu** — Luồng dọc đã được nghiệm thu với dữ liệu dùng chung.
+- **Codex** bổ sung API nhân viên, phân công hồ sơ, snapshot, tiến độ, FHS, bằng chứng, khoản vay, thông báo và giám sát. Thêm màn hình FHS mẫu trên iOS.
+- **Gemini** đầy đủ các trang Web P1, gồm compare, danh bạ, nhân sự, hồ sơ chi tiết, theo dõi khoản vay và Admin monitoring.
+- **Tích hợp và DoD** — Kiểm T11–T18 và T21. Demo được phân quyền nhân viên, Borrower đọc hồ sơ của mình, Admin chỉ đọc metadata. FHS và chứng cứ minh họa theo fixture. Rủi ro chính là quyền cũ trong phiên, cần thử thao tác trực tiếp sau thu hồi và truy cập khác tổ chức.
 
-### Phase 04 — Nghiệm thu và chạy thử demo
+### Phase 04 — Nghiệm thu cuối
 
-- **Bắt đầu khi** mọi route P0/P1 đã tích hợp.
-- **Codex** chọn các kịch bản hồi quy ưu tiên để tự động hóa, chạy full gate và sửa lỗi thuộc logic. **Gemini** kiểm tra ba viewport, bàn phím, copy và trạng thái. Hai nhánh sửa song song theo quyền file rồi chạy lại trên commit tích hợp.
-- **Hợp đồng** — Dùng seed và script trong [kế hoạch kiểm thử](07-TEST-AND-DEMO.md). Mọi sửa đổi interface đi qua Leader.
-- **Rủi ro/tích hợp** — Dữ liệu còn sót từ buổi chạy trước. Kiểm thử ở trạng thái seed, sau reload và sau reset. Leader chạy lại các thao tác quyết định trên commit đã tích hợp.
-- **Nghiệm thu/DoD** — Full gate T01–T18, chạy thử ba kịch bản, có commit baseline và bằng chứng. Bản demo chạy local từ một lệnh dev hoặc preview theo README chạy app lúc đó.
+- **Bắt đầu** — API và hai client đã tích hợp đủ P0/P1.
+- **Codex** chạy hồi quy API và iOS, kiểm một luồng bằng Xcode Simulator từ cài đặt sạch, kiểm lưu snapshot, reset và cách ly borrower. Ghi lệnh Xcode thực tế.
+- **Gemini** chạy kiểm thử Web, luồng phối hợp cùng iOS, kiểm responsive ở 390/768/1440 px và bàn phím, báo kết quả từng route.
+- **Tích hợp và DoD** — Full gate T01–T21. Chạy thử kịch bản A/B/C và luồng ứng dụng riêng. Bàn giao một commit tích hợp có cách chạy API/Web và mở Xcode. Lỗi còn lại có bước tái hiện rõ.
 
 ## Quality gate chung
 
-Mỗi phase đi qua Todo → Doing → Review → Done. Leader kiểm diff theo ownership, đối chiếu interface, chạy lại test trọng yếu và xác minh commit tích hợp. Báo cáo ghi commit hash, file, kết quả lệnh, kết quả UX và giới hạn. Nếu lỗi, giao đúng chủ file, tối đa hai vòng sửa rồi ghi blocker cụ thể để người quản lý quyết định. Việc chưa xác minh giữ ở Review hoặc Blocked. Chỉ phase đã tích hợp và qua gate mới làm baseline kế tiếp.
+Mỗi phase đi qua Todo → Doing → Review → Done. Leader kiểm diff, quyền sửa file, hợp đồng HTTP, kết quả build, smoke hai client và test tương ứng. Bàn giao gồm hash, lệnh, kết quả, dữ liệu test, ảnh/viewport nếu có, rủi ro và hạng mục chưa xác minh. Nếu lỗi, giao đúng chủ sở hữu, tối đa hai vòng sửa rồi ghi blocker. Chỉ dùng commit tích hợp đã qua gate làm baseline kế tiếp.
