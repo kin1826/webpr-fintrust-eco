@@ -105,7 +105,7 @@ async function main() {
   assert(borrowerAssessment.fhs === 720 && borrowerAssessment.mockInsight && borrowerAssessment.recordedAt, 'Borrower FHS DTO is incomplete');
   const requestBody = { packageId: 'pkg-hd-flex', amountVnd: 12000000, termMonths: 12, requestId: 'regression-ios-web-' + runId };
   const application = await data('POST', '/borrower/applications', { token: borrower.token, body: requestBody, expectedStatus: 201 });
-  assert(application.status === 'SUBMITTED' && application.packageName === 'Hải Đăng Linh Hoạt' && application.organizationName === 'Hải Đăng Demo', 'Borrower application DTO is incomplete');
+  assert(application.status === 'WAITING_FINTRUST_ADMIN' && application.packageName === 'Hải Đăng Linh Hoạt' && application.organizationName === 'Hải Đăng Demo', 'Borrower application DTO is incomplete');
   const retried = await data('POST', '/borrower/applications', { token: borrower.token, body: requestBody });
   assert(retried.id === application.id, 'same requestId did not return the same application');
   await request('POST', '/borrower/applications', { token: borrower.token, body: { ...requestBody, amountVnd: 13000000 }, expectedStatus: 409 });

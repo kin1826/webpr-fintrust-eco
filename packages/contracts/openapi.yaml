@@ -2,6 +2,7 @@ openapi: 3.1.0
 info:
   title: FinTrust Demo API
   version: 1.0.0
+  x-fintrust-contract-version: full-loan-demo-v1
   description: Local mock API shared by the Web and iOS demo clients.
 servers:
   - url: http://127.0.0.1:4010/api/v1
@@ -14,6 +15,41 @@ paths:
       summary: API liveness and storage readiness
       responses:
         '200': { description: Healthy, content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } } }
+  /auth/register:
+    post:
+      security: []
+      operationId: registerDemoAccount
+      summary: Register a local demo borrower or lender account
+      description: Accepts only example.invalid identities. New lender organizations are DRAFT and require manual Admin approval.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthRegistrationInput' }
+      responses:
+        '201': { description: Created local demo account and session, content: { application/json: { schema: { $ref: '#/components/schemas/AuthSessionResult' } } } }
+        '409': { description: Email is already registered }
+        '422': { description: Invalid demo registration fields }
+  /auth/login:
+    post:
+      security: []
+      operationId: loginDemoAccount
+      summary: Sign in to a local demo account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthLoginInput' }
+      responses:
+        '200': { description: Local demo session, content: { application/json: { schema: { $ref: '#/components/schemas/AuthSessionResult' } } } }
+        '401': { description: Invalid demo credentials }
+  /notifications:
+    get:
+      operationId: listCurrentSessionNotifications
+      summary: List notifications addressed to the current session
+      description: Results are filtered by userId and current organization membership.
+      responses:
+        '200': { description: Session-scoped notifications, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationListResult' } } } }
   /demo/accounts:
     get:
       security: []
@@ -242,6 +278,100 @@ paths:
         '403': { description: Role has no lender access }
         '404': { description: Application is outside current organization or staff assignment }
         '422': { description: Invalid progress }
+  /lender/getAssessmentReport:
+    post:
+      operationId: lenderGetAssessmentReport
+      summary: Read the shared simulated analysis report
+      description: Owner and Manager can read reports for their organization. Staff can read reports only for assigned applications. Other organizations receive NOT_FOUND.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [applicationId], properties: { applicationId: { type: string } } }
+      responses:
+        '200': { description: Application, report, FinTrust decision and disbursement state, content: { application/json: { schema: { $ref: '#/components/schemas/LenderAssessmentReportResult' } } } }
+        '403': { description: Lender role or active organization required }
+        '404': { description: Outside organization/assignment scope or no report exists }
+  /lender/confirmDemoDisbursement:
+    post:
+      operationId: confirmDemoDisbursement
+      summary: Confirm one simulated credit after FinTrust approval
+      description: Owner and Manager only. Credits the recipient account locked at application submission. Repeated requestId returns its original result; only one ledger credit can exist per application.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [applicationId, requestId], properties: { applicationId: { type: string }, requestId: { type: string, maxLength: 120 } } }
+      responses:
+        '200': { description: Disbursement result and optional receipt, content: { application/json: { schema: { $ref: '#/components/schemas/DemoDisbursementResultEnvelope' } } } }
+        '403': { description: Owner or Manager required }
+        '404': { description: Application is outside the current organization }
+        '409': { description: FinTrust approval or pending bank decision is required }
+  /lender/declineDemoDisbursement:
+    post:
+      operationId: declineDemoDisbursement
+      summary: Decline a pending simulated disbursement
+      description: Owner and Manager only. Preserves the Admin decision, notifies the Borrower and Admin, and creates no ledger credit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [applicationId, requestId, reason], properties: { applicationId: { type: string }, requestId: { type: string, maxLength: 120 }, reason: { type: string, minLength: 1, maxLength: 500 } } }
+      responses:
+        '200': { description: Bank decline result, content: { application/json: { schema: { $ref: '#/components/schemas/DemoDisbursementResultEnvelope' } } } }
+        '403': { description: Owner or Manager required }
+        '409': { description: FinTrust approval or pending bank decision is required }
+  /admin/listReviewQueue:
+    post:
+      operationId: listFinTrustAdminReviewQueue
+      summary: List applications waiting for manual FinTrust review
+      responses:
+        '200': { description: Applications and report metadata, content: { application/json: { schema: { $ref: '#/components/schemas/AdminReviewQueueResult' } } } }
+        '403': { description: Platform Admin required }
+  /admin/getAssessmentReport:
+    post:
+      operationId: adminGetAssessmentReport
+      summary: Read report components for a FinTrust manual review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [applicationId], properties: { applicationId: { type: string } } }
+      responses:
+        '200': { description: Full simulated assessment report, content: { application/json: { schema: { $ref: '#/components/schemas/AdminAssessmentReportResult' } } } }
+        '403': { description: Platform Admin required }
+  /admin/getFinTrustDecision:
+    post:
+      operationId: getFinTrustDecision
+      summary: Read Admin decision and bank disbursement state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [applicationId], properties: { applicationId: { type: string } } }
+      responses:
+        '200': { description: FinTrust decision and disbursement state, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /admin/listNotifications:
+    post:
+      operationId: listAdminNotifications
+      summary: List notifications addressed to the active Admin session
+      responses:
+        '200': { description: Admin session notifications, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationListResult' } } } }
+        '403': { description: Platform Admin required }
+  /admin/recordFinTrustAdminDecision:
+    post:
+      operationId: recordFinTrustAdminDecision
+      summary: Record the manual FinTrust decision
+      description: Admin-only; AI report generation never approves or declines an application. Reason and requestId are required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [applicationId, decision, reason, requestId], properties: { applicationId: { type: string }, decision: { type: string, enum: [APPROVE, DECLINE, NEEDS_MORE_INFO] }, reason: { type: string, minLength: 1, maxLength: 500 }, requestId: { type: string, maxLength: 120 } } }
+      responses:
+        '200': { description: Recorded Admin decision, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+        '403': { description: Platform Admin required }
+        '409': { description: Application is not waiting for manual review }
   /admin/{operation}:
     post:
       summary: Call an allowlisted platform admin operation
@@ -257,6 +387,98 @@ paths:
         '200': { description: Assessment or null, content: { application/json: { schema: { $ref: '#/components/schemas/BorrowerAssessmentResult' }, examples: { scoreAvailable: { value: { ok: true, data: { fhs: 720, mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: '2026-12-03T09:00:00.000Z' } } }, noScore: { value: { ok: true, data: { fhs: null, mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: '2026-12-03T09:00:00.000Z' } } } } } } }
         '401': { description: Missing or expired session }
         '403': { description: Borrower role required }
+  /borrower/score:
+    get:
+      operationId: getBorrowerScore
+      summary: Read Borrower-safe total FHS and readiness status
+      description: Does not expose component scores or report content.
+      responses:
+        '200': { description: Borrower score or null, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+        '403': { description: Borrower role required }
+  /borrower/profile:
+    get:
+      operationId: getBorrowerProfile
+      summary: Read the current Borrower profile
+      responses:
+        '200': { description: Borrower profile, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+    put:
+      operationId: updateBorrowerProfile
+      summary: Update the current demo Borrower profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [fullName, phone], properties: { fullName: { type: string, minLength: 2, maxLength: 100 }, phone: { type: string, pattern: '^\\+?[0-9]{8,15}$' } } }
+      responses:
+        '200': { description: Updated profile, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+        '422': { description: Invalid profile }
+  /borrower/identity:
+    get:
+      operationId: getBorrowerIdentityStatus
+      summary: Read current identity verification status
+      responses:
+        '200': { description: Verification state, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /borrower/identity/verify:
+    post:
+      operationId: verifyBorrowerDemoIdentity
+      summary: Verify a simulated identity reference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reference], properties: { reference: { type: string, enum: [ID-DEMO-001, ID-DEMO-RETRY] } } }
+      responses:
+        '200': { description: VERIFIED or RETRY_REQUIRED state, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+        '422': { description: Non-demo references are rejected }
+  /borrower/bank-accounts:
+    get:
+      operationId: listBorrowerDemoBankAccounts
+      summary: List only the current Borrower's simulated bank accounts
+      responses:
+        '200': { description: Borrower accounts with own link status, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /borrower/bank-consents:
+    post:
+      operationId: recordBorrowerDemoBankConsent
+      summary: Record explicit demo data-sharing consent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [purpose, scope, version, accepted], properties: { purpose: { const: LOAN_APPLICATION_ASSESSMENT }, scope: { type: array, items: { type: string, enum: [ACCOUNT_BALANCE, TRANSACTION_HISTORY] }, minItems: 2, maxItems: 2 }, version: { const: demo-v1 }, accepted: { type: boolean } } }
+      responses:
+        '201': { description: Consent decision, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /borrower/bank-accounts/link:
+    post:
+      operationId: linkBorrowerDemoBankAccount
+      summary: Link an owned active demo account after consent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [accountId, consentId], properties: { accountId: { type: string }, consentId: { type: string } } }
+      responses:
+        '200': { description: Linked primary account, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+        '403': { description: Accepted current consent required }
+        '404': { description: Account is outside current Borrower scope }
+  /borrower/bank-accounts/unlink:
+    post:
+      operationId: unlinkBorrowerDemoBankAccount
+      summary: Simulate losing a linked demo bank connection
+      description: Keeps application recipient snapshots immutable; a later confirmation can be retried with a new requestId after relinking the same account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [accountId], properties: { accountId: { type: string } } }
+      responses:
+        '200': { description: Account link marked UNLINKED, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+        '404': { description: No current link exists in the Borrower scope }
+  /borrower/notifications:
+    get:
+      operationId: listBorrowerNotifications
+      summary: List notifications addressed to the current Borrower
+      responses:
+        '200': { description: Borrower notifications, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationListResult' } } } }
   /borrower/applications:
     get:
       summary: List current borrower's applications
@@ -277,6 +499,14 @@ paths:
       parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
       responses:
         '200': { description: Borrower-safe application DTO, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
+  /borrower/applications/{id}/outcome:
+    get:
+      operationId: getBorrowerApplicationOutcome
+      summary: Read own decision, disbursement, receipt and demo balance
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Borrower-safe outcome without report components, content: { application/json: { schema: { $ref: '#/components/schemas/BorrowerApplicationOutcomeResult' } } } }
+        '404': { description: Application belongs to another Borrower }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -285,6 +515,192 @@ components:
       oneOf:
         - { type: object, required: [ok, data], properties: { ok: { const: true }, data: {} } }
         - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object, additionalProperties: { type: string } } } } } }
+    AuthRegistrationInput:
+      type: object
+      required: [kind, email, password, displayName]
+      properties:
+        kind: { type: string, enum: [BORROWER, LENDER] }
+        email: { type: string, format: email, pattern: '@example\\.invalid$' }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        displayName: { type: string, minLength: 2, maxLength: 100 }
+        organizationName: { type: string, minLength: 2, maxLength: 120 }
+        organizationKind: { type: string, enum: [BANK, FINANCE_COMPANY] }
+      allOf:
+        - if: { properties: { kind: { const: LENDER } } }
+          then: { required: [organizationName, organizationKind] }
+    AuthLoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+        client: { type: string, enum: [ios, web] }
+        orgId: { type: string }
+    Organization:
+      type: object
+      required: [id, name, kind, summary, verificationRef, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [BANK, FINANCE_COMPANY] }
+        summary: { type: string }
+        verificationRef: { type: string, pattern: '^ORG-SIM-' }
+        status: { type: string, enum: [DRAFT, PENDING_VERIFICATION, ACTIVE, REJECTED, SUSPENDED] }
+    AuthSessionResponse:
+      type: object
+      required: [token, session]
+      properties:
+        token: { type: string }
+        session: { $ref: '#/components/schemas/Session' }
+        organization: { $ref: '#/components/schemas/Organization' }
+    AuthSessionResult:
+      oneOf:
+        - { type: object, required: [ok, data], properties: { ok: { const: true }, data: { $ref: '#/components/schemas/AuthSessionResponse' } } }
+        - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object } } }
+    IdentityVerification:
+      type: object
+      required: [status, reference, verifiedAt]
+      properties:
+        status: { type: string, enum: [UNVERIFIED, VERIFIED, RETRY_REQUIRED] }
+        reference: { type: [string, 'null'] }
+        verifiedAt: { type: [string, 'null'], format: date-time }
+    BorrowerProfile:
+      type: object
+      required: [userId, fullName, phone, version, updatedAt]
+      properties:
+        userId: { type: string }
+        fullName: { type: string }
+        phone: { type: [string, 'null'] }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    DemoBankAccount:
+      type: object
+      required: [id, institutionName, label, last4, status, linked, isPrimary]
+      properties:
+        id: { type: string }
+        institutionName: { type: string }
+        label: { type: string }
+        last4: { type: string, pattern: '^[0-9]{4}$' }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        linked: { type: boolean }
+        isPrimary: { type: boolean }
+    BorrowerScore:
+      type: object
+      required: [fhs, readinessStatus, recordedAt]
+      properties:
+        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        readinessStatus: { type: string, enum: [READY, INCOMPLETE, INSUFFICIENT_DATA] }
+        recordedAt: { type: string, format: date-time }
+    AssessmentReport:
+      type: object
+      required: [id, applicationId, version, generatedBy, fhs, readinessStatus, scoreFixtureVersion, components, summary, limitation, generatedAt]
+      properties:
+        id: { type: string }
+        applicationId: { type: string }
+        version: { type: string }
+        generatedBy: { const: SIMULATED_AI }
+        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        readinessStatus: { type: string, enum: [READY, INCOMPLETE, INSUFFICIENT_DATA] }
+        scoreFixtureVersion: { type: string }
+        components: { type: object, required: [version, cashflow, debtObligations, repaymentHistory, dataCompleteness, notes], properties: { version: { type: string }, cashflow: { type: [integer, 'null'] }, debtObligations: { type: [integer, 'null'] }, repaymentHistory: { type: [integer, 'null'] }, dataCompleteness: { type: [integer, 'null'] }, notes: { type: array, items: { type: string } } } }
+        summary: { type: string }
+        limitation: { type: string }
+        generatedAt: { type: string, format: date-time }
+    FinTrustAdminDecision:
+      type: object
+      required: [id, applicationId, reportId, decision, reason, actorId, decidedAt]
+      properties:
+        id: { type: string }
+        applicationId: { type: string }
+        reportId: { type: string }
+        decision: { type: string, enum: [APPROVE, DECLINE, NEEDS_MORE_INFO] }
+        reason: { type: string }
+        actorId: { type: string }
+        decidedAt: { type: string, format: date-time }
+    DemoReceipt:
+      type: object
+      required: [id, reference, applicationId, accountId, amountVnd, creditedAt, balanceAfterVnd]
+      properties:
+        id: { type: string }
+        reference: { type: string, pattern: '^SIM-' }
+        applicationId: { type: string }
+        accountId: { type: string }
+        amountVnd: { type: integer }
+        creditedAt: { type: string, format: date-time }
+        balanceAfterVnd: { type: integer }
+    DemoDisbursement:
+      type: object
+      required: [id, applicationId, orgId, status, recipientAccountId, createdAt, adminDecisionId]
+      properties:
+        id: { type: string }
+        applicationId: { type: string }
+        orgId: { type: string }
+        status: { type: string, enum: [PENDING_BANK_CONFIRMATION, DISBURSED, BANK_DECLINED] }
+        recipientAccountId: { type: string }
+        createdAt: { type: string, format: date-time }
+        adminDecisionId: { type: string }
+        reason: { type: string }
+        deferredReason: { type: [string, 'null'] }
+        decidedBy: { type: string }
+        decidedAt: { type: string, format: date-time }
+    BorrowerApplicationOutcome:
+      type: object
+      required: [applicationId, status, decision, disbursement, receipt, balanceVnd]
+      properties:
+        applicationId: { type: string }
+        status: { type: string, enum: [SUBMITTED, ANALYZING, WAITING_FINTRUST_ADMIN, FINTRUST_APPROVED, FINTRUST_DECLINED, NEEDS_MORE_INFO, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
+        decision: { oneOf: [{ $ref: '#/components/schemas/FinTrustAdminDecision' }, { type: 'null' }] }
+        disbursement: { oneOf: [{ $ref: '#/components/schemas/DemoDisbursement' }, { type: 'null' }] }
+        receipt: { oneOf: [{ $ref: '#/components/schemas/DemoReceipt' }, { type: 'null' }] }
+        balanceVnd: { type: [integer, 'null'] }
+    LenderAssessmentReportView:
+      type: object
+      required: [application, report, finTrustDecision, disbursement]
+      properties:
+        application: { $ref: '#/components/schemas/LoanApplication' }
+        report: { $ref: '#/components/schemas/AssessmentReport' }
+        finTrustDecision: { oneOf: [{ $ref: '#/components/schemas/FinTrustAdminDecision' }, { type: 'null' }] }
+        disbursement: { oneOf: [{ $ref: '#/components/schemas/DemoDisbursement' }, { type: 'null' }] }
+    AdminAssessmentReportView:
+      type: object
+      required: [application, report, decision]
+      properties:
+        application: { $ref: '#/components/schemas/LoanApplication' }
+        report: { $ref: '#/components/schemas/AssessmentReport' }
+        decision: { oneOf: [{ $ref: '#/components/schemas/FinTrustAdminDecision' }, { type: 'null' }] }
+    AdminReviewQueueItem:
+      type: object
+      required: [application, report]
+      properties:
+        application: { $ref: '#/components/schemas/LoanApplication' }
+        report: { oneOf: [{ type: object, required: [id, version, generatedAt], properties: { id: { type: string }, version: { type: string }, generatedAt: { type: string, format: date-time } } }, { type: 'null' }] }
+    DemoDisbursementResult:
+      type: object
+      required: [disbursement, receipt, duplicate]
+      properties:
+        disbursement: { $ref: '#/components/schemas/DemoDisbursement' }
+        receipt: { oneOf: [{ $ref: '#/components/schemas/DemoReceipt' }, { type: 'null' }] }
+        duplicate: { type: boolean }
+    LenderAssessmentReportResult:
+      oneOf:
+        - { type: object, required: [ok, data], properties: { ok: { const: true }, data: { $ref: '#/components/schemas/LenderAssessmentReportView' } } }
+        - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object } } }
+    AdminAssessmentReportResult:
+      oneOf:
+        - { type: object, required: [ok, data], properties: { ok: { const: true }, data: { $ref: '#/components/schemas/AdminAssessmentReportView' } } }
+        - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object } } }
+    AdminReviewQueueResult:
+      oneOf:
+        - { type: object, required: [ok, data], properties: { ok: { const: true }, data: { type: array, items: { $ref: '#/components/schemas/AdminReviewQueueItem' } } } }
+        - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object } } }
+    DemoDisbursementResultEnvelope:
+      oneOf:
+        - { type: object, required: [ok, data], properties: { ok: { const: true }, data: { $ref: '#/components/schemas/DemoDisbursementResult' } } }
+        - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object } } }
+    BorrowerApplicationOutcomeResult:
+      oneOf:
+        - { type: object, required: [ok, data], properties: { ok: { const: true }, data: { $ref: '#/components/schemas/BorrowerApplicationOutcome' } } }
+        - { type: object, required: [ok, error], properties: { ok: { const: false }, error: { type: object } } }
     Session:
       type: object
       required: [userId, displayName, role, orgId]
@@ -344,7 +760,7 @@ components:
         requestedAmountVnd: { type: integer }
         termMonths: { type: integer }
         termsSnapshot: { $ref: '#/components/schemas/PackageTerms' }
-        status: { type: string, enum: [SUBMITTED, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
+        status: { type: string, enum: [SUBMITTED, ANALYZING, WAITING_FINTRUST_ADMIN, FINTRUST_APPROVED, FINTRUST_DECLINED, NEEDS_MORE_INFO, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
         submittedAt: { type: string, format: date-time }
     BorrowerAssessment:
       type: object
@@ -462,6 +878,8 @@ components:
         orgId: { type: [string, 'null'] }
         message: { type: string }
         createdAt: { type: string, format: date-time }
+        kind: { type: string }
+        targetId: { type: string }
     NotificationListResult:
       oneOf:
         - type: object
@@ -484,9 +902,12 @@ components:
         termMonths: { type: integer }
         termsSnapshot: { $ref: '#/components/schemas/PackageTerms' }
         assigneeUserId: { type: [string, 'null'] }
-        status: { type: string, enum: [SUBMITTED, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
+        status: { type: string, enum: [SUBMITTED, ANALYZING, WAITING_FINTRUST_ADMIN, FINTRUST_APPROVED, FINTRUST_DECLINED, NEEDS_MORE_INFO, ASSESSING, DECISION_PENDING, APPROVED, REJECTED, CANCELLED] }
         workProgress: { type: string, enum: [NEW, IN_PROGRESS, NEEDS_MANAGER] }
         submittedAt: { type: string, format: date-time }
+        borrowerProfileVersion: { type: integer }
+        scoreFixtureVersion: { type: string }
+        recipientAccountSnapshot: { type: object, required: [institutionName, label], properties: { institutionName: { type: string }, label: { type: string } } }
     FinancialAssessment:
       type: object
       required: [id, applicationId, fhs, checks, mockInsight, recordedAt]

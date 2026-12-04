@@ -1,0 +1,69 @@
+{
+  "contractVersion": "full-loan-demo-v1",
+  "apiBase": "http://127.0.0.1:4051/api/v1",
+  "seed": {
+    "adminUserId": "user-admin",
+    "bankOwnerUserId": "user-hd-owner",
+    "bankManagerUserId": "user-hd-manager",
+    "bankStaffUserId": "user-hd-staff",
+    "borrowerReadyUserId": "user-borrower-1",
+    "borrowerInsufficientDataUserId": "user-borrower-2",
+    "publicPackageId": "pkg-hd-flex",
+    "readyBorrowerBankAccountId": "bank-account-demo-001",
+    "readyBorrowerConsentId": "consent-demo-001"
+  },
+  "auth": {
+    "registerBorrower": {
+      "method": "POST",
+      "path": "/auth/register",
+      "request": { "kind": "BORROWER", "email": "borrower@example.invalid", "password": "demo-password-01", "displayName": "Borrower Demo" },
+      "response": { "ok": true, "data": { "token": "<session-token>", "session": { "userId": "<user-id>", "displayName": "Borrower Demo", "role": "BORROWER", "orgId": null } } }
+    },
+    "registerLender": {
+      "method": "POST",
+      "path": "/auth/register",
+      "request": { "kind": "LENDER", "email": "owner@bank.example.invalid", "password": "demo-password-01", "displayName": "Bank Owner Demo", "organizationName": "Ngân hàng Demo", "organizationKind": "BANK" },
+      "response": { "ok": true, "data": { "session": { "userId": "<user-id>", "role": "LENDER_OWNER", "orgId": "<org-id>" }, "organization": { "status": "DRAFT" } } }
+    },
+    "login": { "method": "POST", "path": "/auth/login", "request": { "email": "borrower@example.invalid", "password": "demo-password-01", "client": "ios" } },
+    "invalidEmailError": { "ok": false, "error": { "code": "VALIDATION", "message": "Chỉ nhận email demo có miền example.invalid." } },
+    "invalidPasswordError": { "ok": false, "error": { "code": "UNAUTHENTICATED", "message": "Email hoặc mật khẩu demo không hợp lệ." } }
+  },
+  "borrower": {
+    "scoreReady": { "fhs": 720, "readinessStatus": "READY", "recordedAt": "<timestamp>" },
+    "scoreInsufficient": { "fhs": null, "readinessStatus": "INSUFFICIENT_DATA", "recordedAt": "<timestamp>" },
+    "identityReferences": { "verified": "ID-DEMO-001", "retryRequired": "ID-DEMO-RETRY" },
+    "consent": { "purpose": "LOAN_APPLICATION_ASSESSMENT", "scope": ["ACCOUNT_BALANCE", "TRANSACTION_HISTORY"], "version": "demo-v1", "accepted": true },
+    "submit": {
+      "method": "POST",
+      "path": "/borrower/applications",
+      "request": { "packageId": "pkg-hd-flex", "amountVnd": 10000000, "termMonths": 12, "requestId": "ios-request-001" },
+      "response": { "ok": true, "data": { "id": "<application-id>", "status": "WAITING_FINTRUST_ADMIN", "termsSnapshot": "<published-package-terms>" } }
+    },
+    "outcomePath": "/borrower/applications/{applicationId}/outcome"
+  },
+  "report": {
+    "version": "demo-ai-v1",
+    "generatedBy": "SIMULATED_AI",
+    "adminAndLenderReceiveSameReportId": true,
+    "borrowerReceivesComponents": false,
+    "example": { "id": "<report-id>", "applicationId": "<application-id>", "fhs": 720, "components": { "version": "score-fixture-v1", "cashflow": 760, "debtObligations": 690, "repaymentHistory": 740, "dataCompleteness": 700 }, "limitation": "Báo cáo do bộ mô phỏng tất định tạo; không ra quyết định tín dụng." }
+  },
+  "adminDecisions": ["APPROVE", "DECLINE", "NEEDS_MORE_INFO"],
+  "bankDisbursement": {
+    "allowedRoles": ["LENDER_OWNER", "LENDER_MANAGER"],
+    "confirm": { "method": "POST", "path": "/lender/confirmDemoDisbursement", "request": { "applicationId": "<application-id>", "requestId": "bank-request-001" } },
+    "decline": { "method": "POST", "path": "/lender/declineDemoDisbursement", "request": { "applicationId": "<application-id>", "requestId": "bank-request-002", "reason": "Từ chối trong kịch bản demo." } },
+    "statuses": ["PENDING_BANK_CONFIRMATION", "DISBURSED", "BANK_DECLINED"],
+    "repeatConfirmReturnsSameReceipt": true,
+    "bankDeclineCreatesLedgerEntry": false
+  },
+  "smokeCases": {
+    "adminApproveBankConfirms": { "applicationStatus": "FINTRUST_APPROVED", "disbursementStatus": "DISBURSED", "receiptReferencePrefix": "SIM-CREDIT-" },
+    "adminApproveBankDeclines": { "applicationStatus": "FINTRUST_APPROVED", "disbursementStatus": "BANK_DECLINED", "receipt": null },
+    "adminDeclines": { "applicationStatus": "FINTRUST_DECLINED", "disbursement": null, "ledgerEntry": false },
+    "accountOfflineThenRetry": { "firstResult": "PENDING_BANK_CONFIRMATION_WITH_DEFERRED_REASON", "retryAfterRelink": "DISBURSED" },
+    "crossOrganizationReport": { "httpStatus": 404, "errorCode": "NOT_FOUND" },
+    "staffDisbursement": { "httpStatus": 403, "errorCode": "FORBIDDEN" }
+  }
+}

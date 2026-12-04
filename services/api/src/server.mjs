@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,7 +98,7 @@ function seedState() {
     { id: 'repay-demo-003', loanId: 'loan-demo-002', dueAt: plusDays(-60), amountVnd: 950000, status: 'PAID' }
   ];
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 1,
     updatedAt: now,
     users,
@@ -122,9 +122,37 @@ function seedState() {
     sessions: {},
     idempotency: {},
     borrowerAssessments: {
-      'user-borrower-1': { fhs: 720, mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: now },
-      'user-borrower-2': { fhs: null, mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: now }
-    }
+      'user-borrower-1': { fhs: 720, readinessStatus: 'READY', mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: now },
+      'user-borrower-2': { fhs: null, readinessStatus: 'INSUFFICIENT_DATA', mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: now }
+    },
+    authCredentials: {},
+    borrowerProfiles: {
+      'user-borrower-1': { userId: 'user-borrower-1', fullName: 'Minh Anh Demo', phone: '+84000000001', version: 1, updatedAt: now },
+      'user-borrower-2': { userId: 'user-borrower-2', fullName: 'Khánh Linh Demo', phone: '+84000000002', version: 1, updatedAt: now }
+    },
+    identityVerifications: {
+      'user-borrower-1': { status: 'VERIFIED', reference: 'ID-DEMO-001', verifiedAt: now },
+      'user-borrower-2': { status: 'UNVERIFIED', reference: null, verifiedAt: null }
+    },
+    bankConsents: [
+      { id: 'consent-demo-001', userId: 'user-borrower-1', purpose: 'LOAN_APPLICATION_ASSESSMENT', scope: ['ACCOUNT_BALANCE', 'TRANSACTION_HISTORY'], version: 'demo-v1', accepted: true, acceptedAt: now, recordedAt: now }
+    ],
+    demoBankAccounts: [
+      { id: 'bank-account-demo-001', userId: 'user-borrower-1', institutionName: 'Ngân hàng Demo A', label: 'Tài khoản thanh toán •••• 1001', last4: '1001', status: 'ACTIVE', balanceVnd: 25000000 },
+      { id: 'bank-account-demo-001-alt', userId: 'user-borrower-1', institutionName: 'Ngân hàng Demo A', label: 'Tài khoản thanh toán •••• 1002', last4: '1002', status: 'ACTIVE', balanceVnd: 5000000 },
+      { id: 'bank-account-demo-002', userId: 'user-borrower-2', institutionName: 'Ngân hàng Demo B', label: 'Tài khoản thanh toán •••• 2002', last4: '2002', status: 'ACTIVE', balanceVnd: 8000000 }
+    ],
+    bankLinks: [
+      { userId: 'user-borrower-1', accountId: 'bank-account-demo-001', consentId: 'consent-demo-001', status: 'LINKED', isPrimary: true, linkedAt: now }
+    ],
+    borrowerScoreComponents: {
+      'user-borrower-1': { version: 'score-fixture-v1', cashflow: 760, debtObligations: 690, repaymentHistory: 740, dataCompleteness: 700, notes: ['Dữ liệu giao dịch và lịch sử đều là mô phỏng.'] },
+      'user-borrower-2': { version: 'score-fixture-v1', cashflow: null, debtObligations: null, repaymentHistory: 430, dataCompleteness: 280, notes: ['Thiếu dữ liệu mô phỏng để tính điểm tổng.'] }
+    },
+    assessmentReports: [],
+    adminDecisions: [],
+    disbursements: [],
+    ledgerEntries: []
   };
 }
 
@@ -153,13 +181,47 @@ async function initialize() {
   await mkdir(DATA_DIR, { recursive: true });
   try {
     const parsed = JSON.parse(await readFile(SNAPSHOT_FILE, 'utf8'));
-    if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.users) || !Array.isArray(parsed.packages)) throw new Error('Unsupported snapshot schema');
+    if (![1, 2].includes(parsed.schemaVersion) || !Array.isArray(parsed.users) || !Array.isArray(parsed.packages)) {
+      throw new Error('Unsupported snapshot schema; refusing to replace existing demo data.');
+    }
     state = parsed;
+    const changed = migrateSnapshot(state);
+    if (changed) await writeSnapshot(state);
   } catch (error) {
-    if (error.code !== 'ENOENT') console.error('Snapshot invalid; restoring seed:', error.message);
+    if (error.code !== 'ENOENT') throw error;
     state = seedState();
-    try { await writeSnapshot(state); } catch (writeError) { console.error('Could not persist seed:', writeError.message); }
+    await writeSnapshot(state);
   }
+}
+
+function migrateSnapshot(snapshot) {
+  let changed = false;
+  const defaults = {
+    authCredentials: {}, borrowerProfiles: {}, identityVerifications: {}, bankConsents: [], demoBankAccounts: [],
+    bankLinks: [], borrowerScoreComponents: {}, assessmentReports: [], adminDecisions: [], disbursements: [], ledgerEntries: []
+  };
+  for (const [key, value] of Object.entries(defaults)) {
+    if (snapshot[key] === undefined) { snapshot[key] = clone(value); changed = true; }
+  }
+  for (const user of snapshot.users.filter((item) => item.kind === 'BORROWER')) {
+    if (!snapshot.borrowerProfiles[user.id]) {
+      snapshot.borrowerProfiles[user.id] = { userId: user.id, fullName: user.displayName, phone: null, version: 1, updatedAt: nowIso() };
+      changed = true;
+    }
+    if (!snapshot.identityVerifications[user.id]) {
+      snapshot.identityVerifications[user.id] = { status: 'UNVERIFIED', reference: null, verifiedAt: null };
+      changed = true;
+    }
+    if (!snapshot.borrowerScoreComponents[user.id]) {
+      snapshot.borrowerScoreComponents[user.id] = { version: 'score-fixture-v1', cashflow: null, debtObligations: null, repaymentHistory: null, dataCompleteness: null, notes: ['Chưa có bộ dữ liệu điểm thành phần trong snapshot này.'] };
+      changed = true;
+    }
+  }
+  for (const [userId, assessment] of Object.entries(snapshot.borrowerAssessments || {})) {
+    if (!assessment.readinessStatus) { assessment.readinessStatus = userId === 'user-borrower-1' ? 'READY' : 'INSUFFICIENT_DATA'; changed = true; }
+  }
+  if (snapshot.schemaVersion !== 2) { snapshot.schemaVersion = 2; changed = true; }
+  return changed;
 }
 
 const byId = (items, id) => items.find((item) => item.id === id);
@@ -210,10 +272,140 @@ function selectAccount(snapshot, input) {
   snapshot.sessions[token] = { userId: account.userId, orgId: account.orgId, client };
   return { token, session };
 }
+function passwordRecord(password, salt = randomBytes(16).toString('hex')) {
+  return { salt, hash: scryptSync(password, salt, 64).toString('hex') };
+}
+function verifyPassword(password, credential) {
+  if (typeof password !== 'string' || !credential?.salt || !credential?.hash) return false;
+  const actual = scryptSync(password, credential.salt, 64);
+  const expected = Buffer.from(credential.hash, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+function issueSession(snapshot, user, client, orgId = null) {
+  const token = randomBytes(32).toString('base64url');
+  snapshot.sessions[token] = { userId: user.id, orgId, client };
+  const session = currentSession({ headers: { authorization: 'Bearer ' + token } }, snapshot);
+  return { token, session: { userId: session.userId, displayName: session.displayName, role: session.role, orgId: session.orgId } };
+}
+function registerAccount(snapshot, input) {
+  const email = normalizeEmail(input.email);
+  ensure(/^[a-z0-9._%+-]+@example\.invalid$/.test(email), 'VALIDATION', 'Chỉ nhận email demo có miền example.invalid.', { email: 'Dùng địa chỉ email @example.invalid.' });
+  ensure(typeof input.password === 'string' && input.password.length >= 8 && input.password.length <= 128, 'VALIDATION', 'Mật khẩu demo phải dài từ 8 đến 128 ký tự.', { password: 'Mật khẩu demo phải dài từ 8 đến 128 ký tự.' });
+  ensure(['BORROWER', 'LENDER'].includes(input.kind), 'VALIDATION', 'kind phải là BORROWER hoặc LENDER.', { kind: 'Chọn BORROWER hoặc LENDER.' });
+  ensure(!snapshot.users.some((user) => normalizeEmail(user.email) === email), 'CONFLICT', 'Email demo đã được đăng ký.');
+  const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+  ensure(displayName.length >= 2 && displayName.length <= 100, 'VALIDATION', 'Tên hiển thị phải dài từ 2 đến 100 ký tự.', { displayName: 'Tên hiển thị không hợp lệ.' });
+  const client = input.kind === 'BORROWER' ? 'ios' : 'web';
+  const user = { id: slugId('user'), displayName, email, kind: input.kind };
+  snapshot.users.push(user);
+  snapshot.authCredentials[user.id] = passwordRecord(input.password);
+  let organization = null;
+  let orgId = null;
+  if (input.kind === 'LENDER') {
+    const name = typeof input.organizationName === 'string' ? input.organizationName.trim() : '';
+    ensure(name.length >= 2 && name.length <= 120, 'VALIDATION', 'Tên tổ chức phải dài từ 2 đến 120 ký tự.', { organizationName: 'Tên tổ chức không hợp lệ.' });
+    ensure(['BANK', 'FINANCE_COMPANY'].includes(input.organizationKind), 'VALIDATION', 'organizationKind không hợp lệ.', { organizationKind: 'Chọn BANK hoặc FINANCE_COMPANY.' });
+    orgId = slugId('org');
+    organization = { id: orgId, name, kind: input.organizationKind, summary: 'Tổ chức demo chờ FinTrust xác minh.', verificationRef: slugId('ORG-SIM'), status: 'DRAFT' };
+    snapshot.organizations.push(organization);
+    snapshot.memberships.push({ orgId, userId: user.id, role: 'LENDER_OWNER', status: 'ACTIVE' });
+  } else {
+    snapshot.borrowerProfiles[user.id] = { userId: user.id, fullName: displayName, phone: null, version: 1, updatedAt: nowIso() };
+    snapshot.identityVerifications[user.id] = { status: 'UNVERIFIED', reference: null, verifiedAt: null };
+    snapshot.demoBankAccounts.push({ id: slugId('bank-account'), userId: user.id, institutionName: 'Ngân hàng Demo', label: 'Tài khoản thanh toán demo', last4: '0000', status: 'ACTIVE', balanceVnd: 0 });
+    snapshot.demoBankAccounts.push({ id: slugId('bank-account'), userId: user.id, institutionName: 'Ngân hàng Demo', label: 'Tài khoản thanh toán dự phòng demo', last4: '0001', status: 'ACTIVE', balanceVnd: 0 });
+    snapshot.borrowerAssessments[user.id] = { fhs: null, readinessStatus: 'INCOMPLETE', mockInsight: 'Chưa có dữ liệu đánh giá mô phỏng.', recordedAt: nowIso() };
+    snapshot.borrowerScoreComponents[user.id] = { version: 'score-fixture-v1', cashflow: null, debtObligations: null, repaymentHistory: null, dataCompleteness: null, notes: ['Chưa có dữ liệu đánh giá mô phỏng.'] };
+  }
+  audit(snapshot, { userId: user.id }, orgId, 'ACCOUNT_REGISTERED', user.id);
+  return { ...issueSession(snapshot, user, client, orgId), ...(organization ? { organization: clone(organization) } : {}) };
+}
+function loginAccount(snapshot, input) {
+  const email = normalizeEmail(input.email);
+  const user = snapshot.users.find((item) => normalizeEmail(item.email) === email);
+  const credential = user && snapshot.authCredentials[user.id];
+  ensure(user && verifyPassword(input.password, credential), 'UNAUTHENTICATED', 'Email hoặc mật khẩu demo không hợp lệ.');
+  const client = input.client || (user.kind === 'BORROWER' ? 'ios' : 'web');
+  ensure(client === 'ios' || client === 'web', 'VALIDATION', 'client phải là ios hoặc web.', { client: 'Chọn ios hoặc web.' });
+  ensure(client === (user.kind === 'BORROWER' ? 'ios' : 'web'), 'FORBIDDEN', 'Loại tài khoản không khả dụng cho client đã chọn.');
+  ensure(!input.orgId || user.kind === 'LENDER', 'FORBIDDEN', 'Tài khoản này không chọn tổ chức Lender.');
+  const memberships = snapshot.memberships.filter((item) => item.userId === user.id && item.status === 'ACTIVE');
+  const member = user.kind === 'LENDER' && memberships.find((item) => !input.orgId || item.orgId === input.orgId);
+  ensure(user.kind !== 'LENDER' || member, input.orgId ? 'FORBIDDEN' : 'UNAUTHENTICATED', input.orgId ? 'Tài khoản không thuộc tổ chức đã chọn.' : 'Tài khoản không có membership đang hoạt động.');
+  return issueSession(snapshot, user, client, member?.orgId || null);
+}
 function audit(snapshot, session, orgId, action, targetId) {
   snapshot.auditLogs.unshift({ id: slugId('audit'), orgId, actorId: session.userId, action, targetId, createdAt: nowIso() });
 }
 function orgOf(snapshot, orgId) { return byId(snapshot.organizations, orgId); }
+function notify(snapshot, userId, orgId, message, kind, targetId) {
+  snapshot.notifications.unshift({ id: slugId('notice'), userId, orgId, message, kind, targetId, createdAt: nowIso() });
+}
+function notificationsForSession(snapshot, session) {
+  return snapshot.notifications
+    .filter((item) => item.userId === session.userId && (item.orgId === null || (session.orgId && item.orgId === session.orgId)))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id))
+    .map(clone);
+}
+function findBorrowerApplication(snapshot, session, applicationId) {
+  const app = snapshot.applications.find((item) => item.id === applicationId && item.borrowerUserId === session.userId);
+  ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ trong tài khoản hiện tại.');
+  return app;
+}
+function assessmentReportFor(snapshot, applicationId) {
+  return snapshot.assessmentReports.find((item) => item.applicationId === applicationId) || null;
+}
+function generateAssessmentReport(snapshot, application) {
+  const assessment = snapshot.borrowerAssessments[application.borrowerUserId] || { fhs: null, readinessStatus: 'INSUFFICIENT_DATA' };
+  const components = snapshot.borrowerScoreComponents[application.borrowerUserId] || { version: 'score-fixture-v1', cashflow: null, debtObligations: null, repaymentHistory: null, dataCompleteness: null, notes: ['Thiếu fixture điểm thành phần.'] };
+  const report = {
+    id: slugId('report'), applicationId: application.id, version: 'demo-ai-v1', generatedBy: 'SIMULATED_AI',
+    fhs: assessment.fhs, readinessStatus: assessment.readinessStatus || 'INSUFFICIENT_DATA', scoreFixtureVersion: components.version,
+    components: clone(components), summary: assessment.fhs === null
+      ? 'Dữ liệu mô phỏng chưa đủ để đưa ra điểm tổng; cần thẩm định thủ công.'
+      : 'Báo cáo phân tích giả lập đã tạo từ fixture phiên bản ' + components.version + '.',
+    limitation: 'Báo cáo do bộ mô phỏng tất định tạo; không ra quyết định tín dụng.', generatedAt: nowIso()
+  };
+  snapshot.assessmentReports.unshift(report);
+  application.analysisReportId = report.id;
+  application.status = 'WAITING_FINTRUST_ADMIN';
+  const activeMembers = snapshot.memberships.filter((member) => member.orgId === application.orgId && member.status === 'ACTIVE');
+  notify(snapshot, 'user-admin', null, 'Báo cáo mô phỏng sẵn sàng cho Admin FinTrust.', 'ASSESSMENT_REPORT_READY', application.id);
+  for (const member of activeMembers) notify(snapshot, member.userId, application.orgId, 'Báo cáo mô phỏng sẵn sàng cho hồ sơ ' + application.id + '.', 'ASSESSMENT_REPORT_READY', application.id);
+  return report;
+}
+function requireDemoConsent(snapshot, userId, consentId) {
+  const consent = snapshot.bankConsents
+    .filter((item) => item.userId === userId && item.purpose === 'LOAN_APPLICATION_ASSESSMENT')
+    .sort((a, b) => Date.parse(b.recordedAt || b.acceptedAt || 0) - Date.parse(a.recordedAt || a.acceptedAt || 0))[0];
+  ensure(consent && consent.id === consentId && consent.accepted === true && consent.version === 'demo-v1', 'FORBIDDEN', 'Cần đồng ý chia sẻ dữ liệu demo hiện hành trước khi liên kết tài khoản.');
+  return consent;
+}
+function borrowerReadiness(snapshot, userId) {
+  const verification = snapshot.identityVerifications[userId];
+  const consent = snapshot.bankConsents
+    .filter((item) => item.userId === userId && item.purpose === 'LOAN_APPLICATION_ASSESSMENT')
+    .sort((a, b) => Date.parse(b.recordedAt || b.acceptedAt || 0) - Date.parse(a.recordedAt || a.acceptedAt || 0))[0];
+  const link = snapshot.bankLinks.find((item) => item.userId === userId && item.status === 'LINKED' && item.isPrimary);
+  const account = link && snapshot.demoBankAccounts.find((item) => item.id === link.accountId && item.userId === userId && item.status === 'ACTIVE');
+  const hasConsent = Boolean(consent && consent.accepted && consent.version === 'demo-v1' && link?.consentId === consent.id);
+  return {
+    identityVerified: verification?.status === 'VERIFIED',
+    consentAccepted: hasConsent,
+    linkedAccountId: account?.id || null,
+    linkedAccountActive: Boolean(account),
+    ready: verification?.status === 'VERIFIED' && hasConsent && Boolean(account)
+  };
+}
+function requireApplicationReadiness(snapshot, userId) {
+  const readiness = borrowerReadiness(snapshot, userId);
+  if (readiness.identityVerified && readiness.consentAccepted && readiness.linkedAccountActive) return readiness;
+  fail('CONFLICT', 'Cần xác minh danh tính, chấp nhận consent và liên kết tài khoản demo đang hoạt động trước khi nộp.', {
+    identity: readiness.identityVerified ? 'VERIFIED' : (snapshot.identityVerifications[userId]?.status || 'UNVERIFIED'),
+    consent: readiness.consentAccepted ? 'ACCEPTED' : 'REQUIRED',
+    bankAccount: readiness.linkedAccountActive ? 'LINKED' : 'REQUIRED'
+  });
+}
 function effectiveStatus(pkg, time = Date.now()) {
   if ((pkg.status === 'OPEN' || pkg.status === 'PAUSED') && pkg.expiresAt && time >= Date.parse(pkg.expiresAt)) return 'EXPIRED';
   return pkg.status;
@@ -314,7 +506,15 @@ function findOrgPackage(snapshot, session, id) {
   return pkg;
 }
 function lenderApplicationDto(snapshot, app) {
-  return { ...clone(app), packageName: byId(snapshot.packages, app.packageId)?.name };
+  return {
+    id: app.id, orgId: app.orgId, packageId: app.packageId, packageName: byId(snapshot.packages, app.packageId)?.name,
+    borrowerUserId: app.borrowerUserId, borrowerLabel: app.borrowerLabel, requestedAmountVnd: app.requestedAmountVnd,
+    termMonths: app.termMonths, termsSnapshot: clone(app.termsSnapshot), assigneeUserId: app.assigneeUserId,
+    status: app.status, workProgress: app.workProgress, submittedAt: app.submittedAt,
+    ...(app.borrowerProfileVersion !== undefined ? { borrowerProfileVersion: app.borrowerProfileVersion } : {}),
+    ...(app.scoreFixtureVersion ? { scoreFixtureVersion: app.scoreFixtureVersion } : {}),
+    ...(app.recipientAccountSnapshot ? { recipientAccountSnapshot: { institutionName: app.recipientAccountSnapshot.institutionName, label: app.recipientAccountSnapshot.label } } : {})
+  };
 }
 function clearMemberAssignments(snapshot, session, orgId, userId) {
   for (const app of snapshot.applications) {
@@ -324,9 +524,101 @@ function clearMemberAssignments(snapshot, session, orgId, userId) {
     }
   }
 }
+function disbursementRequestKey(session, requestId) {
+  ensure(typeof requestId === 'string' && requestId.trim() && requestId.length <= 120, 'VALIDATION', 'requestId là bắt buộc, tối đa 120 ký tự.', { requestId: 'requestId không hợp lệ.' });
+  return 'demo-disbursement:' + session.userId + ':' + requestId.trim();
+}
+function confirmDemoDisbursement(snapshot, session, input, app) {
+  requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
+  const requestKey = disbursementRequestKey(session, input.requestId);
+  const content = JSON.stringify({ applicationId: app.id, action: 'CONFIRM' });
+  const previous = snapshot.idempotency[requestKey];
+  if (previous) {
+    ensure(previous.content === content, 'CONFLICT', 'requestId đã được dùng cho yêu cầu giải ngân khác.');
+    return clone(previous.result);
+  }
+  ensure(app.status === 'FINTRUST_APPROVED', 'CONFLICT', 'Chỉ hồ sơ đã được Admin FinTrust duyệt mới được giải ngân.');
+  const disbursement = snapshot.disbursements.find((item) => item.applicationId === app.id);
+  ensure(disbursement, 'CONFLICT', 'Không tìm thấy lệnh giải ngân đã được Admin mở.');
+  ensure(disbursement.status !== 'BANK_DECLINED', 'CONFLICT', 'Lệnh giải ngân đã bị ngân hàng từ chối.');
+  if (disbursement.status === 'DISBURSED') {
+    const ledger = snapshot.ledgerEntries.find((item) => item.applicationId === app.id);
+    const result = { disbursement: clone(disbursement), receipt: clone(ledger?.receipt || null), duplicate: true };
+    snapshot.idempotency[requestKey] = { content, result };
+    return result;
+  }
+  ensure(disbursement.status === 'PENDING_BANK_CONFIRMATION', 'CONFLICT', 'Lệnh giải ngân không ở trạng thái chờ ngân hàng.');
+  const account = snapshot.demoBankAccounts.find((item) => item.id === app.recipientBankAccountId && item.userId === app.borrowerUserId);
+  const link = snapshot.bankLinks.find((item) => item.userId === app.borrowerUserId && item.accountId === app.recipientBankAccountId && item.status === 'LINKED');
+  if (!account || account.status !== 'ACTIVE' || !link) {
+    disbursement.deferredReason = 'Tài khoản nhận đã khóa theo hồ sơ hiện không còn liên kết hoặc hoạt động.';
+    disbursement.lastAttemptAt = nowIso();
+    audit(snapshot, session, app.orgId, 'DEMO_DISBURSEMENT_DEFERRED', app.id);
+    const result = { disbursement: clone(disbursement), receipt: null, duplicate: false };
+    snapshot.idempotency[requestKey] = { content, result };
+    return result;
+  }
+  ensure(!snapshot.ledgerEntries.some((item) => item.applicationId === app.id), 'CONFLICT', 'Hồ sơ đã có bút toán demo; không thể ghi có thêm lần nữa.');
+  const timestamp = nowIso();
+  const receipt = {
+    id: slugId('receipt'), reference: slugId('SIM-CREDIT'), applicationId: app.id, accountId: account.id,
+    amountVnd: app.requestedAmountVnd, creditedAt: timestamp, balanceAfterVnd: account.balanceVnd + app.requestedAmountVnd
+  };
+  account.balanceVnd = receipt.balanceAfterVnd;
+  const ledger = { id: slugId('ledger'), applicationId: app.id, accountId: account.id, amountVnd: app.requestedAmountVnd, direction: 'CREDIT', createdAt: timestamp, receipt };
+  snapshot.ledgerEntries.push(ledger);
+  disbursement.status = 'DISBURSED';
+  disbursement.decidedBy = session.userId;
+  disbursement.decidedAt = timestamp;
+  disbursement.lastAttemptAt = timestamp;
+  disbursement.deferredReason = null;
+  const loan = {
+    id: slugId('loan'), applicationId: app.id, orgId: app.orgId, principalVnd: app.requestedAmountVnd, status: 'REPAYING',
+    accountId: account.id, disbursedAt: timestamp
+  };
+  snapshot.loans.unshift(loan);
+  const monthlyPayment = estimate(app.termsSnapshot, app.requestedAmountVnd, app.termMonths).monthlyVnd;
+  for (let index = 1; index <= app.termMonths; index += 1) {
+    snapshot.repayments.unshift({ id: slugId('repay'), loanId: loan.id, dueAt: plusDays(index * 30), amountVnd: monthlyPayment, status: 'DUE', installmentNumber: index });
+  }
+  snapshot.transactions.unshift({ id: slugId('tx'), orgId: app.orgId, applicationId: app.id, reference: receipt.reference, status: 'CONFIRMED', createdAt: timestamp });
+  audit(snapshot, session, app.orgId, 'DEMO_DISBURSEMENT_CONFIRMED', app.id);
+  notify(snapshot, app.borrowerUserId, null, 'Khoản vay mô phỏng đã được giải ngân vào tài khoản demo đã chọn.', 'DEMO_DISBURSED', app.id);
+  notify(snapshot, 'user-admin', null, 'Ngân hàng đã xác nhận giải ngân mô phỏng.', 'DEMO_DISBURSED', app.id);
+  const result = { disbursement: clone(disbursement), receipt: clone(receipt), duplicate: false };
+  snapshot.idempotency[requestKey] = { content, result };
+  return result;
+}
+function declineDemoDisbursement(snapshot, session, input, app) {
+  requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
+  const requestKey = disbursementRequestKey(session, input.requestId);
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  ensure(reason.length > 0 && reason.length <= 500, 'VALIDATION', 'Lý do từ chối giải ngân là bắt buộc, tối đa 500 ký tự.', { reason: 'Nhập lý do tối đa 500 ký tự.' });
+  const content = JSON.stringify({ applicationId: app.id, action: 'DECLINE', reason });
+  const previous = snapshot.idempotency[requestKey];
+  if (previous) {
+    ensure(previous.content === content, 'CONFLICT', 'requestId đã được dùng cho yêu cầu giải ngân khác.');
+    return clone(previous.result);
+  }
+  ensure(app.status === 'FINTRUST_APPROVED', 'CONFLICT', 'Chỉ hồ sơ đã được Admin FinTrust duyệt mới được từ chối giải ngân.');
+  const disbursement = snapshot.disbursements.find((item) => item.applicationId === app.id);
+  ensure(disbursement?.status === 'PENDING_BANK_CONFIRMATION', 'CONFLICT', 'Lệnh giải ngân không ở trạng thái chờ ngân hàng.');
+  const timestamp = nowIso();
+  disbursement.status = 'BANK_DECLINED';
+  disbursement.reason = reason;
+  disbursement.decidedBy = session.userId;
+  disbursement.decidedAt = timestamp;
+  audit(snapshot, session, app.orgId, 'DEMO_DISBURSEMENT_DECLINED', app.id);
+  notify(snapshot, app.borrowerUserId, null, 'Ngân hàng đã từ chối giải ngân mô phỏng: ' + reason, 'BANK_DECLINED', app.id);
+  notify(snapshot, 'user-admin', null, 'Ngân hàng đã từ chối giải ngân mô phỏng.', 'BANK_DECLINED', app.id);
+  const result = { disbursement: clone(disbursement), receipt: null, duplicate: false };
+  snapshot.idempotency[requestKey] = { content, result };
+  return result;
+}
 function lenderOperation(snapshot, session, operation, input) {
   const activeOrganizationOperations = [
-    'listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'listLoans', 'listNotifications'
+    'listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'listLoans', 'listNotifications',
+    'getAssessmentReport', 'confirmDemoDisbursement', 'declineDemoDisbursement'
   ];
   const operations = [
     'getOrganization', 'submitOrganization', 'listPackages', 'getPackage', 'createPackage', 'updatePackage', 'changePackageStatus',
@@ -432,14 +724,12 @@ function lenderOperation(snapshot, session, operation, input) {
       .filter((loan) => loan.orgId === org.id && (session.role !== 'LENDER_STAFF' || visibleApplicationIds.has(loan.applicationId)))
       .map((loan) => ({
         loan: clone(loan),
-        repayments: snapshot.repayments.filter((repayment) => repayment.loanId === loan.id).map(clone)
+        repayments: snapshot.repayments.filter((repayment) => repayment.loanId === loan.id)
+          .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt) || a.id.localeCompare(b.id)).map(clone)
       }));
   }
   if (operation === 'listNotifications') {
-    return snapshot.notifications
-      .filter((notification) => notification.userId === session.userId && notification.orgId === org.id)
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id))
-      .map(clone);
+    return notificationsForSession(snapshot, session);
   }
   if (operation === 'getOrgMemberNames') {
     requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
@@ -518,6 +808,25 @@ function lenderOperation(snapshot, session, operation, input) {
     ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ trong phạm vi phiên hiện tại.');
     return { application: lenderApplicationDto(snapshot, app), assessment: clone(snapshot.assessments.find((item) => item.applicationId === app.id) || null), transaction: clone(snapshot.transactions.find((item) => item.applicationId === app.id && item.orgId === org.id) || null) };
   }
+  if (operation === 'getAssessmentReport') {
+    const app = snapshot.applications.find((item) => item.id === input.applicationId && item.orgId === org.id && (session.role !== 'LENDER_STAFF' || item.assigneeUserId === session.userId));
+    ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ trong phạm vi phiên hiện tại.');
+    const report = assessmentReportFor(snapshot, app.id);
+    ensure(report, 'NOT_FOUND', 'Hồ sơ chưa có báo cáo phân tích mô phỏng.');
+    return {
+      application: lenderApplicationDto(snapshot, app), report: clone(report),
+      finTrustDecision: clone(snapshot.adminDecisions.find((item) => item.applicationId === app.id) || null),
+      disbursement: clone(snapshot.disbursements.find((item) => item.applicationId === app.id) || null)
+    };
+  }
+  if (operation === 'confirmDemoDisbursement' || operation === 'declineDemoDisbursement') {
+    requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
+    const app = snapshot.applications.find((item) => item.id === input.applicationId && item.orgId === org.id);
+    ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ trong tổ chức hiện tại.');
+    return operation === 'confirmDemoDisbursement'
+      ? confirmDemoDisbursement(snapshot, session, input, app)
+      : declineDemoDisbursement(snapshot, session, input, app);
+  }
   if (operation === 'assignApplication') {
     requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
     ensure(typeof input.id === 'string' && input.id, 'VALIDATION', 'Thiếu mã hồ sơ.', { id: 'Mã hồ sơ là bắt buộc.' });
@@ -543,9 +852,70 @@ function lenderOperation(snapshot, session, operation, input) {
   fail('NOT_IMPLEMENTED', 'Chức năng chưa sẵn sàng.');
 }
 function adminOperation(snapshot, session, operation, input) {
-  const operations = ['listOrganizations', 'getOrganization', 'changeOrganizationStatus', 'listPackages', 'listMembers', 'listTransactions', 'listAuditLogs'];
+  const operations = ['listOrganizations', 'getOrganization', 'changeOrganizationStatus', 'listPackages', 'listMembers', 'listTransactions', 'listAuditLogs', 'listReviewQueue', 'getAssessmentReport', 'getFinTrustDecision', 'recordFinTrustAdminDecision', 'listNotifications'];
   ensure(operations.includes(operation), 'NOT_FOUND', 'Không có operation admin này.');
   requireAdmin(session);
+  if (operation === 'listNotifications') return notificationsForSession(snapshot, session);
+  if (operation === 'listReviewQueue') {
+    return snapshot.applications
+      .filter((app) => app.status === 'WAITING_FINTRUST_ADMIN')
+      .sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt) || a.id.localeCompare(b.id))
+      .map((app) => ({ application: lenderApplicationDto(snapshot, app), report: (() => { const report = assessmentReportFor(snapshot, app.id); return report && { id: report.id, version: report.version, generatedAt: report.generatedAt }; })() }));
+  }
+  if (operation === 'getAssessmentReport') {
+    const app = byId(snapshot.applications, input.applicationId);
+    ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ.');
+    const report = assessmentReportFor(snapshot, app.id);
+    ensure(report, 'NOT_FOUND', 'Hồ sơ chưa có báo cáo phân tích mô phỏng.');
+    return { application: lenderApplicationDto(snapshot, app), report: clone(report), decision: clone(snapshot.adminDecisions.find((item) => item.applicationId === app.id) || null) };
+  }
+  if (operation === 'getFinTrustDecision') {
+    const app = byId(snapshot.applications, input.applicationId);
+    ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ.');
+    return { applicationId: app.id, decision: clone(snapshot.adminDecisions.find((item) => item.applicationId === app.id) || null), disbursement: clone(snapshot.disbursements.find((item) => item.applicationId === app.id) || null) };
+  }
+  if (operation === 'recordFinTrustAdminDecision') {
+    const applicationId = input.applicationId;
+    const requestId = typeof input.requestId === 'string' ? input.requestId.trim() : '';
+    const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+    const decisionType = input.decision;
+    ensure(typeof applicationId === 'string' && applicationId, 'VALIDATION', 'applicationId là bắt buộc.', { applicationId: 'Chọn hồ sơ.' });
+    ensure(requestId && requestId.length <= 120, 'VALIDATION', 'requestId là bắt buộc, tối đa 120 ký tự.', { requestId: 'requestId không hợp lệ.' });
+    ensure(reason.length > 0 && reason.length <= 500, 'VALIDATION', 'Lý do quyết định là bắt buộc, tối đa 500 ký tự.', { reason: 'Nhập lý do tối đa 500 ký tự.' });
+    ensure(['APPROVE', 'DECLINE', 'NEEDS_MORE_INFO'].includes(decisionType), 'VALIDATION', 'Quyết định không hợp lệ.', { decision: 'Chọn APPROVE, DECLINE hoặc NEEDS_MORE_INFO.' });
+    const requestKey = 'fintrust-decision:' + session.userId + ':' + requestId;
+    const content = JSON.stringify({ applicationId, decision: decisionType, reason });
+    const previous = snapshot.idempotency[requestKey];
+    if (previous) {
+      ensure(previous.content === content, 'CONFLICT', 'requestId đã được dùng cho quyết định khác.');
+      return clone(previous.result);
+    }
+    const app = byId(snapshot.applications, applicationId);
+    ensure(app, 'NOT_FOUND', 'Không tìm thấy hồ sơ.');
+    ensure(app.status === 'WAITING_FINTRUST_ADMIN' && assessmentReportFor(snapshot, app.id), 'CONFLICT', 'Chỉ hồ sơ có báo cáo và đang chờ Admin mới được quyết định.');
+    const timestamp = nowIso();
+    const decision = { id: slugId('decision'), applicationId: app.id, reportId: app.analysisReportId, decision: decisionType, reason, actorId: session.userId, decidedAt: timestamp };
+    snapshot.adminDecisions.unshift(decision);
+    app.status = decisionType === 'APPROVE' ? 'FINTRUST_APPROVED' : decisionType === 'DECLINE' ? 'FINTRUST_DECLINED' : 'NEEDS_MORE_INFO';
+    if (decisionType === 'APPROVE') {
+      snapshot.disbursements.unshift({
+        id: slugId('disbursement'), applicationId: app.id, orgId: app.orgId, status: 'PENDING_BANK_CONFIRMATION',
+        recipientAccountId: app.recipientBankAccountId, createdAt: timestamp, adminDecisionId: decision.id
+      });
+      for (const member of snapshot.memberships.filter((item) => item.orgId === app.orgId && item.status === 'ACTIVE')) {
+        notify(snapshot, member.userId, app.orgId, 'FinTrust đã duyệt hồ sơ; đang chờ Owner/Manager quyết định giải ngân mô phỏng.', 'PENDING_BANK_CONFIRMATION', app.id);
+      }
+      notify(snapshot, app.borrowerUserId, null, 'FinTrust đã duyệt hồ sơ mô phỏng; ngân hàng đang xem xét giải ngân.', 'FINTRUST_APPROVED', app.id);
+    } else {
+      notify(snapshot, app.borrowerUserId, null,
+        decisionType === 'DECLINE' ? 'FinTrust đã từ chối hồ sơ mô phỏng: ' + reason : 'FinTrust cần bổ sung thông tin: ' + reason,
+        decisionType === 'DECLINE' ? 'FINTRUST_DECLINED' : 'NEEDS_MORE_INFO', app.id);
+    }
+    audit(snapshot, session, app.orgId, 'FINTRUST_ADMIN_' + decisionType, app.id);
+    const result = { application: lenderApplicationDto(snapshot, app), decision: clone(decision), disbursement: clone(snapshot.disbursements.find((item) => item.applicationId === app.id) || null) };
+    snapshot.idempotency[requestKey] = { content, result };
+    return result;
+  }
   if (operation === 'listOrganizations') return clone(snapshot.organizations);
   if (operation === 'getOrganization') {
     const org = orgOf(snapshot, input.id); ensure(org, 'NOT_FOUND', 'Không tìm thấy tổ chức.'); return clone(org);
@@ -596,13 +966,24 @@ function submitApplication(snapshot, session, input) {
   const pkg = requirePublicPackage(snapshot, input.packageId);
   ensure(Number.isInteger(input.amountVnd) && input.amountVnd >= pkg.terms.minAmountVnd && input.amountVnd <= pkg.terms.maxAmountVnd, 'VALIDATION', 'Số tiền nằm ngoài điều khoản gói.', { amountVnd: 'Nhập số tiền trong giới hạn của gói.' });
   ensure(Number.isInteger(input.termMonths) && input.termMonths >= pkg.terms.minTermMonths && input.termMonths <= pkg.terms.maxTermMonths, 'VALIDATION', 'Kỳ hạn nằm ngoài điều khoản gói.', { termMonths: 'Nhập kỳ hạn trong giới hạn của gói.' });
+  const readiness = requireApplicationReadiness(snapshot, session.userId);
   const borrower = byId(snapshot.users, session.userId);
+  const profile = snapshot.borrowerProfiles[session.userId] || { version: 0 };
+  const assessment = snapshot.borrowerAssessments[session.userId] || { fhs: null, readinessStatus: 'INSUFFICIENT_DATA' };
+  const recipientAccount = byId(snapshot.demoBankAccounts, readiness.linkedAccountId);
   const app = {
     id: slugId('app'), orgId: pkg.orgId, packageId: pkg.id, borrowerUserId: session.userId, borrowerLabel: borrower.displayName,
     requestedAmountVnd: input.amountVnd, termMonths: input.termMonths, termsSnapshot: clone(pkg.terms), assigneeUserId: null,
-    status: 'SUBMITTED', workProgress: 'NEW', submittedAt: nowIso()
+    status: 'ANALYZING', workProgress: 'NEW', submittedAt: nowIso(),
+    borrowerProfileVersion: profile.version,
+    scoreFixtureVersion: snapshot.borrowerScoreComponents[session.userId]?.version || 'score-fixture-v1',
+    recipientBankAccountId: recipientAccount.id,
+    recipientAccountSnapshot: { id: recipientAccount.id, institutionName: recipientAccount.institutionName, label: recipientAccount.label },
+    consentId: snapshot.bankLinks.find((link) => link.userId === session.userId && link.accountId === recipientAccount.id)?.consentId,
+    idempotencyRequestId: input.requestId.trim()
   };
   snapshot.applications.unshift(app);
+  generateAssessmentReport(snapshot, app);
   snapshot.idempotency[key] = { content, applicationId: app.id };
   audit(snapshot, session, pkg.orgId, 'APPLICATION_SUBMITTED', app.id);
   return { data: borrowerApplicationDto(snapshot, app), created: true };
@@ -641,6 +1022,16 @@ async function dispatch(req, res) {
     if (req.method === 'GET' && route === '/health') {
       send(res, 200, ok({ status: 'ok', service: 'fintrust-api', storage: 'ready', revision: state.revision })); return;
     }
+    if (req.method === 'POST' && route === '/auth/register') {
+      const input = await readJson(req);
+      const result = await transact((snapshot) => registerAccount(snapshot, input));
+      send(res, 201, ok(result)); return;
+    }
+    if (req.method === 'POST' && route === '/auth/login') {
+      const input = await readJson(req);
+      const result = await transact((snapshot) => loginAccount(snapshot, input));
+      send(res, 200, ok(result)); return;
+    }
     if (req.method === 'GET' && route === '/demo/accounts') {
       const client = url.searchParams.get('client');
       ensure(client === 'web' || client === 'ios', 'VALIDATION', 'client phải là web hoặc ios.', { client: 'Chọn web hoặc ios.' });
@@ -660,6 +1051,10 @@ async function dispatch(req, res) {
       const session = currentSession(req);
       await transact((snapshot) => { delete snapshot.sessions[session.token]; return null; });
       send(res, 200, ok(null)); return;
+    }
+    if (req.method === 'GET' && route === '/notifications') {
+      const session = currentSession(req);
+      send(res, 200, ok(notificationsForSession(state, session))); return;
     }
     if (req.method === 'POST' && route === '/demo/reset') {
       const session = currentSession(req); requireAdmin(session);
@@ -698,7 +1093,7 @@ async function dispatch(req, res) {
     if (req.method === 'POST' && lenderMatch) {
       const operation = decodeURIComponent(lenderMatch[1]);
       const input = await readJson(req);
-      const writes = ['submitOrganization', 'createPackage', 'updatePackage', 'changePackageStatus', 'assignApplication', 'updateProgress', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember'];
+      const writes = ['submitOrganization', 'createPackage', 'updatePackage', 'changePackageStatus', 'assignApplication', 'updateProgress', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'confirmDemoDisbursement', 'declineDemoDisbursement'];
       const result = writes.includes(operation)
         ? await transact((snapshot) => lenderOperation(snapshot, currentSession(req, snapshot), operation, input))
         : lenderOperation(state, currentSession(req), operation, input);
@@ -708,12 +1103,128 @@ async function dispatch(req, res) {
     if (req.method === 'POST' && adminMatch) {
       const operation = decodeURIComponent(adminMatch[1]);
       const input = await readJson(req);
-      const session = currentSession(req);
-      const writes = ['changeOrganizationStatus'];
+      const writes = ['changeOrganizationStatus', 'recordFinTrustAdminDecision'];
       const result = writes.includes(operation)
-        ? await transact((snapshot) => adminOperation(snapshot, session, operation, input))
-        : adminOperation(state, session, operation, input);
+        ? await transact((snapshot) => adminOperation(snapshot, currentSession(req, snapshot), operation, input))
+        : adminOperation(state, currentSession(req), operation, input);
       send(res, 200, ok(result)); return;
+    }
+    if (req.method === 'GET' && route === '/borrower/profile') {
+      const session = currentSession(req); requireBorrower(session);
+      send(res, 200, ok(clone(state.borrowerProfiles[session.userId] || null))); return;
+    }
+    if (req.method === 'PUT' && route === '/borrower/profile') {
+      const input = await readJson(req);
+      const result = await transact((snapshot) => {
+        const session = currentSession(req, snapshot); requireBorrower(session);
+        const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+        const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
+        ensure(fullName.length >= 2 && fullName.length <= 100, 'VALIDATION', 'Tên hồ sơ phải dài từ 2 đến 100 ký tự.', { fullName: 'Tên hồ sơ không hợp lệ.' });
+        ensure(/^\+?[0-9]{8,15}$/.test(phone), 'VALIDATION', 'Số điện thoại chỉ chấp nhận dữ liệu demo 8–15 chữ số.', { phone: 'Số điện thoại demo không hợp lệ.' });
+        const previous = snapshot.borrowerProfiles[session.userId] || { version: 0 };
+        const profile = { userId: session.userId, fullName, phone, version: previous.version + 1, updatedAt: nowIso() };
+        snapshot.borrowerProfiles[session.userId] = profile;
+        const user = byId(snapshot.users, session.userId); user.displayName = fullName;
+        audit(snapshot, session, null, 'BORROWER_PROFILE_UPDATED', session.userId);
+        return clone(profile);
+      });
+      send(res, 200, ok(result)); return;
+    }
+    if (req.method === 'GET' && route === '/borrower/identity') {
+      const session = currentSession(req); requireBorrower(session);
+      send(res, 200, ok(clone(state.identityVerifications[session.userId] || { status: 'UNVERIFIED', reference: null, verifiedAt: null }))); return;
+    }
+    if (req.method === 'POST' && route === '/borrower/identity/verify') {
+      const input = await readJson(req);
+      const result = await transact((snapshot) => {
+        const session = currentSession(req, snapshot); requireBorrower(session);
+        ensure(['ID-DEMO-001', 'ID-DEMO-RETRY'].includes(input.reference), 'VALIDATION', 'Chỉ nhận mã giấy tờ mô phỏng.', { reference: 'Dùng ID-DEMO-001 hoặc ID-DEMO-RETRY.' });
+        const verification = input.reference === 'ID-DEMO-001'
+          ? { status: 'VERIFIED', reference: input.reference, verifiedAt: nowIso() }
+          : { status: 'RETRY_REQUIRED', reference: input.reference, verifiedAt: null };
+        snapshot.identityVerifications[session.userId] = verification;
+        audit(snapshot, session, null, 'BORROWER_IDENTITY_' + verification.status, session.userId);
+        return clone(verification);
+      });
+      send(res, 200, ok(result)); return;
+    }
+    if (req.method === 'GET' && route === '/borrower/bank-accounts') {
+      const session = currentSession(req); requireBorrower(session);
+      const linked = new Map(state.bankLinks.filter((item) => item.userId === session.userId).map((item) => [item.accountId, item]));
+      const accounts = state.demoBankAccounts.filter((item) => item.userId === session.userId).map((account) => ({
+        id: account.id, institutionName: account.institutionName, label: account.label, last4: account.last4, status: account.status,
+        linked: linked.get(account.id)?.status === 'LINKED', isPrimary: linked.get(account.id)?.isPrimary === true
+      }));
+      send(res, 200, ok(accounts)); return;
+    }
+    if (req.method === 'POST' && route === '/borrower/bank-consents') {
+      const input = await readJson(req);
+      const result = await transact((snapshot) => {
+        const session = currentSession(req, snapshot); requireBorrower(session);
+        ensure(input.purpose === 'LOAN_APPLICATION_ASSESSMENT', 'VALIDATION', 'purpose consent không hợp lệ.', { purpose: 'Chọn LOAN_APPLICATION_ASSESSMENT.' });
+        ensure(input.version === 'demo-v1', 'VALIDATION', 'Chỉ hỗ trợ phiên bản consent demo-v1.', { version: 'Chọn demo-v1.' });
+        ensure(Array.isArray(input.scope) && input.scope.includes('ACCOUNT_BALANCE') && input.scope.includes('TRANSACTION_HISTORY') && input.scope.length === 2, 'VALIDATION', 'Phạm vi consent phải gồm số dư và lịch sử giao dịch demo.', { scope: 'Chọn ACCOUNT_BALANCE và TRANSACTION_HISTORY.' });
+        ensure(typeof input.accepted === 'boolean', 'VALIDATION', 'accepted phải là boolean.', { accepted: 'Xác nhận hoặc từ chối consent.' });
+        const recordedAt = nowIso();
+        const consent = { id: slugId('consent'), userId: session.userId, purpose: input.purpose, scope: clone(input.scope), version: input.version, accepted: input.accepted, acceptedAt: input.accepted ? recordedAt : null, recordedAt };
+        snapshot.bankConsents.unshift(consent);
+        if (!input.accepted) {
+          for (const link of snapshot.bankLinks.filter((item) => item.userId === session.userId && item.status === 'LINKED')) {
+            link.status = 'UNLINKED'; link.isPrimary = false; link.unlinkedAt = recordedAt;
+          }
+        }
+        audit(snapshot, session, null, input.accepted ? 'BANK_DATA_CONSENT_ACCEPTED' : 'BANK_DATA_CONSENT_DECLINED', consent.id);
+        return clone(consent);
+      });
+      send(res, 201, ok(result)); return;
+    }
+    if (req.method === 'POST' && route === '/borrower/bank-accounts/link') {
+      const input = await readJson(req);
+      const result = await transact((snapshot) => {
+        const session = currentSession(req, snapshot); requireBorrower(session);
+        const consent = requireDemoConsent(snapshot, session.userId, input.consentId);
+        const account = snapshot.demoBankAccounts.find((item) => item.id === input.accountId && item.userId === session.userId);
+        ensure(account, 'NOT_FOUND', 'Không tìm thấy tài khoản demo trong phiên hiện tại.');
+        ensure(account.status === 'ACTIVE', 'CONFLICT', 'Tài khoản demo không hoạt động.');
+        for (const link of snapshot.bankLinks.filter((item) => item.userId === session.userId)) link.isPrimary = false;
+        let link = snapshot.bankLinks.find((item) => item.userId === session.userId && item.accountId === account.id);
+        if (link) Object.assign(link, { consentId: consent.id, status: 'LINKED', isPrimary: true, linkedAt: nowIso() });
+        else { link = { userId: session.userId, accountId: account.id, consentId: consent.id, status: 'LINKED', isPrimary: true, linkedAt: nowIso() }; snapshot.bankLinks.push(link); }
+        audit(snapshot, session, null, 'DEMO_BANK_ACCOUNT_LINKED', account.id);
+        return { accountId: account.id, status: link.status, isPrimary: link.isPrimary, consentId: link.consentId, linkedAt: link.linkedAt };
+      });
+      send(res, 200, ok(result)); return;
+    }
+    if (req.method === 'POST' && route === '/borrower/bank-accounts/unlink') {
+      const input = await readJson(req);
+      const result = await transact((snapshot) => {
+        const session = currentSession(req, snapshot); requireBorrower(session);
+        const link = snapshot.bankLinks.find((item) => item.userId === session.userId && item.accountId === input.accountId && item.status === 'LINKED');
+        ensure(link, 'NOT_FOUND', 'Không tìm thấy tài khoản demo đã liên kết.');
+        link.status = 'UNLINKED'; link.isPrimary = false; link.unlinkedAt = nowIso();
+        audit(snapshot, session, null, 'DEMO_BANK_ACCOUNT_UNLINKED', link.accountId);
+        return { accountId: link.accountId, status: link.status, unlinkedAt: link.unlinkedAt };
+      });
+      send(res, 200, ok(result)); return;
+    }
+    if (req.method === 'GET' && route === '/borrower/score') {
+      const session = currentSession(req); requireBorrower(session);
+      const score = state.borrowerAssessments[session.userId];
+      send(res, 200, ok(score ? { fhs: score.fhs, readinessStatus: score.readinessStatus || 'INSUFFICIENT_DATA', recordedAt: score.recordedAt } : null)); return;
+    }
+    if (req.method === 'GET' && route === '/borrower/notifications') {
+      const session = currentSession(req); requireBorrower(session);
+      send(res, 200, ok(notificationsForSession(state, session))); return;
+    }
+    const outcomeMatch = route.match(/^\/borrower\/applications\/([^/]+)\/outcome$/);
+    if (req.method === 'GET' && outcomeMatch) {
+      const session = currentSession(req); requireBorrower(session);
+      const app = findBorrowerApplication(state, session, decodeURIComponent(outcomeMatch[1]));
+      const decision = state.adminDecisions.find((item) => item.applicationId === app.id) || null;
+      const disbursement = state.disbursements.find((item) => item.applicationId === app.id) || null;
+      const ledger = state.ledgerEntries.find((item) => item.applicationId === app.id) || null;
+      const account = app.recipientBankAccountId && state.demoBankAccounts.find((item) => item.id === app.recipientBankAccountId && item.userId === session.userId);
+      send(res, 200, ok({ applicationId: app.id, status: app.status, decision: clone(decision), disbursement: clone(disbursement), receipt: clone(ledger?.receipt || null), balanceVnd: account?.balanceVnd ?? null })); return;
     }
     if (req.method === 'GET' && route === '/borrower/assessment') {
       const session = currentSession(req); requireBorrower(session);
@@ -726,8 +1237,7 @@ async function dispatch(req, res) {
     }
     if (req.method === 'POST' && route === '/borrower/applications') {
       const input = await readJson(req);
-      const session = currentSession(req); requireBorrower(session);
-      const result = await transact((snapshot) => submitApplication(snapshot, session, input));
+      const result = await transact((snapshot) => submitApplication(snapshot, currentSession(req, snapshot), input));
       send(res, result.created ? 201 : 200, ok(result.data)); return;
     }
     const borrowerAppMatch = route.match(/^\/borrower\/applications\/([^/]+)$/);

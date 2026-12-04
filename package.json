@@ -10,6 +10,8 @@
     "dev:api": "npm run dev -w @fintrust/api",
     "start:api": "npm run start -w @fintrust/api",
     "smoke:api": "node scripts/smoke-api.mjs",
+    "smoke:full-demo": "node scripts/smoke-full-loan-demo.mjs",
+    "smoke:migration": "node scripts/smoke-snapshot-migration.mjs",
     "dev:web": "npm run dev -w @fintrust/web"
   }
 }

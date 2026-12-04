@@ -30,6 +30,10 @@ async function main() {
   const health = await data('GET', '/health');
   assert(health.service === 'fintrust-api' && health.storage === 'ready', 'API health failed');
   const runId = Date.now().toString();
+  const resetSession = await select('user-admin');
+  await request('POST', '/demo/reset', { token: resetSession.token });
+  const resetToken = await request('GET', '/demo/session', { token: resetSession.token, expectedStatus: 401 });
+  assert(resetToken.error?.code === 'UNAUTHENTICATED', 'reset should invalidate the prior Admin session');
 
   const owner = await select('user-hd-owner');
   const initialDirectory = await lender(owner.token, 'listStaff');
