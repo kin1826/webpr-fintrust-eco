@@ -112,6 +112,11 @@ struct ApplicationFormView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                if let payout = appState.bankLinkState.primaryAccount {
+                    Text("Tài khoản nhận giải ngân sẽ khóa: \(payout.displayLabel)")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(BrandColors.info)
+                }
                 Text("Lãi suất gói: \(FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps))")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)

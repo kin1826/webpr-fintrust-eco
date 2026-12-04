@@ -10,6 +10,7 @@ struct PackageDetailView: View {
     @State private var previewTerm: Int
     @State private var showApplicationForm: Bool = false
     @State private var showAccountRequiredAlert: Bool = false
+    @State private var showPrerequisiteSheet: Bool = false
 
     init(package: PublicPackage) {
         self.package = package
@@ -66,6 +67,13 @@ struct PackageDetailView: View {
             Button("Để sau", role: .cancel) {}
         } message: {
             Text("Vui lòng chọn một tài khoản người vay mẫu ở tab Tài khoản trước khi gửi hồ sơ vay.")
+        }
+        .sheet(isPresented: $showPrerequisiteSheet) {
+            NavigationStack {
+                SubmissionPrerequisiteSheet(
+                    onDoneDismiss: { showPrerequisiteSheet = false }
+                )
+            }
         }
     }
 
@@ -224,6 +232,8 @@ struct PackageDetailView: View {
                         FinTrustPrimaryButton("Đăng ký gói vay mẫu", systemImage: "square.and.pencil") {
                             if appState.currentSession == nil {
                                 showAccountRequiredAlert = true
+                            } else if !appState.isEligibleToSubmit {
+                                showPrerequisiteSheet = true
                             } else {
                                 showApplicationForm = true
                             }
@@ -246,6 +256,8 @@ struct PackageDetailView: View {
                         FinTrustPrimaryButton("Đăng ký gói vay mẫu", systemImage: "square.and.pencil") {
                             if appState.currentSession == nil {
                                 showAccountRequiredAlert = true
+                            } else if !appState.isEligibleToSubmit {
+                                showPrerequisiteSheet = true
                             } else {
                                 showApplicationForm = true
                             }
@@ -256,6 +268,105 @@ struct PackageDetailView: View {
         }
         .padding(.horizontal, BrandSpacing.md)
         .padding(.bottom, BrandSpacing.xs)
+    }
+}
+
+private struct SubmissionPrerequisiteSheet: View {
+    @Environment(AppState.self) private var appState
+    let onDoneDismiss: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                FinTrustCard {
+                    VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                        Label("Cần hoàn tất điều kiện trước khi nộp", systemImage: "lock.shield")
+                            .font(.headline)
+                            .foregroundStyle(BrandColors.navy)
+                        Text("Bạn có thể xem mọi gói vay và ước tính khoản trả trước. Để nộp hồ sơ, tài khoản cần xác minh căn cước giả lập và liên kết một tài khoản ngân hàng demo.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+
+                        ForEach(appState.submissionBlockReasons, id: \.self) { reason in
+                            HStack(alignment: .top, spacing: BrandSpacing.xs) {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundStyle(BrandColors.warning)
+                                    .font(.caption)
+                                    .padding(.top, 3)
+                                    .accessibilityHidden(true)
+                                Text(reason)
+                                    .font(.subheadline)
+                            }
+                        }
+                    }
+                }
+
+                if appState.kycRecord.status != .verified {
+                    NavigationLink {
+                        KycVerificationView()
+                    } label: {
+                        FinTrustCard {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Xác minh căn cước giả lập")
+                                        .font(.headline)
+                                        .foregroundStyle(BrandColors.navy)
+                                    Text("Dùng thẻ mẫu ID-DEMO-001")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                StatusBadge.kyc(appState.kycRecord.status)
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if appState.bankLinkState.status != .linked || appState.bankLinkState.primaryAccount == nil {
+                    NavigationLink {
+                        BankLinkView()
+                    } label: {
+                        FinTrustCard {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Liên kết ngân hàng demo")
+                                        .font(.headline)
+                                        .foregroundStyle(BrandColors.navy)
+                                    Text("Đồng ý chia sẻ dữ liệu và chọn tài khoản thu nhập chính")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                StatusBadge.bankLink(appState.bankLinkState.status)
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if appState.isEligibleToSubmit {
+                    FinTrustPrimaryButton("Đã đủ điều kiện — Tiếp tục", systemImage: "checkmark.circle.fill") {
+                        onDoneDismiss()
+                    }
+                }
+            }
+            .padding(BrandSpacing.md)
+        }
+        .background(BrandColors.groupedBackground)
+        .navigationTitle("Điều kiện nộp hồ sơ")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Đóng") { onDoneDismiss() }
+            }
+        }
     }
 }
 

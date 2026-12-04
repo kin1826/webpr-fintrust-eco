@@ -6,6 +6,7 @@ struct DemoAccountView: View {
     @State private var isSelectingAccountId: String? = nil
     @State private var selectionAlertMessage: String? = nil
     @State private var showPreviewControls: Bool = false
+    @State private var showAuthSheet: Bool = false
 
     var body: some View {
         @Bindable var state = appState
@@ -18,6 +19,14 @@ struct DemoAccountView: View {
                 )
 
                 currentSessionSection
+
+                if appState.currentSession != nil {
+                    onboardingChecklistSection
+                }
+
+                if !appState.notifications.isEmpty {
+                    notificationsSection
+                }
 
                 accountsSection
 
@@ -42,6 +51,11 @@ struct DemoAccountView: View {
             Button("Đóng", role: .cancel) { selectionAlertMessage = nil }
         } message: {
             Text(selectionAlertMessage ?? "")
+        }
+        .sheet(isPresented: $showAuthSheet) {
+            NavigationStack {
+                DemoAuthSheet()
+            }
         }
     }
 
@@ -105,16 +119,140 @@ struct DemoAccountView: View {
             }
         } else {
             FinTrustCard {
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                     Text("Chưa chọn tài khoản Borrower")
                         .font(.headline)
                         .foregroundStyle(BrandColors.navy)
-                    Text("Bạn vẫn có thể xem danh sách gói vay công khai, nhưng cần chọn một tài khoản người vay mẫu bên dưới để gửi và theo dõi hồ sơ.")
+                    Text("Bạn vẫn có thể xem danh sách gói vay công khai, nhưng cần đăng ký/đăng nhập hoặc chọn một tài khoản người vay mẫu bên dưới để xác minh, liên kết ngân hàng và nộp hồ sơ.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+
+                    FinTrustPrimaryButton("Đăng ký / Đăng nhập tài khoản demo", systemImage: "person.badge.plus") {
+                        showAuthSheet = true
+                    }
                 }
             }
         }
+    }
+
+    private var onboardingChecklistSection: some View {
+        FinTrustCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                HStack {
+                    Text("Hoàn thiện điều kiện vay (Demo)")
+                        .font(.headline)
+                        .foregroundStyle(BrandColors.navy)
+                    Spacer()
+                    StatusBadge(
+                        label: appState.isEligibleToSubmit ? "Đủ điều kiện nộp" : "Cần hoàn thiện",
+                        systemImage: appState.isEligibleToSubmit ? "checkmark.seal.fill" : "exclamationmark.circle",
+                        foreground: appState.isEligibleToSubmit ? BrandColors.success : BrandColors.warning,
+                        background: appState.isEligibleToSubmit ? BrandColors.successSoft : BrandColors.warningSoft
+                    )
+                }
+
+                Divider()
+
+                NavigationLink {
+                    PersonalProfileView()
+                } label: {
+                    onboardingLinkRow(
+                        title: "1. Hồ sơ cá nhân mẫu",
+                        subtitle: appState.profile.isComplete ? appState.profile.phoneNumber : "Bổ sung số điện thoại và thông tin mẫu",
+                        badge: StatusBadge(
+                            label: appState.profile.isComplete ? "Đầy đủ" : "Chưa đủ",
+                            systemImage: appState.profile.isComplete ? "checkmark.circle.fill" : "pencil.circle",
+                            foreground: appState.profile.isComplete ? BrandColors.success : BrandColors.neutral,
+                            background: appState.profile.isComplete ? BrandColors.successSoft : BrandColors.neutralSoft
+                        )
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Divider()
+
+                NavigationLink {
+                    KycVerificationView()
+                } label: {
+                    onboardingLinkRow(
+                        title: "2. Xác minh căn cước giả lập",
+                        subtitle: appState.kycRecord.referenceCode.map { "Mã tham chiếu: \($0)" } ?? "Dùng mã mẫu ID-DEMO-001",
+                        badge: StatusBadge.kyc(appState.kycRecord.status)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Divider()
+
+                NavigationLink {
+                    BankLinkView()
+                } label: {
+                    onboardingLinkRow(
+                        title: "3. Liên kết ngân hàng demo",
+                        subtitle: appState.bankLinkState.primaryAccount.map { acc in
+                            if acc.hasKnownBalance {
+                                return "\(acc.displayLabel) • Số dư demo: \(FinTrustFormatters.vnd(acc.demoBalanceVnd))"
+                            }
+                            return "\(acc.displayLabel) • \(acc.isLinked ? "Đã liên kết chính" : "Chưa liên kết")"
+                        } ?? "Chưa chọn tài khoản nhận thu nhập chính",
+                        badge: StatusBadge.bankLink(appState.bankLinkState.status)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var notificationsSection: some View {
+        FinTrustCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                HStack {
+                    Label("Thông báo từ FinTrust", systemImage: "bell.badge.fill")
+                        .font(.headline)
+                        .foregroundStyle(BrandColors.navy)
+                    Spacer()
+                    if !appState.isPreview {
+                        Button("Làm mới") {
+                            Task { await appState.refreshNotifications() }
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                }
+
+                ForEach(appState.notifications.prefix(5)) { notice in
+                    Divider()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(notice.message)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Text(FinTrustFormatters.dateTime(notice.createdAt))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func onboardingLinkRow(title: String, subtitle: String, badge: StatusBadge) -> some View {
+        HStack(alignment: .center, spacing: BrandSpacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.navy)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: BrandSpacing.xs)
+            badge
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, BrandSpacing.xxs)
     }
 
     @ViewBuilder
@@ -242,6 +380,7 @@ struct DemoAccountView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(account.selectable ? BrandColors.green : BrandColors.neutral)
                 .disabled(!account.selectable || isLoadingThis)
+                .accessibilityIdentifier("select-account-\(account.userId)")
             }
         }
     }

@@ -80,6 +80,11 @@ enum PackageSortOption: String, CaseIterable, Identifiable, Sendable {
 
 enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
     case submitted = "SUBMITTED"
+    case analyzing = "ANALYZING"
+    case waitingFinTrustAdmin = "WAITING_FINTRUST_ADMIN"
+    case finTrustApproved = "FINTRUST_APPROVED"
+    case finTrustDeclined = "FINTRUST_DECLINED"
+    case needsMoreInfo = "NEEDS_MORE_INFO"
     case assessing = "ASSESSING"
     case decisionPending = "DECISION_PENDING"
     case approved = "APPROVED"
@@ -90,6 +95,16 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
         switch self {
         case .submitted:
             return "Đã gửi"
+        case .analyzing:
+            return "Đang phân tích"
+        case .waitingFinTrustAdmin:
+            return "Chờ Admin FinTrust"
+        case .finTrustApproved:
+            return "FinTrust đã duyệt"
+        case .finTrustDeclined:
+            return "FinTrust từ chối"
+        case .needsMoreInfo:
+            return "Cần bổ sung"
         case .assessing:
             return "Đang thẩm định"
         case .decisionPending:
@@ -102,6 +117,49 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
             return "Đã hủy"
         }
     }
+}
+
+enum DisbursementStatus: String, Codable, Sendable, Equatable, Hashable {
+    case pendingBankConfirmation = "PENDING_BANK_CONFIRMATION"
+    case disbursed = "DISBURSED"
+    case bankDeclined = "BANK_DECLINED"
+
+    var labelVi: String {
+        switch self {
+        case .pendingBankConfirmation:
+            return "Chờ ngân hàng giải ngân"
+        case .disbursed:
+            return "Đã giải ngân mô phỏng"
+        case .bankDeclined:
+            return "Ngân hàng từ chối giải ngân"
+        }
+    }
+}
+
+struct FinTrustAdminDecision: Codable, Sendable, Equatable, Hashable {
+    let decision: ApplicationStatus
+    let actorLabel: String
+    let reason: String
+    let decidedAt: String
+}
+
+struct DisbursementReceipt: Codable, Sendable, Equatable, Hashable {
+    let id: String
+    let ledgerEntryId: String
+    let applicationId: String
+    let payoutAccountId: String
+    let payoutAccountLabel: String
+    let amountVnd: Int
+    let disbursedAt: String
+}
+
+struct DisbursementOrder: Codable, Sendable, Equatable, Hashable {
+    let status: DisbursementStatus
+    let lockedPayoutAccountId: String
+    let lockedPayoutAccountLabel: String
+    let reason: String?
+    let updatedAt: String
+    let receipt: DisbursementReceipt?
 }
 
 struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable {
@@ -118,12 +176,212 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
     let status: ApplicationStatus
     let submittedAt: String
     let requestId: String?
+    let lockedPayoutAccountId: String?
+    let lockedPayoutAccountLabel: String?
+    let aiReportVersion: String?
+    let adminDecision: FinTrustAdminDecision?
+    let disbursement: DisbursementOrder?
+
+    init(
+        id: String,
+        orgId: String,
+        organizationName: String?,
+        packageId: String,
+        packageName: String,
+        borrowerUserId: String,
+        borrowerLabel: String,
+        requestedAmountVnd: Int,
+        termMonths: Int,
+        termsSnapshot: PackageTerms,
+        status: ApplicationStatus,
+        submittedAt: String,
+        requestId: String?,
+        lockedPayoutAccountId: String? = nil,
+        lockedPayoutAccountLabel: String? = nil,
+        aiReportVersion: String? = nil,
+        adminDecision: FinTrustAdminDecision? = nil,
+        disbursement: DisbursementOrder? = nil
+    ) {
+        self.id = id
+        self.orgId = orgId
+        self.organizationName = organizationName
+        self.packageId = packageId
+        self.packageName = packageName
+        self.borrowerUserId = borrowerUserId
+        self.borrowerLabel = borrowerLabel
+        self.requestedAmountVnd = requestedAmountVnd
+        self.termMonths = termMonths
+        self.termsSnapshot = termsSnapshot
+        self.status = status
+        self.submittedAt = submittedAt
+        self.requestId = requestId
+        self.lockedPayoutAccountId = lockedPayoutAccountId
+        self.lockedPayoutAccountLabel = lockedPayoutAccountLabel
+        self.aiReportVersion = aiReportVersion
+        self.adminDecision = adminDecision
+        self.disbursement = disbursement
+    }
 }
 
 struct BorrowerAssessment: Codable, Sendable, Equatable {
     let fhs: Int?
+    let readinessStatus: ScoreReadinessStatus?
     let mockInsight: String
     let recordedAt: String
+
+    init(
+        fhs: Int?,
+        readinessStatus: ScoreReadinessStatus? = nil,
+        mockInsight: String,
+        recordedAt: String
+    ) {
+        self.fhs = fhs
+        self.readinessStatus = readinessStatus
+        self.mockInsight = mockInsight
+        self.recordedAt = recordedAt
+    }
+}
+
+enum ScoreReadinessStatus: String, Codable, Sendable, Equatable {
+    case ready = "READY"
+    case incomplete = "INCOMPLETE"
+    case insufficientData = "INSUFFICIENT_DATA"
+
+    var labelVi: String {
+        switch self {
+        case .ready:
+            return "Sẵn sàng đánh giá"
+        case .incomplete:
+            return "Chưa đủ bước sẵn sàng"
+        case .insufficientData:
+            return "Chưa đủ dữ liệu mô phỏng"
+        }
+    }
+}
+
+enum FinTrustDecisionType: String, Codable, Sendable, Equatable {
+    case approve = "APPROVE"
+    case decline = "DECLINE"
+    case needsMoreInfo = "NEEDS_MORE_INFO"
+
+    var applicationStatus: ApplicationStatus {
+        switch self {
+        case .approve:
+            return .finTrustApproved
+        case .decline:
+            return .finTrustDeclined
+        case .needsMoreInfo:
+            return .needsMoreInfo
+        }
+    }
+}
+
+struct BorrowerProfileDTO: Codable, Sendable, Equatable {
+    let userId: String
+    let fullName: String
+    let phone: String?
+    let version: Int
+    let updatedAt: String
+}
+
+struct IdentityVerificationDTO: Codable, Sendable, Equatable {
+    let status: KycStatus
+    let reference: String?
+    let verifiedAt: String?
+}
+
+struct DemoBankAccountDTO: Codable, Sendable, Equatable, Identifiable {
+    let id: String
+    let institutionName: String
+    let label: String
+    let last4: String
+    let status: String
+    let linked: Bool
+    let isPrimary: Bool
+}
+
+struct BankDataConsentDTO: Codable, Sendable, Equatable, Identifiable {
+    let id: String
+    let userId: String
+    let purpose: String
+    let scope: [String]
+    let version: String
+    let accepted: Bool
+    let acceptedAt: String?
+    let recordedAt: String
+}
+
+struct BankAccountLinkResultDTO: Codable, Sendable, Equatable {
+    let accountId: String
+    let status: String
+    let isPrimary: Bool
+    let consentId: String
+    let linkedAt: String
+}
+
+struct BankAccountUnlinkResultDTO: Codable, Sendable, Equatable {
+    let accountId: String
+    let status: String
+    let unlinkedAt: String
+}
+
+struct BorrowerScoreDTO: Codable, Sendable, Equatable {
+    let fhs: Int?
+    let readinessStatus: ScoreReadinessStatus
+    let recordedAt: String
+}
+
+struct AdminDecisionDTO: Codable, Sendable, Equatable {
+    let id: String
+    let applicationId: String
+    let reportId: String?
+    let decision: FinTrustDecisionType
+    let reason: String
+    let actorId: String
+    let decidedAt: String
+}
+
+struct DisbursementDTO: Codable, Sendable, Equatable {
+    let id: String
+    let applicationId: String
+    let orgId: String
+    let status: DisbursementStatus
+    let recipientAccountId: String
+    let createdAt: String
+    let adminDecisionId: String
+    let reason: String?
+    let deferredReason: String?
+    let decidedBy: String?
+    let decidedAt: String?
+}
+
+struct DemoReceiptDTO: Codable, Sendable, Equatable {
+    let id: String
+    let reference: String
+    let applicationId: String
+    let accountId: String
+    let amountVnd: Int
+    let creditedAt: String
+    let balanceAfterVnd: Int
+}
+
+struct BorrowerApplicationOutcomeDTO: Codable, Sendable, Equatable {
+    let applicationId: String
+    let status: ApplicationStatus
+    let decision: AdminDecisionDTO?
+    let disbursement: DisbursementDTO?
+    let receipt: DemoReceiptDTO?
+    let balanceVnd: Int?
+}
+
+struct FinTrustNotification: Codable, Sendable, Equatable, Identifiable, Hashable {
+    let id: String
+    let userId: String
+    let orgId: String?
+    let message: String
+    let createdAt: String
+    let kind: String?
+    let targetId: String?
 }
 
 enum FhsTier: Sendable, Equatable {
@@ -150,6 +408,102 @@ enum FhsTier: Sendable, Equatable {
         case .needsAttention:
             return "Cần cải thiện (mẫu)"
         }
+    }
+}
+
+enum KycStatus: String, Codable, Sendable, Equatable {
+    case unverified = "UNVERIFIED"
+    case verified = "VERIFIED"
+    case retryRequired = "RETRY_REQUIRED"
+
+    var labelVi: String {
+        switch self {
+        case .unverified:
+            return "Chưa xác minh"
+        case .verified:
+            return "Đã xác minh"
+        case .retryRequired:
+            return "Cần thử lại"
+        }
+    }
+}
+
+struct BorrowerKycRecord: Codable, Sendable, Equatable {
+    var status: KycStatus
+    var referenceCode: String?
+    var verifiedAt: String?
+    var note: String?
+}
+
+struct BorrowerProfile: Codable, Sendable, Equatable {
+    var fullName: String
+    var email: String
+    var phoneNumber: String
+    var occupationSummary: String
+    var version: Int? = nil
+    var updatedAt: String? = nil
+
+    var normalizedPhoneForAPI: String {
+        phoneNumber
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var isValidPhoneForAPI: Bool {
+        normalizedPhoneForAPI.range(of: #"^\+?[0-9]{8,15}$"#, options: .regularExpression) != nil
+    }
+
+    var isComplete: Bool {
+        !fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        isValidPhoneForAPI
+    }
+}
+
+enum BankLinkStatus: String, Codable, Sendable, Equatable {
+    case unlinked = "UNLINKED"
+    case linked = "LINKED"
+    case disconnected = "DISCONNECTED"
+
+    var labelVi: String {
+        switch self {
+        case .unlinked:
+            return "Chưa liên kết"
+        case .linked:
+            return "Đã liên kết"
+        case .disconnected:
+            return "Mất kết nối"
+        }
+    }
+}
+
+struct DemoBankAccount: Codable, Sendable, Equatable, Hashable, Identifiable {
+    let id: String
+    let bankName: String
+    let maskedAccountNumber: String
+    let accountPurpose: String
+    let isIncomePrimarySuggested: Bool
+    var isPrimary: Bool
+    var demoBalanceVnd: Int
+    var hasKnownBalance: Bool = true
+    var isLinked: Bool = true
+    var status: String = "ACTIVE"
+
+    var displayLabel: String {
+        "\(bankName) (\(maskedAccountNumber))"
+    }
+}
+
+struct BankLinkState: Codable, Sendable, Equatable {
+    var status: BankLinkStatus
+    var consentAccepted: Bool
+    var consentedAt: String?
+    var consentId: String? = nil
+    var accounts: [DemoBankAccount]
+    var disconnectReason: String?
+
+    var primaryAccount: DemoBankAccount? {
+        accounts.first { $0.isPrimary } ?? accounts.first
     }
 }
 
@@ -244,4 +598,3 @@ enum PreviewSubmitBehavior: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
-

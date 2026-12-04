@@ -77,6 +77,10 @@ struct ApplicationConfirmationView: View {
                 KeyValueRow("Kỳ hạn", value: "\(termMonths) tháng", emphasize: true)
                 Divider()
                 KeyValueRow("Lãi suất snapshot", value: FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps))
+                if let payout = appState.bankLinkState.primaryAccount {
+                    Divider()
+                    KeyValueRow("Tài khoản nhận (sẽ khóa)", value: payout.displayLabel)
+                }
                 Divider()
                 KeyValueRow("Phương thức trả", value: package.terms.repaymentMethod.labelVi)
                 if let estimate {
@@ -130,6 +134,9 @@ struct ApplicationConfirmationView: View {
 
                     KeyValueRow("Mã hồ sơ", value: application.id, emphasize: true)
                     KeyValueRow("Trạng thái", value: application.status.labelVi)
+                    if let lockedAccount = application.lockedPayoutAccountLabel {
+                        KeyValueRow("Tài khoản nhận đã khóa", value: lockedAccount)
+                    }
                     KeyValueRow("Gói vay", value: application.packageName)
                     KeyValueRow("Số tiền", value: FinTrustFormatters.vnd(application.requestedAmountVnd), emphasize: true)
                     KeyValueRow("Kỳ hạn", value: "\(application.termMonths) tháng")

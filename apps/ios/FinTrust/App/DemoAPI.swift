@@ -1,11 +1,23 @@
 import Foundation
 
 struct DemoAPI: Sendable {
-    private let baseURL: URL
+    let baseURL: URL
     private let session: URLSession
 
+    static func defaultBaseURL() -> URL {
+        if let raw = ProcessInfo.processInfo.environment["FINTRUST_API_BASE_URL"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            let normalized = raw.hasSuffix("/") ? raw : raw + "/"
+            if let custom = URL(string: normalized) {
+                return custom
+            }
+        }
+        return URL(string: "http://127.0.0.1:4010/api/v1/")!
+    }
+
     init(
-        baseURL: URL = URL(string: "http://127.0.0.1:4010/api/v1/")!,
+        baseURL: URL = DemoAPI.defaultBaseURL(),
         session: URLSession = .shared
     ) {
         self.baseURL = baseURL

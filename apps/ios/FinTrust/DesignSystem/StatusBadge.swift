@@ -35,28 +35,28 @@ extension StatusBadge {
                 foreground: BrandColors.info,
                 background: BrandColors.infoSoft
             )
-        case .assessing:
+        case .analyzing, .assessing:
             return StatusBadge(
                 label: status.labelVi,
-                systemImage: "magnifyingglass",
+                systemImage: "sparkles",
+                foreground: BrandColors.info,
+                background: BrandColors.infoSoft
+            )
+        case .waitingFinTrustAdmin, .decisionPending, .needsMoreInfo:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: status == .needsMoreInfo ? "exclamationmark.bubble.fill" : "clock.fill",
                 foreground: BrandColors.warning,
                 background: BrandColors.warningSoft
             )
-        case .decisionPending:
-            return StatusBadge(
-                label: status.labelVi,
-                systemImage: "clock.fill",
-                foreground: BrandColors.warning,
-                background: BrandColors.warningSoft
-            )
-        case .approved:
+        case .finTrustApproved, .approved:
             return StatusBadge(
                 label: status.labelVi,
                 systemImage: "checkmark.circle.fill",
                 foreground: BrandColors.success,
                 background: BrandColors.successSoft
             )
-        case .rejected:
+        case .finTrustDeclined, .rejected:
             return StatusBadge(
                 label: status.labelVi,
                 systemImage: "xmark.circle.fill",
@@ -69,6 +69,84 @@ extension StatusBadge {
                 systemImage: "slash.circle",
                 foreground: BrandColors.neutral,
                 background: BrandColors.neutralSoft
+            )
+        }
+    }
+
+    static func disbursement(_ status: DisbursementStatus) -> StatusBadge {
+        switch status {
+        case .pendingBankConfirmation:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "building.columns.fill",
+                foreground: BrandColors.warning,
+                background: BrandColors.warningSoft
+            )
+        case .disbursed:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "checkmark.seal.fill",
+                foreground: BrandColors.success,
+                background: BrandColors.successSoft
+            )
+        case .bankDeclined:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "xmark.octagon.fill",
+                foreground: BrandColors.danger,
+                background: BrandColors.dangerSoft
+            )
+        }
+    }
+
+    static func kyc(_ status: KycStatus) -> StatusBadge {
+        switch status {
+        case .unverified:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "person.badge.clock",
+                foreground: BrandColors.neutral,
+                background: BrandColors.neutralSoft
+            )
+        case .verified:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "checkmark.shield.fill",
+                foreground: BrandColors.success,
+                background: BrandColors.successSoft
+            )
+        case .retryRequired:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "exclamationmark.triangle.fill",
+                foreground: BrandColors.warning,
+                background: BrandColors.warningSoft
+            )
+        }
+    }
+
+    static func bankLink(_ status: BankLinkStatus) -> StatusBadge {
+        switch status {
+        case .unlinked:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "link.badge.plus",
+                foreground: BrandColors.neutral,
+                background: BrandColors.neutralSoft
+            )
+        case .linked:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "link",
+                foreground: BrandColors.success,
+                background: BrandColors.successSoft
+            )
+        case .disconnected:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "wifi.exclamationmark",
+                foreground: BrandColors.danger,
+                background: BrandColors.dangerSoft
             )
         }
     }
@@ -90,4 +168,3 @@ extension StatusBadge {
         )
     }
 }
-
