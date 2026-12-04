@@ -1,8 +1,11 @@
 import type {
+  AdminPackageView,
   ApplicationDetail,
+  AuditLog,
   DemoAccount,
   Estimate,
   LoanApplication,
+  MockTransaction,
   Organization,
   OrganizationAction,
   PackageAction,
@@ -13,6 +16,7 @@ import type {
   PublicQuery,
   Result,
   Session,
+  StaffMemberView,
   WorkProgress,
 } from '../types/contracts';
 
@@ -96,6 +100,8 @@ export const apiClient = {
     listPackages: (query?: PublicQuery) => request<PublicPackage[]>(`/public/packages${packageQuery(query)}`),
     getPackage: (id: string) => request<PublicPackage>(`/public/packages/${encodeURIComponent(id)}`),
     listOrganizations: () => request<PublicOrganization[]>('/public/organizations'),
+    getOrganization: (id: string) =>
+      request<PublicOrganization>(`/public/organizations/${encodeURIComponent(id)}`),
     estimatePayment: ({ packageId, amountVnd, termMonths }: {
       packageId: string;
       amountVnd: number;
@@ -134,6 +140,13 @@ export const apiClient = {
     getOrganization: (id: string) => operation<Organization>('admin', 'getOrganization', { id }),
     changeOrganizationStatus: (id: string, action: OrganizationAction) =>
       operation<Organization>('admin', 'changeOrganizationStatus', { id, action }),
-    listPackagesSummary: () => operation<PackageView[]>('admin', 'listPackages'),
+    listPackagesSummary: () => operation<AdminPackageView[]>('admin', 'listPackages'),
+    listMembers: () => operation<StaffMemberView[]>('admin', 'listMembers'),
+    listTransactions: () => operation<MockTransaction[]>('admin', 'listTransactions'),
+    listAuditLogs: (query?: { orgId?: string; action?: string }) =>
+      operation<AuditLog[]>('admin', 'listAuditLogs', {
+        orgId: query?.orgId || undefined,
+        action: query?.action || undefined,
+      }),
   },
 };

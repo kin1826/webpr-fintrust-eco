@@ -52,11 +52,20 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             </NavLink>
             <NavLink
               to="/loans"
+              end
               className={({ isActive }) =>
                 `ft-nav-link ${isActive ? 'active' : ''}`
               }
             >
               Gói vay
+            </NavLink>
+            <NavLink
+              to="/lenders"
+              className={({ isActive }) =>
+                `ft-nav-link ${isActive ? 'active' : ''}`
+              }
+            >
+              Tổ chức cho vay
             </NavLink>
             <NavLink
               to="/app-guide"
@@ -126,12 +135,31 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             </NavLink>
             <NavLink
               to="/loans"
+              end
               className={({ isActive }) =>
                 `ft-nav-link ${isActive ? 'active' : ''}`
               }
               onClick={() => setMobileMenuOpen(false)}
             >
               Thị trường gói vay
+            </NavLink>
+            <NavLink
+              to="/loans/compare"
+              className={({ isActive }) =>
+                `ft-nav-link ${isActive ? 'active' : ''}`
+              }
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              So sánh gói vay
+            </NavLink>
+            <NavLink
+              to="/lenders"
+              className={({ isActive }) =>
+                `ft-nav-link ${isActive ? 'active' : ''}`
+              }
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              Danh bạ tổ chức cho vay
             </NavLink>
             <NavLink
               to="/app-guide"
@@ -197,6 +225,8 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <div className="ft-stack-sm">
               <strong>Điều hướng nhanh</strong>
               <Link to="/loans">Thị trường gói vay</Link>
+              <Link to="/loans/compare">So sánh gói vay</Link>
+              <Link to="/lenders">Danh bạ tổ chức cho vay</Link>
               <Link to="/app-guide">
                 <span className="ft-row" style={{ gap: 6 }}>
                   <Smartphone size={15} aria-hidden="true" />

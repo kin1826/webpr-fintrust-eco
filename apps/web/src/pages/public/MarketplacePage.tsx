@@ -342,7 +342,9 @@ export function MarketplacePage() {
                   sánh
                 </span>
                 <span style={{ fontSize: '0.8125rem', color: '#cbd5e1' }}>
-                  (Trang so sánh chi tiết sẽ mở ở giai đoạn P1)
+                  {selectedIds.length < 2
+                    ? '(Chọn thêm ít nhất 1 gói nữa để so sánh đối chiếu)'
+                    : '(Sẵn sàng đối chiếu theo cột lãi suất & hạn mức)'}
                 </span>
               </div>
               <div className="ft-row">

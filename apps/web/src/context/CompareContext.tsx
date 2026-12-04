@@ -15,6 +15,7 @@ interface CompareContextValue {
   isSelected: (id: string) => boolean;
   togglePackage: (id: string) => void;
   removePackage: (id: string) => void;
+  pruneToValidIds: (validPublicIds: Set<string>) => string[];
   clearCompare: () => void;
   syncFromStorage: () => void;
 }
@@ -84,6 +85,19 @@ export function CompareProvider({ children }: { children: ReactNode }) {
     [selectedIds],
   );
 
+  const pruneToValidIds = useCallback(
+    (validPublicIds: Set<string>) => {
+      const removed = selectedIds.filter((id) => !validPublicIds.has(id));
+      if (removed.length > 0) {
+        const next = selectedIds.filter((id) => validPublicIds.has(id));
+        setSelectedIds(next);
+        saveCompareIds(next);
+      }
+      return removed;
+    },
+    [selectedIds],
+  );
+
   const clearCompare = useCallback(() => {
     setSelectedIds([]);
     saveCompareIds([]);
@@ -100,6 +114,7 @@ export function CompareProvider({ children }: { children: ReactNode }) {
         isSelected,
         togglePackage,
         removePackage,
+        pruneToValidIds,
         clearCompare,
         syncFromStorage,
       }}

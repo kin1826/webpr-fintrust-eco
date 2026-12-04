@@ -135,6 +135,10 @@ export interface PackageView extends LoanPackage {
   effectiveStatus: EffectivePackageStatus;
 }
 
+export interface AdminPackageView extends PackageView {
+  organization?: PublicOrganization;
+}
+
 export interface PackageInput {
   name: string;
   description: string;

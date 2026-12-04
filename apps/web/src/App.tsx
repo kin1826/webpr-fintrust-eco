@@ -5,6 +5,9 @@ import { CompareProvider } from './context/CompareContext';
 import { HomePage } from './pages/public/HomePage';
 import { MarketplacePage } from './pages/public/MarketplacePage';
 import { PackageDetailPage } from './pages/public/PackageDetailPage';
+import { ComparePackagesPage } from './pages/public/ComparePackagesPage';
+import { LenderDirectoryPage } from './pages/public/LenderDirectoryPage';
+import { LenderPublicDetailPage } from './pages/public/LenderPublicDetailPage';
 import { AppGuidePage } from './pages/public/AppGuidePage';
 import { DemoPage } from './pages/DemoPage';
 import { LenderDashboardPage } from './pages/lender/LenderDashboardPage';
@@ -16,6 +19,7 @@ import { LenderApplicationDetailPage } from './pages/lender/LenderApplicationDet
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminOrganizationsPage } from './pages/admin/AdminOrganizationsPage';
 import { AdminOrganizationDetailPage } from './pages/admin/AdminOrganizationDetailPage';
+import { AdminMonitoringPage } from './pages/admin/AdminMonitoringPage';
 import { P1PlaceholderPage } from './pages/P1PlaceholderPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -26,28 +30,20 @@ export function App() {
         <SessionProvider>
           <CompareProvider>
             <Routes>
-              {/* Public P0 */}
+              {/* Public P0 & P1 */}
               <Route path="/" element={<HomePage />} />
               <Route path="/loans" element={<MarketplacePage />} />
+              <Route path="/loans/compare" element={<ComparePackagesPage />} />
               <Route path="/loans/:packageId" element={<PackageDetailPage />} />
+              <Route path="/lenders" element={<LenderDirectoryPage />} />
+              <Route
+                path="/lenders/:orgId"
+                element={<LenderPublicDetailPage />}
+              />
               <Route path="/app-guide" element={<AppGuidePage />} />
               <Route path="/demo" element={<DemoPage />} />
 
-              {/* Public P1 stubs */}
-              <Route
-                path="/loans/compare"
-                element={
-                  <P1PlaceholderPage
-                    scope="public"
-                    title="So sánh gói vay (P1)"
-                    description="Bảng so sánh chi tiết 2–3 gói vay theo cùng cột lãi suất, hạn mức và điều kiện thuộc giai đoạn P1."
-                    backTo="/loans"
-                    backLabel="Quay lại Marketplace"
-                  />
-                }
-              />
-
-              {/* Lender Portal P0 */}
+              {/* Lender Portal P0 & P1 */}
               <Route path="/lender" element={<LenderDashboardPage />} />
               <Route
                 path="/lender/organization"
@@ -97,7 +93,7 @@ export function App() {
                 }
               />
 
-              {/* Admin Portal P0 */}
+              {/* Admin Portal P0 & P1 */}
               <Route path="/admin" element={<AdminDashboardPage />} />
               <Route
                 path="/admin/organizations"
@@ -107,19 +103,9 @@ export function App() {
                 path="/admin/organizations/:orgId"
                 element={<AdminOrganizationDetailPage />}
               />
-
-              {/* Admin P1 stub */}
               <Route
                 path="/admin/monitoring"
-                element={
-                  <P1PlaceholderPage
-                    scope="admin"
-                    title="Giám sát & Nhật ký kiểm toán (P1)"
-                    description="Các tab tài khoản mẫu, giám sát gói, chứng cứ SIM-* và lọc audit log thuộc giai đoạn P1."
-                    backTo="/admin"
-                    backLabel="Về tổng quan Admin"
-                  />
-                }
+                element={<AdminMonitoringPage />}
               />
 
               {/* 404 */}
