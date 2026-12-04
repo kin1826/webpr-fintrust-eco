@@ -23,7 +23,7 @@ enum PreviewFixtures {
             role: "BORROWER",
             orgId: nil,
             selectable: true,
-            personaNote: "Hồ sơ mẫu có 2 đơn vay ở Hải Đăng & Mộc Ánh (FHS đạt chuẩn)."
+            personaNote: "Tài khoản mẫu đã xác minh ID-DEMO-001, liên kết ngân hàng và có FHS 720."
         ),
         DemoAccount(
             userId: "borrower-quoc-bao",
@@ -32,7 +32,7 @@ enum PreviewFixtures {
             role: "BORROWER",
             orgId: nil,
             selectable: true,
-            personaNote: "Hồ sơ mẫu có đơn bị từ chối và thiếu một phần dữ liệu FHS."
+            personaNote: "Tài khoản mẫu chưa xác minh căn cước, chưa liên kết ngân hàng và thiếu FHS."
         ),
         DemoAccount(
             userId: "borrower-revoked-demo",
@@ -147,6 +147,95 @@ enum PreviewFixtures {
         )
     ]
 
+    static func defaultDemoBankAccounts() -> [DemoBankAccount] {
+        [
+            DemoBankAccount(
+                id: "bank-acc-income-01",
+                bankName: "Ngân hàng Demo Hải Đăng",
+                maskedAccountNumber: "•••• 1289",
+                accountPurpose: "Tài khoản nhận lương & thu nhập chính",
+                isIncomePrimarySuggested: true,
+                isPrimary: true,
+                demoBalanceVnd: 15_500_000
+            ),
+            DemoBankAccount(
+                id: "bank-acc-spending-02",
+                bankName: "Ngân hàng Demo Phương Nam",
+                maskedAccountNumber: "•••• 8842",
+                accountPurpose: "Tài khoản chi tiêu phụ",
+                isIncomePrimarySuggested: false,
+                isPrimary: false,
+                demoBalanceVnd: 2_300_000
+            )
+        ]
+    }
+
+    static func initialProfile(for userId: String, displayName: String, email: String) -> BorrowerProfile {
+        switch userId {
+        case "borrower-minh-anh", "user-borrower-1":
+            return BorrowerProfile(
+                fullName: displayName,
+                email: email,
+                phoneNumber: "0900000101",
+                occupationSummary: "Kỹ sư phần mềm (dữ liệu mẫu)"
+            )
+        case "borrower-quoc-bao", "user-borrower-2":
+            return BorrowerProfile(
+                fullName: displayName,
+                email: email,
+                phoneNumber: "",
+                occupationSummary: ""
+            )
+        default:
+            return BorrowerProfile(
+                fullName: displayName,
+                email: email,
+                phoneNumber: "",
+                occupationSummary: ""
+            )
+        }
+    }
+
+    static func initialKyc(for userId: String) -> BorrowerKycRecord {
+        switch userId {
+        case "borrower-minh-anh", "user-borrower-1":
+            return BorrowerKycRecord(
+                status: .verified,
+                referenceCode: "ID-DEMO-001",
+                verifiedAt: "2026-12-03T08:30:00Z",
+                note: "Xác minh thẻ demo mẫu thành công."
+            )
+        default:
+            return BorrowerKycRecord(
+                status: .unverified,
+                referenceCode: nil,
+                verifiedAt: nil,
+                note: nil
+            )
+        }
+    }
+
+    static func initialBankLink(for userId: String) -> BankLinkState {
+        switch userId {
+        case "borrower-minh-anh", "user-borrower-1":
+            return BankLinkState(
+                status: .linked,
+                consentAccepted: true,
+                consentedAt: "2026-12-03T08:35:00Z",
+                accounts: defaultDemoBankAccounts(),
+                disconnectReason: nil
+            )
+        default:
+            return BankLinkState(
+                status: .unlinked,
+                consentAccepted: false,
+                consentedAt: nil,
+                accounts: [],
+                disconnectReason: nil
+            )
+        }
+    }
+
     static let applications: [BorrowerApplication] = [
         BorrowerApplication(
             id: "APP-DEMO-1001",
@@ -159,9 +248,34 @@ enum PreviewFixtures {
             requestedAmountVnd: 50_000_000,
             termMonths: 12,
             termsSnapshot: publicPackages[0].terms,
-            status: .approved,
+            status: .finTrustApproved,
             submittedAt: "2026-11-29T09:15:00Z",
-            requestId: "seed-req-1001"
+            requestId: "seed-req-1001",
+            lockedPayoutAccountId: "bank-acc-income-01",
+            lockedPayoutAccountLabel: "Ngân hàng Demo Hải Đăng (•••• 1289)",
+            aiReportVersion: "v1.0",
+            adminDecision: FinTrustAdminDecision(
+                decision: .finTrustApproved,
+                actorLabel: "Admin FinTrust Demo",
+                reason: "Hồ sơ đáp ứng ngưỡng FHS và điều kiện gói mẫu.",
+                decidedAt: "2026-11-29T10:15:00Z"
+            ),
+            disbursement: DisbursementOrder(
+                status: .disbursed,
+                lockedPayoutAccountId: "bank-acc-income-01",
+                lockedPayoutAccountLabel: "Ngân hàng Demo Hải Đăng (•••• 1289)",
+                reason: nil,
+                updatedAt: "2026-11-29T11:00:00Z",
+                receipt: DisbursementReceipt(
+                    id: "DISB-SIM-1001",
+                    ledgerEntryId: "LEDGER-SIM-1001",
+                    applicationId: "APP-DEMO-1001",
+                    payoutAccountId: "bank-acc-income-01",
+                    payoutAccountLabel: "Ngân hàng Demo Hải Đăng (•••• 1289)",
+                    amountVnd: 50_000_000,
+                    disbursedAt: "2026-11-29T11:00:00Z"
+                )
+            )
         ),
         BorrowerApplication(
             id: "APP-DEMO-1002",
@@ -174,9 +288,12 @@ enum PreviewFixtures {
             requestedAmountVnd: 120_000_000,
             termMonths: 24,
             termsSnapshot: publicPackages[1].terms,
-            status: .assessing,
+            status: .waitingFinTrustAdmin,
             submittedAt: "2026-12-01T14:20:00Z",
-            requestId: "seed-req-1002"
+            requestId: "seed-req-1002",
+            lockedPayoutAccountId: "bank-acc-income-01",
+            lockedPayoutAccountLabel: "Ngân hàng Demo Hải Đăng (•••• 1289)",
+            aiReportVersion: "v1.0"
         ),
         BorrowerApplication(
             id: "APP-DEMO-1003",
@@ -189,9 +306,43 @@ enum PreviewFixtures {
             requestedAmountVnd: 18_000_000,
             termMonths: 12,
             termsSnapshot: publicPackages[2].terms,
-            status: .submitted,
+            status: .finTrustApproved,
             submittedAt: "2026-12-02T16:40:00Z",
-            requestId: "seed-req-1003"
+            requestId: "seed-req-1003",
+            lockedPayoutAccountId: "bank-acc-income-01",
+            lockedPayoutAccountLabel: "Ngân hàng Demo Hải Đăng (•••• 1289)",
+            aiReportVersion: "v1.0",
+            adminDecision: FinTrustAdminDecision(
+                decision: .finTrustApproved,
+                actorLabel: "Admin FinTrust Demo",
+                reason: "Đã kiểm tra báo cáo AI v1.0, đủ điều kiện chuyển ngân hàng.",
+                decidedAt: "2026-12-02T17:10:00Z"
+            ),
+            disbursement: DisbursementOrder(
+                status: .bankDeclined,
+                lockedPayoutAccountId: "bank-acc-income-01",
+                lockedPayoutAccountLabel: "Ngân hàng Demo Hải Đăng (•••• 1289)",
+                reason: "Ngân hàng từ chối giải ngân mẫu do vượt hạn mức giải ngân trong ngày.",
+                updatedAt: "2026-12-02T18:00:00Z",
+                receipt: nil
+            )
+        ),
+        BorrowerApplication(
+            id: "APP-DEMO-1004",
+            orgId: haiDangOrg.id,
+            organizationName: haiDangOrg.name,
+            packageId: "pkg-hai-dang-flex",
+            packageName: "Gói Tiêu Dùng Linh Hoạt — Hải Đăng",
+            borrowerUserId: "borrower-minh-anh",
+            borrowerLabel: "Nguyễn Minh Anh",
+            requestedAmountVnd: 30_000_000,
+            termMonths: 12,
+            termsSnapshot: publicPackages[0].terms,
+            status: .analyzing,
+            submittedAt: "2026-12-03T09:00:00Z",
+            requestId: "seed-req-1004",
+            lockedPayoutAccountId: "bank-acc-income-01",
+            lockedPayoutAccountLabel: "Ngân hàng Demo Hải Đăng (•••• 1289)"
         ),
         BorrowerApplication(
             id: "APP-DEMO-2001",
@@ -204,9 +355,16 @@ enum PreviewFixtures {
             requestedAmountVnd: 80_000_000,
             termMonths: 18,
             termsSnapshot: publicPackages[1].terms,
-            status: .rejected,
+            status: .finTrustDeclined,
             submittedAt: "2026-11-30T11:05:00Z",
-            requestId: "seed-req-2001"
+            requestId: "seed-req-2001",
+            aiReportVersion: "v1.0",
+            adminDecision: FinTrustAdminDecision(
+                decision: .finTrustDeclined,
+                actorLabel: "Admin FinTrust Demo",
+                reason: "Chưa đủ điểm FHS giả lập cho gói yêu cầu 680 điểm.",
+                decidedAt: "2026-11-30T13:00:00Z"
+            )
         ),
         BorrowerApplication(
             id: "APP-DEMO-2002",
@@ -219,10 +377,16 @@ enum PreviewFixtures {
             requestedAmountVnd: 25_000_000,
             termMonths: 12,
             termsSnapshot: publicPackages[0].terms,
-            status: .decisionPending,
+            status: .needsMoreInfo,
             submittedAt: "2026-12-02T10:00:00Z",
-            requestId: "seed-req-2002"
+            requestId: "seed-req-2002",
+            aiReportVersion: "v1.0",
+            adminDecision: FinTrustAdminDecision(
+                decision: .needsMoreInfo,
+                actorLabel: "Admin FinTrust Demo",
+                reason: "Vui lòng cập nhật hồ sơ cá nhân và liên kết tài khoản thu nhập chính trước khi xét duyệt lại.",
+                decidedAt: "2026-12-02T11:00:00Z"
+            )
         )
     ]
 }
-

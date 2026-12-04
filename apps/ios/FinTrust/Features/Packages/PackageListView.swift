@@ -13,6 +13,10 @@ struct PackageListView: View {
                     detail: "Hiển thị dữ liệu giả lập theo hợp đồng PublicPackage. Chọn gói để ước tính khoản trả hoặc gửi hồ sơ."
                 )
 
+                if appState.currentSession != nil && !appState.isEligibleToSubmit {
+                    readinessPromptBanner
+                }
+
                 filterAndSortBar
 
                 contentSection
@@ -47,6 +51,24 @@ struct PackageListView: View {
         }
         .refreshable {
             await appState.refreshPackages()
+        }
+    }
+
+    private var readinessPromptBanner: some View {
+        FinTrustCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Label("Bạn có thể xem gói vay trước khi xác minh", systemImage: "info.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.navy)
+                Text("Khi muốn nộp hồ sơ, hãy hoàn tất xác minh căn cước giả lập và liên kết ngân hàng demo trong tab Tài khoản.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Mở hoàn thiện hồ sơ") {
+                    appState.selectedTab = .account
+                }
+                .font(.caption.weight(.semibold))
+                .tint(BrandColors.green)
+            }
         }
     }
 
@@ -221,6 +243,7 @@ private struct PackageRowCard: View {
                         Image(systemName: "shield.lefthalf.filled")
                             .font(.caption)
                             .foregroundStyle(BrandColors.info)
+                            .accessibilityHidden(true)
                         Text("FHS tối thiểu (mẫu): \(minFhs)")
                             .font(.caption)
                             .foregroundStyle(.secondary)

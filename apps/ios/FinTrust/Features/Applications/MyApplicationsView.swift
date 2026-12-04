@@ -65,6 +65,11 @@ struct MyApplicationsView: View {
 
                 ForEach([
                     ApplicationStatus.submitted,
+                    .analyzing,
+                    .waitingFinTrustAdmin,
+                    .finTrustApproved,
+                    .finTrustDeclined,
+                    .needsMoreInfo,
                     .assessing,
                     .decisionPending,
                     .approved,
@@ -166,7 +171,12 @@ private struct ApplicationRowCard: View {
 
                     Spacer(minLength: BrandSpacing.xs)
 
-                    StatusBadge.application(application.status)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        StatusBadge.application(application.status)
+                        if let disbursement = application.disbursement {
+                            StatusBadge.disbursement(disbursement.status)
+                        }
+                    }
                 }
 
                 Divider()

@@ -8,9 +8,13 @@ struct FinancialHealthView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 DemoDataBanner(
-                    modeTitle: "Sức khỏe tài chính FHS (Dữ liệu giả lập)",
-                    detail: "Chỉ số FHS thang 0–1000 dùng dữ liệu mẫu từ API để minh họa khả năng tiếp cận gói vay, không phải quyết định cấp vốn."
+                    modeTitle: "Sức khỏe tài chính FHS (Chỉ hiển thị điểm tổng)",
+                    detail: "Người vay chỉ xem điểm tổng FHS (0–1000) và trạng thái sẵn sàng dữ liệu. Điểm thành phần chỉ dành cho Admin FinTrust và đơn vị đánh giá."
                 )
+
+                if appState.currentSession != nil, appState.bankLinkState.status != .linked {
+                    bankLinkTipCard
+                }
 
                 if appState.currentSession == nil {
                     unauthenticatedPrompt
@@ -44,6 +48,24 @@ struct FinancialHealthView: View {
         }
         .refreshable {
             await appState.refreshAssessment()
+        }
+    }
+
+    private var bankLinkTipCard: some View {
+        FinTrustCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Label("Gợi ý liên kết tài khoản thu nhập", systemImage: "building.columns")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.navy)
+                Text("Hãy chọn tài khoản chính mà bạn thường nhận thu nhập qua. Nếu lịch sử giao dịch đầy đủ hơn, kết quả đánh giá có thể thuận lợi hơn.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                NavigationLink("Đi tới liên kết ngân hàng demo") {
+                    BankLinkView()
+                }
+                .font(.caption.weight(.semibold))
+                .tint(BrandColors.green)
+            }
         }
     }
 
@@ -118,10 +140,14 @@ struct FinancialHealthView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityHidden(true)
 
                 Divider()
 
                 KeyValueRow("Tài khoản", value: appState.currentSession?.displayName ?? "—")
+                if let readiness = assessment.readinessStatus {
+                    KeyValueRow("Mức sẵn sàng dữ liệu", value: readiness.labelVi)
+                }
                 KeyValueRow("Cập nhật lúc", value: FinTrustFormatters.dateTime(assessment.recordedAt))
             }
         }
@@ -156,6 +182,7 @@ struct FinancialHealthView: View {
                     .foregroundStyle(BrandColors.navy)
                 badge
             }
+            .accessibilityElement(children: .combine)
         } else {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -203,6 +230,9 @@ struct FinancialHealthView: View {
                     Divider()
 
                     KeyValueRow("Điểm FHS", value: "Chưa có dữ liệu")
+                    if let readiness = assessment?.readinessStatus {
+                        KeyValueRow("Mức sẵn sàng dữ liệu", value: readiness.labelVi)
+                    }
                     if let recordedAt = assessment?.recordedAt {
                         KeyValueRow("Thời điểm kiểm tra", value: FinTrustFormatters.dateTime(recordedAt))
                     }
