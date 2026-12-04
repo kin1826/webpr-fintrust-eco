@@ -16,11 +16,13 @@ import { LenderPackagesPage } from './pages/lender/LenderPackagesPage';
 import { LenderPackageFormPage } from './pages/lender/LenderPackageFormPage';
 import { LenderApplicationsPage } from './pages/lender/LenderApplicationsPage';
 import { LenderApplicationDetailPage } from './pages/lender/LenderApplicationDetailPage';
+import { LenderStaffPage } from './pages/lender/LenderStaffPage';
+import { LenderActivityPage } from './pages/lender/LenderActivityPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminOrganizationsPage } from './pages/admin/AdminOrganizationsPage';
 import { AdminOrganizationDetailPage } from './pages/admin/AdminOrganizationDetailPage';
 import { AdminMonitoringPage } from './pages/admin/AdminMonitoringPage';
-import { P1PlaceholderPage } from './pages/P1PlaceholderPage';
+import { FullDemoRoutes } from './full-demo/FullDemoRoutes';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export function App() {
@@ -66,32 +68,8 @@ export function App() {
                 path="/lender/applications/:applicationId"
                 element={<LenderApplicationDetailPage />}
               />
-
-              {/* Lender P1 stubs */}
-              <Route
-                path="/lender/staff"
-                element={
-                  <P1PlaceholderPage
-                    scope="lender"
-                    title="Quản trị nhân sự (P1)"
-                    description="Mời nhân sự mẫu, chấp nhận giả lập, đổi vai trò Manager/Staff và thu hồi quyền thuộc giai đoạn P1."
-                    backTo="/lender"
-                    backLabel="Về tổng quan Lender"
-                  />
-                }
-              />
-              <Route
-                path="/lender/activity"
-                element={
-                  <P1PlaceholderPage
-                    scope="lender"
-                    title="Khoản vay, kỳ trả & thông báo (P1)"
-                    description="Theo dõi khoản vay mẫu, lịch kỳ trả nợ và thông báo người dùng thuộc giai đoạn P1."
-                    backTo="/lender"
-                    backLabel="Về tổng quan Lender"
-                  />
-                }
-              />
+              <Route path="/lender/staff" element={<LenderStaffPage />} />
+              <Route path="/lender/activity" element={<LenderActivityPage />} />
 
               {/* Admin Portal P0 & P1 */}
               <Route path="/admin" element={<AdminDashboardPage />} />
@@ -107,6 +85,9 @@ export function App() {
                 path="/admin/monitoring"
                 element={<AdminMonitoringPage />}
               />
+
+              {/* Independent Fixture UI for run fintrust-full-demo-01 (Phases 01–13) */}
+              <Route path="/full-demo/*" element={<FullDemoRoutes />} />
 
               {/* 404 */}
               <Route path="*" element={<NotFoundPage />} />

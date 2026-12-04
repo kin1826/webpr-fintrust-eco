@@ -1,19 +1,35 @@
 import type {
+  AdminAssessmentReportView,
   AdminPackageView,
+  AdminReviewQueueItem,
   ApplicationDetail,
   AuditLog,
+  AuthLoginInput,
+  AuthRegistrationInput,
+  AuthSessionResponse,
+  BorrowerScore,
   DemoAccount,
+  DemoDisbursement,
+  DemoDisbursementResult,
   Estimate,
+  FinTrustAdminDecision,
+  FinTrustDecisionType,
+  LenderAssessmentReportView,
+  LenderStaffList,
   LoanApplication,
   MockTransaction,
+  Notification,
   Organization,
   OrganizationAction,
+  OrganizationInvitation,
+  OrganizationMember,
   PackageAction,
   PackageInput,
   PackageView,
   PublicOrganization,
   PublicPackage,
   PublicQuery,
+  RepaymentView,
   Result,
   Session,
   StaffMemberView,
@@ -80,6 +96,26 @@ export const apiClient = {
       sessionStorage.setItem(sessionKey, result.data.token);
       return { ok: true, data: result.data.session };
     },
+    async register(input: AuthRegistrationInput): Promise<Result<AuthSessionResponse>> {
+      const result = await request<AuthSessionResponse>('/auth/register', {
+        method: 'POST',
+        body: input,
+      });
+      if (result.ok) {
+        sessionStorage.setItem(sessionKey, result.data.token);
+      }
+      return result;
+    },
+    async login(input: AuthLoginInput): Promise<Result<AuthSessionResponse>> {
+      const result = await request<AuthSessionResponse>('/auth/login', {
+        method: 'POST',
+        body: { client: 'web', ...input },
+      });
+      if (result.ok) {
+        sessionStorage.setItem(sessionKey, result.data.token);
+      }
+      return result;
+    },
     async signOut(): Promise<Result<null>> {
       if (sessionStorage.getItem(sessionKey)) {
         const result = await request<null>('/demo/session', { method: 'DELETE' });
@@ -134,6 +170,30 @@ export const apiClient = {
       operation<LoanApplication>('lender', 'assignApplication', { id, userId }),
     updateProgress: (id: string, progress: WorkProgress) =>
       operation<LoanApplication>('lender', 'updateProgress', { id, progress }),
+    listStaff: () => operation<LenderStaffList>('lender', 'listStaff'),
+    invite: (email: string, role: 'LENDER_MANAGER' | 'LENDER_STAFF') =>
+      operation<OrganizationInvitation>('lender', 'invite', { email, role }),
+    acceptDemoInvitation: (invitationId: string) =>
+      operation<OrganizationMember>('lender', 'acceptDemoInvitation', { invitationId }),
+    setMemberRole: (userId: string, role: 'LENDER_MANAGER' | 'LENDER_STAFF') =>
+      operation<OrganizationMember>('lender', 'setMemberRole', { userId, role }),
+    revokeMember: (userId: string) =>
+      operation<OrganizationMember>('lender', 'revokeMember', { userId }),
+    listLoans: () => operation<RepaymentView[]>('lender', 'listLoans'),
+    listNotifications: () => operation<Notification[]>('lender', 'listNotifications'),
+    getAssessmentReport: (applicationId: string) =>
+      operation<LenderAssessmentReportView>('lender', 'getAssessmentReport', { applicationId }),
+    confirmDemoDisbursement: (applicationId: string, requestId: string) =>
+      operation<DemoDisbursementResult>('lender', 'confirmDemoDisbursement', {
+        applicationId,
+        requestId,
+      }),
+    declineDemoDisbursement: (applicationId: string, requestId: string, reason: string) =>
+      operation<DemoDisbursementResult>('lender', 'declineDemoDisbursement', {
+        applicationId,
+        requestId,
+        reason,
+      }),
   },
   admin: {
     listOrganizations: () => operation<Organization[]>('admin', 'listOrganizations'),
@@ -148,5 +208,32 @@ export const apiClient = {
         orgId: query?.orgId || undefined,
         action: query?.action || undefined,
       }),
+    listReviewQueue: () => operation<AdminReviewQueueItem[]>('admin', 'listReviewQueue'),
+    getAssessmentReport: (applicationId: string) =>
+      operation<AdminAssessmentReportView>('admin', 'getAssessmentReport', { applicationId }),
+    getFinTrustDecision: (applicationId: string) =>
+      operation<{
+        applicationId: string;
+        decision: FinTrustAdminDecision | null;
+        disbursement: DemoDisbursement | null;
+      }>('admin', 'getFinTrustDecision', { applicationId }),
+    recordFinTrustAdminDecision: (input: {
+      applicationId: string;
+      decision: FinTrustDecisionType;
+      reason: string;
+      requestId: string;
+    }) =>
+      operation<{
+        application: LoanApplication;
+        decision: FinTrustAdminDecision;
+        disbursement: DemoDisbursement | null;
+      }>('admin', 'recordFinTrustAdminDecision', input),
+    listNotifications: () => operation<Notification[]>('admin', 'listNotifications'),
+  },
+  notifications: {
+    list: () => request<Notification[]>('/notifications'),
+  },
+  borrower: {
+    getScore: () => request<BorrowerScore | null>('/borrower/score'),
   },
 };
