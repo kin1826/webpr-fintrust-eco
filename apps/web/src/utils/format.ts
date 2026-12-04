@@ -131,6 +131,16 @@ export function labelApplicationStatus(status: ApplicationStatus): string {
   switch (status) {
     case 'SUBMITTED':
       return 'Mới gửi';
+    case 'ANALYZING':
+      return 'Đang phân tích AI';
+    case 'WAITING_FINTRUST_ADMIN':
+      return 'Chờ FinTrust Admin';
+    case 'FINTRUST_APPROVED':
+      return 'FinTrust đã duyệt';
+    case 'FINTRUST_DECLINED':
+      return 'FinTrust từ chối';
+    case 'NEEDS_MORE_INFO':
+      return 'Cần bổ sung';
     case 'ASSESSING':
       return 'Đang thẩm định';
     case 'DECISION_PENDING':

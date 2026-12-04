@@ -29,11 +29,33 @@ export type OrganizationAction = 'APPROVE' | 'REJECT' | 'SUSPEND' | 'REACTIVATE'
 
 export type ApplicationStatus =
   | 'SUBMITTED'
+  | 'ANALYZING'
+  | 'WAITING_FINTRUST_ADMIN'
+  | 'FINTRUST_APPROVED'
+  | 'FINTRUST_DECLINED'
+  | 'NEEDS_MORE_INFO'
   | 'ASSESSING'
   | 'DECISION_PENDING'
   | 'APPROVED'
   | 'REJECTED'
   | 'CANCELLED';
+
+export type IdentityVerificationStatus =
+  | 'UNVERIFIED'
+  | 'VERIFIED'
+  | 'RETRY_REQUIRED';
+
+export type BorrowerReadinessStatus =
+  | 'READY'
+  | 'INCOMPLETE'
+  | 'INSUFFICIENT_DATA';
+
+export type FinTrustDecisionType = 'APPROVE' | 'DECLINE' | 'NEEDS_MORE_INFO';
+
+export type DemoDisbursementStatus =
+  | 'PENDING_BANK_CONFIRMATION'
+  | 'DISBURSED'
+  | 'BANK_DECLINED';
 
 export type WorkProgress = 'NEW' | 'IN_PROGRESS' | 'NEEDS_MANAGER';
 
@@ -135,6 +157,10 @@ export interface PackageView extends LoanPackage {
   effectiveStatus: EffectivePackageStatus;
 }
 
+export interface AdminPackageView extends PackageView {
+  organization?: PublicOrganization;
+}
+
 export interface PackageInput {
   name: string;
   description: string;
@@ -182,6 +208,12 @@ export interface LoanApplication {
   status: ApplicationStatus;
   workProgress: WorkProgress;
   submittedAt: string;
+  borrowerProfileVersion?: number;
+  scoreFixtureVersion?: string;
+  recipientAccountSnapshot?: {
+    institutionName: string;
+    label: string;
+  };
 }
 
 export interface AssessmentCheck {
@@ -238,9 +270,127 @@ export interface RepaymentView {
 export interface Notification {
   id: string;
   userId: string;
-  orgId: string;
+  orgId: string | null;
   message: string;
   createdAt: string;
+  kind?: string;
+  targetId?: string;
+}
+
+export interface LenderStaffList {
+  members: StaffMemberView[];
+  invitations: OrganizationInvitation[];
+}
+
+export interface AuthRegistrationInput {
+  kind: 'BORROWER' | 'LENDER';
+  email: string;
+  password: string;
+  displayName: string;
+  organizationName?: string;
+  organizationKind?: OrganizationKind;
+}
+
+export interface AuthLoginInput {
+  email: string;
+  password: string;
+  client?: 'ios' | 'web';
+  orgId?: string;
+}
+
+export interface AuthSessionResponse {
+  token: string;
+  session: Session;
+  organization?: Organization;
+}
+
+export interface BorrowerScore {
+  fhs: number | null;
+  readinessStatus: BorrowerReadinessStatus;
+  recordedAt: string;
+}
+
+export interface AssessmentReport {
+  id: string;
+  applicationId: string;
+  version: string;
+  generatedBy: 'SIMULATED_AI';
+  fhs: number | null;
+  readinessStatus: BorrowerReadinessStatus;
+  scoreFixtureVersion: string;
+  components: {
+    version: string;
+    cashflow: number | null;
+    debtObligations: number | null;
+    repaymentHistory: number | null;
+    dataCompleteness: number | null;
+    notes: string[];
+  };
+  summary: string;
+  limitation: string;
+  generatedAt: string;
+}
+
+export interface FinTrustAdminDecision {
+  id: string;
+  applicationId: string;
+  reportId: string;
+  decision: FinTrustDecisionType;
+  reason: string;
+  actorId: string;
+  decidedAt: string;
+}
+
+export interface DemoReceipt {
+  id: string;
+  reference: string;
+  applicationId: string;
+  accountId: string;
+  amountVnd: number;
+  creditedAt: string;
+  balanceAfterVnd: number;
+}
+
+export interface DemoDisbursement {
+  id: string;
+  applicationId: string;
+  orgId: string;
+  status: DemoDisbursementStatus;
+  recipientAccountId: string;
+  createdAt: string;
+  adminDecisionId: string;
+  reason?: string;
+  deferredReason?: string | null;
+  decidedBy?: string;
+  decidedAt?: string;
+}
+
+export interface LenderAssessmentReportView {
+  application: LoanApplication;
+  report: AssessmentReport;
+  finTrustDecision: FinTrustAdminDecision | null;
+  disbursement: DemoDisbursement | null;
+}
+
+export interface AdminAssessmentReportView {
+  application: LoanApplication;
+  report: AssessmentReport;
+  decision: FinTrustAdminDecision | null;
+}
+
+export interface AdminReviewQueueItem {
+  application: LoanApplication;
+  report: {
+    id: string;
+    version: string;
+    generatedAt: string;
+  } | null;
+}
+
+export interface DemoDisbursementResult {
+  disbursement: DemoDisbursement;
+  receipt: DemoReceipt | null;
+  duplicate: boolean;
 }
 
 export interface AuditLog {

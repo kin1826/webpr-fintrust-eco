@@ -77,3 +77,4 @@
    - Vào `/lender/applications`: xác nhận chỉ hiển thị `app-demo-001`; mở `/lender/applications/app-demo-001` thành công.
    - Truy cập trực tiếp URL `/lender/applications/app-demo-002`: xác nhận bị chặn và hiển thị thông báo không tìm thấy hồ sơ trong phạm vi phiên hiện tại.
 5. **Môi trường đã thử:** Node.js `v26.4.0`, Vite `7.3.8`, Vitest `3.2.7`, API local `http://127.0.0.1:4010`. Lưu ý: thao tác kiểm UI trực quan bằng Chrome DevTools MCP trong phiên này chưa chạy được do Chrome chưa bật remote debugging; logic API và build đã được kiểm tra qua Vitest và HTTP proxy thực tế.
+

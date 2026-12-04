@@ -66,6 +66,11 @@ export function ApplicationStatusBadge({
 }) {
   const toneMap: Record<ApplicationStatus, BadgeTone> = {
     SUBMITTED: 'info',
+    ANALYZING: 'warning',
+    WAITING_FINTRUST_ADMIN: 'warning',
+    FINTRUST_APPROVED: 'success',
+    FINTRUST_DECLINED: 'danger',
+    NEEDS_MORE_INFO: 'warning',
     ASSESSING: 'warning',
     DECISION_PENDING: 'warning',
     APPROVED: 'success',
