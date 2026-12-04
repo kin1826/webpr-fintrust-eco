@@ -158,6 +158,8 @@ struct PackageDetailView: View {
                         step: 1_000_000
                     )
                     .tint(BrandColors.green)
+                    .accessibilityLabel("Số tiền dự kiến")
+                    .accessibilityValue(FinTrustFormatters.vnd(Int(previewAmount)))
                 }
 
                 Stepper(value: $previewTerm, in: package.terms.minTermMonths...package.terms.maxTermMonths) {

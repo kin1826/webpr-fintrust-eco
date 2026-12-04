@@ -121,6 +121,30 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "08-ax-package-detail")
     }
 
+    @MainActor
+    func testPreviewPackageDetailWithReduceTransparency() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--preview",
+            "-UIAccessibilityReduceTransparencyEnabled",
+            "1"
+        ]
+        app.launch()
+
+        // Select Borrower 1 and open package detail under Reduce Transparency
+        let selectButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Chọn tài khoản này"))
+        XCTAssertTrue(selectButtons.firstMatch.waitForExistence(timeout: 10))
+        selectButtons.firstMatch.tap()
+
+        XCTAssertTrue(app.navigationBars["Gói vay"].waitForExistence(timeout: 10))
+        let pkg = app.staticTexts["Gói Khởi Đầu 0% Lãi Suất Demo — Mộc Ánh"].firstMatch
+        XCTAssertTrue(pkg.waitForExistence(timeout: 10))
+        pkg.tap()
+
+        XCTAssertTrue(app.buttons["Đăng ký gói vay mẫu"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "09-reduce-transparency-package-detail")
+    }
+
     private func attachScreenshot(named name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name

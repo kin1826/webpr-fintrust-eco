@@ -9,7 +9,7 @@ enum FinTrustFormatters {
                 .locale(viLocale)
                 .precision(.fractionLength(0))
         )
-        return "\(formatted) ₫"
+        return "\(formatted)\u{00A0}₫"
     }
 
     static func compactMillionVnd(_ amount: Int) -> String {

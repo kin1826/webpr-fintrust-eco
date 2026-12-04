@@ -118,6 +118,7 @@ struct FinancialHealthView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityHidden(true)
 
                 Divider()
 
@@ -156,6 +157,7 @@ struct FinancialHealthView: View {
                     .foregroundStyle(BrandColors.navy)
                 badge
             }
+            .accessibilityElement(children: .combine)
         } else {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
                 VStack(alignment: .leading, spacing: 4) {

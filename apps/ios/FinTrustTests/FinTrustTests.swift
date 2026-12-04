@@ -244,4 +244,95 @@ struct FinTrustTests {
         #expect(unauthState.currentSession == nil)
         #expect(unauthState.selectedTab == .account)
     }
+
+    @MainActor
+    @Test
+    func contractPackagesAndApplicationSubmitPreservesRequestId() async throws {
+        let pkg = PreviewFixtures.publicPackages[0]
+        let pkgData = try JSONEncoder().encode(pkg)
+        let pkgString = String(data: pkgData, encoding: .utf8)!
+        let packagesJSON = "{\"ok\":true,\"data\":[\(pkgString)]}"
+
+        let packagesAPI = makeMockedAPI { request in
+            #expect(request.url?.path.hasSuffix("/public/packages") == true)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data(packagesJSON.utf8))
+        }
+        let pkgState = AppState(isPreview: false, api: packagesAPI)
+        await pkgState.refreshPackages()
+        #expect(pkgState.packagesPhase == .loaded)
+        #expect(pkgState.packages.count == 1)
+        #expect(pkgState.packages[0].id == pkg.id)
+
+        let createdApp = BorrowerApplication(
+            id: "app-contract-01",
+            orgId: pkg.organization.id,
+            organizationName: pkg.organization.name,
+            packageId: pkg.id,
+            packageName: pkg.name,
+            borrowerUserId: "user-borrower-1",
+            borrowerLabel: "Minh Anh Demo",
+            requestedAmountVnd: 20_000_000,
+            termMonths: 12,
+            termsSnapshot: pkg.terms,
+            status: .submitted,
+            submittedAt: "2026-12-04T03:50:00Z",
+            requestId: "req-stable-123"
+        )
+        let appData = try JSONEncoder().encode(createdApp)
+        let appString = String(data: appData, encoding: .utf8)!
+        let submitJSON = "{\"ok\":true,\"data\":\(appString)}"
+        let listJSON = "{\"ok\":true,\"data\":[\(appString)]}"
+
+        var observedRequestIds: [String] = []
+        let appAPI = makeMockedAPI { request in
+            let path = request.url?.path ?? ""
+            if request.httpMethod == "POST", path.hasSuffix("/borrower/applications") {
+                let bodyData: Data?
+                if let directBody = request.httpBody {
+                    bodyData = directBody
+                } else if let stream = request.httpBodyStream {
+                    stream.open()
+                    defer { stream.close() }
+                    var buffer = [UInt8](repeating: 0, count: 4096)
+                    var data = Data()
+                    while stream.hasBytesAvailable {
+                        let count = stream.read(&buffer, maxLength: buffer.count)
+                        if count <= 0 { break }
+                        data.append(buffer, count: count)
+                    }
+                    bodyData = data
+                } else {
+                    bodyData = nil
+                }
+                if let bodyData,
+                   let obj = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any],
+                   let reqId = obj["requestId"] as? String {
+                    observedRequestIds.append(reqId)
+                }
+                let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
+                return (response, Data(submitJSON.utf8))
+            }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data(listJSON.utf8))
+        }
+
+        let appState = AppState(isPreview: false, api: appAPI)
+        appState.currentSession = DemoSession(userId: "user-borrower-1", displayName: "Minh Anh Demo", role: "BORROWER", orgId: nil, token: "tok-1")
+
+        let first = await appState.submitApplication(package: pkg, amountVnd: 20_000_000, termMonths: 12, requestId: "req-stable-123")
+        let second = await appState.submitApplication(package: pkg, amountVnd: 20_000_000, termMonths: 12, requestId: "req-stable-123")
+        guard case .success(let app1) = first, case .success(let app2) = second else {
+            Issue.record("Expected both idempotent submissions to succeed")
+            return
+        }
+        #expect(app1.id == "app-contract-01")
+        #expect(app2.id == "app-contract-01")
+        #expect(observedRequestIds == ["req-stable-123", "req-stable-123"])
+        #expect(appState.currentBorrowerApplications.count == 1)
+
+        await appState.refreshApplications()
+        #expect(appState.applicationsPhase == .loaded)
+        #expect(appState.currentBorrowerApplications.first?.id == "app-contract-01")
+    }
 }

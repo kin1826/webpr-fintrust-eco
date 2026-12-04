@@ -221,6 +221,7 @@ private struct PackageRowCard: View {
                         Image(systemName: "shield.lefthalf.filled")
                             .font(.caption)
                             .foregroundStyle(BrandColors.info)
+                            .accessibilityHidden(true)
                         Text("FHS tối thiểu (mẫu): \(minFhs)")
                             .font(.caption)
                             .foregroundStyle(.secondary)

@@ -10,7 +10,7 @@ struct FinTrustFloatingBar<Content: View>: View {
     }
 
     var body: some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), !reduceTransparency {
             content
                 .padding(.horizontal, BrandSpacing.md)
                 .padding(.vertical, BrandSpacing.sm)
@@ -104,6 +104,7 @@ struct FinTrustFilterChip: View {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(.subheadline.weight(isSelected ? .semibold : .medium))
@@ -124,7 +125,7 @@ private struct ChipBackgroundModifier: ViewModifier {
     let reduceTransparency: Bool
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), !reduceTransparency {
             if isSelected {
                 content
                     .glassEffect(.regular.tint(BrandColors.green).interactive(), in: Capsule())
@@ -177,8 +178,10 @@ struct FinTrustPrimaryButton: View {
                 if isLoading {
                     ProgressView()
                         .tint(.white)
+                        .accessibilityHidden(true)
                 } else if let systemImage {
                     Image(systemName: systemImage)
+                        .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(.headline)
@@ -189,6 +192,7 @@ struct FinTrustPrimaryButton: View {
         .modifier(PrimaryButtonStyleModifier())
         .tint(BrandColors.green)
         .disabled(isDisabled || isLoading)
+        .accessibilityValue(isLoading ? "Đang xử lý" : "")
     }
 }
 
@@ -218,6 +222,7 @@ struct FinTrustSecondaryButton: View {
             HStack(spacing: BrandSpacing.xs) {
                 if let systemImage {
                     Image(systemName: systemImage)
+                        .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(.subheadline.weight(.semibold))
