@@ -113,8 +113,9 @@ export function DemoPage() {
                 Platform Admin. Tài khoản Người vay nằm trên ứng dụng iOS.
               </p>
             </div>
-            <Link to="/" className="ft-btn ft-btn-outline ft-btn-sm">
-              Quay về Public
+            <Link to="/full-demo" className="ft-btn ft-btn-primary ft-btn-sm">
+              Mở demo đăng ký đến giải ngân
+              <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
 

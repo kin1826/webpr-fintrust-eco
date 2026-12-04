@@ -345,6 +345,7 @@ export function FullDemoBankApplicationDetailPage() {
 
   const handleConfirmDisbursement = async (useNewRequestId = false) => {
     if (!app) return;
+    const alreadyDisbursed = disbursement?.status === 'DISBURSED';
     const reqId = useNewRequestId
       ? `web-disb-${app.id}-${confirmAttempt + 1}`
       : confirmRequestId;
@@ -363,14 +364,15 @@ export function FullDemoBankApplicationDetailPage() {
     }
 
     if (res.data.receipt) {
+      const duplicate = alreadyDisbursed || res.data.duplicate;
       setReceiptInfo({
         reference: res.data.receipt.reference,
         amountVnd: res.data.receipt.amountVnd,
         balanceAfterVnd: res.data.receipt.balanceAfterVnd,
-        duplicate: res.data.duplicate,
+        duplicate,
       });
       pushToast(
-        res.data.duplicate
+        duplicate
           ? `Yêu cầu lặp lại: trả cùng biên nhận ${res.data.receipt.reference}`
           : `Đã giải ngân mô phỏng: ${res.data.receipt.reference}`,
         'success',
