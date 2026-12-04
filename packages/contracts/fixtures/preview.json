@@ -169,5 +169,121 @@
     },
     "assessment": null,
     "transaction": null
+  },
+  "personnel": {
+    "listStaff": {
+      "members": [
+        {
+          "orgId": "org-hai-dang",
+          "userId": "user-hd-owner",
+          "role": "LENDER_OWNER",
+          "status": "ACTIVE",
+          "displayName": "Nguyễn Hải Đăng",
+          "email": "owner@haidang.example.invalid"
+        },
+        {
+          "orgId": "org-hai-dang",
+          "userId": "user-hd-manager",
+          "role": "LENDER_MANAGER",
+          "status": "ACTIVE",
+          "displayName": "Trần Minh Châu",
+          "email": "manager@haidang.example.invalid"
+        },
+        {
+          "orgId": "org-hai-dang",
+          "userId": "user-hd-staff",
+          "role": "LENDER_STAFF",
+          "status": "ACTIVE",
+          "displayName": "Lê Quốc Bảo",
+          "email": "staff@haidang.example.invalid"
+        }
+      ],
+      "invitations": [
+        {
+          "id": "invite-demo-001",
+          "orgId": "org-hai-dang",
+          "email": "linh.staff@example.invalid",
+          "role": "LENDER_STAFF",
+          "status": "PENDING",
+          "createdAt": "2026-12-04T09:00:00.000Z"
+        }
+      ]
+    },
+    "acceptedMembership": {
+      "orgId": "org-hai-dang",
+      "userId": "user-linh-demo",
+      "role": "LENDER_STAFF",
+      "status": "ACTIVE"
+    }
+  },
+  "loanActivity": {
+    "ownerManager": [
+      {
+        "loan": {
+          "id": "loan-demo-001",
+          "applicationId": "app-demo-001",
+          "orgId": "org-hai-dang",
+          "principalVnd": 12000000,
+          "status": "REPAYING"
+        },
+        "repayments": [
+          {
+            "id": "repay-demo-001",
+            "loanId": "loan-demo-001",
+            "dueAt": "2026-12-07T09:00:00.000Z",
+            "amountVnd": 1066000,
+            "status": "DUE"
+          },
+          {
+            "id": "repay-demo-002",
+            "loanId": "loan-demo-001",
+            "dueAt": "2026-11-07T09:00:00.000Z",
+            "amountVnd": 1066000,
+            "status": "PAID"
+          }
+        ]
+      }
+    ],
+    "staffAssigned": [
+      {
+        "loan": {
+          "id": "loan-demo-001",
+          "applicationId": "app-demo-001",
+          "orgId": "org-hai-dang",
+          "principalVnd": 12000000,
+          "status": "REPAYING"
+        },
+        "repayments": [
+          {
+            "id": "repay-demo-001",
+            "loanId": "loan-demo-001",
+            "dueAt": "2026-12-07T09:00:00.000Z",
+            "amountVnd": 1066000,
+            "status": "DUE"
+          },
+          {
+            "id": "repay-demo-002",
+            "loanId": "loan-demo-001",
+            "dueAt": "2026-11-07T09:00:00.000Z",
+            "amountVnd": 1066000,
+            "status": "PAID"
+          }
+        ]
+      }
+    ],
+    "empty": []
+  },
+  "notifications": {
+    "owner": [
+      {
+        "id": "notice-demo-001",
+        "userId": "user-hd-owner",
+        "orgId": "org-hai-dang",
+        "message": "Có hồ sơ demo mới cần theo dõi.",
+        "createdAt": "2026-12-04T09:00:00.000Z"
+      }
+    ],
+    "manager": [],
+    "staff": []
   }
 }

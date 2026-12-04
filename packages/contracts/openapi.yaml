@@ -123,6 +123,97 @@ paths:
       responses:
         '200': { description: Map of user IDs to display names in Result envelope }
         '403': { description: Only Owner or Manager can read the directory }
+  /lender/listStaff:
+    post:
+      summary: List members and invitations for the current organization
+      description: Owner and Manager can read this organization-scoped list. Mutations are Owner-only.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Members and invitations, content: { application/json: { schema: { $ref: '#/components/schemas/StaffListResult' }, example: { ok: true, data: { members: [{ orgId: org-hai-dang, userId: user-hd-staff, role: LENDER_STAFF, status: ACTIVE, displayName: 'Lê Quốc Bảo', email: 'staff@haidang.example.invalid' }], invitations: [{ id: invite-demo-001, orgId: org-hai-dang, email: 'linh.staff@example.invalid', role: LENDER_STAFF, status: PENDING, createdAt: '2026-12-04T09:00:00.000Z' }] } } } } }
+        '401': { description: Missing or expired session }
+        '403': { description: Lender role cannot read the member directory }
+  /lender/invite:
+    post:
+      summary: Invite a demo Manager or Staff
+      description: Owner-only. Email is normalized and must use the example.invalid domain. Duplicate pending invitations and active members return CONFLICT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email, role], properties: { email: { type: string, format: email, pattern: '@example\.invalid$' }, role: { type: string, enum: [LENDER_MANAGER, LENDER_STAFF] } } }
+      responses:
+        '200': { description: Invitation in Result envelope, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationResult' } } } }
+        '403': { description: Owner role required }
+        '409': { description: Duplicate pending invitation or active member }
+        '422': { description: Invalid email or role }
+  /lender/acceptDemoInvitation:
+    post:
+      summary: Simulate invitation acceptance
+      description: Owner-only. Creates or reactivates the invited demo account and membership.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [invitationId], properties: { invitationId: { type: string } } }
+      responses:
+        '200': { description: Active membership in Result envelope, content: { application/json: { schema: { $ref: '#/components/schemas/OrganizationMemberResult' } } } }
+        '403': { description: Owner role required }
+        '404': { description: Invitation is outside the current organization }
+        '409': { description: Invitation is not pending or account conflicts }
+  /lender/setMemberRole:
+    post:
+      summary: Change a member between Manager and Staff
+      description: Owner-only. Owner membership is protected. Staff-to-Manager promotion removes that member's application assignments in the same transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [userId, role], properties: { userId: { type: string }, role: { type: string, enum: [LENDER_MANAGER, LENDER_STAFF] } } }
+      responses:
+        '200': { description: Updated membership in Result envelope, content: { application/json: { schema: { $ref: '#/components/schemas/OrganizationMemberResult' } } } }
+        '403': { description: Owner role required or Owner membership is protected }
+        '404': { description: Member is outside the current organization }
+        '422': { description: Invalid role }
+  /lender/revokeMember:
+    post:
+      summary: Revoke an active Manager or Staff
+      description: Owner-only. Revoking Staff clears their application assignments and invalidates their sessions atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [userId], properties: { userId: { type: string } } }
+      responses:
+        '200': { description: Revoked membership in Result envelope, content: { application/json: { schema: { $ref: '#/components/schemas/OrganizationMemberResult' } } } }
+        '403': { description: Owner role required or Owner membership is protected }
+        '404': { description: Member is outside the current organization }
+  /lender/listLoans:
+    post:
+      summary: List loans and repayments visible to the current Lender session
+      description: Owner and Manager see all loans in their organization. Staff see only loans whose application is assigned to them. The role access was confirmed by the Leader for this checkpoint.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Organization-scoped repayment views, content: { application/json: { schema: { $ref: '#/components/schemas/RepaymentViewListResult' }, example: { ok: true, data: [{ loan: { id: loan-demo-001, applicationId: app-demo-001, orgId: org-hai-dang, principalVnd: 12000000, status: REPAYING }, repayments: [{ id: repay-demo-001, loanId: loan-demo-001, dueAt: '2026-12-07T00:00:00.000Z', amountVnd: 1066000, status: DUE }, { id: repay-demo-002, loanId: loan-demo-001, dueAt: '2026-11-07T00:00:00.000Z', amountVnd: 1066000, status: PAID }] }] } } } }
+        '401': { description: Missing or expired session }
+        '403': { description: Lender role required }
+  /lender/listNotifications:
+    post:
+      summary: List notifications for the current user and organization
+      description: Only records matching both userId and orgId in the current session are returned. An empty result is an empty array.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Session-scoped notifications, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationListResult' }, example: { ok: true, data: [{ id: notice-demo-001, userId: user-hd-owner, orgId: org-hai-dang, message: 'Có hồ sơ demo mới cần theo dõi.', createdAt: '2026-12-04T09:00:00.000Z' }] } } } }
+        '401': { description: Missing or expired session }
+        '403': { description: Lender role required }
   /lender/assignApplication:
     post:
       summary: Assign an application to active Staff in the current organization
@@ -274,6 +365,111 @@ components:
           properties:
             ok: { const: false }
             error: { type: object }
+    OrganizationMember:
+      type: object
+      required: [orgId, userId, role, status]
+      properties:
+        orgId: { type: string }
+        userId: { type: string }
+        role: { type: string, enum: [LENDER_OWNER, LENDER_MANAGER, LENDER_STAFF] }
+        status: { type: string, enum: [ACTIVE, REVOKED] }
+    StaffMemberView:
+      allOf:
+        - { $ref: '#/components/schemas/OrganizationMember' }
+        - type: object
+          required: [displayName, email]
+          properties:
+            displayName: { type: string }
+            email: { type: string, format: email }
+    OrganizationInvitation:
+      type: object
+      required: [id, orgId, email, role, status, createdAt]
+      properties:
+        id: { type: string }
+        orgId: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [LENDER_MANAGER, LENDER_STAFF] }
+        status: { type: string, enum: [PENDING, ACCEPTED, REVOKED] }
+        createdAt: { type: string, format: date-time }
+    LenderStaffList:
+      type: object
+      required: [members, invitations]
+      properties:
+        members: { type: array, items: { $ref: '#/components/schemas/StaffMemberView' } }
+        invitations: { type: array, items: { $ref: '#/components/schemas/OrganizationInvitation' } }
+    OrganizationMemberResult:
+      oneOf:
+        - type: object
+          required: [ok, data]
+          properties: { ok: { const: true }, data: { $ref: '#/components/schemas/OrganizationMember' } }
+        - type: object
+          required: [ok, error]
+          properties: { ok: { const: false }, error: { type: object } }
+    InvitationResult:
+      oneOf:
+        - type: object
+          required: [ok, data]
+          properties: { ok: { const: true }, data: { $ref: '#/components/schemas/OrganizationInvitation' } }
+        - type: object
+          required: [ok, error]
+          properties: { ok: { const: false }, error: { type: object } }
+    StaffListResult:
+      oneOf:
+        - type: object
+          required: [ok, data]
+          properties: { ok: { const: true }, data: { $ref: '#/components/schemas/LenderStaffList' } }
+        - type: object
+          required: [ok, error]
+          properties: { ok: { const: false }, error: { type: object } }
+    Loan:
+      type: object
+      required: [id, applicationId, orgId, principalVnd, status]
+      properties:
+        id: { type: string }
+        applicationId: { type: string }
+        orgId: { type: string }
+        principalVnd: { type: integer }
+        status: { type: string, enum: [PENDING_DISBURSEMENT, ACTIVE, REPAYING, OVERDUE, SETTLED] }
+    Repayment:
+      type: object
+      required: [id, loanId, dueAt, amountVnd, status]
+      properties:
+        id: { type: string }
+        loanId: { type: string }
+        dueAt: { type: string, format: date-time }
+        amountVnd: { type: integer }
+        status: { type: string, enum: [DUE, PAID, OVERDUE] }
+    RepaymentView:
+      type: object
+      required: [loan, repayments]
+      properties:
+        loan: { $ref: '#/components/schemas/Loan' }
+        repayments: { type: array, items: { $ref: '#/components/schemas/Repayment' } }
+    RepaymentViewListResult:
+      oneOf:
+        - type: object
+          required: [ok, data]
+          properties: { ok: { const: true }, data: { type: array, items: { $ref: '#/components/schemas/RepaymentView' } } }
+        - type: object
+          required: [ok, error]
+          properties: { ok: { const: false }, error: { type: object } }
+    Notification:
+      type: object
+      required: [id, userId, orgId, message, createdAt]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        orgId: { type: [string, 'null'] }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+    NotificationListResult:
+      oneOf:
+        - type: object
+          required: [ok, data]
+          properties: { ok: { const: true }, data: { type: array, items: { $ref: '#/components/schemas/Notification' } } }
+        - type: object
+          required: [ok, error]
+          properties: { ok: { const: false }, error: { type: object } }
     LoanApplication:
       type: object
       required: [id, orgId, packageId, packageName, borrowerUserId, borrowerLabel, requestedAmountVnd, termMonths, termsSnapshot, assigneeUserId, status, workProgress, submittedAt]

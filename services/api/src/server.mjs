@@ -236,6 +236,14 @@ function requirePublicPackage(snapshot, id) {
 function normalizeText(text) {
   return String(text || '').toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
 }
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLocaleLowerCase('en-US') : '';
+}
+function displayNameFromEmail(email) {
+  const local = email.split('@')[0].replace(/[._+-]+/g, ' ').trim();
+  const name = local.split(/\s+/).filter(Boolean).map((part) => part.charAt(0).toLocaleUpperCase('vi') + part.slice(1)).join(' ');
+  return name ? name + ' Demo' : 'Nhân viên Demo';
+}
 function publicPackageList(snapshot, params) {
   const query = normalizeText(params.get('q') || '');
   const amount = params.has('amountVnd') ? Number(params.get('amountVnd')) : null;
@@ -308,20 +316,131 @@ function findOrgPackage(snapshot, session, id) {
 function lenderApplicationDto(snapshot, app) {
   return { ...clone(app), packageName: byId(snapshot.packages, app.packageId)?.name };
 }
+function clearMemberAssignments(snapshot, session, orgId, userId) {
+  for (const app of snapshot.applications) {
+    if (app.orgId === orgId && app.assigneeUserId === userId) {
+      app.assigneeUserId = null;
+      audit(snapshot, session, orgId, 'APPLICATION_UNASSIGNED', app.id);
+    }
+  }
+}
 function lenderOperation(snapshot, session, operation, input) {
+  const activeOrganizationOperations = [
+    'listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'listLoans', 'listNotifications'
+  ];
   const operations = [
     'getOrganization', 'submitOrganization', 'listPackages', 'getPackage', 'createPackage', 'updatePackage', 'changePackageStatus',
-    'listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'listApplications', 'getApplication', 'assignApplication',
-    'updateProgress', 'listLoans', 'listNotifications', 'getOrgMemberNames'
+    'listApplications', 'getApplication', 'assignApplication', 'updateProgress', 'getOrgMemberNames', ...activeOrganizationOperations
   ];
   ensure(operations.includes(operation), 'NOT_FOUND', 'Không có operation lender này.');
   requireLender(session);
-  if (['listStaff', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember', 'listLoans', 'listNotifications'].includes(operation)) {
-    fail('NOT_IMPLEMENTED', 'Chức năng chưa sẵn sàng.');
-  }
   const org = orgOf(snapshot, session.orgId);
   ensure(org, 'NOT_FOUND', 'Không tìm thấy tổ chức của phiên hiện tại.');
+  if (activeOrganizationOperations.includes(operation)) {
+    ensure(org.status === 'ACTIVE', 'FORBIDDEN', 'Tổ chức phải đang hoạt động để sử dụng chức năng này.');
+  }
   if (operation === 'getOrganization') return clone(org);
+  if (operation === 'listStaff') {
+    requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
+    const members = snapshot.memberships
+      .filter((member) => member.orgId === org.id)
+      .map((member) => {
+        const user = byId(snapshot.users, member.userId);
+        return { ...clone(member), displayName: user?.displayName || 'Tài khoản demo', email: user?.email || '' };
+      });
+    const invitations = snapshot.invitations.filter((invitation) => invitation.orgId === org.id).map(clone);
+    return { members, invitations };
+  }
+  if (operation === 'invite') {
+    requireLender(session, ['LENDER_OWNER']);
+    const email = normalizeEmail(input.email);
+    const errors = {};
+    if (!/^[a-z0-9._%+-]+@example\.invalid$/.test(email)) errors.email = 'Dùng địa chỉ email demo có miền example.invalid.';
+    if (!['LENDER_MANAGER', 'LENDER_STAFF'].includes(input.role)) errors.role = 'Chọn LENDER_MANAGER hoặc LENDER_STAFF.';
+    ensure(Object.keys(errors).length === 0, 'VALIDATION', 'Thông tin lời mời chưa hợp lệ.', errors);
+    const user = snapshot.users.find((item) => normalizeEmail(item.email) === email);
+    const activeMember = user && snapshot.memberships.some((member) => member.orgId === org.id && member.userId === user.id && member.status === 'ACTIVE');
+    ensure(!activeMember, 'CONFLICT', 'Địa chỉ này đã là thành viên đang hoạt động của tổ chức.');
+    const pendingInvitation = snapshot.invitations.find((item) => item.orgId === org.id && item.email === email && item.status === 'PENDING');
+    ensure(!pendingInvitation, 'CONFLICT', 'Tổ chức đã có lời mời đang chờ cho địa chỉ này.');
+    const invitation = { id: slugId('invite'), orgId: org.id, email, role: input.role, status: 'PENDING', createdAt: nowIso() };
+    snapshot.invitations.unshift(invitation);
+    audit(snapshot, session, org.id, 'MEMBER_INVITED', invitation.id);
+    return clone(invitation);
+  }
+  if (operation === 'acceptDemoInvitation') {
+    requireLender(session, ['LENDER_OWNER']);
+    ensure(typeof input.invitationId === 'string' && input.invitationId, 'VALIDATION', 'Thiếu mã lời mời.', { invitationId: 'Mã lời mời là bắt buộc.' });
+    const invitation = snapshot.invitations.find((item) => item.id === input.invitationId && item.orgId === org.id);
+    ensure(invitation, 'NOT_FOUND', 'Không tìm thấy lời mời trong tổ chức hiện tại.');
+    ensure(invitation.status === 'PENDING', 'CONFLICT', 'Lời mời không còn ở trạng thái chờ.');
+    let user = snapshot.users.find((item) => normalizeEmail(item.email) === invitation.email);
+    ensure(!user || user.kind === 'LENDER', 'CONFLICT', 'Địa chỉ demo đang được gắn với loại tài khoản khác.');
+    if (!user) {
+      user = { id: slugId('user'), displayName: displayNameFromEmail(invitation.email), email: invitation.email, kind: 'LENDER' };
+      snapshot.users.push(user);
+    }
+    let member = snapshot.memberships.find((item) => item.orgId === org.id && item.userId === user.id);
+    ensure(!member || member.status !== 'ACTIVE', 'CONFLICT', 'Tài khoản đã là thành viên đang hoạt động của tổ chức.');
+    if (member) {
+      member.role = invitation.role;
+      member.status = 'ACTIVE';
+    } else {
+      member = { orgId: org.id, userId: user.id, role: invitation.role, status: 'ACTIVE' };
+      snapshot.memberships.push(member);
+    }
+    invitation.status = 'ACCEPTED';
+    audit(snapshot, session, org.id, 'INVITATION_ACCEPTED', invitation.id);
+    return clone(member);
+  }
+  if (operation === 'setMemberRole') {
+    requireLender(session, ['LENDER_OWNER']);
+    ensure(typeof input.userId === 'string' && input.userId, 'VALIDATION', 'Thiếu mã thành viên.', { userId: 'Mã thành viên là bắt buộc.' });
+    ensure(['LENDER_MANAGER', 'LENDER_STAFF'].includes(input.role), 'VALIDATION', 'Vai trò thành viên không hợp lệ.', { role: 'Chọn LENDER_MANAGER hoặc LENDER_STAFF.' });
+    const member = snapshot.memberships.find((item) => item.orgId === org.id && item.userId === input.userId && item.status === 'ACTIVE');
+    ensure(member, 'NOT_FOUND', 'Không tìm thấy thành viên đang hoạt động trong tổ chức hiện tại.');
+    ensure(member.role !== 'LENDER_OWNER', 'FORBIDDEN', 'Không thể đổi quyền Owner.');
+    const previousRole = member.role;
+    if (previousRole === input.role) return clone(member);
+    member.role = input.role;
+    audit(snapshot, session, org.id, 'MEMBER_ROLE_CHANGED', member.userId);
+    if (previousRole === 'LENDER_STAFF' && input.role === 'LENDER_MANAGER') {
+      clearMemberAssignments(snapshot, session, org.id, member.userId);
+    }
+    return clone(member);
+  }
+  if (operation === 'revokeMember') {
+    requireLender(session, ['LENDER_OWNER']);
+    ensure(typeof input.userId === 'string' && input.userId, 'VALIDATION', 'Thiếu mã thành viên.', { userId: 'Mã thành viên là bắt buộc.' });
+    const member = snapshot.memberships.find((item) => item.orgId === org.id && item.userId === input.userId && item.status === 'ACTIVE');
+    ensure(member, 'NOT_FOUND', 'Không tìm thấy thành viên đang hoạt động trong tổ chức hiện tại.');
+    ensure(member.role !== 'LENDER_OWNER', 'FORBIDDEN', 'Không thể thu hồi quyền Owner.');
+    const previousRole = member.role;
+    member.status = 'REVOKED';
+    for (const [token, storedSession] of Object.entries(snapshot.sessions)) {
+      if (storedSession.userId === member.userId && storedSession.orgId === org.id) delete snapshot.sessions[token];
+    }
+    audit(snapshot, session, org.id, 'MEMBER_REVOKED', member.userId);
+    if (previousRole === 'LENDER_STAFF') clearMemberAssignments(snapshot, session, org.id, member.userId);
+    return clone(member);
+  }
+  if (operation === 'listLoans') {
+    const visibleApplicationIds = new Set(snapshot.applications
+      .filter((app) => app.orgId === org.id && (session.role !== 'LENDER_STAFF' || app.assigneeUserId === session.userId))
+      .map((app) => app.id));
+    return snapshot.loans
+      .filter((loan) => loan.orgId === org.id && (session.role !== 'LENDER_STAFF' || visibleApplicationIds.has(loan.applicationId)))
+      .map((loan) => ({
+        loan: clone(loan),
+        repayments: snapshot.repayments.filter((repayment) => repayment.loanId === loan.id).map(clone)
+      }));
+  }
+  if (operation === 'listNotifications') {
+    return snapshot.notifications
+      .filter((notification) => notification.userId === session.userId && notification.orgId === org.id)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id))
+      .map(clone);
+  }
   if (operation === 'getOrgMemberNames') {
     requireLender(session, ['LENDER_OWNER', 'LENDER_MANAGER']);
     return Object.fromEntries(snapshot.memberships
@@ -579,11 +698,10 @@ async function dispatch(req, res) {
     if (req.method === 'POST' && lenderMatch) {
       const operation = decodeURIComponent(lenderMatch[1]);
       const input = await readJson(req);
-      const session = currentSession(req);
-      const writes = ['submitOrganization', 'createPackage', 'updatePackage', 'changePackageStatus', 'assignApplication', 'updateProgress'];
+      const writes = ['submitOrganization', 'createPackage', 'updatePackage', 'changePackageStatus', 'assignApplication', 'updateProgress', 'invite', 'acceptDemoInvitation', 'setMemberRole', 'revokeMember'];
       const result = writes.includes(operation)
-        ? await transact((snapshot) => lenderOperation(snapshot, session, operation, input))
-        : lenderOperation(state, session, operation, input);
+        ? await transact((snapshot) => lenderOperation(snapshot, currentSession(req, snapshot), operation, input))
+        : lenderOperation(state, currentSession(req), operation, input);
       send(res, 200, ok(result)); return;
     }
     const adminMatch = route.match(/^\/admin\/([^/]+)$/);

@@ -15,6 +15,8 @@ export interface User { id: string; displayName: string; email: string; kind: Us
 export interface Organization { id: string; name: string; kind: OrganizationKind; summary: string; verificationRef: string; status: OrganizationStatus }
 export interface OrganizationMember { orgId: string; userId: string; role: LenderRole; status: MemberStatus }
 export interface OrganizationInvitation { id: string; orgId: string; email: string; role: InvitationRole; status: InvitationStatus; createdAt: string }
+export interface StaffMemberView extends OrganizationMember { displayName: string; email: string }
+export interface LenderStaffList { members: StaffMemberView[]; invitations: OrganizationInvitation[] }
 export interface PackageTerms { minAmountVnd: number; maxAmountVnd: number; annualRateBps: number; minTermMonths: number; maxTermMonths: number; minFhs: number | null; repaymentMethod: 'AMORTIZED_FIXED'; conditions: string[] }
 export interface LoanPackage { id: string; orgId: string; name: string; description: string; terms: PackageTerms; status: PackageStatus; publishedAt: string | null; expiresAt: string | null; createdBy: string; createdAt: string; updatedAt: string }
 export interface PublicOrganization { id: string; name: string; kind: OrganizationKind; summary: string }
@@ -23,8 +25,11 @@ export interface PackageView extends LoanPackage { effectiveStatus: EffectivePac
 export interface PackageInput { name: string; description: string; terms: PackageTerms; expiresAt: string | null }
 export interface LoanApplication { id: string; orgId: string; packageId: string; packageName?: string; borrowerUserId: string; borrowerLabel: string; requestedAmountVnd: number; termMonths: number; termsSnapshot: PackageTerms; assigneeUserId: string | null; status: ApplicationStatus; workProgress: WorkProgress; submittedAt: string }
 export interface FinancialAssessment { id: string; applicationId: string; fhs: number | null; checks: { label: string; outcome: 'PASS' | 'FAIL' | 'UNKNOWN'; detail: string }[]; mockInsight: string; recordedAt: string }
-export interface Loan { id: string; applicationId: string; orgId: string; principalVnd: number; status: 'PENDING_DISBURSEMENT' | 'ACTIVE' | 'REPAYING' | 'OVERDUE' | 'SETTLED' }
-export interface Repayment { id: string; loanId: string; dueAt: string; amountVnd: number; status: 'DUE' | 'PAID' | 'OVERDUE' }
+export type LoanStatus = 'PENDING_DISBURSEMENT' | 'ACTIVE' | 'REPAYING' | 'OVERDUE' | 'SETTLED';
+export type RepaymentStatus = 'DUE' | 'PAID' | 'OVERDUE';
+export interface Loan { id: string; applicationId: string; orgId: string; principalVnd: number; status: LoanStatus }
+export interface Repayment { id: string; loanId: string; dueAt: string; amountVnd: number; status: RepaymentStatus }
+export interface RepaymentView { loan: Loan; repayments: Repayment[] }
 export interface MockTransaction { id: string; orgId: string; applicationId: string; reference: string; status: 'PENDING' | 'CONFIRMED' | 'FAILED'; createdAt: string }
 export interface Notification { id: string; userId: string; orgId: string | null; message: string; createdAt: string }
 export interface AuditLog { id: string; orgId: string; actorId: string; action: string; targetId: string; createdAt: string }
