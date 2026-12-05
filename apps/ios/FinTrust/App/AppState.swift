@@ -45,23 +45,62 @@ enum DemoLifecycleOutcome: String, CaseIterable, Identifiable, Sendable {
 final class AppState {
     let isPreview: Bool
     private let api: DemoAPI
+    private let tokenStore: SessionTokenStoring
+    private var previewRegisteredPasswords: [String: String] = [:]
 
-    init(isPreview: Bool = false, api: DemoAPI = DemoAPI()) {
+    enum PreviewAuthFailureMode: String, CaseIterable, Identifiable, Sendable {
+        case none = "NONE"
+        case wrongPassword401 = "WRONG_PASSWORD"
+        case duplicateEmail409 = "DUPLICATE_EMAIL"
+        case rateLimited429 = "RATE_LIMITED"
+        case serviceUnavailable503 = "SERVICE_UNAVAILABLE"
+
+        var id: String { rawValue }
+
+        var labelVi: String {
+            switch self {
+            case .none: return "Bình thường"
+            case .wrongPassword401: return "Sai mật khẩu (401)"
+            case .duplicateEmail409: return "Trùng Gmail (409)"
+            case .rateLimited429: return "Giới hạn thử (429)"
+            case .serviceUnavailable503: return "Auth tạm gián đoạn (503)"
+            }
+        }
+    }
+
+    init(
+        isPreview: Bool = false,
+        api: DemoAPI = DemoAPI(),
+        tokenStore: SessionTokenStoring? = nil
+    ) {
         self.isPreview = isPreview
         self.api = api
-        accounts = isPreview ? PreviewFixtures.demoAccounts : []
-        packages = isPreview ? PreviewFixtures.publicPackages : []
-        allApplications = isPreview ? PreviewFixtures.applications : []
+        self.tokenStore = tokenStore ?? (isPreview ? InMemorySessionStore() : KeychainSessionStore())
+        self.sampleTiles = PreviewFixtures.sampleBorrowerTiles
+        self.accounts = isPreview ? PreviewFixtures.demoAccounts : []
+        self.packages = isPreview ? PreviewFixtures.publicPackages : []
+        self.allApplications = isPreview ? PreviewFixtures.applications : []
     }
 
     var selectedTab: RootTab = .account
     var packagesPath = NavigationPath()
     var applicationsPath = NavigationPath()
 
-    // Demo session & accounts
+    // Phase 03 v0.2 Auth & Keychain Session State
+    var sampleTiles: [SampleBorrowerTile]
     var accounts: [DemoAccount]
     var accountsPhase: LoadPhase = .loaded
     var currentSession: DemoSession?
+    var sessionRestorePhase: LoadPhase = .idle
+    var hasRestoredInitialSession: Bool = false
+    var authNoticeMessage: String? = nil
+    var showAuthSheet: Bool = false
+    var pendingAuthPrefillEmail: String = ""
+    var pendingAuthDefaultToRegister: Bool = false
+
+    var storedCredentialMetadata: StoredAuthSession? {
+        tokenStore.load()
+    }
 
     // Full-demo onboarding, profile, KYC, and bank link states (Phases 01-07)
     var profile: BorrowerProfile = BorrowerProfile(fullName: "", email: "", phoneNumber: "", occupationSummary: "")
@@ -89,12 +128,13 @@ final class AppState {
     var notifications: [FinTrustNotification] = []
     var notificationsPhase: LoadPhase = .idle
 
-    // Preview simulation controls (for testing UI states prior to BE-01..BE-12)
+    // Preview simulation controls (offline fixture states)
     var previewAccountMode: PreviewNetworkMode = .normal
     var previewPackagesMode: PreviewNetworkMode = .normal
     var previewApplicationsMode: PreviewNetworkMode = .normal
     var previewAssessmentMode: PreviewNetworkMode = .normal
     var previewSubmitBehavior: PreviewSubmitBehavior = .success
+    var previewAuthFailureMode: PreviewAuthFailureMode = .none
 
     // Active submission tracking (idempotent requestId per draft)
     var isSubmittingApplication: Bool = false
@@ -188,102 +228,137 @@ final class AppState {
         sortOption = .newest
     }
 
+    // MARK: - Phase 03 v0.2 Auth, Keychain Session & User Switch
+
+    func restoreSessionIfNeeded() async {
+        guard !hasRestoredInitialSession else { return }
+        hasRestoredInitialSession = true
+        await verifyStoredSession()
+    }
+
+    func verifyStoredSession() async {
+        guard let stored = tokenStore.load() else {
+            sessionRestorePhase = .loaded
+            return
+        }
+
+        if isPreview {
+            let matchingTile = sampleTiles.first { $0.email.lowercased() == stored.email.lowercased() }
+            let resolvedUserId = stored.userId
+            let session = DemoSession(
+                userId: resolvedUserId,
+                displayName: matchingTile?.displayName ?? "Borrower Mẫu",
+                role: "BORROWER",
+                orgId: nil,
+                token: stored.token,
+                email: stored.email,
+                emailVerified: false,
+                expiresAt: stored.expiresAt
+            )
+            currentSession = session
+            applyOnboardingFixtures(userId: resolvedUserId, displayName: session.displayName, email: stored.email)
+            assessment = PreviewFixtures.assessmentsByUserId[resolvedUserId]
+            assessmentPhase = .loaded
+            sessionRestorePhase = .loaded
+            return
+        }
+
+        sessionRestorePhase = .loading
+        let result: Result<V2AuthSessionDTO, FinTrustAppError> = await api.request(
+            "auth/session",
+            token: stored.token
+        )
+        switch result {
+        case .success(let dto):
+            guard dto.role == "BORROWER" else {
+                let _: Result<DemoAPI.EmptyResponse, FinTrustAppError> = await api.request(
+                    "auth/logout",
+                    method: "POST",
+                    token: stored.token
+                )
+                wipeLocalSessionAndCaches(clearStoredToken: true)
+                authNoticeMessage = "Ứng dụng iOS dành cho Người vay (Borrower). Tài khoản vai trò \(dto.role) vui lòng dùng cổng Web."
+                sessionRestorePhase = .loaded
+                selectedTab = .account
+                return
+            }
+
+            let session = DemoSession(
+                userId: dto.userId,
+                displayName: dto.displayName,
+                role: dto.role,
+                orgId: dto.organizationId,
+                token: stored.token,
+                email: stored.email,
+                emailVerified: dto.emailVerified,
+                expiresAt: stored.expiresAt
+            )
+            currentSession = session
+            profile = BorrowerProfile(
+                fullName: dto.displayName,
+                email: stored.email,
+                phoneNumber: profile.phoneNumber,
+                occupationSummary: profile.occupationSummary
+            )
+            sessionRestorePhase = .loaded
+
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                wipeLocalSessionAndCaches(clearStoredToken: true)
+                authNoticeMessage = "Phiên đăng nhập trước đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại."
+                sessionRestorePhase = .loaded
+                selectedTab = .account
+            } else {
+                // Keep stored Keychain token intact during temporary outage, without activating session offline
+                currentSession = nil
+                sessionRestorePhase = .failed(error.message)
+            }
+        }
+    }
+
+    func beginSwitchBorrower(prefillEmail: String) async {
+        if currentSession != nil || tokenStore.load() != nil {
+            await signOut(preserveNotice: true)
+        }
+        let normalized = V2AuthValidator.normalizedGmail(prefillEmail)
+        pendingAuthPrefillEmail = normalized
+        pendingAuthDefaultToRegister = false
+        authNoticeMessage = normalized.isEmpty
+            ? "Đã xóa phiên cũ. Nhập Gmail và mật khẩu FinTrust để đăng nhập."
+            : "Đã điền sẵn Gmail \(normalized). Nhập mật khẩu FinTrust để đăng nhập (mật khẩu không được lưu sẵn)."
+        selectedTab = .account
+        showAuthSheet = true
+    }
+
+    func openAuthModal(prefillEmail: String = "", defaultToRegister: Bool = false) {
+        pendingAuthPrefillEmail = prefillEmail.isEmpty ? "" : V2AuthValidator.normalizedGmail(prefillEmail)
+        pendingAuthDefaultToRegister = defaultToRegister
+        showAuthSheet = true
+    }
+
     func refreshAccounts() async {
         accountsPhase = .loading
         if !isPreview {
-            let result: Result<[DemoAccount], FinTrustAppError> = await api.request("demo/accounts?client=ios")
-            switch result {
-            case .success(let value):
-                accounts = value
-                accountsPhase = .loaded
-            case .failure(let error):
-                accountsPhase = .failed(error.message)
-            }
+            sampleTiles = PreviewFixtures.sampleBorrowerTiles
+            await verifyStoredSession()
+            accountsPhase = .loaded
             return
         }
-        try? await Task.sleep(for: .milliseconds(350))
+        try? await Task.sleep(for: .milliseconds(150))
 
         switch previewAccountMode {
         case .normal:
-            let existingRegistered = accounts.filter { $0.userId.hasPrefix("borrower-reg-") }
-            accounts = existingRegistered + PreviewFixtures.demoAccounts
+            sampleTiles = PreviewFixtures.sampleBorrowerTiles
             accountsPhase = .loaded
         case .loading:
             accountsPhase = .loading
         case .empty:
-            accounts = []
+            sampleTiles = []
             accountsPhase = .loaded
         case .networkError:
             accountsPhase = .failed("Không thể kết nối máy chủ demo (Preview giả lập). Vui lòng thử lại.")
         }
     }
-
-    func selectAccount(_ account: DemoAccount) async -> Result<DemoSession, FinTrustAppError> {
-        guard account.selectable else {
-            let error = FinTrustAppError(
-                code: .forbidden,
-                message: "Tài khoản mẫu này đang bị khóa và không thể chọn."
-            )
-            accountsPhase = .failed(error.message)
-            return .failure(error)
-        }
-
-        if !isPreview {
-            accountsPhase = .loading
-            let result: Result<DemoAPI.SessionResponse, FinTrustAppError> = await api.request(
-                "demo/sessions", method: "POST", body: ["client": "ios", "userId": account.userId]
-            )
-            switch result {
-            case .success(let response):
-                let identity = response.session
-                let session = DemoSession(
-                    userId: identity.userId, displayName: identity.displayName,
-                    role: identity.role, orgId: identity.orgId, token: response.token
-                )
-                allApplications = []
-                notifications = []
-                assessment = nil
-                assessmentPhase = .idle
-                packagesPath = NavigationPath()
-                applicationsPath = NavigationPath()
-                currentSession = session
-                applyOnboardingFixtures(userId: identity.userId, displayName: identity.displayName, email: account.email)
-                await hydrateBorrowerSessionData(emailHint: account.email)
-                accountsPhase = .loaded
-                return .success(session)
-            case .failure(let error):
-                accountsPhase = .failed(error.message)
-                return .failure(error)
-            }
-        }
-
-        if previewAccountMode == .networkError {
-            let message = "Không thể khởi tạo phiên đăng nhập mẫu do lỗi kết nối (Preview)."
-            accountsPhase = .failed(message)
-            return .failure(FinTrustAppError(code: .networkUnavailable, message: message))
-        }
-
-        accountsPhase = .loading
-        try? await Task.sleep(for: .milliseconds(250))
-
-        let session = DemoSession(
-            userId: account.userId,
-            displayName: account.displayName,
-            role: account.role,
-            orgId: account.orgId,
-            token: "preview-token-\(account.userId)"
-        )
-        currentSession = session
-        packagesPath = NavigationPath()
-        applicationsPath = NavigationPath()
-        applyOnboardingFixtures(userId: account.userId, displayName: account.displayName, email: account.email)
-        assessment = PreviewFixtures.assessmentsByUserId[account.userId]
-        assessmentPhase = .loaded
-        accountsPhase = .loaded
-        return .success(session)
-    }
-
-    // MARK: - Phase 02, 06, 07 Onboarding / Profile / KYC / Bank Link
 
     func registerDemoBorrower(
         displayName: String,
@@ -291,161 +366,270 @@ final class AppState {
         password: String
     ) async -> Result<DemoSession, FinTrustAppError> {
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-
-        var fieldErrors: [String: String] = [:]
-        if trimmedName.count < 2 || trimmedName.count > 100 {
-            fieldErrors["displayName"] = "Tên hiển thị phải dài từ 2 đến 100 ký tự."
-        }
-        if !normalizedEmail.contains("@") || !normalizedEmail.hasSuffix(".invalid") {
-            fieldErrors["email"] = "Tài khoản demo cần dùng email @example.invalid (ví dụ: ten@example.invalid)."
-        }
-        if password.count < 8 || password.count > 128 {
-            fieldErrors["password"] = "Mật khẩu demo phải dài từ 8 đến 128 ký tự."
-        }
+        let normalizedEmail = V2AuthValidator.normalizedGmail(email)
+        let fieldErrors = V2AuthValidator.validateRegistration(
+            displayName: trimmedName,
+            email: normalizedEmail,
+            password: password
+        )
         if !fieldErrors.isEmpty {
             return .failure(FinTrustAppError(
                 code: .validation,
-                message: "Thông tin đăng ký mẫu chưa hợp lệ.",
+                message: "Thông tin đăng ký chưa hợp lệ.",
                 fieldErrors: fieldErrors
             ))
         }
 
+        if currentSession != nil || tokenStore.load() != nil {
+            await signOut(preserveNotice: true)
+        }
+
         if !isPreview {
-            let result: Result<DemoAPI.SessionResponse, FinTrustAppError> = await api.request(
+            let regResult: Result<V2AuthRegistrationDTO, FinTrustAppError> = await api.request(
                 "auth/register",
                 method: "POST",
                 body: [
                     "kind": "BORROWER",
-                    "email": normalizedEmail,
-                    "password": password,
+                    "credentials": [
+                        "email": normalizedEmail,
+                        "password": password
+                    ],
                     "displayName": trimmedName
                 ]
             )
-            switch result {
-            case .success(let response):
-                let identity = response.session
-                let session = DemoSession(
-                    userId: identity.userId,
-                    displayName: identity.displayName,
-                    role: identity.role,
-                    orgId: identity.orgId,
-                    token: response.token
-                )
-                currentSession = session
-                packagesPath = NavigationPath()
-                applicationsPath = NavigationPath()
-                await refreshAccounts()
-                await hydrateBorrowerSessionData(emailHint: normalizedEmail)
-                return .success(session)
+            switch regResult {
             case .failure(let error):
                 return .failure(error)
+            case .success:
+                break
             }
+
+            // Per fintrust-v0.2-auth.1: POST /auth/register returns profile only (no token); client logs in next.
+            let loginResult = await performLiveLogin(email: normalizedEmail, password: password)
+            if case .failure(let loginError) = loginResult {
+                pendingAuthPrefillEmail = normalizedEmail
+                return .failure(FinTrustAppError(
+                    code: loginError.code,
+                    message: "Đã tạo hồ sơ Borrower, nhưng bước đăng nhập kế tiếp thất bại: \(loginError.message)",
+                    fieldErrors: loginError.fieldErrors
+                ))
+            }
+            return loginResult
         }
 
-        let userId = "borrower-reg-\(UUID().uuidString.prefix(8).lowercased())"
-        let newAccount = DemoAccount(
-            userId: userId,
-            displayName: trimmedName,
-            email: normalizedEmail,
-            role: "BORROWER",
-            orgId: nil,
-            selectable: true,
-            personaNote: "Tài khoản mới đăng ký (chưa xác minh căn cước, chưa liên kết ngân hàng)."
-        )
-        accounts.insert(newAccount, at: 0)
+        switch previewAuthFailureMode {
+        case .duplicateEmail409:
+            return .failure(FinTrustAppError(
+                code: .conflict,
+                message: "Email này đã được liên kết với một hồ sơ FinTrust.",
+                fieldErrors: ["email": "Gmail này đã tồn tại trong hệ thống."]
+            ))
+        case .rateLimited429:
+            return .failure(FinTrustAppError(code: .rateLimited, message: "Thử lại sau ít phút."))
+        case .serviceUnavailable503:
+            return .failure(FinTrustAppError(code: .temporarilyUnavailable, message: "Dịch vụ Auth tạm thời chưa sẵn sàng."))
+        case .wrongPassword401, .none:
+            break
+        }
 
-        let session = DemoSession(
-            userId: userId,
-            displayName: trimmedName,
-            role: "BORROWER",
-            orgId: nil,
-            token: "preview-reg-\(userId)"
+        if previewRegisteredPasswords[normalizedEmail] != nil ||
+            sampleTiles.contains(where: { $0.email.lowercased() == normalizedEmail }) {
+            return .failure(FinTrustAppError(
+                code: .conflict,
+                message: "Email này đã được đăng ký.",
+                fieldErrors: ["email": "Dùng một Gmail khác để đăng ký mới."]
+            ))
+        }
+
+        let userId = "user-reg-\(UUID().uuidString.prefix(8).lowercased())"
+        let expiresAt = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+        let loginDTO = V2AuthLoginDTO(
+            token: "fixture-v02-token-\(userId)-\(UUID().uuidString.prefix(6).lowercased())",
+            expiresAt: expiresAt,
+            session: V2AuthSessionDTO(
+                userId: userId,
+                displayName: trimmedName,
+                role: "BORROWER",
+                organizationId: nil,
+                emailVerified: false
+            )
         )
-        currentSession = session
-        packagesPath = NavigationPath()
-        applicationsPath = NavigationPath()
-        profile = BorrowerProfile(fullName: trimmedName, email: normalizedEmail, phoneNumber: "", occupationSummary: "")
-        kycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
-        bankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, consentId: nil, accounts: [], disconnectReason: nil)
-        assessment = BorrowerAssessment(
-            fhs: nil,
-            readinessStatus: .incomplete,
-            mockInsight: "Tài khoản mới chưa có điểm FHS. Hãy xác minh căn cước và liên kết ngân hàng thu nhập chính.",
-            recordedAt: ISO8601DateFormatter().string(from: Date())
+        previewRegisteredPasswords[normalizedEmail] = password
+        sampleTiles.insert(
+            SampleBorrowerTile(
+                id: userId,
+                displayName: trimmedName,
+                email: normalizedEmail,
+                personaNote: "Tài khoản Borrower mới đăng ký (chỉ điền email; cần nhập mật khẩu khi đổi người)."
+            ),
+            at: 0
         )
-        assessmentPhase = .loaded
-        return .success(session)
+
+        return completeAuthenticatedSession(loginDTO, email: normalizedEmail, isFreshRegistration: true)
     }
 
     func signInWithDemoEmail(email: String, password: String) async -> Result<DemoSession, FinTrustAppError> {
-        let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalized.isEmpty, password.count >= 8 else {
+        let normalized = V2AuthValidator.normalizedGmail(email)
+        let fieldErrors = V2AuthValidator.validateLogin(email: normalized, password: password)
+        if !fieldErrors.isEmpty {
             return .failure(FinTrustAppError(
                 code: .validation,
-                message: "Nhập email demo (.invalid) và mật khẩu tối thiểu 8 ký tự."
+                message: "Nhập địa chỉ Gmail hợp lệ và mật khẩu FinTrust từ 12 đến 128 ký tự.",
+                fieldErrors: fieldErrors
             ))
+        }
+
+        if currentSession != nil || tokenStore.load() != nil {
+            await signOut(preserveNotice: true)
         }
 
         if !isPreview {
-            let result: Result<DemoAPI.SessionResponse, FinTrustAppError> = await api.request(
-                "auth/login",
-                method: "POST",
-                body: [
-                    "email": normalized,
-                    "password": password,
-                    "client": "ios"
-                ]
+            return await performLiveLogin(email: normalized, password: password)
+        }
+
+        switch previewAuthFailureMode {
+        case .wrongPassword401:
+            return .failure(FinTrustAppError(
+                code: .unauthenticated,
+                message: "Email hoặc mật khẩu FinTrust không đúng."
+            ))
+        case .rateLimited429:
+            return .failure(FinTrustAppError(code: .rateLimited, message: "Thử lại sau ít phút."))
+        case .serviceUnavailable503:
+            return .failure(FinTrustAppError(code: .temporarilyUnavailable, message: "Dịch vụ Auth tạm thời chưa sẵn sàng."))
+        case .duplicateEmail409, .none:
+            break
+        }
+
+        if let expectedPassword = previewRegisteredPasswords[normalized], expectedPassword != password {
+            return .failure(FinTrustAppError(
+                code: .unauthenticated,
+                message: "Email hoặc mật khẩu FinTrust không đúng."
+            ))
+        }
+
+        let matchedTile = sampleTiles.first { $0.email.lowercased() == normalized }
+        let userId = matchedTile?.id ?? "user-borrower-fixture-\(abs(normalized.hashValue) % 10000)"
+        let displayName = matchedTile?.displayName ?? displayNameFromGmail(normalized)
+        let expiresAt = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+        let loginDTO = V2AuthLoginDTO(
+            token: "fixture-v02-token-\(userId)-\(UUID().uuidString.prefix(6).lowercased())",
+            expiresAt: expiresAt,
+            session: V2AuthSessionDTO(
+                userId: userId,
+                displayName: displayName,
+                role: "BORROWER",
+                organizationId: nil,
+                emailVerified: false
             )
-            switch result {
-            case .success(let response):
-                let identity = response.session
-                let session = DemoSession(
-                    userId: identity.userId,
-                    displayName: identity.displayName,
-                    role: identity.role,
-                    orgId: identity.orgId,
-                    token: response.token
+        )
+        return completeAuthenticatedSession(loginDTO, email: normalized, isFreshRegistration: false)
+    }
+
+    private func performLiveLogin(email: String, password: String) async -> Result<DemoSession, FinTrustAppError> {
+        let result: Result<V2AuthLoginDTO, FinTrustAppError> = await api.request(
+            "auth/login",
+            method: "POST",
+            body: [
+                "email": email,
+                "password": password
+            ]
+        )
+        switch result {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let dto):
+            guard dto.session.role == "BORROWER" else {
+                // Reject non-Borrower accounts cleanly on iOS and revoke the token upstream immediately
+                let _: Result<DemoAPI.EmptyResponse, FinTrustAppError> = await api.request(
+                    "auth/logout",
+                    method: "POST",
+                    token: dto.token
                 )
-                currentSession = session
-                packagesPath = NavigationPath()
-                applicationsPath = NavigationPath()
-                await refreshAccounts()
-                await hydrateBorrowerSessionData(emailHint: normalized)
-                return .success(session)
-            case .failure(let error):
-                return .failure(error)
+                return .failure(FinTrustAppError(
+                    code: .forbidden,
+                    message: "Ứng dụng iOS dành cho Người vay (Borrower). Tài khoản vai trò \(dto.session.role) vui lòng đăng nhập trên cổng Web."
+                ))
             }
+            return completeAuthenticatedSession(dto, email: email, isFreshRegistration: false)
         }
+    }
 
-        guard let account = accounts.first(where: { $0.email.lowercased() == normalized }) else {
+    private func completeAuthenticatedSession(
+        _ dto: V2AuthLoginDTO,
+        email: String,
+        isFreshRegistration: Bool
+    ) -> Result<DemoSession, FinTrustAppError> {
+        let stored = StoredAuthSession(
+            token: dto.token,
+            expiresAt: dto.expiresAt,
+            userId: dto.session.userId,
+            email: email
+        )
+        do {
+            try tokenStore.save(stored)
+        } catch {
             return .failure(FinTrustAppError(
-                code: .notFound,
-                message: "Không tìm thấy tài khoản demo khớp email này. Hãy chọn tài khoản mẫu hoặc đăng ký mới."
+                code: .storageError,
+                message: "Không thể lưu token phiên vào Keychain: \(error.localizedDescription)"
             ))
         }
 
-        guard account.selectable else {
-            return .failure(FinTrustAppError(
-                code: .forbidden,
-                message: "Tài khoản mẫu này đang bị khóa."
-            ))
-        }
+        // Clear any leftover per-user data from prior sessions before applying this user's state
+        wipeLocalSessionAndCaches(clearStoredToken: false)
 
         let session = DemoSession(
-            userId: account.userId,
-            displayName: account.displayName,
-            role: account.role,
-            orgId: account.orgId,
-            token: "preview-login-\(account.userId)"
+            userId: dto.session.userId,
+            displayName: dto.session.displayName,
+            role: dto.session.role,
+            orgId: dto.session.organizationId,
+            token: dto.token,
+            email: email,
+            emailVerified: dto.session.emailVerified,
+            expiresAt: dto.expiresAt
         )
         currentSession = session
-        packagesPath = NavigationPath()
-        applicationsPath = NavigationPath()
-        applyOnboardingFixtures(userId: account.userId, displayName: account.displayName, email: account.email)
-        assessment = PreviewFixtures.assessmentsByUserId[account.userId]
-        assessmentPhase = .loaded
+        sessionRestorePhase = .loaded
+        pendingAuthPrefillEmail = ""
+        authNoticeMessage = nil
+
+        if isPreview {
+            if isFreshRegistration {
+                profile = BorrowerProfile(fullName: dto.session.displayName, email: email, phoneNumber: "", occupationSummary: "")
+                kycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
+                bankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, consentId: nil, accounts: [], disconnectReason: nil)
+                assessment = BorrowerAssessment(
+                    fhs: nil,
+                    readinessStatus: .insufficientData,
+                    mockInsight: "Tài khoản mới đăng ký. Các bước hồ sơ, CCCD, ngân hàng và FHS sẽ đồng bộ khi mở cổng tiếp theo.",
+                    recordedAt: ISO8601DateFormatter().string(from: Date())
+                )
+            } else {
+                applyOnboardingFixtures(userId: dto.session.userId, displayName: dto.session.displayName, email: email)
+                assessment = PreviewFixtures.assessmentsByUserId[dto.session.userId] ?? BorrowerAssessment(
+                    fhs: 82,
+                    readinessStatus: .ready,
+                    mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).",
+                    recordedAt: ISO8601DateFormatter().string(from: Date())
+                )
+            }
+            assessmentPhase = .loaded
+        } else {
+            profile = BorrowerProfile(fullName: dto.session.displayName, email: email, phoneNumber: "", occupationSummary: "")
+        }
+
         return .success(session)
+    }
+
+    private func displayNameFromGmail(_ email: String) -> String {
+        let local = email.split(separator: "@").first.map(String.init) ?? "Borrower"
+        let words = local
+            .replacingOccurrences(of: ".", with: " ")
+            .replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .map { $0.capitalized }
+        return words.isEmpty ? "Borrower Demo" : words.joined(separator: " ")
     }
 
     func updateProfile(_ updated: BorrowerProfile) async -> Result<BorrowerProfile, FinTrustAppError> {
@@ -490,13 +674,15 @@ final class AppState {
                     displayName: dto.fullName,
                     role: session.role,
                     orgId: session.orgId,
-                    token: session.token
+                    token: session.token,
+                    email: session.email,
+                    emailVerified: session.emailVerified,
+                    expiresAt: session.expiresAt
                 )
                 return .success(merged)
             case .failure(let error):
-                if error.code == .unauthenticated {
-                    signOut()
-                    selectedTab = .account
+                if error.code == .unauthenticated || error.code == .forbidden {
+                    await handleExpiredOrInvalidSession()
                 }
                 return .failure(error)
             }
@@ -513,7 +699,10 @@ final class AppState {
                 displayName: trimmedName,
                 role: session.role,
                 orgId: session.orgId,
-                token: session.token
+                token: session.token,
+                email: session.email,
+                emailVerified: session.emailVerified,
+                expiresAt: session.expiresAt
             )
         }
         return .success(local)
@@ -556,9 +745,8 @@ final class AppState {
                 }
                 return .failure(FinTrustAppError(code: .validation, message: note))
             case .failure(let error):
-                if error.code == .unauthenticated {
-                    signOut()
-                    selectedTab = .account
+                if error.code == .unauthenticated || error.code == .forbidden {
+                    await handleExpiredOrInvalidSession()
                 }
                 return .failure(error)
             }
@@ -631,9 +819,8 @@ final class AppState {
             case .success(let createdConsent):
                 consent = createdConsent
             case .failure(let error):
-                if error.code == .unauthenticated {
-                    signOut()
-                    selectedTab = .account
+                if error.code == .unauthenticated || error.code == .forbidden {
+                    await handleExpiredOrInvalidSession()
                 }
                 return .failure(error)
             }
@@ -670,9 +857,8 @@ final class AppState {
                 return .success(bankLinkState)
             case .failure(let error):
                 bankLinkState.disconnectReason = error.message
-                if error.code == .unauthenticated {
-                    signOut()
-                    selectedTab = .account
+                if error.code == .unauthenticated || error.code == .forbidden {
+                    await handleExpiredOrInvalidSession()
                 }
                 return .failure(error)
             }
@@ -705,9 +891,9 @@ final class AppState {
         // Note: linking demo bank data provides overall score readiness in preview if account has no score yet
         if isPreview, assessment?.fhs == nil {
             assessment = BorrowerAssessment(
-                fhs: 720,
+                fhs: 82,
                 readinessStatus: .ready,
-                mockInsight: "Dữ liệu giao dịch mô phỏng đã sẵn sàng để tính điểm tổng FHS.",
+                mockInsight: "Dữ liệu giao dịch mô phỏng đã sẵn sàng để tính điểm tổng FHS (82/100).",
                 recordedAt: now
             )
             assessmentPhase = .loaded
@@ -876,29 +1062,54 @@ final class AppState {
         bankLinkState = PreviewFixtures.initialBankLink(for: userId)
     }
 
-    func signOut() {
-        let token = currentSession?.token
+    func signOut(preserveNotice: Bool = false) async {
+        let tokenToRevoke = currentSession?.token ?? tokenStore.load()?.token
+        var logoutWarning: String? = nil
+
+        if !isPreview, let tokenToRevoke {
+            let result: Result<DemoAPI.EmptyResponse, FinTrustAppError> = await api.request(
+                "auth/logout",
+                method: "POST",
+                token: tokenToRevoke
+            )
+            if case .failure(let error) = result,
+               error.code == .networkUnavailable || error.code == .temporarilyUnavailable {
+                logoutWarning = "Đã xóa phiên và token Keychain trên thiết bị; máy chủ chưa phản hồi khi thu hồi từ xa."
+            }
+        }
+
+        wipeLocalSessionAndCaches(clearStoredToken: true)
+        if !preserveNotice {
+            authNoticeMessage = logoutWarning ?? "Đã đăng xuất và xóa phiên khỏi Keychain."
+        }
+        selectedTab = .account
+    }
+
+    func handleExpiredOrInvalidSession() async {
+        wipeLocalSessionAndCaches(clearStoredToken: true)
+        authNoticeMessage = "Phiên đăng nhập không hợp lệ, đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại."
+        selectedTab = .account
+    }
+
+    func wipeLocalSessionAndCaches(clearStoredToken: Bool) {
+        if clearStoredToken {
+            try? tokenStore.clear()
+        }
+        URLCache.shared.removeAllCachedResponses()
         currentSession = nil
         selectedApplicationStatus = nil
         packagesPath = NavigationPath()
         applicationsPath = NavigationPath()
+        allApplications = isPreview ? PreviewFixtures.applications : []
         assessment = nil
         assessmentPhase = .idle
         notifications = []
         notificationsPhase = .idle
+        lastSubmissionError = nil
         profile = BorrowerProfile(fullName: "", email: "", phoneNumber: "", occupationSummary: "")
         kycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
         bankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, consentId: nil, accounts: [], disconnectReason: nil)
-        if !isPreview {
-            allApplications = []
-            if let token {
-                Task {
-                    let _: Result<DemoAPI.EmptyResponse, FinTrustAppError> = await api.request(
-                        "demo/session", method: "DELETE", token: token
-                    )
-                }
-            }
-        }
+        sessionRestorePhase = .loaded
     }
 
     func refreshPackages() async {
@@ -910,7 +1121,12 @@ final class AppState {
                 packages = value
                 packagesPhase = .loaded
             case .failure(let error):
-                packagesPhase = .failed(error.message)
+                if error.code == .notFound {
+                    packages = []
+                    packagesPhase = .failed("Danh mục gói vay sẽ mở sau khi phát hành API gói vay công khai.")
+                } else {
+                    packagesPhase = .failed(error.message)
+                }
             }
             return
         }
@@ -948,11 +1164,14 @@ final class AppState {
                 await refreshNotifications()
                 applicationsPhase = .loaded
             case .failure(let error):
-                if error.code == .unauthenticated {
-                    signOut()
-                    selectedTab = .account
+                if error.code == .unauthenticated || error.code == .forbidden {
+                    await handleExpiredOrInvalidSession()
+                    applicationsPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
+                } else if error.code == .notFound {
+                    applicationsPhase = .failed("Danh sách hồ sơ sẽ mở sau khi Backend phát hành API nộp hồ sơ.")
+                } else {
+                    applicationsPhase = .failed(error.message)
                 }
-                applicationsPhase = .failed(error.message)
             }
             return
         }
@@ -1079,7 +1298,7 @@ final class AppState {
                 if let dto {
                     let insight: String
                     if let fhs = dto.fhs {
-                        insight = "Điểm tổng FHS mô phỏng \(fhs)/1.000 (\(dto.readinessStatus.labelVi)). Chỉ hiển thị điểm tổng cho người vay."
+                        insight = "Điểm tổng FHS mô phỏng \(fhs)/100 (\(dto.readinessStatus.labelVi)). Chỉ hiển thị điểm tổng cho người vay."
                     } else {
                         insight = "Chưa có điểm tổng FHS (\(dto.readinessStatus.labelVi)). Hãy liên kết tài khoản nhận thu nhập chính để có dữ liệu đầy đủ hơn."
                     }
@@ -1094,11 +1313,14 @@ final class AppState {
                 }
                 assessmentPhase = .loaded
             case .failure(let error):
-                if error.code == .unauthenticated {
-                    signOut()
-                    selectedTab = .account
+                if error.code == .unauthenticated || error.code == .forbidden {
+                    await handleExpiredOrInvalidSession()
+                    assessmentPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
+                } else if error.code == .notFound {
+                    assessmentPhase = .failed("Chỉ số FHS sẽ mở sau khi Backend phát hành API đánh giá.")
+                } else {
+                    assessmentPhase = .failed(error.message)
                 }
-                assessmentPhase = .failed(error.message)
             }
             return
         }
@@ -1107,7 +1329,7 @@ final class AppState {
 
         switch previewAssessmentMode {
         case .normal:
-            if assessment == nil || session.userId == "borrower-minh-anh" || session.userId == "borrower-quoc-bao" {
+            if assessment == nil || PreviewFixtures.assessmentsByUserId[session.userId] != nil {
                 assessment = PreviewFixtures.assessmentsByUserId[session.userId] ?? assessment
             }
             assessmentPhase = .loaded
@@ -1187,9 +1409,8 @@ final class AppState {
                     await refreshNotifications()
                 case .failure(let error):
                     lastSubmissionError = error
-                    if error.code == .unauthenticated {
-                        signOut()
-                        selectedTab = .account
+                    if error.code == .unauthenticated || error.code == .forbidden {
+                        await handleExpiredOrInvalidSession()
                     }
                 }
             }

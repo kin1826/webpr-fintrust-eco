@@ -28,7 +28,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Tại sao hồ sơ vay lại gửi trên ứng dụng iOS mà không nộp trực tiếp trên Web?',
-    a: 'Trong bản demo v0.1, Web tập trung giúp khách tìm kiếm, so sánh và ước tính khoản trả; đồng thời cung cấp cổng vận hành cho Lender và Admin. Luồng chọn hồ sơ người vay và gửi đơn mẫu được thực hiện trên ứng dụng iOS SwiftUI.',
+    a: 'Trong bản trình diễn FinTrust, Web giúp khách tìm kiếm, so sánh và ước tính khoản trả; đồng thời cung cấp cổng đăng nhập riêng cho tổ chức cho vay và quản trị nền tảng. Luồng người vay nộp đơn được thực hiện trên ứng dụng iOS SwiftUI.',
   },
   {
     q: 'Điểm sức khỏe tài chính (FHS) có ý nghĩa gì?',
@@ -84,7 +84,7 @@ export function HomePage() {
         <div className="ft-container">
           <div className="ft-stack-lg" style={{ maxWidth: 760 }}>
             <div className="ft-row">
-              <DemoDataBadge label="Prototype v0.1 • Dữ liệu giả lập" />
+              <DemoDataBadge label="FinTrust • Dữ liệu tổng hợp" />
             </div>
 
             <h1
@@ -153,8 +153,11 @@ export function HomePage() {
               >
                 Hướng dẫn mở ứng dụng iOS
               </Link>
-              <Link to="/demo" style={{ color: '#E2E8F0', fontWeight: 500 }}>
-                Vào Portal Lender / Admin
+              <Link to="/login" style={{ color: '#E2E8F0', fontWeight: 500 }}>
+                Đăng nhập Tổ chức / Quản trị
+              </Link>
+              <Link to="/register" style={{ color: '#E2E8F0', fontWeight: 500 }}>
+                Đăng ký chủ tổ chức
               </Link>
             </div>
           </div>
@@ -305,8 +308,8 @@ export function HomePage() {
                 <Smartphone size={16} aria-hidden="true" />
                 Xem hướng dẫn ứng dụng iOS
               </Link>
-              <Link to="/demo" className="ft-btn ft-btn-ghost ft-btn-sm">
-                Thử vai trò Lender / Admin
+              <Link to="/login" className="ft-btn ft-btn-ghost ft-btn-sm">
+                Đăng nhập Tổ chức / Quản trị
               </Link>
             </div>
           </div>

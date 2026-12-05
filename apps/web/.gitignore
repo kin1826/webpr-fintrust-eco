@@ -5,3 +5,6 @@ coverage/
 package-lock.json
 *.tsbuildinfo
 *.local
+.env
+.env.*
+!.env.example

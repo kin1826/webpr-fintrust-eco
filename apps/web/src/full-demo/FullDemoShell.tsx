@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { DemoDataBadge, RoleBadge } from '../components/StatusBadge';
-import { useSession } from '../context/SessionContext';
+import { useLegacySession as useSession } from '../services/LegacySessionContext';
 import { useToast } from '../context/ToastContext';
 import { apiClient } from '../services/apiClient';
 import type { DemoAccount } from '../types/contracts';

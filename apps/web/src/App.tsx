@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { SessionProvider } from './context/SessionContext';
 import { ToastProvider } from './context/ToastContext';
 import { CompareProvider } from './context/CompareContext';
+import { LegacySessionProvider } from './services/LegacySessionContext';
 import { HomePage } from './pages/public/HomePage';
 import { MarketplacePage } from './pages/public/MarketplacePage';
 import { PackageDetailPage } from './pages/public/PackageDetailPage';
@@ -9,19 +10,14 @@ import { ComparePackagesPage } from './pages/public/ComparePackagesPage';
 import { LenderDirectoryPage } from './pages/public/LenderDirectoryPage';
 import { LenderPublicDetailPage } from './pages/public/LenderPublicDetailPage';
 import { AppGuidePage } from './pages/public/AppGuidePage';
+import { LoginPage } from './pages/auth/LoginPage';
+import { RegisterOrganizationPage } from './pages/auth/RegisterOrganizationPage';
+import {
+  AdminWorkspacePage,
+  BorrowerAccountPage,
+  LenderWorkspacePage,
+} from './pages/portal/PortalWorkspaces';
 import { DemoPage } from './pages/DemoPage';
-import { LenderDashboardPage } from './pages/lender/LenderDashboardPage';
-import { LenderOrganizationPage } from './pages/lender/LenderOrganizationPage';
-import { LenderPackagesPage } from './pages/lender/LenderPackagesPage';
-import { LenderPackageFormPage } from './pages/lender/LenderPackageFormPage';
-import { LenderApplicationsPage } from './pages/lender/LenderApplicationsPage';
-import { LenderApplicationDetailPage } from './pages/lender/LenderApplicationDetailPage';
-import { LenderStaffPage } from './pages/lender/LenderStaffPage';
-import { LenderActivityPage } from './pages/lender/LenderActivityPage';
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
-import { AdminOrganizationsPage } from './pages/admin/AdminOrganizationsPage';
-import { AdminOrganizationDetailPage } from './pages/admin/AdminOrganizationDetailPage';
-import { AdminMonitoringPage } from './pages/admin/AdminMonitoringPage';
 import { FullDemoRoutes } from './full-demo/FullDemoRoutes';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -32,7 +28,7 @@ export function App() {
         <SessionProvider>
           <CompareProvider>
             <Routes>
-              {/* Public P0 & P1 */}
+              {/* Public */}
               <Route path="/" element={<HomePage />} />
               <Route path="/loans" element={<MarketplacePage />} />
               <Route path="/loans/compare" element={<ComparePackagesPage />} />
@@ -43,51 +39,85 @@ export function App() {
                 element={<LenderPublicDetailPage />}
               />
               <Route path="/app-guide" element={<AppGuidePage />} />
-              <Route path="/demo" element={<DemoPage />} />
 
-              {/* Lender Portal P0 & P1 */}
-              <Route path="/lender" element={<LenderDashboardPage />} />
+              {/* Auth (fintrust-v0.2-auth.1) */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterOrganizationPage />} />
+
+              {/* Role-guarded Portals */}
+              <Route
+                path="/lender"
+                element={<LenderWorkspacePage section="overview" />}
+              />
               <Route
                 path="/lender/organization"
-                element={<LenderOrganizationPage />}
+                element={<LenderWorkspacePage section="organization" />}
               />
-              <Route path="/lender/packages" element={<LenderPackagesPage />} />
+              <Route
+                path="/lender/staff"
+                element={<LenderWorkspacePage section="staff" />}
+              />
+              <Route
+                path="/lender/packages"
+                element={<LenderWorkspacePage section="packages" />}
+              />
               <Route
                 path="/lender/packages/new"
-                element={<LenderPackageFormPage />}
+                element={<LenderWorkspacePage section="packages" />}
               />
               <Route
                 path="/lender/packages/:packageId/edit"
-                element={<LenderPackageFormPage />}
+                element={<LenderWorkspacePage section="packages" />}
               />
               <Route
                 path="/lender/applications"
-                element={<LenderApplicationsPage />}
+                element={<LenderWorkspacePage section="applications" />}
               />
               <Route
                 path="/lender/applications/:applicationId"
-                element={<LenderApplicationDetailPage />}
+                element={<LenderWorkspacePage section="applications" />}
               />
-              <Route path="/lender/staff" element={<LenderStaffPage />} />
-              <Route path="/lender/activity" element={<LenderActivityPage />} />
+              <Route
+                path="/lender/activity"
+                element={<LenderWorkspacePage section="activity" />}
+              />
 
-              {/* Admin Portal P0 & P1 */}
-              <Route path="/admin" element={<AdminDashboardPage />} />
+              <Route
+                path="/admin"
+                element={<AdminWorkspacePage section="overview" />}
+              />
               <Route
                 path="/admin/organizations"
-                element={<AdminOrganizationsPage />}
+                element={<AdminWorkspacePage section="organizations" />}
               />
               <Route
                 path="/admin/organizations/:orgId"
-                element={<AdminOrganizationDetailPage />}
+                element={<AdminWorkspacePage section="organizations" />}
               />
               <Route
                 path="/admin/monitoring"
-                element={<AdminMonitoringPage />}
+                element={<AdminWorkspacePage section="monitoring" />}
               />
 
-              {/* Independent Fixture UI for run fintrust-full-demo-01 (Phases 01–13) */}
-              <Route path="/full-demo/*" element={<FullDemoRoutes />} />
+              <Route path="/account" element={<BorrowerAccountPage />} />
+
+              {/* Legacy v1 Regression Routes (unlinked from main v0.2 navigation) */}
+              <Route
+                path="/demo"
+                element={
+                  <LegacySessionProvider>
+                    <DemoPage />
+                  </LegacySessionProvider>
+                }
+              />
+              <Route
+                path="/full-demo/*"
+                element={
+                  <LegacySessionProvider>
+                    <FullDemoRoutes />
+                  </LegacySessionProvider>
+                }
+              />
 
               {/* 404 */}
               <Route path="*" element={<NotFoundPage />} />

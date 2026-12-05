@@ -1,25 +1,65 @@
 import type { ReactNode } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
+import { useToast } from '../context/ToastContext';
 import { PortalLayout } from '../layouts/PortalLayout';
-import { ForbiddenState, LoadingState } from './StateBlocks';
+import { homePathForRole } from '../services/v2AuthNavigation';
+import type { V2Role } from '../types/v2Auth';
+import { Button } from './Button';
+import { ErrorState, ForbiddenState, LoadingState } from './StateBlocks';
 
 export function PortalGuard({
   requiredPortal,
+  allowedRoles,
   breadcrumbs,
   children,
 }: {
-  requiredPortal: 'lender' | 'admin';
+  requiredPortal: 'lender' | 'admin' | 'borrower';
+  allowedRoles?: V2Role[];
   breadcrumbs: { label: string; to?: string }[];
   children: ReactNode;
 }) {
-  const { session, loading } = useSession();
+  const {
+    session,
+    loading,
+    sessionEpoch,
+    sessionError,
+    sessionNotice,
+    refreshSession,
+    signOut,
+  } = useSession();
+  const { pushToast } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const handleSignOutAndRelogin = async () => {
+    await signOut();
+    pushToast('Đã đăng xuất phiên hiện tại.', 'info');
+    navigate('/login', { replace: true });
+  };
 
   if (loading) {
     return (
       <div className="ft-container" style={{ paddingTop: 48 }}>
-        <LoadingState label="Đang kiểm tra phiên làm việc..." />
+        <LoadingState label="Đang xác thực phiên làm việc..." />
+      </div>
+    );
+  }
+
+  if (!session && sessionError) {
+    return (
+      <div className="ft-container" style={{ paddingTop: 48, maxWidth: 640 }}>
+        <ErrorState
+          title="Không thể xác minh phiên đăng nhập"
+          description={sessionError}
+          onRetry={() => void refreshSession()}
+        />
+        <div className="ft-row" style={{ marginTop: 12 }}>
+          <Link to="/login" className="ft-btn ft-btn-primary ft-btn-sm">
+            Về trang đăng nhập
+          </Link>
+        </div>
       </div>
     );
   }
@@ -27,11 +67,13 @@ export function PortalGuard({
   if (!session) {
     return (
       <Navigate
-        to="/demo"
+        to="/login"
         replace
         state={{
-          from: location.pathname,
-          notice: 'Bạn cần chọn một phiên nhân sự demo để truy cập Portal.',
+          from: `${location.pathname}${location.search}`,
+          notice:
+            sessionNotice ??
+            'Vui lòng đăng nhập bằng Gmail và mật khẩu FinTrust để tiếp tục.',
         }}
       />
     );
@@ -42,43 +84,54 @@ export function PortalGuard({
     session.role === 'LENDER_MANAGER' ||
     session.role === 'LENDER_STAFF';
 
-  if (requiredPortal === 'lender' && !isLenderRole) {
-    return (
-      <PortalLayout portalKind="lender" breadcrumbs={breadcrumbs}>
-        <ForbiddenState
-          title="Khu vực dành cho Tổ chức cho vay (Lender)"
-          description="Phiên hiện tại không có vai trò Lender. Vui lòng chuyển sang tài khoản Lender tại trang Chọn phiên demo hoặc về khu vực Admin."
-          action={
-            <div className="ft-row">
-              <Link to="/demo" className="ft-btn ft-btn-primary ft-btn-sm">
-                Đổi phiên demo
-              </Link>
-              {session.role === 'PLATFORM_ADMIN' && (
-                <Link to="/admin" className="ft-btn ft-btn-outline ft-btn-sm">
-                  Về trang Admin
-                </Link>
-              )}
-            </div>
-          }
-        />
-      </PortalLayout>
-    );
-  }
+  const portalMatch =
+    (requiredPortal === 'lender' && isLenderRole) ||
+    (requiredPortal === 'admin' && session.role === 'PLATFORM_ADMIN') ||
+    (requiredPortal === 'borrower' && session.role === 'BORROWER');
 
-  if (requiredPortal === 'admin' && session.role !== 'PLATFORM_ADMIN') {
+  const explicitRoleAllowed =
+    !allowedRoles || allowedRoles.includes(session.role);
+
+  if (!portalMatch || !explicitRoleAllowed) {
+    const targetHome = homePathForRole(session.role);
+    const forbiddenTitle =
+      requiredPortal === 'admin'
+        ? 'Khu vực chỉ dành cho Quản trị nền tảng'
+        : requiredPortal === 'borrower'
+          ? 'Khu vực dành cho Tài khoản Người vay'
+          : 'Không đủ quyền truy cập mục này';
+
+    const forbiddenDesc = !portalMatch
+      ? 'Vai trò trong phiên đăng nhập hiện tại không có quyền mở cổng này.'
+      : 'Vai trò của bạn trong tổ chức không được phép truy cập chức năng quản trị hoặc nhân sự này.';
+
     return (
-      <PortalLayout portalKind="admin" breadcrumbs={breadcrumbs}>
+      <PortalLayout
+        portalKind={
+          session.role === 'PLATFORM_ADMIN'
+            ? 'admin'
+            : session.role === 'BORROWER'
+              ? 'borrower'
+              : 'lender'
+        }
+        breadcrumbs={breadcrumbs}
+      >
         <ForbiddenState
-          title="Khu vực chỉ dành cho Quản trị nền tảng (Admin)"
-          description="Tài khoản hiện tại không có quyền truy cập cổng Quản trị nền tảng."
+          title={forbiddenTitle}
+          description={forbiddenDesc}
           action={
             <div className="ft-row">
-              <Link to="/lender" className="ft-btn ft-btn-primary ft-btn-sm">
-                Về Lender Portal
+              <Link to={targetHome} className="ft-btn ft-btn-primary ft-btn-sm">
+                Về không gian của bạn
               </Link>
-              <Link to="/demo" className="ft-btn ft-btn-outline ft-btn-sm">
-                Chọn tài khoản Admin
-              </Link>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSignOutAndRelogin}
+              >
+                <LogOut size={15} aria-hidden="true" />
+                Đăng xuất để đổi tài khoản
+              </Button>
             </div>
           }
         />
@@ -87,8 +140,14 @@ export function PortalGuard({
   }
 
   return (
-    <PortalLayout portalKind={requiredPortal} breadcrumbs={breadcrumbs}>
-      {children}
+    <PortalLayout
+      key={`${session.userId}:${session.organizationId ?? 'none'}:${sessionEpoch}`}
+      portalKind={requiredPortal}
+      breadcrumbs={breadcrumbs}
+    >
+      <div key={`${session.userId}:${session.organizationId ?? 'none'}:${sessionEpoch}`}>
+        {children}
+      </div>
     </PortalLayout>
   );
 }

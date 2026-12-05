@@ -1,0 +1,140 @@
+import http from 'node:http';
+import { Pool } from 'pg';
+import { AuthApiError, SupabaseAuthClient, createAuthService } from './auth-v02.mjs';
+
+const required = ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
+for (const name of required) {
+  if (!process.env[name]?.trim()) throw new Error(`Missing required v0.2 setting: ${name}`);
+}
+if (!['demo', 'development'].includes(process.env.FINTRUST_ENV)) {
+  throw new Error('The v0.2 API accepts only demo or development environments.');
+}
+if (process.env.SUPABASE_SECRET_KEY) throw new Error('Do not load SUPABASE_SECRET_KEY into the runtime API process.');
+
+const port = Number(process.env.PORT || 4020);
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 8, connectionTimeoutMillis: 8000 });
+const auth = new SupabaseAuthClient({ url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY });
+const service = createAuthService({ db: pool, auth });
+
+const errorStatus = {
+  VALIDATION: 422,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  RATE_LIMITED: 429,
+  TEMPORARILY_UNAVAILABLE: 503
+};
+
+function send(res, status, data) {
+  const payload = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
+    'Cache-Control': 'no-store, private'
+  });
+  res.end(payload);
+}
+
+async function readJson(req) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 128 * 1024) throw new AuthApiError(422, 'VALIDATION', 'Request body vượt quá 128 KB.');
+  }
+  if (!body) return {};
+  try {
+    const value = JSON.parse(body);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not an object');
+    return value;
+  } catch {
+    throw new AuthApiError(422, 'VALIDATION', 'JSON body không hợp lệ.');
+  }
+}
+
+async function dispatch(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+  const url = new URL(req.url, 'http://localhost');
+  if (!url.pathname.startsWith('/api/v2')) {
+    send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy endpoint.' } });
+    return;
+  }
+  const route = url.pathname.slice('/api/v2'.length) || '/';
+  try {
+    if (req.method === 'GET' && route === '/health') {
+      await pool.query('SELECT 1');
+      send(res, 200, { ok: true, data: { status: 'ok', mode: 'postgres', contractVersion: 'fintrust-v0.2-auth.1' } });
+      return;
+    }
+    if (req.method === 'POST' && route === '/auth/register') {
+      const input = await readJson(req);
+      const settings = await auth.settings();
+      if (settings.disable_signup !== false || settings.mailer_autoconfirm !== true || settings.external?.email !== true) {
+        throw new AuthApiError(503, 'TEMPORARILY_UNAVAILABLE', 'Cấu hình đăng ký Supabase Auth demo chưa sẵn sàng.');
+      }
+      const result = await service.register(input);
+      send(res, 201, { ok: true, data: result });
+      return;
+    }
+    if (req.method === 'POST' && route === '/auth/login') {
+      const result = await service.login(await readJson(req));
+      send(res, 200, { ok: true, data: result });
+      return;
+    }
+    if (req.method === 'GET' && route === '/auth/session') {
+      send(res, 200, { ok: true, data: await service.current(req) });
+      return;
+    }
+    if (req.method === 'POST' && route === '/auth/logout') {
+      await service.logout(req);
+      send(res, 200, { ok: true, data: null });
+      return;
+    }
+    send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy endpoint.' } });
+  } catch (error) {
+    if (error instanceof AuthApiError) {
+      send(res, errorStatus[error.code] || 500, {
+        ok: false,
+        error: { code: error.code, message: error.message, ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}) }
+      });
+      return;
+    }
+    console.error('v0.2 request failed:', error?.code || error?.name || 'unknown',
+      process.env.FINTRUST_DEBUG_ERRORS === '1' ? error?.message || '' : '');
+    send(res, 503, { ok: false, error: { code: 'TEMPORARILY_UNAVAILABLE', message: 'Dịch vụ FinTrust tạm thời chưa sẵn sàng.' } });
+  }
+}
+
+async function verifyStartup() {
+  const identity = await pool.query(`
+    SELECT current_user AS role_name,r.rolsuper,r.rolcreatedb,r.rolcreaterole,r.rolbypassrls,
+           r.rolcanlogin,pg_has_role(current_user,'fintrust_migrator','MEMBER') AS inherits_migrator,
+           to_regclass('fintrust.users') IS NOT NULL AS users_ready,
+           to_regclass('fintrust.auth_sessions') IS NOT NULL AS sessions_ready
+      FROM pg_roles r WHERE r.rolname=current_user
+  `);
+  const role = identity.rows[0];
+  if (!role || role.role_name !== 'fintrust_runtime'
+      || role.rolsuper || role.rolcreatedb || role.rolcreaterole || role.rolbypassrls) {
+    throw new Error('DATABASE_URL must use the restricted fintrust_runtime role.');
+  }
+  if (!role.rolcanlogin || role.inherits_migrator) throw new Error('Runtime role must be a login and cannot inherit migration privileges.');
+  if (!role.users_ready || !role.sessions_ready) throw new Error('Apply the reviewed FinTrust v0.2 migrations first.');
+}
+
+try {
+  await verifyStartup();
+} catch (error) {
+  await pool.end();
+  console.error('FinTrust v0.2 startup blocked:', error?.message || 'configuration error');
+  process.exit(1);
+}
+
+const server = http.createServer((req, res) => { void dispatch(req, res); });
+server.listen(port, '127.0.0.1', () => console.log(`FinTrust API v0.2 listening at http://127.0.0.1:${port}/api/v2`));
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => server.close(async () => { await pool.end(); process.exit(0); }));
+}

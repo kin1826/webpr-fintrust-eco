@@ -33,13 +33,18 @@ export function DemoDataBadge({ label = 'Dữ liệu giả lập' }: { label?: s
   return <Badge tone="demo">{label}</Badge>;
 }
 
-export function OrgStatusBadge({ status }: { status: OrganizationStatus }) {
-  const toneMap: Record<OrganizationStatus, BadgeTone> = {
+export function OrgStatusBadge({
+  status,
+}: {
+  status: OrganizationStatus | 'CLOSED';
+}) {
+  const toneMap: Record<OrganizationStatus | 'CLOSED', BadgeTone> = {
     DRAFT: 'neutral',
     PENDING_VERIFICATION: 'warning',
     ACTIVE: 'success',
     REJECTED: 'danger',
     SUSPENDED: 'danger',
+    CLOSED: 'neutral',
   };
   return <Badge tone={toneMap[status]}>{labelOrgStatus(status)}</Badge>;
 }

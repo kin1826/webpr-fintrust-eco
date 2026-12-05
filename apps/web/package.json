@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "VITE_FINTRUST_AUTH_MODE=api vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "smoke:auth:v2": "node scripts/smoke-web-auth-v2.mjs",
     "preview": "vite preview --port 4173"
   },
   "dependencies": {

@@ -78,13 +78,13 @@ struct PackageListView: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: appState.currentSession == nil ? "person.crop.circle.badge.questionmark" : "person.crop.circle.fill")
-                Text(appState.currentSession?.displayName ?? "Chọn tài khoản")
+                Text(appState.currentSession?.displayName ?? "Đăng nhập")
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
             }
         }
         .accessibilityLabel(
-            appState.currentSession.map { "Tài khoản đang chọn: \($0.displayName)" } ?? "Chưa chọn tài khoản demo"
+            appState.currentSession.map { "Tài khoản đang đăng nhập: \($0.displayName)" } ?? "Chưa đăng nhập tài khoản Borrower"
         )
     }
 

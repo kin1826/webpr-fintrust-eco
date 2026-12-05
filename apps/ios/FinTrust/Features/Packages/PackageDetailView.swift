@@ -60,13 +60,13 @@ struct PackageDetailView: View {
                 )
             }
         }
-        .alert("Cần chọn tài khoản Borrower", isPresented: $showAccountRequiredAlert) {
-            Button("Chọn tài khoản mẫu") {
+        .alert("Cần đăng nhập tài khoản Borrower", isPresented: $showAccountRequiredAlert) {
+            Button("Đi tới đăng nhập") {
                 appState.selectedTab = .account
             }
             Button("Để sau", role: .cancel) {}
         } message: {
-            Text("Vui lòng chọn một tài khoản người vay mẫu ở tab Tài khoản trước khi gửi hồ sơ vay.")
+            Text("Vui lòng đăng nhập bằng Gmail và mật khẩu FinTrust ở tab Tài khoản trước khi gửi hồ sơ vay.")
         }
         .sheet(isPresented: $showPrerequisiteSheet) {
             NavigationStack {

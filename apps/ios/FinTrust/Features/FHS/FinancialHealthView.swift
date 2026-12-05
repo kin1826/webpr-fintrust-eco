@@ -9,7 +9,7 @@ struct FinancialHealthView: View {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 DemoDataBanner(
                     modeTitle: "Sức khỏe tài chính FHS (Chỉ hiển thị điểm tổng)",
-                    detail: "Người vay chỉ xem điểm tổng FHS (0–1000) và trạng thái sẵn sàng dữ liệu. Điểm thành phần chỉ dành cho Admin FinTrust và đơn vị đánh giá."
+                    detail: "Người vay chỉ xem điểm tổng FHS (0–100) và trạng thái sẵn sàng dữ liệu. Điểm thành phần chỉ dành cho Admin FinTrust và đơn vị đánh giá."
                 )
 
                 if appState.currentSession != nil, appState.bankLinkState.status != .linked {
@@ -71,10 +71,10 @@ struct FinancialHealthView: View {
 
     private var unauthenticatedPrompt: some View {
         FinTrustEmptyView(
-            title: "Chưa chọn tài khoản Borrower",
-            message: "Chọn một tài khoản người vay mẫu ở tab Tài khoản để xem chỉ số sức khỏe tài chính FHS.",
+            title: "Chưa đăng nhập tài khoản Borrower",
+            message: "Đăng nhập bằng Gmail và mật khẩu FinTrust ở tab Tài khoản để xem chỉ số sức khỏe tài chính FHS.",
             systemImage: "person.crop.circle.badge.exclamationmark",
-            actionTitle: "Chọn tài khoản mẫu"
+            actionTitle: "Đi tới đăng nhập"
         ) {
             appState.selectedTab = .account
         }
@@ -111,18 +111,19 @@ struct FinancialHealthView: View {
 
     @ViewBuilder
     private func scoreLoadedView(score: Int, assessment: BorrowerAssessment) -> some View {
-        let clampedScore = min(max(score, 0), 1000)
-        let tier = FhsTier(score: clampedScore)
+        let scaleMax = score > 100 ? 1000 : 100
+        let clampedScore = min(max(score, 0), scaleMax)
+        let tier = FhsTier(score: clampedScore, scaleMax: scaleMax)
         let tierBadge = badge(for: tier)
 
         FinTrustCard {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                scoreHeader(clampedScore: clampedScore, badge: tierBadge)
+                scoreHeader(clampedScore: clampedScore, scaleMax: scaleMax, badge: tierBadge)
 
-                ProgressView(value: Double(clampedScore), total: 1000)
+                ProgressView(value: Double(clampedScore), total: Double(scaleMax))
                     .tint(tierColor(tier))
                     .scaleEffect(x: 1, y: 1.6, anchor: .center)
-                    .accessibilityLabel("Thang điểm FHS \(clampedScore) trên 1000")
+                    .accessibilityLabel("Thang điểm FHS \(clampedScore) trên \(scaleMax)")
 
                 HStack {
                     Text("0")
@@ -130,12 +131,12 @@ struct FinancialHealthView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("550")
+                    Text(scaleMax == 100 ? "50" : "550")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("1.000")
+                    Text(scaleMax == 100 ? "100" : "1.000")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -170,13 +171,14 @@ struct FinancialHealthView: View {
     }
 
     @ViewBuilder
-    private func scoreHeader(clampedScore: Int, badge: StatusBadge) -> some View {
+    private func scoreHeader(clampedScore: Int, scaleMax: Int, badge: StatusBadge) -> some View {
+        let maxText = scaleMax == 100 ? "100" : "1.000"
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                 Text("Điểm FHS giả lập")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
-                Text("\(clampedScore) / 1.000")
+                Text("\(clampedScore) / \(maxText)")
                     .font(.largeTitle.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(BrandColors.navy)
@@ -194,7 +196,7 @@ struct FinancialHealthView: View {
                             .font(.system(.largeTitle, design: .rounded).weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(BrandColors.navy)
-                        Text("/ 1.000")
+                        Text("/ \(maxText)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }

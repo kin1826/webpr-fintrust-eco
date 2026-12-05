@@ -47,10 +47,10 @@ struct MyApplicationsView: View {
 
     private var unauthenticatedPrompt: some View {
         FinTrustEmptyView(
-            title: "Chưa chọn tài khoản Borrower",
-            message: "Chọn một hồ sơ người vay mẫu để xem danh sách đơn vay đã gửi.",
+            title: "Chưa đăng nhập tài khoản Borrower",
+            message: "Đăng nhập bằng Gmail và mật khẩu FinTrust ở tab Tài khoản để xem danh sách đơn vay đã gửi.",
             systemImage: "person.crop.circle.badge.exclamationmark",
-            actionTitle: "Chọn tài khoản mẫu"
+            actionTitle: "Đi tới đăng nhập"
         ) {
             appState.selectedTab = .account
         }

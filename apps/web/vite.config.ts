@@ -14,6 +14,10 @@ export default defineConfig(({ mode }) => {
           target: env.FINTRUST_API_TARGET || 'http://127.0.0.1:4010',
           changeOrigin: true,
         },
+        '/api/v2': {
+          target: env.FINTRUST_V2_API_TARGET || 'http://127.0.0.1:4420',
+          changeOrigin: true,
+        },
       },
     },
   };

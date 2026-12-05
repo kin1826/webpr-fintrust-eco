@@ -9,7 +9,7 @@ import {
   LoadingState,
 } from '../../components/StateBlocks';
 import { Badge } from '../../components/StatusBadge';
-import { useSession } from '../../context/SessionContext';
+import { useLegacySession as useSession } from '../../services/LegacySessionContext';
 import { apiClient } from '../../services/apiClient';
 import type { AuditLog, Notification } from '../../types/contracts';
 import { formatDateTime } from '../../utils/format';

@@ -13,7 +13,7 @@ struct DemoAPI: Sendable {
                 return custom
             }
         }
-        return URL(string: "http://127.0.0.1:4010/api/v1/")!
+        return URL(string: "http://127.0.0.1:4420/api/v2/")!
     }
 
     init(
@@ -89,18 +89,20 @@ struct DemoAPI: Sendable {
             return .failure(FinTrustAppError(code: .validation, message: "Địa chỉ API demo không hợp lệ."))
         }
 
-        var request = URLRequest(url: url, timeoutInterval: 8)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
 
+        var capturedStatusCode: Int?
         do {
             if let body {
                 request.httpBody = try JSONSerialization.data(withJSONObject: body)
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             }
 
-            let (data, _) = try await session.data(for: request)
+            let (data, response) = try await session.data(for: request)
+            capturedStatusCode = (response as? HTTPURLResponse)?.statusCode
             let envelope = try JSONDecoder().decode(Envelope<Value>.self, from: data)
             if envelope.ok {
                 return .success(envelope.data)
@@ -112,9 +114,25 @@ struct DemoAPI: Sendable {
             }
         } catch is URLError {
             return .failure(FinTrustAppError(
-                code: .networkUnavailable, message: "Không kết nối được API FinTrust trên máy Mac. Kiểm tra máy chủ demo rồi thử lại."
+                code: .networkUnavailable, message: "Không kết nối được API FinTrust cục bộ. Kiểm tra máy chủ demo rồi thử lại."
             ))
         } catch {
+            if let status = capturedStatusCode {
+                switch status {
+                case 401:
+                    return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn."))
+                case 403:
+                    return .failure(FinTrustAppError(code: .forbidden, message: "Tài khoản không có quyền truy cập thao tác này."))
+                case 404:
+                    return .failure(FinTrustAppError(code: .notFound, message: "Endpoint chưa được mở ở phase hiện tại."))
+                case 429:
+                    return .failure(FinTrustAppError(code: .rateLimited, message: "Thao tác quá nhanh, vui lòng thử lại sau ít phút."))
+                case 500...:
+                    return .failure(FinTrustAppError(code: .temporarilyUnavailable, message: "Dịch vụ FinTrust tạm thời chưa sẵn sàng."))
+                default:
+                    break
+                }
+            }
             return .failure(FinTrustAppError(code: .storageError, message: "Không đọc được dữ liệu từ API FinTrust."))
         }
         return .failure(FinTrustAppError(code: .storageError, message: "API FinTrust trả về dữ liệu chưa đầy đủ."))

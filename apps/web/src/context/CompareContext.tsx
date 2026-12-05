@@ -2,10 +2,15 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
 import { COMPARE_STORAGE_KEY } from '../services/previewStore';
+import {
+  V2_BROADCAST_CHANNEL,
+  V2_SYNC_STORAGE_KEY,
+} from '../services/v2SessionCache';
 import { useToast } from './ToastContext';
 
 const MAX_COMPARE_ITEMS = 3;
@@ -106,6 +111,32 @@ export function CompareProvider({ children }: { children: ReactNode }) {
   const syncFromStorage = useCallback(() => {
     setSelectedIds(loadCompareIds());
   }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === COMPARE_STORAGE_KEY || e.key === V2_SYNC_STORAGE_KEY) {
+        syncFromStorage();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof window.BroadcastChannel !== 'undefined') {
+        channel = new window.BroadcastChannel(V2_BROADCAST_CHANNEL);
+        channel.onmessage = () => {
+          syncFromStorage();
+        };
+      }
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      channel?.close();
+    };
+  }, [syncFromStorage]);
 
   return (
     <CompareContext.Provider

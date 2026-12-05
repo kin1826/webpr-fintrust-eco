@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { apiClient } from '../services/apiClient';
-import { useSession } from '../context/SessionContext';
+import { useLegacySession as useSession } from '../services/LegacySessionContext';
 import { useCompare } from '../context/CompareContext';
 import { useToast } from '../context/ToastContext';
 import type { DemoAccount } from '../types/contracts';

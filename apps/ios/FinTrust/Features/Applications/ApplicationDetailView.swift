@@ -203,7 +203,7 @@ struct ApplicationDetailView: View {
                 Text("Mô phỏng trạng thái vòng đời (Preview)")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(BrandColors.navy)
-                Text("Chuyển nhanh trạng thái chờ BE-09..BE-12 để kiểm giao diện Admin FinTrust & Ngân hàng giải ngân.")
+                Text("Chuyển nhanh trạng thái trong chế độ Preview để kiểm giao diện xét duyệt Admin FinTrust & Ngân hàng giải ngân.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -282,7 +282,8 @@ struct ApplicationDetailView: View {
 
                 if let assessment = appState.assessment {
                     if let fhs = assessment.fhs {
-                        KeyValueRow("Điểm tổng FHS tài khoản", value: "\(fhs) / 1.000", emphasize: true)
+                        let scaleText = fhs > 100 ? "1.000" : "100"
+                        KeyValueRow("Điểm tổng FHS tài khoản", value: "\(fhs) / \(scaleText)", emphasize: true)
                     } else {
                         KeyValueRow("Điểm tổng FHS tài khoản", value: "Chưa có dữ liệu")
                     }

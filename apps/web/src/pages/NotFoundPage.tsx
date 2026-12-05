@@ -40,8 +40,8 @@ export function NotFoundPage() {
               <Search size={16} aria-hidden="true" />
               Tìm gói vay
             </Link>
-            <Link to="/demo" className="ft-btn ft-btn-ghost">
-              Chọn phiên demo
+            <Link to="/login" className="ft-btn ft-btn-ghost">
+              Đăng nhập
             </Link>
           </div>
         </div>

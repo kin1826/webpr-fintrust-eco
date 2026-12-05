@@ -174,9 +174,9 @@ export function AppGuidePage() {
               </li>
               <li>
                 <strong>Theo dõi trên Web Portal:</strong> Quay lại trang{' '}
-                <Link to="/demo">Chọn phiên demo</Link>, đăng nhập vai trò
-                Owner/Manager của tổ chức tương ứng và mở{' '}
-                <strong>Hồ sơ vay</strong> để thấy đơn vừa gửi từ iOS.
+                <Link to="/login">Đăng nhập FinTrust</Link>, đăng nhập bằng Gmail
+                và mật khẩu của Owner/Manager tổ chức tương ứng để mở{' '}
+                <strong>Hồ sơ vay</strong>.
               </li>
             </ol>
 
@@ -196,8 +196,8 @@ export function AppGuidePage() {
                 <Smartphone size={17} aria-hidden="true" />
                 Xem thêm gói vay khác
               </Link>
-              <Link to="/demo" className="ft-btn ft-btn-primary">
-                Chuyển sang Portal Lender / Admin
+              <Link to="/login" className="ft-btn ft-btn-primary">
+                Đăng nhập Tổ chức / Quản trị
               </Link>
             </div>
           </section>

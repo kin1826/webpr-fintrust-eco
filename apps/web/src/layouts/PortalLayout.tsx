@@ -10,22 +10,21 @@ import {
   LogOut,
   Menu,
   Package,
-  RefreshCw,
   ShieldCheck,
+  Smartphone,
   Users,
   X,
 } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
-import { DemoDataBadge, RoleBadge } from '../components/StatusBadge';
 import { Button } from '../components/Button';
+import { DemoDataBadge, RoleBadge } from '../components/StatusBadge';
 
 interface NavItem {
   to: string;
   label: string;
   end?: boolean;
   icon: ReactNode;
-  badge?: string;
 }
 
 export function PortalLayout({
@@ -33,12 +32,12 @@ export function PortalLayout({
   breadcrumbs,
   children,
 }: {
-  portalKind: 'lender' | 'admin';
+  portalKind: 'lender' | 'admin' | 'borrower';
   breadcrumbs: { label: string; to?: string }[];
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { session, signOut } = useSession();
+  const { session, authMode, signOut } = useSession();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -56,6 +55,8 @@ export function PortalLayout({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen]);
 
+  const isStaff = session?.role === 'LENDER_STAFF';
+
   const lenderItems: NavItem[] = [
     {
       to: '/lender',
@@ -63,31 +64,33 @@ export function PortalLayout({
       end: true,
       icon: <LayoutDashboard size={18} aria-hidden="true" />,
     },
-    {
-      to: '/lender/organization',
-      label: 'Tổ chức & Xác minh',
-      icon: <Building2 size={18} aria-hidden="true" />,
-    },
-    {
-      to: '/lender/packages',
-      label: 'Gói vay',
-      icon: <Package size={18} aria-hidden="true" />,
-    },
+    ...(!isStaff
+      ? [
+          {
+            to: '/lender/organization',
+            label: 'Tổ chức & Xác minh',
+            icon: <Building2 size={18} aria-hidden="true" />,
+          },
+          {
+            to: '/lender/staff',
+            label: 'Nhân sự',
+            icon: <Users size={18} aria-hidden="true" />,
+          },
+          {
+            to: '/lender/packages',
+            label: 'Gói vay',
+            icon: <Package size={18} aria-hidden="true" />,
+          },
+        ]
+      : []),
     {
       to: '/lender/applications',
       label: 'Hồ sơ vay',
       icon: <FileText size={18} aria-hidden="true" />,
     },
     {
-      to: '/lender/staff',
-      label: 'Nhân sự',
-      badge: 'P1',
-      icon: <Users size={18} aria-hidden="true" />,
-    },
-    {
       to: '/lender/activity',
       label: 'Khoản vay & Thông báo',
-      badge: 'P1',
       icon: <Activity size={18} aria-hidden="true" />,
     },
   ];
@@ -95,7 +98,7 @@ export function PortalLayout({
   const adminItems: NavItem[] = [
     {
       to: '/admin',
-      label: 'Tổng quan Admin',
+      label: 'Tổng quan Quản trị',
       end: true,
       icon: <LayoutDashboard size={18} aria-hidden="true" />,
     },
@@ -107,24 +110,51 @@ export function PortalLayout({
     {
       to: '/admin/monitoring',
       label: 'Giám sát & Nhật ký',
-      badge: 'P1',
       icon: <ClipboardList size={18} aria-hidden="true" />,
     },
   ];
 
-  const navItems = portalKind === 'admin' ? adminItems : lenderItems;
+  const borrowerItems: NavItem[] = [
+    {
+      to: '/account',
+      label: 'Tài khoản Người vay',
+      end: true,
+      icon: <Smartphone size={18} aria-hidden="true" />,
+    },
+  ];
+
+  const navItems =
+    portalKind === 'admin'
+      ? adminItems
+      : portalKind === 'borrower'
+        ? borrowerItems
+        : lenderItems;
 
   const handleSignOut = async () => {
-    await signOut();
-    pushToast('Đã đăng xuất phiên demo.', 'info');
-    navigate('/demo');
+    const res = await signOut();
+    if (res.ok) {
+      pushToast('Đã đăng xuất an toàn.', 'info');
+    } else {
+      pushToast(
+        'Đã xóa phiên cục bộ; không gọi được máy chủ đăng xuất.',
+        'info',
+      );
+    }
+    navigate('/login', {
+      replace: true,
+      state: { notice: 'Bạn đã đăng xuất khỏi FinTrust.' },
+    });
   };
 
   const renderNavLinks = () => (
     <nav
       className="ft-stack-sm"
       aria-label={
-        portalKind === 'admin' ? 'Menu Quản trị nền tảng' : 'Menu Cổng Lender'
+        portalKind === 'admin'
+          ? 'Menu Quản trị nền tảng'
+          : portalKind === 'borrower'
+            ? 'Menu Tài khoản Người vay'
+            : 'Menu Cổng Tổ chức'
       }
     >
       {navItems.map((item) => (
@@ -138,19 +168,6 @@ export function PortalLayout({
         >
           {item.icon}
           <span style={{ flex: 1 }}>{item.label}</span>
-          {item.badge && (
-            <span
-              style={{
-                fontSize: '0.7rem',
-                padding: '1px 6px',
-                borderRadius: 999,
-                backgroundColor: 'rgba(255,255,255,0.16)',
-                color: '#e2e8f0',
-              }}
-            >
-              {item.badge}
-            </span>
-          )}
         </NavLink>
       ))}
     </nav>
@@ -165,13 +182,9 @@ export function PortalLayout({
         borderTop: '1px solid rgba(255,255,255,0.12)',
       }}
     >
-      <Link to="/demo" className="ft-sidebar-link">
-        <RefreshCw size={17} aria-hidden="true" />
-        Đổi phiên demo
-      </Link>
       <Link to="/" className="ft-sidebar-link">
         <ExternalLink size={17} aria-hidden="true" />
-        Về trang Public
+        Về trang công khai
       </Link>
       <button
         type="button"
@@ -208,7 +221,9 @@ export function PortalLayout({
           <span style={{ fontSize: '0.8125rem', color: '#94a3b8' }}>
             {portalKind === 'admin'
               ? 'Không gian Quản trị nền tảng'
-              : 'Không gian Tổ chức cho vay'}
+              : portalKind === 'borrower'
+                ? 'Tài khoản Người vay'
+                : 'Không gian Tổ chức cho vay'}
           </span>
         </div>
 
@@ -293,7 +308,13 @@ export function PortalLayout({
           </div>
 
           <div className="ft-row">
-            <DemoDataBadge />
+            <DemoDataBadge
+              label={
+                authMode === 'api'
+                  ? 'Dữ liệu mô phỏng'
+                  : 'Dữ liệu tổng hợp (Fixture)'
+              }
+            />
             {session && (
               <>
                 <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>
@@ -302,12 +323,9 @@ export function PortalLayout({
                 <RoleBadge role={session.role} />
               </>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/demo')}
-            >
-              Đổi phiên
+            <Button variant="outline" size="sm" onClick={handleSignOut}>
+              <LogOut size={15} aria-hidden="true" />
+              Đăng xuất
             </Button>
           </div>
         </header>

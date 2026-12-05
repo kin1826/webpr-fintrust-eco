@@ -389,10 +389,16 @@ enum FhsTier: Sendable, Equatable {
     case fair
     case needsAttention
 
-    init(score: Int) {
-        if score >= 700 {
+    init(score: Int, scaleMax: Int = 100) {
+        let normalizedPercent: Int
+        if scaleMax > 100 {
+            normalizedPercent = Int((Double(score) / Double(scaleMax)) * 100.0)
+        } else {
+            normalizedPercent = score
+        }
+        if normalizedPercent >= 70 {
             self = .good
-        } else if score >= 550 {
+        } else if normalizedPercent >= 50 {
             self = .fair
         } else {
             self = .needsAttention
@@ -525,6 +531,96 @@ struct DemoSession: Codable, Sendable, Equatable {
     let role: String
     let orgId: String?
     let token: String
+    let email: String?
+    let emailVerified: Bool
+    let expiresAt: String?
+
+    init(
+        userId: String,
+        displayName: String,
+        role: String,
+        orgId: String?,
+        token: String,
+        email: String? = nil,
+        emailVerified: Bool = false,
+        expiresAt: String? = nil
+    ) {
+        self.userId = userId
+        self.displayName = displayName
+        self.role = role
+        self.orgId = orgId
+        self.token = token
+        self.email = email
+        self.emailVerified = emailVerified
+        self.expiresAt = expiresAt
+    }
+}
+
+struct V2OrganizationSummary: Codable, Sendable, Equatable {
+    let id: String
+    let name: String
+    let status: String
+}
+
+struct V2AuthRegistrationDTO: Codable, Sendable, Equatable {
+    let userId: String
+    let kind: UserKind
+    let role: String
+    let organization: V2OrganizationSummary?
+}
+
+struct V2AuthSessionDTO: Codable, Sendable, Equatable {
+    let userId: String
+    let displayName: String
+    let role: String
+    let organizationId: String?
+    let emailVerified: Bool
+}
+
+struct V2AuthLoginDTO: Codable, Sendable, Equatable {
+    let token: String
+    let expiresAt: String
+    let session: V2AuthSessionDTO
+}
+
+struct SampleBorrowerTile: Identifiable, Sendable, Equatable {
+    let id: String
+    let displayName: String
+    let email: String
+    let personaNote: String
+}
+
+enum V2AuthValidator {
+    static let gmailPattern = #"^[a-z0-9._%+-]+@gmail\.com$"#
+
+    static func normalizedGmail(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    static func isValidGmail(_ normalizedEmail: String) -> Bool {
+        normalizedEmail.range(of: gmailPattern, options: .regularExpression) != nil
+    }
+
+    static func validateLogin(email rawEmail: String, password: String) -> [String: String] {
+        var errors: [String: String] = [:]
+        let email = normalizedGmail(rawEmail)
+        if !isValidGmail(email) {
+            errors["email"] = "Chỉ hỗ trợ địa chỉ Gmail hợp lệ (@gmail.com)."
+        }
+        if password.count < 12 || password.count > 128 {
+            errors["password"] = "Mật khẩu FinTrust phải dài từ 12 đến 128 ký tự."
+        }
+        return errors
+    }
+
+    static func validateRegistration(displayName rawName: String, email rawEmail: String, password: String) -> [String: String] {
+        var errors = validateLogin(email: rawEmail, password: password)
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.count < 2 || name.count > 100 {
+            errors["displayName"] = "Họ và tên phải dài từ 2 đến 100 ký tự."
+        }
+        return errors
+    }
 }
 
 struct Estimate: Codable, Sendable, Equatable {
@@ -539,9 +635,22 @@ enum FinTrustErrorCode: String, Codable, Sendable, Equatable {
     case notFound = "NOT_FOUND"
     case validation = "VALIDATION"
     case conflict = "CONFLICT"
+    case invalidState = "INVALID_STATE"
+    case idempotencyConflict = "IDEMPOTENCY_CONFLICT"
+    case termsStale = "TERMS_STALE"
+    case preconditionFailed = "PRECONDITION_FAILED"
+    case rateLimited = "RATE_LIMITED"
+    case temporarilyUnavailable = "TEMPORARILY_UNAVAILABLE"
     case storageError = "STORAGE_ERROR"
     case notImplemented = "NOT_IMPLEMENTED"
     case networkUnavailable = "NETWORK_UNAVAILABLE"
+    case unknown = "UNKNOWN"
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? "UNKNOWN"
+        self = FinTrustErrorCode(rawValue: raw) ?? .unknown
+    }
 }
 
 struct FinTrustAppError: LocalizedError, Sendable, Equatable {

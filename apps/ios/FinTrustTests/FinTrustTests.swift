@@ -43,6 +43,7 @@ private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
 @Suite(.serialized)
 struct FinTrustTests {
     private func makeMockedAPI(
+        basePath: String = "/api/v2/",
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)
     ) -> DemoAPI {
         let host = "mock-\(UUID().uuidString.lowercased()).local"
@@ -50,7 +51,29 @@ struct FinTrustTests {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockURLProtocol.self]
         let session = URLSession(configuration: config)
-        return DemoAPI(baseURL: URL(string: "http://\(host):4010/api/v1/")!, session: session)
+        return DemoAPI(baseURL: URL(string: "http://\(host):4020\(basePath)")!, session: session)
+    }
+
+    private func readBodyJSON(_ request: URLRequest) -> [String: Any]? {
+        let bodyData: Data?
+        if let directBody = request.httpBody {
+            bodyData = directBody
+        } else if let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            var data = Data()
+            while stream.hasBytesAvailable {
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                if count <= 0 { break }
+                data.append(buffer, count: count)
+            }
+            bodyData = data
+        } else {
+            bodyData = nil
+        }
+        guard let bodyData else { return nil }
+        return try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any]
     }
 
     @Test
@@ -99,44 +122,292 @@ struct FinTrustTests {
         #expect(normalized == "hai dang — tieu dung")
     }
 
+    @Test
+    func v02AuthValidatorEnforcesGmailAnd12CharPasswordRules() {
+        let badDomain = V2AuthValidator.validateRegistration(
+            displayName: "Nguyễn Minh Anh",
+            email: "minhanh@example.invalid",
+            password: "ValidPassword12"
+        )
+        #expect(badDomain["email"] != nil)
+
+        let shortPass = V2AuthValidator.validateLogin(
+            email: "minhanh@gmail.com",
+            password: "short11char"
+        )
+        #expect(shortPass["password"] != nil)
+
+        let shortName = V2AuthValidator.validateRegistration(
+            displayName: "A",
+            email: "minhanh@gmail.com",
+            password: "ValidPassword12"
+        )
+        #expect(shortName["displayName"] != nil)
+
+        let ok = V2AuthValidator.validateRegistration(
+            displayName: "Nguyễn Minh Anh",
+            email: "  MinhAnh.Demo+01@gmail.com ",
+            password: "ValidPassword12"
+        )
+        #expect(ok.isEmpty)
+    }
+
+    @Test
+    func keychainSessionStoreSavesRestoresAndDeletesTokenOnly() throws {
+        let service = "vn.fintrust.demo.ios.tests.\(UUID().uuidString.lowercased())"
+        let store = KeychainSessionStore(service: service, account: "testBorrowerSession")
+        try store.clear()
+        #expect(store.load() == nil)
+
+        let credential = StoredAuthSession(
+            token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.sample",
+            expiresAt: "2026-12-05T09:00:00Z",
+            userId: "user-new-borrower",
+            email: "fintrust.demo.minhanh@gmail.com"
+        )
+        try store.save(credential)
+
+        let restored = try #require(store.load())
+        #expect(restored == credential)
+
+        let encoded = try JSONEncoder().encode(restored)
+        let jsonString = try #require(String(data: encoded, encoding: .utf8))
+        #expect(!jsonString.contains("password"))
+
+        try store.clear()
+        #expect(store.load() == nil)
+    }
+
     @MainActor
     @Test
-    func selectDemoAccountAndFilterPackages() async throws {
+    func v02RegisterBorrowerLoginSessionAndLogoutContract() async throws {
+        let sharedStore = InMemorySessionStore()
+        var recordedPaths: [String] = []
+        var sawLogoutBearer = false
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+            recordedPaths.append("\(method) \(path)")
+
+            func respond(_ json: String, status: Int = 200) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if method == "POST", path == "/api/v2/auth/register" {
+                let body = readBodyJSON(request)
+                #expect(body?["kind"] as? String == "BORROWER")
+                #expect(body?["displayName"] as? String == "Borrower tổng hợp")
+                #expect(body?["email"] == nil) // must be nested in credentials
+                let creds = body?["credentials"] as? [String: Any]
+                #expect(creds?["email"] as? String == "borrower.v02@gmail.com")
+                #expect(creds?["password"] as? String == "MatKhauFinTrust123")
+                return respond(#"{"ok":true,"data":{"userId":"user-new-borrower","kind":"BORROWER","role":"BORROWER","organization":null}}"#, status: 201)
+            }
+
+            if method == "POST", path == "/api/v2/auth/login" {
+                let body = readBodyJSON(request)
+                #expect(body?["email"] as? String == "borrower.v02@gmail.com")
+                #expect(body?["password"] as? String == "MatKhauFinTrust123")
+                #expect(body?["client"] == nil)
+                return respond(#"{"ok":true,"data":{"token":"v2-tok-001","expiresAt":"2026-12-05T09:00:00Z","session":{"userId":"user-new-borrower","displayName":"Borrower tổng hợp","role":"BORROWER","organizationId":null,"emailVerified":false}}}"#, status: 200)
+            }
+
+            if method == "GET", path == "/api/v2/auth/session" {
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer v2-tok-001")
+                return respond(#"{"ok":true,"data":{"userId":"user-new-borrower","displayName":"Borrower tổng hợp","role":"BORROWER","organizationId":null,"emailVerified":false}}"#, status: 200)
+            }
+
+            if method == "POST", path == "/api/v2/auth/logout" {
+                if request.value(forHTTPHeaderField: "Authorization") == "Bearer v2-tok-001" {
+                    sawLogoutBearer = true
+                }
+                return respond(#"{"ok":true,"data":null}"#, status: 200)
+            }
+
+            return respond(#"{"ok":false,"error":{"code":"NOT_FOUND","message":"Not found"}}"#, status: 404)
+        }
+
+        let state1 = AppState(isPreview: false, api: api, tokenStore: sharedStore)
+        let reg = await state1.registerDemoBorrower(
+            displayName: "Borrower tổng hợp",
+            email: "borrower.v02@gmail.com",
+            password: "MatKhauFinTrust123"
+        )
+        guard case .success(let session1) = reg else {
+            Issue.record("Expected 2-step v0.2 registration + login to succeed")
+            return
+        }
+        #expect(session1.userId == "user-new-borrower")
+        #expect(session1.token == "v2-tok-001")
+        #expect(session1.emailVerified == false)
+        #expect(sharedStore.load()?.token == "v2-tok-001")
+
+        // Restore session on fresh AppState launch using Keychain/TokenStore + GET /auth/session
+        let state2 = AppState(isPreview: false, api: api, tokenStore: sharedStore)
+        await state2.restoreSessionIfNeeded()
+        #expect(state2.currentSession?.userId == "user-new-borrower")
+        #expect(state2.currentSession?.email == "borrower.v02@gmail.com")
+        #expect(state2.sessionRestorePhase == .loaded)
+
+        // Logout calls POST /api/v2/auth/logout and wipes Keychain + caches
+        await state2.signOut()
+        #expect(sawLogoutBearer == true)
+        #expect(state2.currentSession == nil)
+        #expect(sharedStore.load() == nil)
+        #expect(recordedPaths == [
+            "POST /api/v2/auth/register",
+            "POST /api/v2/auth/login",
+            "GET /api/v2/auth/session",
+            "POST /api/v2/auth/logout"
+        ])
+    }
+
+    @MainActor
+    @Test
+    func v02AuthRejectsNonBorrowerClears401AndWipesCachesOnSwitchUser() async throws {
+        let store = InMemorySessionStore()
+        var loggedOutTokens: [String] = []
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            if method == "POST", path == "/api/v2/auth/login" {
+                let body = readBodyJSON(request)
+                let email = body?["email"] as? String ?? ""
+                if email == "owner@gmail.com" {
+                    return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            Data(#"{"ok":true,"data":{"token":"lender-tok","expiresAt":"2026-12-05T09:00:00Z","session":{"userId":"owner-1","displayName":"Owner tổng hợp","role":"LENDER_OWNER","organizationId":"org-1","emailVerified":false}}}"#.utf8))
+                }
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                        Data(#"{"ok":true,"data":{"token":"borrower-tok-a","expiresAt":"2026-12-05T09:00:00Z","session":{"userId":"borrower-a","displayName":"Borrower A","role":"BORROWER","organizationId":null,"emailVerified":false}}}"#.utf8))
+            }
+
+            if method == "POST", path == "/api/v2/auth/logout" {
+                if let auth = request.value(forHTTPHeaderField: "Authorization") {
+                    loggedOutTokens.append(auth)
+                }
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"ok":true,"data":null}"#.utf8))
+            }
+
+            if method == "GET", path == "/api/v2/auth/session" {
+                return (HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!,
+                        Data(#"{"ok":false,"error":{"code":"UNAUTHENTICATED","message":"Phiên đã bị thu hồi."}}"#.utf8))
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        // A. Non-borrower login rejected and immediately revoked upstream, never saved in store
+        let state = AppState(isPreview: false, api: api, tokenStore: store)
+        let lenderAttempt = await state.signInWithDemoEmail(email: "owner@gmail.com", password: "ValidPassword12")
+        if case .success = lenderAttempt {
+            Issue.record("Non-borrower role must be rejected on iOS")
+        }
+        #expect(state.currentSession == nil)
+        #expect(store.load() == nil)
+        #expect(loggedOutTokens == ["Bearer lender-tok"])
+
+        // B. Login as Borrower A, populate user data, then switch borrower -> revokes token, clears cache, ONLY prefills email
+        let borrowerLogin = await state.signInWithDemoEmail(email: "borrower.a@gmail.com", password: "ValidPassword12")
+        guard case .success = borrowerLogin else {
+            Issue.record("Expected borrower A login to succeed")
+            return
+        }
+        state.allApplications = PreviewFixtures.applications
+        state.assessment = PreviewFixtures.assessmentsByUserId["user-borrower-1"]
+        #expect(store.load()?.token == "borrower-tok-a")
+
+        await state.beginSwitchBorrower(prefillEmail: "fintrust.demo.khanhlinh@gmail.com")
+        #expect(loggedOutTokens.contains("Bearer borrower-tok-a"))
+        #expect(store.load() == nil)
+        #expect(state.currentSession == nil)
+        #expect(state.allApplications.isEmpty)
+        #expect(state.assessment == nil)
+        #expect(state.profile.fullName.isEmpty)
+        #expect(state.pendingAuthPrefillEmail == "fintrust.demo.khanhlinh@gmail.com")
+        #expect(state.showAuthSheet == true)
+
+        // C. Expired 401 token during session restore wipes stored Keychain token and private caches
+        try store.save(StoredAuthSession(token: "revoked-tok", expiresAt: "2026-12-05T09:00:00Z", userId: "borrower-a", email: "borrower.a@gmail.com"))
+        state.allApplications = PreviewFixtures.applications
+        await state.verifyStoredSession()
+        #expect(store.load() == nil)
+        #expect(state.currentSession == nil)
+        #expect(state.allApplications.isEmpty)
+        #expect(state.authNoticeMessage != nil)
+    }
+
+    @MainActor
+    @Test
+    func v02ErrorEnvelopeDecodesAllContractErrorCodes() async throws {
+        let codes: [(Int, String, FinTrustErrorCode)] = [
+            (409, "CONFLICT", .conflict),
+            (422, "VALIDATION", .validation),
+            (429, "RATE_LIMITED", .rateLimited),
+            (503, "TEMPORARILY_UNAVAILABLE", .temporarilyUnavailable),
+            (409, "IDEMPOTENCY_CONFLICT", .idempotencyConflict),
+            (409, "TERMS_STALE", .termsStale),
+            (412, "PRECONDITION_FAILED", .preconditionFailed)
+        ]
+
+        for (status, rawCode, expected) in codes {
+            let api = makeMockedAPI { request in
+                let payload = #"{"ok":false,"error":{"code":"\#(rawCode)","message":"Lỗi \#(rawCode)"}}"#
+                return (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(payload.utf8))
+            }
+            let result: Result<V2AuthLoginDTO, FinTrustAppError> = await api.request("auth/login", method: "POST", body: [:])
+            guard case .failure(let error) = result else {
+                Issue.record("Expected failure for \(rawCode)")
+                return
+            }
+            #expect(error.code == expected)
+        }
+    }
+
+    @MainActor
+    @Test
+    func previewSignInSwitchAndFilterPackages() async throws {
         let state = AppState(isPreview: true)
         #expect(state.currentSession == nil)
+        #expect(!state.sampleTiles.isEmpty)
 
-        let lockedAccount = try #require(state.accounts.first { !$0.selectable })
-        let lockedResult = await state.selectAccount(lockedAccount)
-        if case .success = lockedResult {
-            Issue.record("Locked account should not be selectable")
+        let tile1 = try #require(state.sampleTiles.first { $0.id == "user-borrower-1" })
+        let login1 = await state.signInWithDemoEmail(email: tile1.email, password: "FinTrustDemo1234")
+        guard case .success(let session1) = login1 else {
+            Issue.record("Expected preview sample sign-in to succeed")
+            return
         }
-
-        let validAccount = try #require(state.accounts.first { $0.selectable })
-        let validResult = await state.selectAccount(validAccount)
-        switch validResult {
-        case .success(let session):
-            #expect(session.userId == validAccount.userId)
-        case .failure(let error):
-            Issue.record("Unexpected error: \(error.message)")
-        }
+        #expect(session1.userId == "user-borrower-1")
+        #expect(state.assessment?.fhs == 82)
+        #expect(state.storedCredentialMetadata != nil)
 
         state.searchText = "hai dang"
         #expect(state.filteredPackages.allSatisfy { $0.organization.id == PreviewFixtures.haiDangOrg.id })
         #expect(!state.filteredPackages.isEmpty)
+
+        // Switching user clears session + stored token before opening next Gmail prefill
+        let tileMissing = try #require(state.sampleTiles.first { $0.id == "user-borrower-missing" })
+        await state.beginSwitchBorrower(prefillEmail: tileMissing.email)
+        #expect(state.currentSession == nil)
+        #expect(state.storedCredentialMetadata == nil)
+        #expect(state.pendingAuthPrefillEmail == tileMissing.email)
     }
 
     @MainActor
     @Test
     func submitApplicationIdempotentAndErrorHandling() async throws {
         let state = AppState(isPreview: true)
-        let account = try #require(state.accounts.first { $0.selectable })
-        _ = await state.selectAccount(account)
+        let tile1 = try #require(state.sampleTiles.first { $0.id == "user-borrower-1" })
+        _ = await state.signInWithDemoEmail(email: tile1.email, password: "FinTrustDemo1234")
 
         let pkg = PreviewFixtures.publicPackages[0]
         let initialCount = state.currentBorrowerApplications.count
         let requestId = "test-req-id-001"
 
-        // Simulate connection error first
         state.previewSubmitBehavior = .connectionError
         let errResult = await state.submitApplication(
             package: pkg,
@@ -149,7 +420,6 @@ struct FinTrustTests {
         }
         #expect(state.currentBorrowerApplications.count == initialCount)
 
-        // Retry with same requestId under success mode
         state.previewSubmitBehavior = .success
         let firstSuccess = await state.submitApplication(
             package: pkg,
@@ -163,7 +433,6 @@ struct FinTrustTests {
         }
         #expect(state.currentBorrowerApplications.count == initialCount + 1)
 
-        // Retry again with same requestId and same payload -> returns same application without duplicating
         let idempotentRetry = await state.submitApplication(
             package: pkg,
             amountVnd: 20_000_000,
@@ -183,15 +452,15 @@ struct FinTrustTests {
     func assessmentPreviewScoredMissingAndErrorStates() async throws {
         let state = AppState(isPreview: true)
 
-        let minhAnh = try #require(state.accounts.first { $0.userId == "borrower-minh-anh" })
-        _ = await state.selectAccount(minhAnh)
+        let tile1 = try #require(state.sampleTiles.first { $0.id == "user-borrower-1" })
+        _ = await state.signInWithDemoEmail(email: tile1.email, password: "FinTrustDemo1234")
         await state.refreshAssessment()
         #expect(state.assessmentPhase == .loaded)
-        #expect(state.assessment?.fhs == 720)
-        #expect(FhsTier(score: 720) == .good)
+        #expect(state.assessment?.fhs == 82)
+        #expect(FhsTier(score: 82) == .good)
 
-        let quocBao = try #require(state.accounts.first { $0.userId == "borrower-quoc-bao" })
-        _ = await state.selectAccount(quocBao)
+        let missingTile = try #require(state.sampleTiles.first { $0.id == "user-borrower-missing" })
+        _ = await state.signInWithDemoEmail(email: missingTile.email, password: "FinTrustDemo1234")
         await state.refreshAssessment()
         #expect(state.assessmentPhase == .loaded)
         #expect(state.assessment?.fhs == nil)
@@ -208,8 +477,7 @@ struct FinTrustTests {
     @MainActor
     @Test
     func assessmentAPIDecodesScoreNullDataAndNetworkErrors() async throws {
-        // 1. Scored response (/borrower/score)
-        let scoredJSON = #"{"ok":true,"data":{"fhs":720,"readinessStatus":"READY","recordedAt":"2026-12-03T10:00:00Z"}}"#
+        let scoredJSON = #"{"ok":true,"data":{"fhs":82,"readinessStatus":"READY","recordedAt":"2026-12-04T09:00:00Z"}}"#
         let scoredAPI = makeMockedAPI { request in
             #expect(request.url?.path.hasSuffix("/borrower/score") == true)
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")
@@ -220,10 +488,9 @@ struct FinTrustTests {
         scoredState.currentSession = DemoSession(userId: "user-borrower-1", displayName: "Minh Anh", role: "BORROWER", orgId: nil, token: "tok-1")
         await scoredState.refreshAssessment()
         #expect(scoredState.assessmentPhase == .loaded)
-        #expect(scoredState.assessment?.fhs == 720)
+        #expect(scoredState.assessment?.fhs == 82)
         #expect(scoredState.assessment?.readinessStatus == .ready)
 
-        // 2. Null data envelope ({"ok":true,"data":null})
         let nullDataJSON = #"{"ok":true,"data":null}"#
         let nullAPI = makeMockedAPI { request in
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
@@ -235,7 +502,6 @@ struct FinTrustTests {
         #expect(nullState.assessmentPhase == .loaded)
         #expect(nullState.assessment == nil)
 
-        // 3. Network connection failure
         let offlineAPI = makeMockedAPI { _ in
             throw URLError(.cannotConnectToHost)
         }
@@ -248,13 +514,12 @@ struct FinTrustTests {
             Issue.record("Expected failed state when network throws URLError")
         }
 
-        // 4. Unauthenticated error clears session & redirects to account tab
         let unauthJSON = #"{"ok":false,"error":{"code":"UNAUTHENTICATED","message":"Phiên hết hạn"}}"#
         let unauthAPI = makeMockedAPI { request in
             let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
             return (response, Data(unauthJSON.utf8))
         }
-        let unauthState = AppState(isPreview: false, api: unauthAPI)
+        let unauthState = AppState(isPreview: false, api: unauthAPI, tokenStore: InMemorySessionStore())
         unauthState.selectedTab = .fhs
         unauthState.currentSession = DemoSession(userId: "user-borrower-1", displayName: "Minh Anh", role: "BORROWER", orgId: nil, token: "expired")
         await unauthState.refreshAssessment()
@@ -307,26 +572,7 @@ struct FinTrustTests {
         let appAPI = makeMockedAPI { request in
             let path = request.url?.path ?? ""
             if request.httpMethod == "POST", path.hasSuffix("/borrower/applications") {
-                let bodyData: Data?
-                if let directBody = request.httpBody {
-                    bodyData = directBody
-                } else if let stream = request.httpBodyStream {
-                    stream.open()
-                    defer { stream.close() }
-                    var buffer = [UInt8](repeating: 0, count: 4096)
-                    var data = Data()
-                    while stream.hasBytesAvailable {
-                        let count = stream.read(&buffer, maxLength: buffer.count)
-                        if count <= 0 { break }
-                        data.append(buffer, count: count)
-                    }
-                    bodyData = data
-                } else {
-                    bodyData = nil
-                }
-                if let bodyData,
-                   let obj = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any],
-                   let reqId = obj["requestId"] as? String {
+                if let obj = readBodyJSON(request), let reqId = obj["requestId"] as? String {
                     observedRequestIds.append(reqId)
                 }
                 let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
@@ -371,11 +617,10 @@ struct FinTrustTests {
         let state = AppState(isPreview: true)
         let pkg = PreviewFixtures.publicPackages[0]
 
-        // 1. Register new borrower -> starts UNVERIFIED & UNLINKED
         let regResult = await state.registerDemoBorrower(
             displayName: "Phạm Gia Huy",
-            email: "giahuy@example.invalid",
-            password: "demo1234"
+            email: "giahuy@gmail.com",
+            password: "FinTrustPass1234"
         )
         guard case .success = regResult else {
             Issue.record("Expected registration success")
@@ -385,13 +630,11 @@ struct FinTrustTests {
         #expect(state.kycRecord.status == .unverified)
         #expect(state.bankLinkState.status == .unlinked)
 
-        // Package viewing is allowed, but submit must be blocked
         let blocked1 = await state.submitApplication(package: pkg, amountVnd: 20_000_000, termMonths: 12, requestId: "gate-1")
         if case .success = blocked1 {
             Issue.record("Submit must be blocked before KYC and bank link")
         }
 
-        // 2. KYC retry branch then verified branch
         let kycRetry = await state.submitDemoKyc(referenceCode: "ID-DEMO-RETRY")
         if case .success = kycRetry {
             Issue.record("Expected RETRY_REQUIRED on ID-DEMO-RETRY")
@@ -405,9 +648,8 @@ struct FinTrustTests {
             return
         }
         #expect(kycRecord.status == .verified)
-        #expect(!state.isEligibleToSubmit) // Still unlinked
+        #expect(!state.isEligibleToSubmit)
 
-        // 3. Bank link requires consent and handles failure
         let noConsent = await state.linkDemoBankAccounts(consentAccepted: false)
         if case .success = noConsent {
             Issue.record("Consent should be required")
@@ -430,7 +672,6 @@ struct FinTrustTests {
         if let secondary = state.bankLinkState.accounts.last {
             await state.selectPrimaryBankAccount(id: secondary.id)
             #expect(state.bankLinkState.primaryAccount?.id == secondary.id)
-            // Selecting primary account does NOT automatically add points
             #expect(state.assessment?.fhs == fhsBeforePrimarySwitch)
         }
     }
@@ -439,14 +680,13 @@ struct FinTrustTests {
     @Test
     func applicationLifecycleBankDeclineVsDisbursementReceiptAndBalance() async throws {
         let state = AppState(isPreview: true)
-        let minhAnh = try #require(state.accounts.first { $0.userId == "borrower-minh-anh" })
-        _ = await state.selectAccount(minhAnh)
+        let tile1 = try #require(state.sampleTiles.first { $0.id == "user-borrower-1" })
+        _ = await state.signInWithDemoEmail(email: tile1.email, password: "FinTrustDemo1234")
 
         let pkg = PreviewFixtures.publicPackages[0]
         let lockedAccount = try #require(state.bankLinkState.primaryAccount)
         let initialBalance = lockedAccount.demoBalanceVnd
 
-        // Submit App A -> test bank declined (Admin approval preserved, NO receipt, NO balance change)
         let resA = await state.submitApplication(package: pkg, amountVnd: 20_000_000, termMonths: 12, requestId: "life-a")
         guard case .success(let appA) = resA else {
             Issue.record("Expected App A submission")
@@ -463,7 +703,6 @@ struct FinTrustTests {
         let balanceAfterDecline = state.bankLinkState.accounts.first { $0.id == lockedAccount.id }?.demoBalanceVnd
         #expect(balanceAfterDecline == initialBalance)
 
-        // Submit App B -> test disbursed twice (idempotent single credit & receipt)
         let resB = await state.submitApplication(package: pkg, amountVnd: 30_000_000, termMonths: 12, requestId: "life-b")
         guard case .success(let appB) = resB else {
             Issue.record("Expected App B submission")
@@ -514,9 +753,9 @@ struct FinTrustTests {
 
             switch (method, true) {
             case ("POST", path.hasSuffix("/auth/register")):
-                return ok(#"{"token":"tok-reg","session":{"userId":"user-reg-01","displayName":"Phạm Gia Huy","role":"BORROWER","orgId":null}}"#, status: 201)
-            case ("GET", path.hasSuffix("/demo/accounts")):
-                return ok(#"[{"userId":"user-reg-01","displayName":"Phạm Gia Huy","role":"BORROWER","orgId":null,"email":"giahuy@example.invalid","selectable":true}]"#)
+                return ok(#"{"userId":"user-reg-01","kind":"BORROWER","role":"BORROWER","organization":null}"#, status: 201)
+            case ("POST", path.hasSuffix("/auth/login")):
+                return ok(#"{"token":"tok-reg","expiresAt":"2026-12-05T09:00:00Z","session":{"userId":"user-reg-01","displayName":"Phạm Gia Huy","role":"BORROWER","organizationId":null,"emailVerified":false}}"#, status: 200)
             case ("GET", path.hasSuffix("/borrower/profile")):
                 return ok(#"{"userId":"user-reg-01","fullName":"Phạm Gia Huy","phone":null,"version":1,"updatedAt":"2026-12-04T09:00:00.000Z"}"#)
             case ("PUT", path.hasSuffix("/borrower/profile")):
@@ -548,16 +787,16 @@ struct FinTrustTests {
             }
         }
 
-        let state = AppState(isPreview: false, api: api)
-        let reg = await state.registerDemoBorrower(displayName: "Phạm Gia Huy", email: "giahuy@example.invalid", password: "demo1234")
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        let reg = await state.registerDemoBorrower(displayName: "Phạm Gia Huy", email: "giahuy@gmail.com", password: "FinTrustPass1234")
         guard case .success = reg else {
-            Issue.record("Expected live mocked registration to succeed")
+            Issue.record("Expected v0.2 register + login to succeed")
             return
         }
 
         let profileResult = await state.updateProfile(BorrowerProfile(
             fullName: "Phạm Gia Huy",
-            email: "giahuy@example.invalid",
+            email: "giahuy@gmail.com",
             phoneNumber: "+84900000101",
             occupationSummary: ""
         ))
@@ -567,6 +806,7 @@ struct FinTrustTests {
         }
         #expect(savedProfile.version == 2)
 
+        await state.hydrateBorrowerSessionData(emailHint: "giahuy@gmail.com")
         _ = await state.submitDemoKyc(referenceCode: "ID-DEMO-001")
         #expect(state.kycRecord.status == .verified)
 

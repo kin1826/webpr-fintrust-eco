@@ -46,5 +46,8 @@ struct RootTabView: View {
             .tag(RootTab.account)
         }
         .tint(BrandColors.green)
+        .task {
+            await appState.restoreSessionIfNeeded()
+        }
     }
 }

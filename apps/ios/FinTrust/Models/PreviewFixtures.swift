@@ -1,6 +1,43 @@
 import Foundation
 
 enum PreviewFixtures {
+    static let v02AuthContractVersion = "fintrust-v0.2-auth.1"
+    static let v02AuthFixtureVersion = "auth-phase03-fixture.1"
+
+    /// Public placeholder Gmail tiles only — NO passwords or private credentials are bundled.
+    /// Developers can optionally override emails via FINTRUST_SAMPLE_BORROWER_EMAILS="email1,email2,email3".
+    static var sampleBorrowerTiles: [SampleBorrowerTile] {
+        let overrides = (ProcessInfo.processInfo.environment["FINTRUST_SAMPLE_BORROWER_EMAILS"] ?? "")
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+
+        let email1 = overrides.count > 0 ? overrides[0] : "fintrust.demo.minhanh@gmail.com"
+        let email2 = overrides.count > 1 ? overrides[1] : "fintrust.demo.khanhlinh@gmail.com"
+        let email3 = overrides.count > 2 ? overrides[2] : "fintrust.demo.missingdata@gmail.com"
+
+        return [
+            SampleBorrowerTile(
+                id: "user-borrower-1",
+                displayName: "Minh Anh Demo",
+                email: email1,
+                personaNote: "Tài khoản mẫu (chỉ điền Gmail; fixture điểm tổng 82/100)."
+            ),
+            SampleBorrowerTile(
+                id: "user-borrower-2",
+                displayName: "Khánh Linh Demo",
+                email: email2,
+                personaNote: "Tài khoản mẫu (chỉ điền Gmail; fixture điểm tổng 52/100)."
+            ),
+            SampleBorrowerTile(
+                id: "user-borrower-missing",
+                displayName: "Borrower thiếu dữ liệu Demo",
+                email: email3,
+                personaNote: "Tài khoản mẫu thiếu dữ liệu (chỉ điền Gmail; INSUFFICIENT_DATA)."
+            )
+        ]
+    }
+
     static let haiDangOrg = PublicOrganization(
         id: "org-hai-dang",
         name: "Hải Đăng Demo",
@@ -17,31 +54,31 @@ enum PreviewFixtures {
 
     static let demoAccounts: [DemoAccount] = [
         DemoAccount(
-            userId: "borrower-minh-anh",
-            displayName: "Nguyễn Minh Anh",
-            email: "minhanh.demo@example.invalid",
+            userId: "user-borrower-1",
+            displayName: "Minh Anh Demo",
+            email: "fintrust.demo.minhanh@gmail.com",
             role: "BORROWER",
             orgId: nil,
             selectable: true,
-            personaNote: "Tài khoản mẫu đã xác minh ID-DEMO-001, liên kết ngân hàng và có FHS 720."
+            personaNote: "Tài khoản mẫu đã xác minh ID-DEMO-001, liên kết ngân hàng và có FHS 82/100."
         ),
         DemoAccount(
-            userId: "borrower-quoc-bao",
-            displayName: "Trần Quốc Bảo",
-            email: "quocbao.demo@example.invalid",
+            userId: "user-borrower-2",
+            displayName: "Khánh Linh Demo",
+            email: "fintrust.demo.khanhlinh@gmail.com",
             role: "BORROWER",
             orgId: nil,
             selectable: true,
-            personaNote: "Tài khoản mẫu chưa xác minh căn cước, chưa liên kết ngân hàng và thiếu FHS."
+            personaNote: "Tài khoản mẫu có FHS 52/100 (chưa liên kết ngân hàng)."
         ),
         DemoAccount(
-            userId: "borrower-revoked-demo",
-            displayName: "Lê Thu Hà (Đã khóa mẫu)",
-            email: "thuha.locked@example.invalid",
+            userId: "user-borrower-missing",
+            displayName: "Borrower thiếu dữ liệu Demo",
+            email: "fintrust.demo.missingdata@gmail.com",
             role: "BORROWER",
             orgId: nil,
-            selectable: false,
-            personaNote: "Minh họa trạng thái tài khoản không thể chọn trong bản demo."
+            selectable: true,
+            personaNote: "Tài khoản mẫu thiếu dữ liệu để tính điểm (INSUFFICIENT_DATA)."
         )
     ]
 
@@ -136,14 +173,34 @@ enum PreviewFixtures {
 
     static let assessmentsByUserId: [String: BorrowerAssessment] = [
         "borrower-minh-anh": BorrowerAssessment(
-            fhs: 720,
-            mockInsight: "Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.",
-            recordedAt: "2026-12-03T09:00:00Z"
+            fhs: 82,
+            readinessStatus: .ready,
+            mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).",
+            recordedAt: "2026-12-04T09:00:00Z"
+        ),
+        "user-borrower-1": BorrowerAssessment(
+            fhs: 82,
+            readinessStatus: .ready,
+            mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).",
+            recordedAt: "2026-12-04T09:00:00Z"
+        ),
+        "user-borrower-2": BorrowerAssessment(
+            fhs: 52,
+            readinessStatus: .ready,
+            mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (52/100 trong fixture v0.2).",
+            recordedAt: "2026-12-04T09:00:00Z"
         ),
         "borrower-quoc-bao": BorrowerAssessment(
             fhs: nil,
-            mockInsight: "Chưa có đánh giá mô phỏng cho tài khoản này.",
-            recordedAt: "2026-12-03T09:00:00Z"
+            readinessStatus: .insufficientData,
+            mockInsight: "Chưa đủ dữ liệu để tính điểm (fixture v0.2).",
+            recordedAt: "2026-12-04T09:00:00Z"
+        ),
+        "user-borrower-missing": BorrowerAssessment(
+            fhs: nil,
+            readinessStatus: .insufficientData,
+            mockInsight: "Chưa đủ dữ liệu để tính điểm (fixture v0.2).",
+            recordedAt: "2026-12-04T09:00:00Z"
         )
     ]
 
@@ -243,8 +300,8 @@ enum PreviewFixtures {
             organizationName: haiDangOrg.name,
             packageId: "pkg-hai-dang-flex",
             packageName: "Gói Tiêu Dùng Linh Hoạt — Hải Đăng",
-            borrowerUserId: "borrower-minh-anh",
-            borrowerLabel: "Nguyễn Minh Anh",
+            borrowerUserId: "user-borrower-1",
+            borrowerLabel: "Minh Anh Demo",
             requestedAmountVnd: 50_000_000,
             termMonths: 12,
             termsSnapshot: publicPackages[0].terms,
@@ -283,8 +340,8 @@ enum PreviewFixtures {
             organizationName: mocAnhOrg.name,
             packageId: "pkg-moc-anh-micro",
             packageName: "Gói Tiếp Sức Kinh Doanh Nhỏ — Mộc Ánh",
-            borrowerUserId: "borrower-minh-anh",
-            borrowerLabel: "Nguyễn Minh Anh",
+            borrowerUserId: "user-borrower-1",
+            borrowerLabel: "Minh Anh Demo",
             requestedAmountVnd: 120_000_000,
             termMonths: 24,
             termsSnapshot: publicPackages[1].terms,
@@ -301,8 +358,8 @@ enum PreviewFixtures {
             organizationName: haiDangOrg.name,
             packageId: "pkg-hai-dang-edu",
             packageName: "Gói Hỗ Trợ Học Tập & Nâng Cao — Hải Đăng",
-            borrowerUserId: "borrower-minh-anh",
-            borrowerLabel: "Nguyễn Minh Anh",
+            borrowerUserId: "user-borrower-1",
+            borrowerLabel: "Minh Anh Demo",
             requestedAmountVnd: 18_000_000,
             termMonths: 12,
             termsSnapshot: publicPackages[2].terms,
@@ -333,8 +390,8 @@ enum PreviewFixtures {
             organizationName: haiDangOrg.name,
             packageId: "pkg-hai-dang-flex",
             packageName: "Gói Tiêu Dùng Linh Hoạt — Hải Đăng",
-            borrowerUserId: "borrower-minh-anh",
-            borrowerLabel: "Nguyễn Minh Anh",
+            borrowerUserId: "user-borrower-1",
+            borrowerLabel: "Minh Anh Demo",
             requestedAmountVnd: 30_000_000,
             termMonths: 12,
             termsSnapshot: publicPackages[0].terms,
@@ -350,8 +407,8 @@ enum PreviewFixtures {
             organizationName: mocAnhOrg.name,
             packageId: "pkg-moc-anh-micro",
             packageName: "Gói Tiếp Sức Kinh Doanh Nhỏ — Mộc Ánh",
-            borrowerUserId: "borrower-quoc-bao",
-            borrowerLabel: "Trần Quốc Bảo",
+            borrowerUserId: "user-borrower-2",
+            borrowerLabel: "Khánh Linh Demo",
             requestedAmountVnd: 80_000_000,
             termMonths: 18,
             termsSnapshot: publicPackages[1].terms,
@@ -372,8 +429,8 @@ enum PreviewFixtures {
             organizationName: haiDangOrg.name,
             packageId: "pkg-hai-dang-flex",
             packageName: "Gói Tiêu Dùng Linh Hoạt — Hải Đăng",
-            borrowerUserId: "borrower-quoc-bao",
-            borrowerLabel: "Trần Quốc Bảo",
+            borrowerUserId: "user-borrower-2",
+            borrowerLabel: "Khánh Linh Demo",
             requestedAmountVnd: 25_000_000,
             termMonths: 12,
             termsSnapshot: publicPackages[0].terms,

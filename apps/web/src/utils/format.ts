@@ -82,7 +82,7 @@ export function labelOrgKind(kind: OrganizationKind): string {
   return kind === 'BANK' ? 'Ngân hàng' : 'Công ty tài chính';
 }
 
-export function labelOrgStatus(status: OrganizationStatus): string {
+export function labelOrgStatus(status: OrganizationStatus | 'CLOSED'): string {
   switch (status) {
     case 'DRAFT':
       return 'Bản nháp';
@@ -94,6 +94,8 @@ export function labelOrgStatus(status: OrganizationStatus): string {
       return 'Bị từ chối';
     case 'SUSPENDED':
       return 'Đang tạm khóa';
+    case 'CLOSED':
+      return 'Đã đóng';
   }
 }
 

@@ -1,0 +1,6 @@
+# Local Supabase CLI project label; a hosted target must be supplied explicitly.
+project_id = "fintrust-v02-demo"
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]

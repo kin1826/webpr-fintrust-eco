@@ -1,0 +1,236 @@
+{
+  "contractVersion": "fintrust-v0.2-auth.1",
+  "fixtureVersion": "auth-phase03-fixture.1",
+  "auth": {
+    "credentialsPlaceholder": {"email": "<controlled Gmail>", "password": "<FinTrust password>"},
+    "registerBorrower": {
+      "request": {"kind": "BORROWER", "credentials": {"email": "<controlled Gmail>", "password": "<FinTrust password>"}, "displayName": "Borrower tổng hợp"},
+      "response": {"ok": true, "data": {"userId": "user-new-borrower", "kind": "BORROWER", "role": "BORROWER", "organization": null}}
+    },
+    "registerLenderOwner": {
+      "request": {"kind": "LENDER", "credentials": {"email": "<controlled Gmail>", "password": "<FinTrust password>"}, "displayName": "Owner tổng hợp", "organizationName": "Tổ chức Demo", "organizationKind": "BANK"},
+      "response": {"ok": true, "data": {"userId": "user-new-owner", "kind": "LENDER", "role": "LENDER_OWNER", "organization": {"id": "org-new-demo", "name": "Tổ chức Demo", "status": "DRAFT"}}}
+    },
+    "login": {
+      "request": {"email": "<controlled Gmail>", "password": "<FinTrust password>"},
+      "response": {"ok": true, "data": {"token": "<access token omitted>", "expiresAt": "2026-12-05T09:00:00Z", "session": {"userId": "user-new-owner", "displayName": "Owner tổng hợp", "role": "LENDER_OWNER", "organizationId": "org-new-demo", "emailVerified": false}}}
+    },
+    "session": {"ok": true, "data": {"userId": "user-new-owner", "displayName": "Owner tổng hợp", "role": "LENDER_OWNER", "organizationId": "org-new-demo", "emailVerified": false}},
+    "logout": {"ok": true, "data": null},
+    "failures": {
+      "wrongPassword": {"status": 401, "code": "UNAUTHENTICATED"},
+      "duplicateEmail": {"status": 409, "code": "CONFLICT"},
+      "clientSelectedAdmin": {"status": 422, "code": "VALIDATION"},
+      "unlinkedAuthSubject": {"status": 403, "code": "FORBIDDEN"},
+      "loggedOutSession": {"status": 401, "code": "UNAUTHENTICATED"}
+    },
+    "notes": ["OTP chưa bật; emailVerified không được đặt thành true từ luồng đăng ký demo.", "Không trả refresh token; client dùng Bearer token rồi logout trước khi đổi tài khoản.", "Role và organizationId luôn lấy từ PostgreSQL theo auth_subject."]
+  },
+  "borrowerScore": {
+    "readyA": {
+      "ok": true,
+      "data": {
+        "score": 82,
+        "readiness": "READY",
+        "assessedAt": "2026-12-04T09:00:00Z"
+      }
+    },
+    "readyB": {
+      "ok": true,
+      "data": {
+        "score": 52,
+        "readiness": "READY",
+        "assessedAt": "2026-12-04T09:00:00Z"
+      }
+    },
+    "missingData": {
+      "ok": true,
+      "data": {
+        "score": null,
+        "readiness": "INSUFFICIENT_DATA",
+        "assessedAt": null
+      }
+    }
+  },
+  "submit": {
+    "body": {
+      "packageVersionId": "pkg-version-demo-001",
+      "amountVnd": 30000000,
+      "termMonths": 12,
+      "payoutAccountId": "bank-account-demo-a"
+    },
+    "idempotencyKey": "submit-demo-001",
+    "response": {
+      "ok": true,
+      "data": {
+        "id": "app-v02-demo-001",
+        "organizationId": "org-demo-bank-a",
+        "packageId": "pkg-demo-001",
+        "packageVersionId": "pkg-version-demo-001",
+        "amountVnd": 30000000,
+        "termMonths": 12,
+        "status": "WAITING_FINTRUST_ADMIN",
+        "submittedAt": "2026-12-04T09:00:00Z",
+        "publicReason": null
+      }
+    }
+  },
+  "adminInbox": {
+    "ok": true,
+    "data": [
+      {
+        "id": "notice-admin-001",
+        "applicationId": "app-v02-demo-001",
+        "event": "ASSESSMENT_REPORT_READY",
+        "reportId": "report-demo-001",
+        "createdAt": "2026-12-04T09:00:00Z",
+        "readAt": null
+      }
+    ]
+  },
+  "bankInbox": {
+    "ok": true,
+    "data": [
+      {
+        "id": "notice-bank-001",
+        "applicationId": "app-v02-demo-001",
+        "event": "ASSESSMENT_REPORT_READY",
+        "reportId": "report-demo-001",
+        "createdAt": "2026-12-04T09:00:00Z",
+        "readAt": null
+      }
+    ]
+  },
+  "sharedReviewerResponse": {
+    "ok": true,
+    "data": {
+      "id": "report-demo-001",
+      "applicationId": "app-v02-demo-001",
+      "version": "demo-report-v1",
+      "modelVersion": "FHS-DEMO-0.1",
+      "score": 82,
+      "components": {
+        "D": 80,
+        "A": 80,
+        "R": 80,
+        "I": 90
+      },
+      "summary": "Phân tích từ fixture tổng hợp, phục vụ xét duyệt thủ công.",
+      "generatedAt": "2026-12-04T09:00:00Z"
+    }
+  },
+  "adminApproval": {
+    "decision": "APPROVE",
+    "reason": "Admin duyệt hồ sơ mô phỏng."
+  },
+  "bankAgreement": {
+    "decision": "AGREE",
+    "reason": "Ngân hàng đồng ý giải ngân mô phỏng."
+  },
+  "acceptTerms": {
+    "termsVersionId": "terms-demo-001"
+  },
+  "scenarios": {
+    "success": {
+      "ok": true,
+      "data": {
+        "application": {
+          "id": "app-v02-demo-001",
+          "organizationId": "org-demo-bank-a",
+          "packageId": "pkg-demo-001",
+          "packageVersionId": "pkg-version-demo-001",
+          "amountVnd": 30000000,
+          "termMonths": 12,
+          "status": "DISBURSED",
+          "submittedAt": "2026-12-04T09:00:00Z",
+          "publicReason": null
+        },
+        "receipt": {
+          "applicationId": "app-v02-demo-001",
+          "reference": "SIM-CREDIT-001",
+          "amountVnd": 30000000,
+          "accountMask": "****0001",
+          "confirmedAt": "2026-12-04T09:00:00Z",
+          "simulation": true
+        }
+      }
+    },
+    "bankDeclined": {
+      "ok": true,
+      "data": {
+        "application": {
+          "id": "app-v02-demo-001",
+          "organizationId": "org-demo-bank-a",
+          "packageId": "pkg-demo-001",
+          "packageVersionId": "pkg-version-demo-001",
+          "amountVnd": 30000000,
+          "termMonths": 12,
+          "status": "BANK_DECLINED",
+          "submittedAt": "2026-12-04T09:00:00Z",
+          "publicReason": "Ngân hàng từ chối giải ngân mô phỏng."
+        },
+        "receipt": null
+      }
+    },
+    "adminDeclined": {
+      "ok": true,
+      "data": {
+        "application": {
+          "id": "app-v02-demo-001",
+          "organizationId": "org-demo-bank-a",
+          "packageId": "pkg-demo-001",
+          "packageVersionId": "pkg-version-demo-001",
+          "amountVnd": 30000000,
+          "termMonths": 12,
+          "status": "FINTRUST_DECLINED",
+          "submittedAt": "2026-12-04T09:00:00Z",
+          "publicReason": "FinTrust từ chối hồ sơ mô phỏng."
+        },
+        "receipt": null
+      }
+    },
+    "providerTimeout": {
+      "ok": true,
+      "data": {
+        "application": {
+          "id": "app-v02-demo-001",
+          "organizationId": "org-demo-bank-a",
+          "packageId": "pkg-demo-001",
+          "packageVersionId": "pkg-version-demo-001",
+          "amountVnd": 30000000,
+          "termMonths": 12,
+          "status": "PAYOUT_UNKNOWN",
+          "submittedAt": "2026-12-04T09:00:00Z",
+          "publicReason": null
+        },
+        "receipt": null
+      }
+    },
+    "initialTotal": {
+      "ok": true,
+      "data": {
+        "totalDisbursedVnd": 0
+      }
+    },
+    "afterSuccessTotal": {
+      "ok": true,
+      "data": {
+        "totalDisbursedVnd": 30000000
+      }
+    },
+    "crossTenant": {
+      "ok": false,
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Không tìm thấy hồ sơ."
+      }
+    },
+    "staleTerms": {
+      "ok": false,
+      "error": {
+        "code": "TERMS_STALE",
+        "message": "Điều khoản cần được tải lại."
+      }
+    }
+  }
+}

@@ -23,7 +23,7 @@ import {
   ApplicationStatusBadge,
   OrgStatusBadge,
 } from '../../components/StatusBadge';
-import { useSession } from '../../context/SessionContext';
+import { useLegacySession as useSession } from '../../services/LegacySessionContext';
 import { useToast } from '../../context/ToastContext';
 import { apiClient } from '../../services/apiClient';
 import type {
