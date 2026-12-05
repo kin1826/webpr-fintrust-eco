@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { Pool } from 'pg';
+import { createBorrowerService } from './borrower-v02.mjs';
 import { createStaffService } from './staff-v02.mjs';
 import { createCatalogService } from './catalog-v02.mjs';
 import { createOrganizationService } from './organization-v02.mjs';
@@ -24,9 +25,11 @@ const service = createAuthService({ db: pool, auth });
 const organizations = createOrganizationService(pool);
 const staff = createStaffService(pool, auth, process.env.FINTRUST_INVITATION_SECRET);
 const catalog = createCatalogService(pool);
+const borrowers = createBorrowerService(pool);
 
 const errorStatus = {
   VALIDATION: 422,
+  PRECONDITION_FAILED: 422,
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
@@ -125,6 +128,23 @@ async function dispatch(req, res) {
       return;
     }
     const requestKey = req.headers['idempotency-key'];
+    const bankLink = route.match(/^\/borrower\/bank-accounts\/([^/]+)\/link$/);
+    let phase05;
+    if (req.method === 'GET' && route === '/borrower/onboarding') {
+      phase05 = async () => borrowers.current(await service.current(req));
+    } else if (req.method === 'GET' && route === '/borrower/score') {
+      phase05 = async () => borrowers.score(await service.current(req));
+    } else if (req.method === 'POST' && route === '/borrower/identity/verify') {
+      phase05 = async () => borrowers.verify(await service.current(req), await readJson(req));
+    } else if (req.method === 'POST' && route === '/borrower/consents') {
+      phase05 = async () => borrowers.consent(await service.current(req), await readJson(req), requestKey);
+    } else if (req.method === 'POST' && bankLink) {
+      phase05 = async () => borrowers.link(await service.current(req), bankLink[1], await readJson(req), requestKey);
+    }
+    if (phase05) {
+      send(res, 200, { ok: true, data: await phase05() });
+      return;
+    }
     const member = route.match(/^\/lender\/members\/([^/]+)$/);
     const publish = route.match(/^\/lender\/package-versions\/([^/]+)\/publish$/);
     const publicPackage = route.match(/^\/public\/packages\/([^/]+)$/);

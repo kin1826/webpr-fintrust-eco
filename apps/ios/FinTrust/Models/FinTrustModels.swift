@@ -430,13 +430,13 @@ struct BorrowerAssessment: Codable, Sendable, Equatable {
     let fhs: Int?
     let readinessStatus: ScoreReadinessStatus?
     let mockInsight: String
-    let recordedAt: String
+    let recordedAt: String?
 
     init(
         fhs: Int?,
         readinessStatus: ScoreReadinessStatus? = nil,
         mockInsight: String,
-        recordedAt: String
+        recordedAt: String?
     ) {
         self.fhs = fhs
         self.readinessStatus = readinessStatus
@@ -446,12 +446,15 @@ struct BorrowerAssessment: Codable, Sendable, Equatable {
 }
 
 enum ScoreReadinessStatus: String, Codable, Sendable, Equatable {
+    case pending = "PENDING"
     case ready = "READY"
     case incomplete = "INCOMPLETE"
     case insufficientData = "INSUFFICIENT_DATA"
 
     var labelVi: String {
         switch self {
+        case .pending:
+            return "Đang chờ tính điểm"
         case .ready:
             return "Sẵn sàng đánh giá"
         case .incomplete:
@@ -460,6 +463,60 @@ enum ScoreReadinessStatus: String, Codable, Sendable, Equatable {
             return "Chưa đủ dữ liệu mô phỏng"
         }
     }
+}
+
+enum ConsentStatus: String, Codable, Sendable, Equatable {
+    case missing = "MISSING"
+    case active = "ACTIVE"
+    case expired = "EXPIRED"
+    case revoked = "REVOKED"
+
+    var labelVi: String {
+        switch self {
+        case .missing:
+            return "Chưa đồng ý"
+        case .active:
+            return "Đã đồng ý"
+        case .expired:
+            return "Đã hết hạn"
+        case .revoked:
+            return "Đã thu hồi"
+        }
+    }
+}
+
+enum OnboardingSyncStatus: String, Codable, Sendable, Equatable {
+    case notSynced = "NOT_SYNCED"
+    case synced = "SYNCED"
+
+    var labelVi: String {
+        switch self {
+        case .notSynced:
+            return "Chưa đồng bộ dữ liệu"
+        case .synced:
+            return "Đã đồng bộ dữ liệu mô phỏng"
+        }
+    }
+}
+
+struct V2BankAccountDTO: Codable, Sendable, Equatable, Identifiable {
+    let id: String
+    let label: String
+    let accountMask: String
+    let linked: Bool
+    let primary: Bool
+}
+
+struct V2OnboardingDTO: Codable, Sendable, Equatable {
+    let identityStatus: KycStatus
+    let consentStatus: ConsentStatus
+    let syncStatus: OnboardingSyncStatus?
+    let accounts: [V2BankAccountDTO]
+}
+
+struct V2ConsentCreatedDTO: Codable, Sendable, Equatable {
+    let id: String
+    let expiresAt: String
 }
 
 enum FinTrustDecisionType: String, Codable, Sendable, Equatable {
@@ -531,7 +588,43 @@ struct BankAccountUnlinkResultDTO: Codable, Sendable, Equatable {
 struct BorrowerScoreDTO: Codable, Sendable, Equatable {
     let fhs: Int?
     let readinessStatus: ScoreReadinessStatus
-    let recordedAt: String
+    let recordedAt: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case score
+        case readiness
+        case assessedAt
+        case fhs
+        case readinessStatus
+        case recordedAt
+    }
+
+    init(fhs: Int?, readinessStatus: ScoreReadinessStatus, recordedAt: String?) {
+        self.fhs = fhs
+        self.readinessStatus = readinessStatus
+        self.recordedAt = recordedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let scoreDouble = try c.decodeIfPresent(Double.self, forKey: .score) {
+            self.fhs = Int(scoreDouble.rounded())
+        } else {
+            self.fhs = try c.decodeIfPresent(Int.self, forKey: .fhs)
+        }
+        self.readinessStatus = try c.decodeIfPresent(ScoreReadinessStatus.self, forKey: .readiness)
+            ?? (try c.decodeIfPresent(ScoreReadinessStatus.self, forKey: .readinessStatus))
+            ?? .pending
+        self.recordedAt = try c.decodeIfPresent(String.self, forKey: .assessedAt)
+            ?? (try c.decodeIfPresent(String.self, forKey: .recordedAt))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(fhs, forKey: .score)
+        try c.encode(readinessStatus, forKey: .readiness)
+        try c.encodeIfPresent(recordedAt, forKey: .assessedAt)
+    }
 }
 
 struct AdminDecisionDTO: Codable, Sendable, Equatable {

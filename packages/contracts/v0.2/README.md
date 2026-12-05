@@ -45,3 +45,7 @@ Replace the two `<controlled Gmail>` and `<FinTrust password>` fixture placehold
 ## Phase 04
 
 [Contract, bộ lọc và quy tắc phân quyền Phase 04](PHASE04.md) · [Fixture staff và catalog](phase04.fixture.json). Endpoint health giữ version Auth để tương thích với các client Phase 03.
+
+## Phase 05
+
+[Contract borrower onboarding](PHASE05.md) · [Fixture CCCD, consent, ngân hàng và FHS](phase05.fixture.json). Health tiếp tục trả version Auth cho các client Phase 03.

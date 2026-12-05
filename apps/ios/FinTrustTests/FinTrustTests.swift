@@ -260,6 +260,8 @@ struct FinTrustTests {
             "POST /api/v2/auth/register",
             "POST /api/v2/auth/login",
             "GET /api/v2/auth/session",
+            "GET /api/v2/borrower/onboarding",
+            "GET /api/v2/borrower/score",
             "POST /api/v2/auth/logout"
         ])
     }
@@ -760,22 +762,20 @@ struct FinTrustTests {
                 return ok(#"{"userId":"user-reg-01","fullName":"Phạm Gia Huy","phone":null,"version":1,"updatedAt":"2026-12-04T09:00:00.000Z"}"#)
             case ("PUT", path.hasSuffix("/borrower/profile")):
                 return ok(#"{"userId":"user-reg-01","fullName":"Phạm Gia Huy","phone":"+84900000101","version":2,"updatedAt":"2026-12-04T09:05:00.000Z"}"#)
-            case ("GET", path.hasSuffix("/borrower/identity")):
-                return ok(#"{"status":"UNVERIFIED","reference":null,"verifiedAt":null}"#)
+            case ("GET", path.hasSuffix("/borrower/onboarding")):
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"\#(isLinked ? "ACTIVE" : "MISSING")","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":\#(isLinked),"primary":\#(isLinked)}]}"#)
             case ("POST", path.hasSuffix("/borrower/identity/verify")):
-                return ok(#"{"status":"VERIFIED","reference":"ID-DEMO-001","verifiedAt":"2026-12-04T09:06:00.000Z"}"#)
-            case ("GET", path.hasSuffix("/borrower/bank-accounts")):
-                return ok(#"[{"id":"bank-acc-1","institutionName":"Ngân hàng Demo","label":"Tài khoản thanh toán demo","last4":"0000","status":"ACTIVE","linked":\#(isLinked),"isPrimary":\#(isLinked)}]"#)
-            case ("POST", path.hasSuffix("/borrower/bank-consents")):
-                return ok(#"{"id":"consent-01","userId":"user-reg-01","purpose":"LOAN_APPLICATION_ASSESSMENT","scope":["ACCOUNT_BALANCE","TRANSACTION_HISTORY"],"version":"demo-v1","accepted":true,"acceptedAt":"2026-12-04T09:07:00.000Z","recordedAt":"2026-12-04T09:07:00.000Z"}"#, status: 201)
-            case ("POST", path.hasSuffix("/borrower/bank-accounts/link")):
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"MISSING","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":false,"primary":false}]}"#)
+            case ("POST", path.hasSuffix("/borrower/consents")):
+                return ok(#"{"id":"consent-01","expiresAt":"2026-12-10T09:07:00.000Z"}"#)
+            case ("POST", path.hasSuffix("/borrower/bank-accounts/bank-acc-1/link")):
                 isLinked = true
-                return ok(#"{"accountId":"bank-acc-1","status":"LINKED","isPrimary":true,"consentId":"consent-01","linkedAt":"2026-12-04T09:07:01.000Z"}"#)
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"ACTIVE","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":true,"primary":true}]}"#)
             case ("POST", path.hasSuffix("/borrower/bank-accounts/unlink")):
                 isLinked = false
                 return ok(#"{"accountId":"bank-acc-1","status":"UNLINKED","unlinkedAt":"2026-12-04T09:08:00.000Z"}"#)
             case ("GET", path.hasSuffix("/borrower/score")):
-                return ok(#"{"fhs":null,"readinessStatus":"INCOMPLETE","recordedAt":"2026-12-04T09:07:01.000Z"}"#)
+                return ok(#"{"score":null,"readiness":"PENDING","assessedAt":null}"#)
             case ("GET", path.hasSuffix("/borrower/applications")):
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(appListJSON.utf8))
             case ("GET", path.hasSuffix("/borrower/applications/app-live-mock-01/outcome")):
@@ -1120,5 +1120,258 @@ struct FinTrustTests {
         state.selectPackage(detailed)
         #expect(state.selectedPackage?.id == "pkg-v2-published-01")
         #expect(state.selectedPackage?.packageVersionId == "pkg-ver-v2-001")
+    }
+
+    @MainActor
+    @Test
+    func v02Phase05OnboardingRetryIdempotentLinkPendingScoreAndSwitchIsolation() async throws {
+        let sharedStore = InMemorySessionStore()
+        var recordedCalls: [String] = []
+        var linkIdempotencyKeys: [String] = []
+        var isVerified = false
+        var hasConsent = false
+        var isLinked = false
+        var scoreJSON = #"{"score":null,"readiness":"PENDING","assessedAt":null}"#
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+            recordedCalls.append("\(method) \(path)")
+
+            func ok(_ json: String) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{\"ok\":true,\"data\":\(json)}".utf8))
+            }
+
+            if method == "POST", path == "/api/v2/auth/login" {
+                let body = readBodyJSON(request)
+                let email = body?["email"] as? String ?? ""
+                if email == "borrower2@gmail.com" {
+                    return ok(#"{"token":"tok-b2","expiresAt":"2026-12-05T19:00:00Z","session":{"userId":"u-b2","displayName":"Borrower Hai","role":"BORROWER","organizationId":null,"emailVerified":false}}"#)
+                }
+                return ok(#"{"token":"tok-b1","expiresAt":"2026-12-05T19:00:00Z","session":{"userId":"u-b1","displayName":"Borrower Một","role":"BORROWER","organizationId":null,"emailVerified":false}}"#)
+            }
+
+            if method == "GET", path == "/api/v2/auth/session" {
+                return ok(#"{"userId":"u-b1","displayName":"Borrower Một","role":"BORROWER","organizationId":null,"emailVerified":false}"#)
+            }
+
+            if method == "POST", path == "/api/v2/auth/logout" {
+                return ok("null")
+            }
+
+            if method == "GET", path == "/api/v2/borrower/onboarding" {
+                let auth = request.value(forHTTPHeaderField: "Authorization")
+                if auth == "Bearer tok-b2" {
+                    return ok(#"{"identityStatus":"UNVERIFIED","consentStatus":"MISSING","accounts":[{"id":"acc-b2","label":"Tài khoản B2","accountMask":"****2002","linked":false,"primary":false}]}"#)
+                }
+                let idStatus = isVerified ? "VERIFIED" : "UNVERIFIED"
+                let cStatus = hasConsent ? "ACTIVE" : "MISSING"
+                return ok(#"{"identityStatus":"\#(idStatus)","consentStatus":"\#(cStatus)","accounts":[{"id":"acc-b1","label":"Tài khoản lương B1","accountMask":"****1001","linked":\#(isLinked),"primary":\#(isLinked)}]}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/identity/verify" {
+                let body = readBodyJSON(request)
+                let scenario = body?["scenario"] as? String ?? ""
+                if scenario == "RETRY" {
+                    return ok(#"{"identityStatus":"RETRY_REQUIRED","consentStatus":"MISSING","accounts":[{"id":"acc-b1","label":"Tài khoản lương B1","accountMask":"****1001","linked":false,"primary":false}]}"#)
+                }
+                isVerified = true
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"MISSING","accounts":[{"id":"acc-b1","label":"Tài khoản lương B1","accountMask":"****1001","linked":false,"primary":false}]}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/consents" {
+                #expect(request.value(forHTTPHeaderField: "Idempotency-Key") != nil)
+                let body = readBodyJSON(request)
+                #expect(body?["purpose"] as? String == "BANK_READ")
+                #expect(body?["policyVersion"] as? String == "DEMO-1")
+                #expect(body?["scopes"] as? [String] == ["balances", "transactions"])
+                #expect(body?["recipientOrganizationId"] is NSNull)
+                hasConsent = true
+                return ok(#"{"id":"consent-v2-01","expiresAt":"2026-12-30T00:00:00Z"}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/bank-accounts/acc-b1/link" {
+                if let key = request.value(forHTTPHeaderField: "Idempotency-Key") {
+                    linkIdempotencyKeys.append(key)
+                }
+                let body = readBodyJSON(request)
+                #expect(body?["consentId"] as? String == "consent-v2-01")
+                #expect(body?["primary"] as? Bool == true)
+                isLinked = true
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"ACTIVE","syncStatus":"SYNCED","accounts":[{"id":"acc-b1","label":"Tài khoản lương B1","accountMask":"****1001","linked":true,"primary":true}]}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/score" {
+                let auth = request.value(forHTTPHeaderField: "Authorization")
+                if auth == "Bearer tok-b2" {
+                    return ok(#"{"score":null,"readiness":"INSUFFICIENT_DATA","assessedAt":null}"#)
+                }
+                return ok(scoreJSON)
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        // 1. Login Borrower 1, fail CCCD with RETRY, then retry with PASS
+        let state1 = AppState(isPreview: false, api: api, tokenStore: sharedStore)
+        let login1 = await state1.signInWithDemoEmail(email: "borrower1@gmail.com", password: "ValidPassword12")
+        guard case .success = login1 else {
+            Issue.record("Expected Borrower 1 login")
+            return
+        }
+
+        let retryFail = await state1.submitDemoKyc(referenceCode: "ID-DEMO-RETRY")
+        if case .success = retryFail {
+            Issue.record("Expected RETRY scenario to require retry")
+        }
+        #expect(state1.kycRecord.status == .retryRequired)
+
+        let passOk = await state1.submitDemoKyc(referenceCode: "ID-DEMO-001")
+        guard case .success = passOk else {
+            Issue.record("Expected PASS retry to verify identity")
+            return
+        }
+        #expect(state1.kycRecord.status == .verified)
+
+        // 2. Consent recorded BEFORE bank link; retry reuses stable Idempotency-Key
+        let link1 = await state1.linkDemoBankAccounts(consentAccepted: true, targetAccountId: "acc-b1")
+        guard case .success = link1 else {
+            Issue.record("Expected consent + bank link to succeed")
+            return
+        }
+        let linkRetry = await state1.linkDemoBankAccounts(consentAccepted: true, targetAccountId: "acc-b1")
+        guard case .success = linkRetry else {
+            Issue.record("Expected idempotent bank link retry to succeed")
+            return
+        }
+        #expect(linkIdempotencyKeys.count == 2)
+        #expect(linkIdempotencyKeys[0] == linkIdempotencyKeys[1])
+        #expect(state1.consentStatus == .active)
+        #expect(state1.bankLinkState.status == .linked)
+        #expect(state1.onboardingProgressCount == 3)
+        #expect(state1.assessment?.fhs == nil)
+        #expect(state1.assessment?.readinessStatus == .pending)
+
+        // 3. Close & reopen app (fresh AppState with same tokenStore) -> restores onboarding + READY score
+        scoreJSON = #"{"score":82,"readiness":"READY","assessedAt":"2026-12-05T10:00:00Z"}"#
+        let reopened = AppState(isPreview: false, api: api, tokenStore: sharedStore)
+        await reopened.restoreSessionIfNeeded()
+        #expect(reopened.currentSession?.userId == "u-b1")
+        #expect(reopened.kycRecord.status == .verified)
+        #expect(reopened.consentStatus == .active)
+        #expect(reopened.bankLinkState.status == .linked)
+        #expect(reopened.assessment?.fhs == 82)
+        #expect(reopened.assessment?.readinessStatus == .ready)
+
+        // 4. Logout & switch to Borrower 2 -> zero leakage from Borrower 1
+        await reopened.signOut()
+        #expect(reopened.kycRecord.status == .unverified)
+        #expect(reopened.consentStatus == .missing)
+        #expect(reopened.bankLinkState.status == .unlinked)
+        #expect(reopened.assessment == nil)
+
+        let login2 = await reopened.signInWithDemoEmail(email: "borrower2@gmail.com", password: "ValidPassword12")
+        guard case .success = login2 else {
+            Issue.record("Expected Borrower 2 login")
+            return
+        }
+        await reopened.refreshOnboarding()
+        await reopened.refreshAssessment()
+        #expect(reopened.kycRecord.status == .unverified)
+        #expect(reopened.consentStatus == .missing)
+        #expect(reopened.bankLinkState.status == .unlinked)
+        #expect(reopened.assessment?.fhs == nil)
+        #expect(reopened.assessment?.readinessStatus == .insufficientData)
+    }
+
+    @MainActor
+    @Test
+    func v02Phase05ExpiredAndRevokedConsentRequiresReconsentWithNewIdempotencyKey() async throws {
+        var consentKeys: [String] = []
+        var serverConsentStatus = "MISSING"
+        var consentCounter = 0
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            func ok(_ json: String) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{\"ok\":true,\"data\":\(json)}".utf8))
+            }
+
+            if method == "GET", path == "/api/v2/borrower/onboarding" {
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"\#(serverConsentStatus)","syncStatus":"NOT_SYNCED","accounts":[{"id":"acc-1","label":"Tài khoản mô phỏng","accountMask":"****0001","linked":false,"primary":false}]}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/consents" {
+                let body = readBodyJSON(request)
+                #expect(body?["purpose"] as? String == "BANK_READ")
+                #expect(body?["policyVersion"] as? String == "DEMO-1")
+                #expect(body?["scopes"] as? [String] == ["balances", "transactions"])
+                #expect(body?["recipientOrganizationId"] is NSNull)
+                if let key = request.value(forHTTPHeaderField: "Idempotency-Key") {
+                    consentKeys.append(key)
+                }
+                consentCounter += 1
+                serverConsentStatus = "ACTIVE"
+                return ok(#"{"id":"consent-\#(consentCounter)","expiresAt":"2027-01-04T05:00:00Z"}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/bank-accounts/acc-1/link" {
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"ACTIVE","syncStatus":"SYNCED","accounts":[{"id":"acc-1","label":"Tài khoản mô phỏng","accountMask":"****0001","linked":true,"primary":true}]}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/score" {
+                return ok(#"{"score":null,"readiness":"INSUFFICIENT_DATA","assessedAt":null}"#)
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        state.currentSession = DemoSession(userId: "u-exp", displayName: "Borrower Exp", role: "BORROWER", orgId: nil, token: "tok-exp")
+
+        // 1. Initial consent + link
+        let firstLink = await state.linkDemoBankAccounts(consentAccepted: true, targetAccountId: "acc-1")
+        guard case .success = firstLink else {
+            Issue.record("Expected initial consent + link to succeed")
+            return
+        }
+        #expect(consentKeys.count == 1)
+        #expect(state.onboardingSyncStatus == .synced)
+
+        // 2. Server marks consent EXPIRED -> refresh clears consentAccepted & forces re-consent with NEW Idempotency-Key
+        serverConsentStatus = "EXPIRED"
+        await state.refreshOnboarding()
+        #expect(state.consentStatus == .expired)
+        #expect(state.bankLinkState.consentAccepted == false)
+        #expect(state.bankLinkState.consentId == nil)
+        #expect(state.bankLinkState.disconnectReason != nil)
+
+        let afterExpired = await state.linkDemoBankAccounts(consentAccepted: true, targetAccountId: "acc-1")
+        guard case .success = afterExpired else {
+            Issue.record("Expected re-consent after EXPIRED to succeed")
+            return
+        }
+        #expect(consentKeys.count == 2)
+        #expect(consentKeys[1] != consentKeys[0])
+
+        // 3. Server marks consent REVOKED -> refresh clears consent & re-consent uses ANOTHER NEW Idempotency-Key
+        serverConsentStatus = "REVOKED"
+        await state.refreshOnboarding()
+        #expect(state.consentStatus == .revoked)
+        #expect(state.bankLinkState.consentAccepted == false)
+        #expect(state.bankLinkState.consentId == nil)
+
+        let afterRevoked = await state.linkDemoBankAccounts(consentAccepted: true, targetAccountId: "acc-1")
+        guard case .success = afterRevoked else {
+            Issue.record("Expected re-consent after REVOKED to succeed")
+            return
+        }
+        #expect(consentKeys.count == 3)
+        #expect(consentKeys[2] != consentKeys[1])
+        #expect(consentKeys[2] != consentKeys[0])
     }
 }

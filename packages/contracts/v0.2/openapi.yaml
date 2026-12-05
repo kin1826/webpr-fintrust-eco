@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: FinTrust v0.2 demo API
-  version: fintrust-v0.2-phase04.1
-  description: Phase 04 extends Auth and organization verification with staff, package versions and the PostgreSQL catalog.
+  version: fintrust-v0.2-phase05.1
+  description: Phase 05 adds mock borrower onboarding. FHS scoring remains disabled pending approved rules.
 servers:
   - url: /api/v2
 security:
@@ -123,22 +123,22 @@ paths:
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /borrower/identity/verify:
     post:
-      summary: "Verify a synthetic CCCD scenario"
+      summary: "Run RETRY or PASS for own mock CCCD; VERIFIED is terminal"
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["scenario"], "properties": {"scenario": {"type": "string", "enum": ["PASS", "RETRY"]}}, "additionalProperties": false}}}}
       responses:
         "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Onboarding"}}, "additionalProperties": false}}}}
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /borrower/consents:
     post:
-      summary: "Record own versioned consent for a purpose and optional recipient tenant"
+      summary: "Grant own mock bank consent for policy DEMO-1 (30 days)"
       parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["purpose", "recipientOrganizationId", "policyVersion", "scopes"], "properties": {"purpose": {"type": "string", "enum": ["BANK_READ", "CREDIT_READ", "ASSESSMENT", "LENDER_SHARE"]}, "recipientOrganizationId": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "policyVersion": {"type": "string"}, "scopes": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["purpose", "recipientOrganizationId", "policyVersion", "scopes"], "properties": {"purpose": {"const": "BANK_READ"}, "recipientOrganizationId": {"type": "null"}, "policyVersion": {"const": "DEMO-1"}, "scopes": {"type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": {"enum": ["balances", "transactions"]}}}, "additionalProperties": false}}}}
       responses:
         "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"type": "object", "required": ["id", "expiresAt"], "properties": {"id": {"type": "string"}, "expiresAt": {"type": "string", "format": "date-time"}}, "additionalProperties": false}}, "additionalProperties": false}}}}
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /borrower/bank-accounts/{id}/link:
     post:
-      summary: "Link owned mock account and schedule sync once per input version"
+      summary: "Link and synchronously snapshot an owned mock account once per source version with valid consent"
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["consentId", "primary"], "properties": {"consentId": {"type": "string"}, "primary": {"type": "boolean"}}, "additionalProperties": false}}}}
       responses:
@@ -146,7 +146,7 @@ paths:
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /borrower/score:
     get:
-      summary: "Read own total score only, on the 0–100 scale"
+      summary: "Read own score readiness; score and assessedAt are null until scoring policy is approved"
       responses:
         "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/BorrowerScore"}}, "additionalProperties": false}}}}
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
@@ -313,8 +313,8 @@ components:
       additionalProperties: false
     Onboarding:
       type: "object"
-      required: ["identityStatus", "consentStatus", "accounts"]
-      properties: {"identityStatus": {"type": "string", "enum": ["UNVERIFIED", "RETRY_REQUIRED", "VERIFIED"]}, "consentStatus": {"type": "string", "enum": ["MISSING", "ACTIVE", "EXPIRED", "REVOKED"]}, "accounts": {"type": "array", "items": {"$ref": "#/components/schemas/BankAccount"}}}
+      required: ["identityStatus", "consentStatus", "syncStatus", "accounts"]
+      properties: {"identityStatus": {"type": "string", "enum": ["UNVERIFIED", "RETRY_REQUIRED", "VERIFIED"]}, "consentStatus": {"type": "string", "enum": ["MISSING", "ACTIVE", "EXPIRED", "REVOKED"]}, "syncStatus": {"type": "string", "enum": ["NOT_SYNCED", "SYNCED"]}, "accounts": {"type": "array", "items": {"$ref": "#/components/schemas/BankAccount"}}}
       additionalProperties: false
     Application:
       type: "object"

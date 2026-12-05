@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { smokePhase05 } from './smoke-phase05-v02-cases.mjs';
 import { smokePhase04 } from './smoke-phase04-v02-cases.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -358,6 +359,16 @@ try {
   await smokePhase04({
     send: (method,route,options) => request(base,method,route,options), sqlAdmin,
     ownerA, ownerB, ownerContext, adminContext, ownerBEmail, ownerPassword, adminDecision: orgDecision
+  });
+  await smokePhase05({
+    send: (method,route,options) => request(base,method,route,options), sqlAdmin,
+    borrowerLogin, ownerContext,
+    borrowerCredentials: {email:borrowerEmail,password:borrowerPassword},
+    otherCredentials: {email:recoveryEmail,password:recoveryPassword},
+    restartApi: async () => {
+      await stopProcess(apiProcess);
+      base = await startApi(databaseUrl,authPort);
+    }
   });
   console.log('PASS organization review · owner scope, admin roles, transitions, audit notes and idempotent decision');
   console.log(`PASS Auth API local smoke · PostgreSQL ${run(path.join(pgBin, 'postgres'), ['--version']).trim().split(' ').at(-1)} · ${dbSummary} users:organizations:audit:sessionDigests:revoked`);

@@ -30,6 +30,11 @@ struct KycVerificationView: View {
                 referenceCode = existing
             }
         }
+        .task {
+            if !appState.isPreview {
+                await appState.refreshOnboarding()
+            }
+        }
     }
 
     private var currentStatusCard: some View {
@@ -101,7 +106,7 @@ struct KycVerificationView: View {
                 }
 
                 FinTrustPrimaryButton(
-                    "Xác minh thẻ demo",
+                    appState.kycRecord.status == .retryRequired ? "Thử xác minh lại" : "Xác minh thẻ demo",
                     systemImage: "checkmark.shield.fill",
                     isLoading: isVerifying
                 ) {
@@ -120,6 +125,30 @@ struct KycVerificationView: View {
                     }
                 }
                 .disabled(isVerifying)
+                .accessibilityIdentifier("kyc-verify-submit-button")
+
+                if appState.kycRecord.status == .verified {
+                    NavigationLink {
+                        BankLinkView()
+                    } label: {
+                        HStack {
+                            Label("Tiếp tục: Đồng ý dữ liệu & Liên kết ngân hàng", systemImage: "building.columns")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .padding(BrandSpacing.sm)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                .fill(BrandColors.successSoft)
+                        )
+                        .foregroundStyle(BrandColors.green)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("kyc-next-bank-link")
+                }
 
                 if appState.isPreview && appState.kycRecord.status != .unverified {
                     FinTrustSecondaryButton("Đặt lại trạng thái Chưa xác minh", systemImage: "arrow.counterclockwise") {

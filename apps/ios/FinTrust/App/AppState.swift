@@ -76,7 +76,21 @@ final class AppState {
     ) {
         self.isPreview = isPreview
         self.api = api
-        self.tokenStore = tokenStore ?? (isPreview ? InMemorySessionStore() : KeychainSessionStore())
+        #if DEBUG
+        let persistPreview = isPreview && ProcessInfo.processInfo.arguments.contains("--preview-persist")
+        self.persistPreviewOnboarding = persistPreview
+        if let tokenStore {
+            self.tokenStore = tokenStore
+        } else if isPreview {
+            self.tokenStore = persistPreview
+                ? KeychainSessionStore(service: "vn.fintrust.demo.ios.preview.auth.v2")
+                : InMemorySessionStore()
+        } else {
+            self.tokenStore = KeychainSessionStore()
+        }
+        #else
+        self.tokenStore = tokenStore ?? KeychainSessionStore()
+        #endif
         let resolvedDemoConfig = demoConfigStatus ?? LocalDemoBorrowerConfig.load(isPreview: isPreview)
         self.demoConfigStatus = resolvedDemoConfig
         if case .loaded(let tiles) = resolvedDemoConfig {
@@ -88,6 +102,18 @@ final class AppState {
         self.packages = isPreview ? PreviewFixtures.publicPackages : []
         self.allApplications = isPreview ? PreviewFixtures.applications : []
     }
+
+    #if DEBUG
+    private let persistPreviewOnboarding: Bool
+    private static let previewOnboardingDefaultsPrefix = "vn.fintrust.demo.ios.preview.p05."
+
+    private struct PreviewOnboardingSnapshot: Codable {
+        let kycRecord: BorrowerKycRecord
+        let consentStatus: ConsentStatus
+        let bankLinkState: BankLinkState
+        let assessment: BorrowerAssessment?
+    }
+    #endif
 
     var selectedTab: RootTab = .account
     var packagesPath = NavigationPath()
@@ -112,11 +138,24 @@ final class AppState {
         tokenStore.load()
     }
 
-    // Full-demo onboarding, profile, KYC, and bank link states (Phases 01-07)
+    // Phase 05 v0.2 Onboarding, Consent, Bank Link & Readiness State
     var profile: BorrowerProfile = BorrowerProfile(fullName: "", email: "", phoneNumber: "", occupationSummary: "")
     var kycRecord: BorrowerKycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
+    var consentStatus: ConsentStatus = .missing
+    var onboardingSyncStatus: OnboardingSyncStatus = .notSynced
+    var onboardingPhase: LoadPhase = .idle
     var bankLinkState: BankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, accounts: [], disconnectReason: nil)
+    private var consentIdempotencyKey: String? = nil
+    private var bankLinkIdempotencyKeys: [String: String] = [:]
     private var creditedApplicationIds: Set<String> = ["APP-DEMO-1001"]
+
+    var onboardingProgressCount: Int {
+        var count = 0
+        if kycRecord.status == .verified { count += 1 }
+        if consentStatus == .active || bankLinkState.consentAccepted { count += 1 }
+        if bankLinkState.status == .linked && bankLinkState.primaryAccount != nil { count += 1 }
+        return count
+    }
 
     // Public packages (Phase 04 catalog v2)
     var packages: [PublicPackage]
@@ -284,6 +323,12 @@ final class AppState {
             currentSession = session
             applyOnboardingFixtures(userId: resolvedUserId, displayName: session.displayName, email: stored.email)
             assessment = PreviewFixtures.assessmentsByUserId[resolvedUserId]
+            #if DEBUG
+            if persistPreviewOnboarding {
+                restorePreviewOnboardingSnapshotIfPresent(for: resolvedUserId)
+            }
+            #endif
+            onboardingPhase = .loaded
             assessmentPhase = .loaded
             sessionRestorePhase = .loaded
             return
@@ -327,6 +372,8 @@ final class AppState {
                 occupationSummary: profile.occupationSummary
             )
             sessionRestorePhase = .loaded
+            await refreshOnboarding()
+            await refreshAssessment()
 
         case .failure(let error):
             if error.code == .unauthenticated || error.code == .forbidden {
@@ -655,12 +702,13 @@ final class AppState {
             if isFreshRegistration {
                 profile = BorrowerProfile(fullName: dto.session.displayName, email: email, phoneNumber: "", occupationSummary: "")
                 kycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
+                consentStatus = .missing
                 bankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, consentId: nil, accounts: [], disconnectReason: nil)
                 assessment = BorrowerAssessment(
                     fhs: nil,
-                    readinessStatus: .insufficientData,
-                    mockInsight: "Tài khoản mới đăng ký. Các bước hồ sơ, CCCD, ngân hàng và FHS sẽ đồng bộ khi mở cổng tiếp theo.",
-                    recordedAt: ISO8601DateFormatter().string(from: Date())
+                    readinessStatus: .pending,
+                    mockInsight: "Tài khoản mới đăng ký. Hoàn tất xác minh CCCD và liên kết ngân hàng để hệ thống đánh giá điểm tổng FHS.",
+                    recordedAt: nil
                 )
             } else {
                 applyOnboardingFixtures(userId: dto.session.userId, displayName: dto.session.displayName, email: email)
@@ -671,6 +719,12 @@ final class AppState {
                     recordedAt: ISO8601DateFormatter().string(from: Date())
                 )
             }
+            #if DEBUG
+            if persistPreviewOnboarding {
+                restorePreviewOnboardingSnapshotIfPresent(for: dto.session.userId)
+            }
+            #endif
+            onboardingPhase = .loaded
             assessmentPhase = .loaded
         } else {
             profile = BorrowerProfile(fullName: dto.session.displayName, email: email, phoneNumber: "", occupationSummary: "")
@@ -766,6 +820,90 @@ final class AppState {
         return .success(local)
     }
 
+    func refreshOnboarding() async {
+        guard let session = currentSession else {
+            onboardingPhase = .idle
+            return
+        }
+        if isPreview {
+            onboardingPhase = .loaded
+            return
+        }
+
+        onboardingPhase = .loading
+        let result: Result<V2OnboardingDTO, FinTrustAppError> = await api.request(
+            "borrower/onboarding",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else { return }
+        switch result {
+        case .success(let dto):
+            applyOnboardingDTO(dto)
+            onboardingPhase = .loaded
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+                onboardingPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
+            } else if error.code == .notFound {
+                onboardingPhase = .failed("API onboarding Phase 05 chưa mở trên máy chủ hiện tại (404). Chờ Backend bàn giao Phase 05 rồi bấm Thử lại.")
+            } else {
+                onboardingPhase = .failed(error.message)
+            }
+        }
+    }
+
+    private func applyOnboardingDTO(_ dto: V2OnboardingDTO, referenceHint: String? = nil) {
+        let note: String? = switch dto.identityStatus {
+        case .verified:
+            "Đã xác minh danh tính mô phỏng thành công."
+        case .retryRequired:
+            "Xác minh mẫu chưa đạt. Vui lòng thử lại với kịch bản đạt (PASS / ID-DEMO-001)."
+        case .unverified:
+            nil
+        }
+        kycRecord = BorrowerKycRecord(
+            status: dto.identityStatus,
+            referenceCode: referenceHint ?? kycRecord.referenceCode ?? (dto.identityStatus == .verified ? "ID-DEMO-001" : nil),
+            verifiedAt: dto.identityStatus == .unverified ? nil : (kycRecord.verifiedAt ?? ISO8601DateFormatter().string(from: Date())),
+            note: note
+        )
+        consentStatus = dto.consentStatus
+        let needsReconsent = (dto.consentStatus == .expired || dto.consentStatus == .revoked)
+        if needsReconsent {
+            consentIdempotencyKey = nil
+        }
+
+        let existingById = Dictionary(uniqueKeysWithValues: bankLinkState.accounts.map { ($0.id, $0) })
+        let mappedAccounts = dto.accounts.map { acc -> DemoBankAccount in
+            let prev = existingById[acc.id]
+            return DemoBankAccount(
+                id: acc.id,
+                bankName: prev?.bankName ?? "Ngân hàng Demo",
+                maskedAccountNumber: acc.accountMask,
+                accountPurpose: acc.label,
+                isIncomePrimarySuggested: acc.primary,
+                isPrimary: acc.primary,
+                demoBalanceVnd: prev?.demoBalanceVnd ?? 0,
+                hasKnownBalance: prev?.hasKnownBalance ?? false,
+                isLinked: acc.linked,
+                status: "ACTIVE"
+            )
+        }
+        let hasLinked = mappedAccounts.contains { $0.isLinked }
+        onboardingSyncStatus = dto.syncStatus ?? (hasLinked ? .synced : .notSynced)
+        let nextStatus: BankLinkStatus = hasLinked ? .linked : .unlinked
+        bankLinkState = BankLinkState(
+            status: nextStatus,
+            consentAccepted: dto.consentStatus == .active,
+            consentedAt: needsReconsent ? nil : bankLinkState.consentedAt,
+            consentId: needsReconsent ? nil : bankLinkState.consentId,
+            accounts: mappedAccounts,
+            disconnectReason: needsReconsent
+                ? "Đồng ý chia sẻ dữ liệu đã \(dto.consentStatus == .expired ? "hết hạn" : "bị thu hồi"). Vui lòng xác nhận đồng ý lại để tiếp tục."
+                : (nextStatus == .linked ? nil : bankLinkState.disconnectReason)
+        )
+    }
+
     func submitDemoKyc(referenceCode: String, simulateFailure: Bool = false) async -> Result<BorrowerKycRecord, FinTrustAppError> {
         let trimmed = referenceCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !trimmed.isEmpty else {
@@ -775,33 +913,30 @@ final class AppState {
             ))
         }
 
+        let isRetryScenario = simulateFailure || trimmed.contains("RETRY") || trimmed.contains("FAIL")
+
         if !isPreview {
             guard let session = currentSession else {
                 return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
             }
-            let apiRef = simulateFailure ? "ID-DEMO-RETRY" : trimmed
-            let result: Result<IdentityVerificationDTO, FinTrustAppError> = await api.request(
+            let scenario = isRetryScenario ? "RETRY" : "PASS"
+            let result: Result<V2OnboardingDTO, FinTrustAppError> = await api.request(
                 "borrower/identity/verify",
                 method: "POST",
                 token: session.token,
-                body: ["reference": apiRef]
+                body: ["scenario": scenario]
             )
             switch result {
             case .success(let dto):
-                let note = dto.status == .verified
-                    ? "Đã xác minh danh tính mô phỏng thành công."
-                    : "Xác minh mẫu chưa đạt (mã \(dto.reference ?? apiRef)). Vui lòng thử lại với mã hợp lệ ID-DEMO-001."
-                let record = BorrowerKycRecord(
-                    status: dto.status,
-                    referenceCode: dto.reference,
-                    verifiedAt: dto.verifiedAt,
-                    note: note
-                )
-                kycRecord = record
-                if dto.status == .verified {
-                    return .success(record)
+                applyOnboardingDTO(dto, referenceHint: isRetryScenario ? "ID-DEMO-RETRY" : trimmed)
+                onboardingPhase = .loaded
+                if dto.identityStatus == .verified {
+                    return .success(kycRecord)
                 }
-                return .failure(FinTrustAppError(code: .validation, message: note))
+                return .failure(FinTrustAppError(
+                    code: .validation,
+                    message: kycRecord.note ?? "Xác minh mẫu chưa đạt. Vui lòng thử lại."
+                ))
             case .failure(let error):
                 if error.code == .unauthenticated || error.code == .forbidden {
                     await handleExpiredOrInvalidSession()
@@ -811,7 +946,7 @@ final class AppState {
         }
 
         let now = ISO8601DateFormatter().string(from: Date())
-        if simulateFailure || trimmed.contains("RETRY") || trimmed.contains("FAIL") {
+        if isRetryScenario {
             let record = BorrowerKycRecord(
                 status: .retryRequired,
                 referenceCode: trimmed,
@@ -819,6 +954,7 @@ final class AppState {
                 note: "Xác minh mẫu chưa đạt (mã \(trimmed)). Vui lòng thử lại với mã hợp lệ như ID-DEMO-001."
             )
             kycRecord = record
+            persistPreviewOnboardingIfEnabled()
             return .failure(FinTrustAppError(code: .validation, message: record.note ?? "Xác minh cần thử lại."))
         }
 
@@ -829,12 +965,14 @@ final class AppState {
             note: "Đã xác minh danh tính mô phỏng thành công."
         )
         kycRecord = record
+        persistPreviewOnboardingIfEnabled()
         return .success(record)
     }
 
     func resetKycToUnverified() {
         guard isPreview else { return }
         kycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
+        persistPreviewOnboardingIfEnabled()
     }
 
     func linkDemoBankAccounts(
@@ -861,30 +999,47 @@ final class AppState {
                 return .failure(FinTrustAppError(code: .networkUnavailable, message: message))
             }
 
-            let consentResult: Result<BankDataConsentDTO, FinTrustAppError> = await api.request(
-                "borrower/bank-consents",
-                method: "POST",
-                token: session.token,
-                body: [
-                    "purpose": "LOAN_APPLICATION_ASSESSMENT",
-                    "scope": ["ACCOUNT_BALANCE", "TRANSACTION_HISTORY"],
-                    "version": "demo-v1",
-                    "accepted": true
-                ]
-            )
-            let consent: BankDataConsentDTO
-            switch consentResult {
-            case .success(let createdConsent):
-                consent = createdConsent
-            case .failure(let error):
-                if error.code == .unauthenticated || error.code == .forbidden {
-                    await handleExpiredOrInvalidSession()
+            // 1. Record consent BEFORE syncing/linking bank account (idempotent; new key if expired/revoked)
+            let resolvedConsentId: String
+            if let existingConsentId = bankLinkState.consentId, consentStatus == .active {
+                resolvedConsentId = existingConsentId
+            } else {
+                if consentStatus == .expired || consentStatus == .revoked {
+                    consentIdempotencyKey = nil
                 }
-                return .failure(error)
+                let consentKey = consentIdempotencyKey ?? "consent-\(session.userId)-\(UUID().uuidString.prefix(12).lowercased())"
+                consentIdempotencyKey = consentKey
+                let consentResult: Result<V2ConsentCreatedDTO, FinTrustAppError> = await api.request(
+                    "borrower/consents",
+                    method: "POST",
+                    token: session.token,
+                    headers: ["Idempotency-Key": consentKey],
+                    body: [
+                        "purpose": "BANK_READ",
+                        "recipientOrganizationId": NSNull(),
+                        "policyVersion": "DEMO-1",
+                        "scopes": ["balances", "transactions"]
+                    ]
+                )
+                switch consentResult {
+                case .success(let createdConsent):
+                    resolvedConsentId = createdConsent.id
+                    consentStatus = .active
+                    bankLinkState.consentAccepted = true
+                    bankLinkState.consentId = createdConsent.id
+                    bankLinkState.consentedAt = ISO8601DateFormatter().string(from: Date())
+                    bankLinkState.disconnectReason = nil
+                case .failure(let error):
+                    if error.code == .unauthenticated || error.code == .forbidden {
+                        await handleExpiredOrInvalidSession()
+                    }
+                    return .failure(error)
+                }
             }
 
+            // 2. Ensure owned mock bank accounts are loaded from /borrower/onboarding
             if bankLinkState.accounts.isEmpty {
-                await fetchLiveBankAccounts(token: session.token)
+                await refreshOnboarding()
             }
             guard let chosenAccount = bankLinkState.accounts.first(where: { $0.id == targetAccountId })
                     ?? bankLinkState.accounts.first(where: { $0.status == "ACTIVE" && $0.isPrimary })
@@ -895,25 +1050,37 @@ final class AppState {
                 ))
             }
 
-            let linkResult: Result<BankAccountLinkResultDTO, FinTrustAppError> = await api.request(
-                "borrower/bank-accounts/link",
+            // 3. Link owned account with stable Idempotency-Key so retries never duplicate
+            let linkKey = bankLinkIdempotencyKeys[chosenAccount.id]
+                ?? "link-\(session.userId)-\(chosenAccount.id)-\(UUID().uuidString.prefix(8).lowercased())"
+            bankLinkIdempotencyKeys[chosenAccount.id] = linkKey
+            let encodedAccountId = chosenAccount.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? chosenAccount.id
+            let linkResult: Result<V2OnboardingDTO, FinTrustAppError> = await api.request(
+                "borrower/bank-accounts/\(encodedAccountId)/link",
                 method: "POST",
                 token: session.token,
+                headers: ["Idempotency-Key": linkKey],
                 body: [
-                    "accountId": chosenAccount.id,
-                    "consentId": consent.id
+                    "consentId": resolvedConsentId,
+                    "primary": true
                 ]
             )
             switch linkResult {
-            case .success:
-                bankLinkState.consentAccepted = true
-                bankLinkState.consentedAt = consent.acceptedAt ?? consent.recordedAt
-                bankLinkState.consentId = consent.id
+            case .success(let dto):
+                applyOnboardingDTO(dto)
                 bankLinkState.disconnectReason = nil
-                await fetchLiveBankAccounts(token: session.token)
+                onboardingPhase = .loaded
                 await refreshAssessment()
                 return .success(bankLinkState)
             case .failure(let error):
+                if error.code == .preconditionFailed {
+                    // Consent may have expired/been revoked; force user to re-consent with a fresh Idempotency-Key
+                    bankLinkState.consentId = nil
+                    bankLinkState.consentAccepted = false
+                    consentIdempotencyKey = nil
+                    bankLinkIdempotencyKeys.removeValue(forKey: chosenAccount.id)
+                    await refreshOnboarding()
+                }
                 bankLinkState.disconnectReason = error.message
                 if error.code == .unauthenticated || error.code == .forbidden {
                     await handleExpiredOrInvalidSession()
@@ -932,31 +1099,33 @@ final class AppState {
                 accounts: bankLinkState.accounts,
                 disconnectReason: message
             )
+            persistPreviewOnboardingIfEnabled()
             return .failure(FinTrustAppError(code: .networkUnavailable, message: message))
         }
 
         let now = ISO8601DateFormatter().string(from: Date())
         let accountsList = bankLinkState.accounts.isEmpty ? PreviewFixtures.defaultDemoBankAccounts() : bankLinkState.accounts
+        consentStatus = .active
         bankLinkState = BankLinkState(
             status: .linked,
             consentAccepted: true,
             consentedAt: now,
-            consentId: "preview-consent",
+            consentId: bankLinkState.consentId ?? "preview-consent",
             accounts: accountsList,
             disconnectReason: nil
         )
 
-        // Note: linking demo bank data provides overall score readiness in preview if account has no score yet
-        if isPreview, assessment?.fhs == nil {
-            assessment = BorrowerAssessment(
-                fhs: 82,
-                readinessStatus: .ready,
-                mockInsight: "Dữ liệu giao dịch mô phỏng đã sẵn sàng để tính điểm tổng FHS (82/100).",
+        if let session = currentSession, assessment == nil || assessment?.readinessStatus == .pending {
+            assessment = PreviewFixtures.assessmentsByUserId[session.userId] ?? BorrowerAssessment(
+                fhs: nil,
+                readinessStatus: .pending,
+                mockInsight: "Đã liên kết tài khoản ngân hàng mô phỏng. Điểm tổng FHS đang chờ hệ thống đánh giá theo bảng quy đổi đã duyệt.",
                 recordedAt: now
             )
             assessmentPhase = .loaded
         }
 
+        persistPreviewOnboardingIfEnabled()
         return .success(bankLinkState)
     }
 
@@ -971,6 +1140,7 @@ final class AppState {
             copy.isPrimary = (account.id == id)
             return copy
         }
+        persistPreviewOnboardingIfEnabled()
     }
 
     func disconnectDemoBank() async {
@@ -985,7 +1155,7 @@ final class AppState {
             )
             switch result {
             case .success:
-                await fetchLiveBankAccounts(token: session.token)
+                await refreshOnboarding()
                 bankLinkState.disconnectReason = "Bạn đã hủy liên kết tài khoản ngân hàng demo. Hãy liên kết lại trước khi nộp hồ sơ."
             case .failure(let error):
                 bankLinkState.disconnectReason = error.message
@@ -994,14 +1164,14 @@ final class AppState {
         }
         bankLinkState.status = .disconnected
         bankLinkState.disconnectReason = "Kết nối ngân hàng demo đã ngắt. Hãy liên kết lại trước khi nộp hồ sơ."
+        persistPreviewOnboardingIfEnabled()
     }
 
     func hydrateBorrowerSessionData(emailHint: String?) async {
         guard !isPreview, let session = currentSession else { return }
         let token = session.token
         await fetchLiveProfile(token: token, fallbackEmail: emailHint ?? profile.email, fallbackName: session.displayName)
-        await fetchLiveIdentity(token: token)
-        await fetchLiveBankAccounts(token: token)
+        await refreshOnboarding()
         await refreshAssessment()
         await refreshApplications()
         await refreshNotifications()
@@ -1118,7 +1288,38 @@ final class AppState {
         profile = PreviewFixtures.initialProfile(for: userId, displayName: displayName, email: email)
         kycRecord = PreviewFixtures.initialKyc(for: userId)
         bankLinkState = PreviewFixtures.initialBankLink(for: userId)
+        consentStatus = bankLinkState.consentAccepted ? .active : .missing
     }
+
+    private func persistPreviewOnboardingIfEnabled() {
+        #if DEBUG
+        guard isPreview, persistPreviewOnboarding, let userId = currentSession?.userId else { return }
+        let snapshot = PreviewOnboardingSnapshot(
+            kycRecord: kycRecord,
+            consentStatus: consentStatus,
+            bankLinkState: bankLinkState,
+            assessment: assessment
+        )
+        if let data = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(data, forKey: Self.previewOnboardingDefaultsPrefix + userId)
+        }
+        #endif
+    }
+
+    #if DEBUG
+    private func restorePreviewOnboardingSnapshotIfPresent(for userId: String) {
+        guard let data = UserDefaults.standard.data(forKey: Self.previewOnboardingDefaultsPrefix + userId),
+              let snapshot = try? JSONDecoder().decode(PreviewOnboardingSnapshot.self, from: data) else {
+            return
+        }
+        kycRecord = snapshot.kycRecord
+        consentStatus = snapshot.consentStatus
+        bankLinkState = snapshot.bankLinkState
+        if let savedAssessment = snapshot.assessment {
+            assessment = savedAssessment
+        }
+    }
+    #endif
 
     func signOut(preserveNotice: Bool = false) async {
         let tokenToRevoke = currentSession?.token ?? tokenStore.load()?.token
@@ -1168,6 +1369,11 @@ final class AppState {
         lastSubmissionError = nil
         profile = BorrowerProfile(fullName: "", email: "", phoneNumber: "", occupationSummary: "")
         kycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
+        consentStatus = .missing
+        onboardingSyncStatus = .notSynced
+        onboardingPhase = .idle
+        consentIdempotencyKey = nil
+        bankLinkIdempotencyKeys = [:]
         bankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, consentId: nil, accounts: [], disconnectReason: nil)
         sessionRestorePhase = .loaded
     }
@@ -1391,8 +1597,10 @@ final class AppState {
                     let insight: String
                     if let fhs = dto.fhs {
                         insight = "Điểm tổng FHS mô phỏng \(fhs)/100 (\(dto.readinessStatus.labelVi)). Chỉ hiển thị điểm tổng cho người vay."
+                    } else if dto.readinessStatus == .pending {
+                        insight = "Hệ thống đang chờ tính điểm tổng FHS (PENDING). Ứng dụng không tự tính điểm cục bộ."
                     } else {
-                        insight = "Chưa có điểm tổng FHS (\(dto.readinessStatus.labelVi)). Hãy liên kết tài khoản nhận thu nhập chính để có dữ liệu đầy đủ hơn."
+                        insight = "Chưa đủ dữ liệu để tính điểm tổng FHS (\(dto.readinessStatus.labelVi)). Hãy hoàn tất xác minh CCCD và liên kết tài khoản nhận thu nhập chính."
                     }
                     assessment = BorrowerAssessment(
                         fhs: dto.fhs,

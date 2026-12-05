@@ -54,12 +54,14 @@ struct DemoAPI: Sendable {
         _ path: String,
         method: String = "GET",
         token: String? = nil,
+        headers: [String: String] = [:],
         body: [String: Any]? = nil
     ) async -> Result<Value, FinTrustAppError> {
         let result: Result<Value?, FinTrustAppError> = await requestOptional(
             path,
             method: method,
             token: token,
+            headers: headers,
             body: body
         )
         switch result {
@@ -83,6 +85,7 @@ struct DemoAPI: Sendable {
         _ path: String,
         method: String = "GET",
         token: String? = nil,
+        headers: [String: String] = [:],
         body: [String: Any]? = nil
     ) async -> Result<Value?, FinTrustAppError> {
         guard let url = URL(string: path, relativeTo: baseURL) else {
@@ -93,6 +96,9 @@ struct DemoAPI: Sendable {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        for (headerKey, headerValue) in headers {
+            request.setValue(headerValue, forHTTPHeaderField: headerKey)
+        }
 
         var capturedStatusCode: Int?
         do {

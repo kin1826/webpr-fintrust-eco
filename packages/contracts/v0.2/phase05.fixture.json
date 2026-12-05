@@ -1,0 +1,120 @@
+{
+  "contractVersion": "fintrust-v0.2-phase05.1",
+  "initial": {
+    "ok": true,
+    "data": {
+      "identityStatus": "UNVERIFIED",
+      "consentStatus": "MISSING",
+      "syncStatus": "NOT_SYNCED",
+      "accounts": []
+    }
+  },
+  "identityRetryRequest": {
+    "scenario": "RETRY"
+  },
+  "identityRetry": {
+    "ok": true,
+    "data": {
+      "identityStatus": "RETRY_REQUIRED",
+      "consentStatus": "MISSING",
+      "syncStatus": "NOT_SYNCED",
+      "accounts": []
+    }
+  },
+  "identityPassRequest": {
+    "scenario": "PASS"
+  },
+  "identityPass": {
+    "ok": true,
+    "data": {
+      "identityStatus": "VERIFIED",
+      "consentStatus": "MISSING",
+      "syncStatus": "NOT_SYNCED",
+      "accounts": [
+        {
+          "id": "08000000-0000-4000-8000-000000000001",
+          "label": "Tài khoản ngân hàng mô phỏng •••• 0001",
+          "accountMask": "****0001",
+          "linked": false,
+          "primary": false
+        }
+      ]
+    }
+  },
+  "consentRequest": {
+    "purpose": "BANK_READ",
+    "recipientOrganizationId": null,
+    "policyVersion": "DEMO-1",
+    "scopes": [
+      "balances",
+      "transactions"
+    ]
+  },
+  "grantedConsent": {
+    "ok": true,
+    "data": {
+      "id": "09000000-0000-4000-8000-000000000001",
+      "expiresAt": "2027-01-04T05:00:00Z"
+    }
+  },
+  "consentActive": {
+    "ok": true,
+    "data": {
+      "identityStatus": "VERIFIED",
+      "consentStatus": "ACTIVE",
+      "syncStatus": "NOT_SYNCED",
+      "accounts": [
+        {
+          "id": "08000000-0000-4000-8000-000000000001",
+          "label": "Tài khoản ngân hàng mô phỏng •••• 0001",
+          "accountMask": "****0001",
+          "linked": false,
+          "primary": false
+        }
+      ]
+    }
+  },
+  "linkRequest": {
+    "consentId": "09000000-0000-4000-8000-000000000001",
+    "primary": true
+  },
+  "linkedAndSynced": {
+    "ok": true,
+    "data": {
+      "identityStatus": "VERIFIED",
+      "consentStatus": "ACTIVE",
+      "syncStatus": "SYNCED",
+      "accounts": [
+        {
+          "id": "08000000-0000-4000-8000-000000000001",
+          "label": "Tài khoản ngân hàng mô phỏng •••• 0001",
+          "accountMask": "****0001",
+          "linked": true,
+          "primary": true
+        }
+      ]
+    }
+  },
+  "scoreUnavailable": {
+    "ok": true,
+    "data": {
+      "score": null,
+      "readiness": "INSUFFICIENT_DATA",
+      "assessedAt": null
+    }
+  },
+  "consentRequired": {
+    "ok": false,
+    "error": {
+      "code": "PRECONDITION_FAILED",
+      "message": "Cần consent ngân hàng còn hiệu lực."
+    }
+  },
+  "foreignResource": {
+    "ok": false,
+    "error": {
+      "code": "NOT_FOUND",
+      "message": "Không tìm thấy tài nguyên."
+    }
+  }
+}

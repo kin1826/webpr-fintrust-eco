@@ -19,7 +19,9 @@ struct BankLinkView: View {
 
                 statusHeaderCard
 
-                if appState.bankLinkState.status == .linked {
+                if appState.bankLinkState.status == .linked
+                    && appState.consentStatus != .expired
+                    && appState.consentStatus != .revoked {
                     linkedAccountsSection
                 } else {
                     consentAndLinkSection
@@ -31,9 +33,20 @@ struct BankLinkView: View {
         .navigationTitle("Liên kết ngân hàng")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            consentChecked = appState.bankLinkState.consentAccepted
+            let needsReconsent = (appState.consentStatus == .expired || appState.consentStatus == .revoked)
+            consentChecked = !needsReconsent && (appState.bankLinkState.consentAccepted || appState.consentStatus == .active)
             if selectedAccountId == nil {
                 selectedAccountId = appState.bankLinkState.accounts.first(where: { $0.status == "ACTIVE" })?.id
+            }
+        }
+        .onChange(of: appState.consentStatus) { _, newStatus in
+            if newStatus == .expired || newStatus == .revoked {
+                consentChecked = false
+            }
+        }
+        .task {
+            if !appState.isPreview {
+                await appState.refreshOnboarding()
             }
         }
     }
@@ -54,6 +67,9 @@ struct BankLinkView: View {
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.danger)
                 }
+
+                KeyValueRow("Trạng thái đồng ý dữ liệu", value: appState.consentStatus.labelVi)
+                KeyValueRow("Trạng thái đồng bộ", value: appState.onboardingSyncStatus.labelVi)
 
                 if let consentedAt = appState.bankLinkState.consentedAt {
                     KeyValueRow("Thời điểm đồng ý", value: FinTrustFormatters.dateTime(consentedAt))
@@ -141,6 +157,11 @@ struct BankLinkView: View {
             ForEach(appState.bankLinkState.accounts) { account in
                 bankAccountCard(account)
             }
+
+            FinTrustPrimaryButton("Xem sức khỏe tài chính FHS", systemImage: "heart.text.square") {
+                appState.selectedTab = .fhs
+            }
+            .accessibilityIdentifier("bank-link-open-fhs")
 
             FinTrustSecondaryButton("Ngắt kết nối ngân hàng demo (Kiểm trạng thái lỗi)", systemImage: "wifi.slash") {
                 Task {

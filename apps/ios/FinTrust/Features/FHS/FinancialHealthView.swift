@@ -208,22 +208,28 @@ struct FinancialHealthView: View {
     }
 
     private func missingAssessmentView(assessment: BorrowerAssessment?) -> some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+        let isPending = assessment?.readinessStatus == .pending
+        return VStack(alignment: .leading, spacing: BrandSpacing.md) {
             FinTrustCard {
                 VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                     HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                        Image(systemName: "questionmark.circle.fill")
+                        Image(systemName: isPending ? "clock.badge.checkmark" : "questionmark.circle.fill")
                             .font(.title2)
-                            .foregroundStyle(BrandColors.warning)
+                            .foregroundStyle(isPending ? BrandColors.info : BrandColors.warning)
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Thiếu thông tin điểm FHS")
+                            Text(isPending ? "Đang chờ tính điểm FHS" : "Thiếu thông tin điểm FHS")
                                 .font(.headline)
                                 .foregroundStyle(BrandColors.navy)
-                            Text(assessment?.mockInsight ?? "Tài khoản mẫu này chưa có điểm đánh giá sức khỏe tài chính.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                            Text(
+                                assessment?.mockInsight
+                                    ?? (isPending
+                                        ? "Hệ thống đang chờ tính điểm tổng FHS theo bảng quy đổi đã duyệt. Ứng dụng không tự tính điểm cục bộ."
+                                        : "Tài khoản mẫu này chưa có điểm đánh giá sức khỏe tài chính.")
+                            )
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                         }
 
                         Spacer(minLength: 0)
@@ -231,7 +237,7 @@ struct FinancialHealthView: View {
 
                     Divider()
 
-                    KeyValueRow("Điểm FHS", value: "Chưa có dữ liệu")
+                    KeyValueRow("Điểm FHS", value: isPending ? "Chờ API trả kết quả" : "Chưa có dữ liệu")
                     if let readiness = assessment?.readinessStatus {
                         KeyValueRow("Mức sẵn sàng dữ liệu", value: readiness.labelVi)
                     }

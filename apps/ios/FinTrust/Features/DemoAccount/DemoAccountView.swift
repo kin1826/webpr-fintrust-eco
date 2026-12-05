@@ -263,11 +263,28 @@ struct DemoAccountView: View {
                         .foregroundStyle(BrandColors.navy)
                     Spacer()
                     StatusBadge(
-                        label: appState.isEligibleToSubmit ? "Đủ điều kiện nộp" : "Cần hoàn thiện",
+                        label: appState.isEligibleToSubmit
+                            ? "Hoàn tất (\(appState.onboardingProgressCount)/3)"
+                            : "Tiến độ \(appState.onboardingProgressCount)/3",
                         systemImage: appState.isEligibleToSubmit ? "checkmark.seal.fill" : "exclamationmark.circle",
                         foreground: appState.isEligibleToSubmit ? BrandColors.success : BrandColors.warning,
                         background: appState.isEligibleToSubmit ? BrandColors.successSoft : BrandColors.warningSoft
                     )
+                }
+
+                if case .loading = appState.onboardingPhase {
+                    ProgressView("Đang đồng bộ tiến độ onboarding...")
+                        .font(.caption)
+                } else if case .failed(let message) = appState.onboardingPhase {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        Label(message, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(BrandColors.warning)
+                        Button("Thử đồng bộ lại") {
+                            Task { await appState.refreshOnboarding() }
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
                 }
 
                 Divider()
