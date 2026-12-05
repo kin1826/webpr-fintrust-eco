@@ -1,0 +1,990 @@
+import type { V2Result } from '../types/v2Auth';
+import type {
+  V2AcceptInvitationInput,
+  V2InvitationCreated,
+  V2InviteMemberInput,
+  V2ManagedPackageVersion,
+  V2MemberPatchInput,
+  V2Membership,
+  V2OrganizationDetail,
+  V2OrganizationReviewAction,
+  V2PackageVersionInput,
+  V2PackageVersionStatus,
+  V2PublicCatalogQuery,
+  V2PublicPackage,
+} from '../types/v2Phase04';
+import { normalizeVietnamese } from '../utils/format';
+import { v2AuthFixture } from './v2AuthFixture';
+import { normalizeGmail, validateV2Credentials } from './v2AuthValidation';
+
+const FIXTURE_P04_STORAGE_KEY = 'fintrust.v2.fixture.phase04.v1';
+const FIXTURE_USERS_STORAGE_KEY = 'fintrust.v2.fixture.users.v1';
+
+interface StoredInvitation {
+  id: string;
+  organizationId: string;
+  email: string;
+  role: 'LENDER_MANAGER' | 'LENDER_STAFF';
+  invitationToken: string;
+  expiresAt: string;
+  consumedAt: string | null;
+}
+
+interface StoredPackageVersion extends V2PackageVersionInput {
+  packageVersionId: string;
+  resolvedPackageId: string;
+  organizationId: string;
+  versionNumber: number;
+  status: V2PackageVersionStatus;
+  publishedAt: string | null;
+}
+
+interface Phase04FixtureState {
+  organizations: V2OrganizationDetail[];
+  members: V2Membership[];
+  invitations: StoredInvitation[];
+  packageVersions: StoredPackageVersion[];
+  idempotency: Record<string, unknown>;
+}
+
+function defaultState(): Phase04FixtureState {
+  return {
+    organizations: [
+      {
+        id: '08ee7e70-941f-55d6-89c9-1f0ae7eb62f6',
+        name: 'Hải Đăng Demo',
+        status: 'ACTIVE',
+      },
+      {
+        id: '9c0c6aeb-23ce-5189-8530-f87d1ea6485f',
+        name: 'Mộc Ánh Demo',
+        status: 'ACTIVE',
+      },
+      {
+        id: '722578bd-5203-5279-9b21-726dec7400d8',
+        name: 'Vườn Sáng Demo',
+        status: 'DRAFT',
+      },
+      {
+        id: '00925313-11d1-51c6-8223-e03f18289685',
+        name: 'Bến Mây Demo',
+        status: 'PENDING_VERIFICATION',
+        submissionSummary: 'Hồ sơ xác minh tổ chức Bến Mây Demo chờ duyệt.',
+      },
+      {
+        id: '36f2b801-29c0-52a4-924d-9a0206d21f92',
+        name: 'Đồi Gió Demo',
+        status: 'SUSPENDED',
+      },
+    ],
+    members: [
+      {
+        id: '5a3ee0d2-2e36-540f-8c83-89460c7f60fa',
+        organizationId: '08ee7e70-941f-55d6-89c9-1f0ae7eb62f6',
+        userId: '78286032-a7a6-50a7-89e7-641596aa095d',
+        role: 'LENDER_OWNER',
+        status: 'ACTIVE',
+        displayName: 'Hải Đăng Demo Owner',
+        email: 'user-hd-owner+demo@gmail.com',
+      },
+      {
+        id: 'bcd1cdfe-5f2e-519f-880c-9bef5130060e',
+        organizationId: '08ee7e70-941f-55d6-89c9-1f0ae7eb62f6',
+        userId: '5d4d9410-305e-5dcb-90ca-277e7f6f5a7b',
+        role: 'LENDER_MANAGER',
+        status: 'ACTIVE',
+        displayName: 'Hải Đăng Demo Manager',
+        email: 'user-hd-manager+demo@gmail.com',
+      },
+      {
+        id: '30207c86-9e6c-53b4-a8e5-134209517589',
+        organizationId: '08ee7e70-941f-55d6-89c9-1f0ae7eb62f6',
+        userId: 'ea8afba7-d672-58ff-b84a-f29cb96f3c51',
+        role: 'LENDER_STAFF',
+        status: 'ACTIVE',
+        displayName: 'Hải Đăng Demo Staff',
+        email: 'user-hd-staff+demo@gmail.com',
+      },
+      {
+        id: '72ca61ed-7a11-56bf-9330-0521f4321988',
+        organizationId: '9c0c6aeb-23ce-5189-8530-f87d1ea6485f',
+        userId: '58fffec9-f288-590d-ac06-512b4ae8caba',
+        role: 'LENDER_OWNER',
+        status: 'ACTIVE',
+        displayName: 'Mộc Ánh Demo Owner',
+        email: 'user-ma-owner+demo@gmail.com',
+      },
+      {
+        id: '7612cb85-0dc2-516c-9c33-256beca1f879',
+        organizationId: '722578bd-5203-5279-9b21-726dec7400d8',
+        userId: '58b80eed-9a19-5a31-9267-573d452e5f93',
+        role: 'LENDER_OWNER',
+        status: 'ACTIVE',
+        displayName: 'Vườn Sáng Demo Owner',
+        email: 'user-vs-owner+demo@gmail.com',
+      },
+      {
+        id: 'ab4db796-a914-51a2-8deb-b5490aca18eb',
+        organizationId: '00925313-11d1-51c6-8223-e03f18289685',
+        userId: 'cedf8bfa-4ff2-5402-bd40-73be2b5518cc',
+        role: 'LENDER_OWNER',
+        status: 'ACTIVE',
+        displayName: 'Bến Mây Demo Owner',
+        email: 'user-bm-owner+demo@gmail.com',
+      },
+    ],
+    invitations: [],
+    packageVersions: [
+      {
+        packageVersionId: '8ff64106-220d-5552-a3fe-007319c0edda',
+        resolvedPackageId: '338324da-1140-5df7-90bb-cd6813217676',
+        packageId: '338324da-1140-5df7-90bb-cd6813217676',
+        organizationId: '08ee7e70-941f-55d6-89c9-1f0ae7eb62f6',
+        name: 'Gói vay Hải Đăng Tiêu Dùng',
+        minAmountVnd: 10_000_000,
+        maxAmountVnd: 100_000_000,
+        minTermMonths: 6,
+        maxTermMonths: 24,
+        annualInterestPct: 12,
+        repaymentMethod: 'EQUAL_PRINCIPAL',
+        versionNumber: 1,
+        status: 'PUBLISHED',
+        publishedAt: '2026-12-04T09:00:00Z',
+      },
+      {
+        packageVersionId: '2463f3b9-cdc9-58a3-96cb-af1a3f8ad4cc',
+        resolvedPackageId: '0bc3a5d1-f9f9-5abf-add7-0880ed97bc25',
+        packageId: '0bc3a5d1-f9f9-5abf-add7-0880ed97bc25',
+        organizationId: '9c0c6aeb-23ce-5189-8530-f87d1ea6485f',
+        name: 'Gói vay Mộc Ánh Linh Hoạt',
+        minAmountVnd: 15_000_000,
+        maxAmountVnd: 120_000_000,
+        minTermMonths: 6,
+        maxTermMonths: 36,
+        annualInterestPct: 13.5,
+        repaymentMethod: 'AMORTIZED_FIXED',
+        versionNumber: 1,
+        status: 'PUBLISHED',
+        publishedAt: '2026-12-04T09:00:00Z',
+      },
+      {
+        packageVersionId: '02bf3723-a1fb-5d63-a941-f60bf8943fa3',
+        resolvedPackageId: '1a12f288-2f20-5abc-a1b7-21481fedcbe4',
+        packageId: '1a12f288-2f20-5abc-a1b7-21481fedcbe4',
+        organizationId: '36f2b801-29c0-52a4-924d-9a0206d21f92',
+        name: 'Gói nháp Đồi Gió (không công khai)',
+        minAmountVnd: 10_000_000,
+        maxAmountVnd: 80_000_000,
+        minTermMonths: 6,
+        maxTermMonths: 24,
+        annualInterestPct: 11,
+        repaymentMethod: 'EQUAL_PRINCIPAL',
+        versionNumber: 1,
+        status: 'DRAFT',
+        publishedAt: null,
+      },
+    ],
+    idempotency: {},
+  };
+}
+
+function ss(): Storage | null {
+  try {
+    return typeof globalThis.sessionStorage !== 'undefined'
+      ? globalThis.sessionStorage
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadState(): Phase04FixtureState {
+  const storage = ss();
+  if (!storage) return defaultState();
+  const raw = storage.getItem(FIXTURE_P04_STORAGE_KEY);
+  if (!raw) {
+    const initial = defaultState();
+    storage.setItem(FIXTURE_P04_STORAGE_KEY, JSON.stringify(initial));
+    return initial;
+  }
+  try {
+    return JSON.parse(raw) as Phase04FixtureState;
+  } catch {
+    return defaultState();
+  }
+}
+
+function saveState(state: Phase04FixtureState): void {
+  const storage = ss();
+  if (!storage) return;
+  try {
+    storage.setItem(FIXTURE_P04_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function makeId(prefix: string): string {
+  const rand =
+    globalThis.crypto?.randomUUID?.().slice(0, 8) ??
+    Math.random().toString(16).slice(2, 10);
+  return `${prefix}-${rand}`;
+}
+
+async function digestSecret(value: string): Promise<string> {
+  try {
+    if (globalThis.crypto?.subtle) {
+      const encoded = new TextEncoder().encode(`fintrust-v2-fixture:${value}`);
+      const buf = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fall back below
+  }
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i += 1) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv-${(h >>> 0).toString(16)}-${value.length}`;
+}
+
+async function requireActiveSession() {
+  const sessRes = await v2AuthFixture.getSession();
+  if (!sessRes.ok) return sessRes;
+  if (!sessRes.data) {
+    return {
+      ok: false as const,
+      error: { code: 'UNAUTHENTICATED' as const, message: 'Thiếu phiên đăng nhập.' },
+    };
+  }
+  const state = loadState();
+  // Ensure revoked fixture members are blocked immediately
+  if (sessRes.data.organizationId) {
+    const member = state.members.find(
+      (m) =>
+        m.userId === sessRes.data!.userId &&
+        m.organizationId === sessRes.data!.organizationId,
+    );
+    if (member && member.status !== 'ACTIVE') {
+      return {
+        ok: false as const,
+        error: {
+          code: 'FORBIDDEN' as const,
+          message: 'Tài khoản thành viên đã bị thu hồi quyền truy cập.',
+        },
+      };
+    }
+  }
+  return { ok: true as const, data: sessRes.data };
+}
+
+export function filterAndSortPublicPackages(
+  items: V2PublicPackage[],
+  query?: V2PublicCatalogQuery,
+): V2PublicPackage[] {
+  let list = [...items];
+  if (query?.q?.trim()) {
+    const needle = normalizeVietnamese(query.q);
+    list = list.filter(
+      (pkg) =>
+        normalizeVietnamese(pkg.name).includes(needle) ||
+        normalizeVietnamese(pkg.organizationName ?? '').includes(needle) ||
+        normalizeVietnamese(pkg.id).includes(needle),
+    );
+  }
+  if (query?.amountVnd && query.amountVnd > 0) {
+    list = list.filter(
+      (pkg) =>
+        query.amountVnd! >= pkg.minAmountVnd &&
+        query.amountVnd! <= pkg.maxAmountVnd,
+    );
+  }
+  if (query?.termMonths && query.termMonths > 0) {
+    list = list.filter(
+      (pkg) =>
+        query.termMonths! >= pkg.minTermMonths &&
+        query.termMonths! <= pkg.maxTermMonths,
+    );
+  }
+  if (
+    query?.maxAnnualInterestPct !== undefined &&
+    query.maxAnnualInterestPct >= 0
+  ) {
+    list = list.filter(
+      (pkg) => pkg.annualInterestPct <= query.maxAnnualInterestPct!,
+    );
+  }
+  if (query?.repaymentMethod) {
+    list = list.filter((pkg) => pkg.repaymentMethod === query.repaymentMethod);
+  }
+  if (query?.organizationId) {
+    list = list.filter((pkg) => pkg.organizationId === query.organizationId);
+  }
+
+  switch (query?.sort) {
+    case 'AMOUNT_DESC':
+      list.sort((a, b) => b.maxAmountVnd - a.maxAmountVnd);
+      break;
+    case 'NAME_ASC':
+      list.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+      break;
+    case 'RATE_ASC':
+    default:
+      list.sort((a, b) => a.annualInterestPct - b.annualInterestPct);
+      break;
+  }
+  return list;
+}
+
+function toPublicPackage(
+  v: StoredPackageVersion,
+  orgs: V2OrganizationDetail[],
+): V2PublicPackage {
+  const org = orgs.find((o) => o.id === v.organizationId);
+  return {
+    id: v.resolvedPackageId,
+    organizationId: v.organizationId,
+    packageVersionId: v.packageVersionId,
+    name: v.name,
+    minAmountVnd: v.minAmountVnd,
+    maxAmountVnd: v.maxAmountVnd,
+    minTermMonths: v.minTermMonths,
+    maxTermMonths: v.maxTermMonths,
+    annualInterestPct: v.annualInterestPct,
+    repaymentMethod: v.repaymentMethod,
+    organizationName: org?.name,
+  };
+}
+
+export const v2Phase04Fixture = {
+  async getLenderOrganization(): Promise<V2Result<V2OrganizationDetail>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (!auth.data.organizationId) {
+      return {
+        ok: false,
+        error: { code: 'FORBIDDEN', message: 'Không thuộc tổ chức cho vay.' },
+      };
+    }
+    const state = loadState();
+    let org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    if (!org) {
+      // Newly registered fixture org
+      org = {
+        id: auth.data.organizationId,
+        name: `Tổ chức ${auth.data.displayName}`,
+        status: 'DRAFT',
+      };
+      state.organizations.push(org);
+      saveState(state);
+    }
+    return { ok: true, data: { ...org } };
+  },
+
+  async submitLenderOrganization(
+    summary: string,
+  ): Promise<V2Result<V2OrganizationDetail>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'LENDER_OWNER' || !auth.data.organizationId) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức mới được gửi hồ sơ xác minh.',
+        },
+      };
+    }
+    const trimmed = summary.trim();
+    if (!trimmed || trimmed.length > 1000) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: 'Nội dung gửi xác minh cần từ 1 đến 1000 ký tự.',
+        },
+      };
+    }
+    const state = loadState();
+    let org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    if (!org) {
+      org = {
+        id: auth.data.organizationId,
+        name: `Tổ chức ${auth.data.displayName}`,
+        status: 'DRAFT',
+      };
+      state.organizations.push(org);
+    }
+    if (org.status !== 'DRAFT') {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Chỉ tổ chức ở trạng thái DRAFT mới được gửi xác minh.',
+        },
+      };
+    }
+    org.status = 'PENDING_VERIFICATION';
+    org.submissionSummary = trimmed;
+    saveState(state);
+    return { ok: true, data: { ...org } };
+  },
+
+  async listAdminOrganizations(): Promise<V2Result<V2OrganizationDetail[]>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'PLATFORM_ADMIN') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Quản trị nền tảng được xem danh sách tổ chức.',
+        },
+      };
+    }
+    const state = loadState();
+    return { ok: true, data: state.organizations.map((o) => ({ ...o })) };
+  },
+
+  async decideOrganization(
+    organizationId: string,
+    action: V2OrganizationReviewAction,
+    reason: string,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2OrganizationDetail>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'PLATFORM_ADMIN') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Quản trị nền tảng được quyết định trạng thái tổ chức.',
+        },
+      };
+    }
+    if (!reason.trim()) {
+      return {
+        ok: false,
+        error: { code: 'VALIDATION', message: 'Cần nhập lý do quyết định.' },
+      };
+    }
+    const state = loadState();
+    const idemKey = `org-decision:${organizationId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2OrganizationDetail };
+    }
+    const org = state.organizations.find((o) => o.id === organizationId);
+    if (!org) {
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Không tìm thấy tổ chức.' },
+      };
+    }
+    const nextStatusMap: Record<V2OrganizationReviewAction, V2OrganizationDetail['status']> = {
+      APPROVE: 'ACTIVE',
+      DECLINE: 'REJECTED',
+      SUSPEND: 'SUSPENDED',
+      REACTIVATE: 'ACTIVE',
+    };
+    org.status = nextStatusMap[action];
+    state.idempotency[idemKey] = { ...org };
+    saveState(state);
+    return { ok: true, data: { ...org } };
+  },
+
+  async listMembers(): Promise<V2Result<V2Membership[]>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      (auth.data.role !== 'LENDER_OWNER' &&
+        auth.data.role !== 'LENDER_MANAGER') ||
+      !auth.data.organizationId
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức và Quản lý được xem danh sách nhân sự.',
+        },
+      };
+    }
+    const state = loadState();
+    const members = state.members.filter(
+      (m) => m.organizationId === auth.data.organizationId,
+    );
+    return { ok: true, data: members.map((m) => ({ ...m })) };
+  },
+
+  async inviteMember(
+    input: V2InviteMemberInput,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2InvitationCreated>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'LENDER_OWNER' || !auth.data.organizationId) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức mới có quyền mời Quản lý hoặc Nhân viên.',
+        },
+      };
+    }
+    const state = loadState();
+    const org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    if (!org || org.status !== 'ACTIVE') {
+      return {
+        ok: false,
+        error: {
+          code: 'PRECONDITION_FAILED',
+          message: 'Tổ chức cần ở trạng thái ACTIVE trước khi mời nhân sự.',
+        },
+      };
+    }
+    const email = normalizeGmail(input.email);
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(email)) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: 'Chỉ hỗ trợ địa chỉ @gmail.com hợp lệ.',
+          fieldErrors: { email: 'Nhập địa chỉ @gmail.com hợp lệ.' },
+        },
+      };
+    }
+    const idemKey = `invite:${auth.data.organizationId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2InvitationCreated };
+    }
+    const invitation: StoredInvitation = {
+      id: makeId('inv-fx'),
+      organizationId: auth.data.organizationId,
+      email,
+      role: input.role,
+      invitationToken: makeId('invtok'),
+      expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString(),
+      consumedAt: null,
+    };
+    state.invitations.unshift(invitation);
+    const response: V2InvitationCreated = {
+      id: invitation.id,
+      expiresAt: invitation.expiresAt,
+      invitationToken: invitation.invitationToken,
+    };
+    state.idempotency[idemKey] = response;
+    saveState(state);
+    return { ok: true, data: response };
+  },
+
+  async acceptInvitation(
+    input: V2AcceptInvitationInput,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2Membership>> {
+    const email = normalizeGmail(input.credentials?.email ?? '');
+    const credErrors = validateV2Credentials(email, input.credentials?.password ?? '');
+    if (!input.invitationToken?.trim()) {
+      credErrors.invitationToken = 'Mã lời mời là bắt buộc.';
+    }
+    if (!input.displayName?.trim() || input.displayName.trim().length < 2) {
+      credErrors.displayName = 'Tên hiển thị phải dài từ 2 đến 100 ký tự.';
+    }
+    if (Object.keys(credErrors).length > 0) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: 'Thông tin nhận lời mời chưa hợp lệ.',
+          fieldErrors: credErrors,
+        },
+      };
+    }
+
+    const state = loadState();
+    const idemKey = `accept-inv:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2Membership };
+    }
+    const inv = state.invitations.find(
+      (i) => i.invitationToken === input.invitationToken.trim(),
+    );
+    if (!inv || inv.consumedAt || Date.parse(inv.expiresAt) <= Date.now()) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Lời mời không tồn tại, đã được sử dụng hoặc đã hết hạn.',
+        },
+      };
+    }
+    if (inv.email !== email) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Địa chỉ Gmail không khớp với lời mời được cấp.',
+          fieldErrors: { email: 'Gmail phải trùng đúng email nhận lời mời.' },
+        },
+      };
+    }
+
+    const userId = makeId('user-inv');
+    const membership: V2Membership = {
+      id: makeId('mem-fx'),
+      organizationId: inv.organizationId,
+      userId,
+      role: inv.role,
+      status: 'ACTIVE',
+      displayName: input.displayName.trim(),
+      email,
+    };
+    inv.consumedAt = new Date().toISOString();
+    state.members.push(membership);
+    state.idempotency[idemKey] = membership;
+    saveState(state);
+
+    // Register into fixture auth store so the invited member can immediately log in!
+    const storage = ss();
+    if (storage) {
+      const rawUsers = storage.getItem(FIXTURE_USERS_STORAGE_KEY);
+      const users = rawUsers ? (JSON.parse(rawUsers) as Array<Record<string, unknown>>) : [];
+      const passwordDigest = await digestSecret(`${email}:${input.credentials.password}`);
+      const org = state.organizations.find((o) => o.id === inv.organizationId) ?? null;
+      users.push({
+        userId,
+        email,
+        passwordDigest,
+        session: {
+          userId,
+          displayName: input.displayName.trim(),
+          role: inv.role,
+          organizationId: inv.organizationId,
+          emailVerified: false,
+        },
+        organization: org ? { id: org.id, name: org.name, status: org.status } : null,
+      });
+      storage.setItem(FIXTURE_USERS_STORAGE_KEY, JSON.stringify(users));
+    }
+
+    return { ok: true, data: { ...membership } };
+  },
+
+  async updateMember(
+    memberId: string,
+    patch: V2MemberPatchInput,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2Membership>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'LENDER_OWNER' || !auth.data.organizationId) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức mới được đổi vai trò hoặc thu hồi thành viên.',
+        },
+      };
+    }
+    const state = loadState();
+    const idemKey = `member-patch:${memberId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2Membership };
+    }
+    const member = state.members.find(
+      (m) => m.id === memberId && m.organizationId === auth.data.organizationId,
+    );
+    if (!member) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Không tìm thấy thành viên trong tổ chức hiện tại.',
+        },
+      };
+    }
+    if (member.role === 'LENDER_OWNER') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Không thể thu hồi hoặc thay đổi vai trò Chủ tổ chức.',
+        },
+      };
+    }
+    if ('role' in patch) {
+      member.role = patch.role;
+    } else {
+      member.status = 'REVOKED';
+    }
+    state.idempotency[idemKey] = { ...member };
+    saveState(state);
+    return { ok: true, data: { ...member } };
+  },
+
+  async listPackageVersions(): Promise<V2Result<V2ManagedPackageVersion[]>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      (auth.data.role !== 'LENDER_OWNER' &&
+        auth.data.role !== 'LENDER_MANAGER') ||
+      !auth.data.organizationId
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức và Quản lý được xem danh sách phiên bản gói vay.',
+        },
+      };
+    }
+    const state = loadState();
+    const org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    const orgName = org?.name ?? auth.data.organizationId;
+    const versions: V2ManagedPackageVersion[] = state.packageVersions
+      .filter((v) => v.organizationId === auth.data.organizationId)
+      .map((v) => ({
+        id: v.resolvedPackageId,
+        organizationId: v.organizationId,
+        organizationName: orgName,
+        packageVersionId: v.packageVersionId,
+        name: v.name,
+        minAmountVnd: v.minAmountVnd,
+        maxAmountVnd: v.maxAmountVnd,
+        minTermMonths: v.minTermMonths,
+        maxTermMonths: v.maxTermMonths,
+        annualInterestPct: v.annualInterestPct,
+        repaymentMethod: v.repaymentMethod,
+        versionNumber: v.versionNumber,
+        status: v.status,
+      }));
+    return { ok: true, data: versions };
+  },
+
+  async createPackageVersion(
+    input: V2PackageVersionInput,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2ManagedPackageVersion>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      (auth.data.role !== 'LENDER_OWNER' &&
+        auth.data.role !== 'LENDER_MANAGER') ||
+      !auth.data.organizationId
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức hoặc Quản lý được tạo phiên bản gói vay.',
+        },
+      };
+    }
+    const state = loadState();
+    const org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    if (!org || org.status !== 'ACTIVE') {
+      return {
+        ok: false,
+        error: {
+          code: 'PRECONDITION_FAILED',
+          message: 'Tổ chức cần được duyệt ACTIVE trước khi tạo gói vay.',
+        },
+      };
+    }
+    if (
+      !input.name.trim() ||
+      input.minAmountVnd <= 0 ||
+      input.maxAmountVnd < input.minAmountVnd ||
+      input.minTermMonths <= 0 ||
+      input.maxTermMonths < input.minTermMonths ||
+      input.annualInterestPct < 0
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: 'Thông số gói vay chưa hợp lệ (kiểm tra hạn mức, kỳ hạn và lãi suất %/năm).',
+        },
+      };
+    }
+    const idemKey = `pkg-draft:${auth.data.organizationId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return {
+        ok: true,
+        data: state.idempotency[idemKey] as V2ManagedPackageVersion,
+      };
+    }
+    if (input.packageId) {
+      const existing = state.packageVersions.find(
+        (v) => v.resolvedPackageId === input.packageId,
+      );
+      if (!existing || existing.organizationId !== auth.data.organizationId) {
+        return {
+          ok: false,
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Không tìm thấy gói vay thuộc tổ chức hiện tại.',
+          },
+        };
+      }
+    }
+    const resolvedPackageId = input.packageId || makeId('pkg-v2');
+    const packageVersionId = makeId('pkgver-v2');
+    const maxVersion = state.packageVersions
+      .filter((v) => v.resolvedPackageId === resolvedPackageId)
+      .reduce((acc, v) => Math.max(acc, v.versionNumber), 0);
+    const versionNumber = maxVersion + 1;
+    const record: StoredPackageVersion = {
+      ...input,
+      name: input.name.trim(),
+      packageId: input.packageId,
+      resolvedPackageId,
+      packageVersionId,
+      organizationId: auth.data.organizationId,
+      versionNumber,
+      status: 'DRAFT',
+      publishedAt: null,
+    };
+    state.packageVersions.unshift(record);
+    const draft: V2ManagedPackageVersion = {
+      id: resolvedPackageId,
+      organizationId: record.organizationId,
+      organizationName: org.name,
+      packageVersionId,
+      name: record.name,
+      minAmountVnd: record.minAmountVnd,
+      maxAmountVnd: record.maxAmountVnd,
+      minTermMonths: record.minTermMonths,
+      maxTermMonths: record.maxTermMonths,
+      annualInterestPct: record.annualInterestPct,
+      repaymentMethod: record.repaymentMethod,
+      versionNumber,
+      status: 'DRAFT',
+    };
+    state.idempotency[idemKey] = draft;
+    saveState(state);
+    return { ok: true, data: draft };
+  },
+
+  async publishPackageVersion(
+    packageVersionId: string,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2PublicPackage>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      (auth.data.role !== 'LENDER_OWNER' &&
+        auth.data.role !== 'LENDER_MANAGER') ||
+      !auth.data.organizationId
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức hoặc Quản lý được công bố gói vay.',
+        },
+      };
+    }
+    const state = loadState();
+    const org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    if (!org || org.status !== 'ACTIVE') {
+      return {
+        ok: false,
+        error: {
+          code: 'PRECONDITION_FAILED',
+          message: 'Chỉ tổ chức đang ACTIVE mới được công bố gói vay.',
+        },
+      };
+    }
+    const idemKey = `pkg-publish:${packageVersionId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2PublicPackage };
+    }
+    const version = state.packageVersions.find(
+      (v) =>
+        v.packageVersionId === packageVersionId &&
+        v.organizationId === auth.data.organizationId,
+    );
+    if (!version) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Không tìm thấy phiên bản gói trong tổ chức hiện tại.',
+        },
+      };
+    }
+    if (version.status === 'PUBLISHED') {
+      const pub = toPublicPackage(version, state.organizations);
+      state.idempotency[idemKey] = pub;
+      saveState(state);
+      return { ok: true, data: pub };
+    }
+    for (const prev of state.packageVersions) {
+      if (
+        prev.resolvedPackageId === version.resolvedPackageId &&
+        prev.packageVersionId !== version.packageVersionId &&
+        prev.status === 'PUBLISHED'
+      ) {
+        prev.status = 'SUPERSEDED';
+      }
+    }
+    version.status = 'PUBLISHED';
+    version.publishedAt = new Date().toISOString();
+    const pub = toPublicPackage(version, state.organizations);
+    state.idempotency[idemKey] = pub;
+    saveState(state);
+    return { ok: true, data: pub };
+  },
+
+  async listPublicPackages(
+    query?: V2PublicCatalogQuery,
+  ): Promise<V2Result<V2PublicPackage[]>> {
+    const state = loadState();
+    const activeOrgIds = new Set(
+      state.organizations.filter((o) => o.status === 'ACTIVE').map((o) => o.id),
+    );
+    // Keep latest published version per packageId for active organizations only
+    const latestByPackage = new Map<string, StoredPackageVersion>();
+    for (const v of state.packageVersions) {
+      if (v.status !== 'PUBLISHED' || !activeOrgIds.has(v.organizationId)) {
+        continue;
+      }
+      const prev = latestByPackage.get(v.resolvedPackageId);
+      if (
+        !prev ||
+        (v.publishedAt ?? '') > (prev.publishedAt ?? '')
+      ) {
+        latestByPackage.set(v.resolvedPackageId, v);
+      }
+    }
+    const published = Array.from(latestByPackage.values()).map((v) =>
+      toPublicPackage(v, state.organizations),
+    );
+    return { ok: true, data: filterAndSortPublicPackages(published, query) };
+  },
+
+  async getPublicPackage(packageId: string): Promise<V2Result<V2PublicPackage>> {
+    const list = await this.listPublicPackages();
+    if (!list.ok) return list;
+    const found = list.data.find((p) => p.id === packageId);
+    if (!found) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Không tìm thấy gói vay đang công bố.',
+        },
+      };
+    }
+    return { ok: true, data: found };
+  },
+};
+
+export function resetPhase04FixtureForTest(): void {
+  const storage = ss();
+  if (!storage) return;
+  storage.removeItem(FIXTURE_P04_STORAGE_KEY);
+}

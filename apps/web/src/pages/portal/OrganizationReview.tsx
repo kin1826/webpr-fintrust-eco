@@ -3,13 +3,19 @@ import { Link, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { OrgStatusBadge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
-import { httpRequestV2 } from '../../services/v2AuthClient';
-import { readStoredAuthToken } from '../../services/v2SessionCache';
-import type { V2Organization, V2OrganizationStatus } from '../../types/v2Auth';
+import { v2Phase04Client } from '../../services/v2Phase04Client';
+import type { V2OrganizationStatus } from '../../types/v2Auth';
+import type {
+  V2OrganizationDetail,
+  V2OrganizationReviewAction,
+} from '../../types/v2Phase04';
 
-type Organization = V2Organization & { submissionSummary?: string };
-
-const reviewActions: Partial<Record<V2OrganizationStatus, Array<{ action: string; label: string }>>> = {
+const reviewActions: Partial<
+  Record<
+    V2OrganizationStatus,
+    Array<{ action: V2OrganizationReviewAction; label: string }>
+  >
+> = {
   PENDING_VERIFICATION: [
     { action: 'APPROVE', label: 'Duyệt tổ chức' },
     { action: 'DECLINE', label: 'Từ chối xác minh' },
@@ -19,27 +25,34 @@ const reviewActions: Partial<Record<V2OrganizationStatus, Array<{ action: string
 };
 
 export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
-  const { authMode, session, refreshSession } = useSession();
+  const { session, refreshSession } = useSession();
   const { orgId } = useParams();
-  const [items, setItems] = useState<Organization[]>([]);
+  const [items, setItems] = useState<V2OrganizationDetail[]>([]);
   const [requestVersion, setRequestVersion] = useState(0);
-  const [loading, setLoading] = useState(authMode === 'api');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const token = readStoredAuthToken()?.token;
 
   useEffect(() => {
-    if (authMode !== 'api' || !token) return;
     let cancelled = false;
-    const path = scope === 'admin' ? '/admin/organizations' : '/lender/organization';
-    void httpRequestV2<Organization | Organization[]>(path, { token }).then(({ result }) => {
+    const req =
+      scope === 'admin'
+        ? v2Phase04Client.admin.listOrganizations()
+        : v2Phase04Client.lender.getOrganization();
+    void req.then((result) => {
       if (cancelled) return;
-      if (result.ok) setItems(Array.isArray(result.data) ? result.data : [result.data]);
-      else setError(result.error.message);
+      if (result.ok) {
+        setItems(Array.isArray(result.data) ? result.data : [result.data]);
+        setError('');
+      } else {
+        setError(result.error.message);
+      }
       setLoading(false);
     });
-    return () => { cancelled = true; };
-  }, [authMode, requestVersion, scope, token]);
+    return () => {
+      cancelled = true;
+    };
+  }, [requestVersion, scope]);
 
   function reload() {
     setLoading(true);
@@ -47,53 +60,77 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
     setRequestVersion((version) => version + 1);
   }
 
-  if (authMode !== 'api') {
-    return <p className="ft-alert ft-alert-info">Chạy Web ở chế độ API để dùng dữ liệu tổ chức trong PostgreSQL.</p>;
-  }
-
-  const selected = scope === 'admin' ? items.find((item) => item.id === orgId) : items[0];
+  const selected =
+    scope === 'admin' ? items.find((item) => item.id === orgId) : items[0];
   const options = selected
     ? scope === 'admin'
       ? reviewActions[selected.status]
       : session?.role === 'LENDER_OWNER' && selected.status === 'DRAFT'
-        ? [{ action: 'SUBMIT', label: 'Gửi xác minh' }]
+        ? [{ action: 'SUBMIT' as const, label: 'Gửi xác minh' }]
         : undefined
     : undefined;
 
   return (
-    <section className="ft-card ft-card-pad ft-stack-md" aria-label="Hồ sơ xác minh tổ chức">
+    <section
+      className="ft-card ft-card-pad ft-stack-md"
+      aria-label="Hồ sơ xác minh tổ chức"
+    >
       <div className="ft-row-between">
-        <h2>{scope === 'admin' ? 'Hồ sơ tổ chức' : 'Tổ chức của bạn'}</h2>
-        <Button variant="outline" onClick={reload} disabled={loading}>Làm mới</Button>
+        <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
+          {scope === 'admin' ? 'Hồ sơ tổ chức' : 'Tổ chức của bạn'}
+        </h2>
+        <Button variant="outline" size="sm" onClick={reload} disabled={loading}>
+          Làm mới
+        </Button>
       </div>
-      {notice && <p role="status">{notice}</p>}
-      {loading ? <p role="status">Đang tải hồ sơ…</p> : error ? (
-        <p className="ft-alert" role="alert">{error}</p>
+      {notice && (
+        <p className="ft-alert ft-alert-success" role="status">
+          {notice}
+        </p>
+      )}
+      {loading ? (
+        <p role="status">Đang tải hồ sơ…</p>
+      ) : error ? (
+        <p className="ft-alert ft-alert-danger" role="alert">
+          {error}
+        </p>
       ) : selected ? (
         <div className="ft-stack-md">
           <div className="ft-row-between">
             <strong>{selected.name}</strong>
             <OrgStatusBadge status={selected.status} />
           </div>
-          {selected.submissionSummary && <p style={{ overflowWrap: 'anywhere' }}>{selected.submissionSummary}</p>}
-          {options && token && (
+          {selected.submissionSummary && (
+            <p style={{ margin: 0, overflowWrap: 'anywhere' }}>
+              {selected.submissionSummary}
+            </p>
+          )}
+          {options && (
             <ReviewForm
               key={`${selected.id}:${selected.status}`}
               organizationId={selected.id}
-              token={token}
               scope={scope}
               options={options}
               onSaved={() => {
-                setNotice(scope === 'lender' ? 'Đã gửi hồ sơ xác minh.' : 'Đã lưu quyết định.');
+                setNotice(
+                  scope === 'lender'
+                    ? 'Đã gửi hồ sơ xác minh.'
+                    : 'Đã lưu quyết định.',
+                );
                 reload();
                 if (scope === 'lender') void refreshSession();
               }}
             />
           )}
-          {scope === 'admin' && <Link to="/admin/organizations">Về danh sách tổ chức</Link>}
+          {scope === 'admin' && (
+            <Link to="/admin/organizations">Về danh sách tổ chức</Link>
+          )}
         </div>
       ) : scope === 'admin' && !orgId && items.length ? (
-        <ul className="ft-stack-sm">
+        <ul
+          className="ft-stack-sm"
+          style={{ listStyle: 'none', margin: 0, padding: 0 }}
+        >
           {items.map((item) => (
             <li className="ft-row-between" key={item.id}>
               <Link to={`/admin/organizations/${item.id}`}>{item.name}</Link>
@@ -102,21 +139,32 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
           ))}
         </ul>
       ) : (
-        <p>{orgId ? 'Không tìm thấy tổ chức.' : 'Chưa có tổ chức.'}</p>
+        <p style={{ margin: 0 }}>
+          {orgId ? 'Không tìm thấy tổ chức.' : 'Chưa có tổ chức.'}
+        </p>
       )}
     </section>
   );
 }
 
-function ReviewForm({ organizationId, token, scope, options, onSaved }: {
+function ReviewForm({
+  organizationId,
+  scope,
+  options,
+  onSaved,
+}: {
   organizationId: string;
-  token: string;
   scope: 'lender' | 'admin';
-  options: Array<{ action: string; label: string }>;
+  options: Array<{
+    action: V2OrganizationReviewAction | 'SUBMIT';
+    label: string;
+  }>;
   onSaved: () => void;
 }) {
   const [note, setNote] = useState('');
-  const [action, setAction] = useState(options[0].action);
+  const [action, setAction] = useState<V2OrganizationReviewAction | 'SUBMIT'>(
+    options[0].action,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const previous = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -131,15 +179,15 @@ function ReviewForm({ organizationId, token, scope, options, onSaved }: {
     if (previous.current?.fingerprint !== fingerprint) {
       previous.current = { fingerprint, key: crypto.randomUUID() };
     }
-    const { result } = await httpRequestV2<Organization>(
-      isAdmin ? `/admin/organizations/${organizationId}/decision` : '/lender/organization/submit',
-      {
-        method: 'POST',
-        token,
-        body: isAdmin ? { action, reason: note.trim() } : { summary: note.trim() },
-        idempotencyKey: isAdmin ? previous.current.key : undefined,
-      },
-    );
+    const result =
+      isAdmin && action !== 'SUBMIT'
+        ? await v2Phase04Client.admin.decideOrganization(
+            organizationId,
+            action,
+            note.trim(),
+            previous.current.key,
+          )
+        : await v2Phase04Client.lender.submitOrganization(note.trim());
     setBusy(false);
     if (result.ok) onSaved();
     else setError(result.error.message);
@@ -150,17 +198,42 @@ function ReviewForm({ organizationId, token, scope, options, onSaved }: {
       {isAdmin && options.length > 1 && (
         <label className="ft-stack-sm">
           Quyết định
-          <select className="ft-input" value={action} onChange={(event) => setAction(event.target.value)} disabled={busy}>
-            {options.map((option) => <option key={option.action} value={option.action}>{option.label}</option>)}
+          <select
+            className="ft-select"
+            value={action}
+            onChange={(event) =>
+              setAction(
+                event.target.value as V2OrganizationReviewAction | 'SUBMIT',
+              )
+            }
+            disabled={busy}
+          >
+            {options.map((option) => (
+              <option key={option.action} value={option.action}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </label>
       )}
       <label className="ft-stack-sm">
         {isAdmin ? 'Lý do quyết định' : 'Nội dung gửi xác minh'}
-        <textarea className="ft-input" name="note" rows={3} maxLength={1000} required
-          value={note} onChange={(event) => setNote(event.target.value)} disabled={busy} />
+        <textarea
+          className="ft-input"
+          name="note"
+          rows={3}
+          maxLength={1000}
+          required
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          disabled={busy}
+        />
       </label>
-      {error && <p className="ft-alert" role="alert">{error}</p>}
+      {error && (
+        <p className="ft-alert ft-alert-danger" role="alert">
+          {error}
+        </p>
+      )}
       <div>
         <Button type="submit" loading={busy} disabled={!note.trim()}>
           {options.find((option) => option.action === action)?.label}

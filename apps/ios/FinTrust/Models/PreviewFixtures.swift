@@ -102,6 +102,8 @@ enum PreviewFixtures {
     static let publicPackages: [PublicPackage] = [
         PublicPackage(
             id: "pkg-hai-dang-flex",
+            packageVersionId: "pkg-ver-hai-dang-flex-v1",
+            versionNumber: 1,
             name: "Gói Tiêu Dùng Linh Hoạt — Hải Đăng",
             description: "Khoản vay tiêu dùng trả góp cố định theo dư nợ giảm dần, phù hợp nhu cầu mua sắm và chi tiêu gia đình.",
             terms: PackageTerms(
@@ -124,16 +126,19 @@ enum PreviewFixtures {
         ),
         PublicPackage(
             id: "pkg-moc-anh-micro",
+            packageVersionId: "pkg-ver-moc-anh-micro-v2",
+            versionNumber: 2,
             name: "Gói Tiếp Sức Kinh Doanh Nhỏ — Mộc Ánh",
             description: "Bổ sung vốn lưu động cho hộ kinh doanh bán lẻ, xét duyệt theo dòng tiền mẫu và điều kiện tối thiểu.",
             terms: PackageTerms(
                 minAmountVnd: 20_000_000,
                 maxAmountVnd: 300_000_000,
                 annualRateBps: 1450,
+                annualInterestPct: 14.5,
                 minTermMonths: 12,
                 maxTermMonths: 48,
                 minFhs: 680,
-                repaymentMethod: .amortizedFixed,
+                repaymentMethod: .equalPrincipal,
                 conditions: [
                     "Hoạt động kinh doanh tối thiểu 6 tháng (dữ liệu mẫu).",
                     "Điểm FHS giả lập từ 680 trở lên.",
@@ -146,6 +151,8 @@ enum PreviewFixtures {
         ),
         PublicPackage(
             id: "pkg-hai-dang-edu",
+            packageVersionId: "pkg-ver-hai-dang-edu-v1",
+            versionNumber: 1,
             name: "Gói Hỗ Trợ Học Tập & Nâng Cao — Hải Đăng",
             description: "Hỗ trợ học phí và khóa đào tạo nghề ngắn hạn với mức lãi suất ưu đãi trong kỳ demo.",
             terms: PackageTerms(
@@ -167,6 +174,8 @@ enum PreviewFixtures {
         ),
         PublicPackage(
             id: "pkg-moc-anh-zero",
+            packageVersionId: "pkg-ver-moc-anh-zero-v1",
+            versionNumber: 1,
             name: "Gói Khởi Đầu 0% Lãi Suất Demo — Mộc Ánh",
             description: "Gói minh họa công thức trả góp 0%/năm phục vụ đối chiếu ước tính và kiểm thử hợp đồng dữ liệu.",
             terms: PackageTerms(

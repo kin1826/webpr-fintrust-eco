@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { smokePhase04 } from './smoke-phase04-v02-cases.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
@@ -134,6 +135,7 @@ async function startApi(databaseUrl, authPort) {
       ...process.env,
       FINTRUST_ENV: 'demo',
       FINTRUST_DEBUG_ERRORS: '1',
+      FINTRUST_INVITATION_SECRET: 'local-smoke-invitation-key-only-32-bytes',
       DATABASE_URL: databaseUrl,
       SUPABASE_URL: `http://127.0.0.1:${authPort}`,
       SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key',
@@ -179,7 +181,7 @@ try {
   await startPostgres();
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
-  for (const file of await readdir(path.join(root, 'supabase/migrations'))) {
+  for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
     if (/^\d+_v02_.*\.sql$/.test(file)) applySqlFile(path.join(root, 'supabase/migrations', file), true);
   }
   applySqlFile(path.join(root, 'supabase/seed.sql'), true);
@@ -353,6 +355,10 @@ try {
     assert.equal(result.status, status);
   }
   assert.equal(assertOk(await request(base, 'GET', orgPath, ownerContext), 200, 'read updated state').status, 'ACTIVE');
+  await smokePhase04({
+    send: (method,route,options) => request(base,method,route,options), sqlAdmin,
+    ownerA, ownerB, ownerContext, adminContext, ownerBEmail, ownerPassword, adminDecision: orgDecision
+  });
   console.log('PASS organization review · owner scope, admin roles, transitions, audit notes and idempotent decision');
   console.log(`PASS Auth API local smoke · PostgreSQL ${run(path.join(pgBin, 'postgres'), ['--version']).trim().split(' ').at(-1)} · ${dbSummary} users:organizations:audit:sessionDigests:revoked`);
   console.log('PASS wrong password, duplicate email, Auth-only retry, role from DB, no Admin self-signup, tenant override, logout after restart, login after restart');

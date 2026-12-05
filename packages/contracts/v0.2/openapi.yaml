@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: FinTrust v0.2 demo API
-  version: fintrust-v0.2-auth.1
-  description: Phase 03 Auth contract implemented by the PostgreSQL-backed API. Business routes remain phase-gated.
+  version: fintrust-v0.2-phase04.1
+  description: Phase 04 extends Auth and organization verification with staff, package versions and the PostgreSQL catalog.
 servers:
   - url: /api/v2
 security:
@@ -38,19 +38,16 @@ paths:
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /public/packages:
     get:
-      summary: "List currently published packages for active organizations"
+      summary: "List active published packages in package ID order"
       security: []
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"type": "array", "items": {"$ref": "#/components/schemas/Package"}}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      parameters: [{"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 100}}, {"name": "organizationId", "in": "query", "schema": {"type": "string", "format": "uuid"}}, {"name": "amountVnd", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}}, {"name": "termMonths", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 2147483647}}, {"name": "maxAnnualInterestPct", "in": "query", "schema": {"type": "number", "minimum": 0}}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"type": "array", "items": {"$ref": "#/components/schemas/Package"}}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /public/packages/{id}:
     get:
-      summary: "Read a currently published package"
+      summary: "Look up the current published version by stable package ID"
       security: []
-      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Package"}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Package"}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /lender/organization:
     get:
       summary: "Read current organization, including onboarding state"
@@ -80,50 +77,44 @@ paths:
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /lender/members:
     get:
-      summary: "Owner and Manager view membership in current organization"
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"type": "array", "items": {"$ref": "#/components/schemas/Membership"}}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      summary: "Owner or Manager lists members in their active organization"
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"type": "array", "items": {"$ref": "#/components/schemas/Membership"}}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /lender/invitations:
+    get:
+      summary: "Owner lists invitations sent by their active organization; never returns tokens"
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"type": "array", "items": {"$ref": "#/components/schemas/Invitation"}}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
     post:
-      summary: "Owner invites a Manager or Staff into current organization"
+      summary: "Owner invites Manager or Staff; return a demo token to share privately"
       parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "role"], "properties": {"email": {"type": "string"}, "role": {"type": "string", "enum": ["LENDER_MANAGER", "LENDER_STAFF"]}}, "additionalProperties": false}}}}
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"type": "object", "required": ["id", "expiresAt"], "properties": {"id": {"type": "string"}, "expiresAt": {"type": "string", "format": "date-time"}}, "additionalProperties": false}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["LENDER_MANAGER", "LENDER_STAFF"]}}, "required": ["email", "role"], "additionalProperties": false}}}}
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/IssuedInvitation"}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /lender/invitations/accept:
     post:
-      summary: "Verify or register the invited Gmail with FinTrust credentials, then consume the scoped invitation"
+      summary: "Accept with matching Gmail and FinTrust password; log in separately"
       security: []
       parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["invitationToken", "credentials", "displayName"], "properties": {"invitationToken": {"type": "string", "writeOnly": true}, "credentials": {"$ref": "#/components/schemas/Credentials"}, "displayName": {"type": "string"}}, "additionalProperties": false}}}}
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Membership"}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"invitationToken": {"type": "string", "writeOnly": true}, "credentials": {"$ref": "#/components/schemas/Credentials"}, "displayName": {"type": "string", "minLength": 2, "maxLength": 100}}, "required": ["invitationToken", "credentials", "displayName"], "additionalProperties": false}}}}
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Membership"}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /lender/members/{id}:
     patch:
-      summary: "Owner changes role or revokes Manager or Staff in own organization"
-      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"oneOf": [{"type": "object", "required": ["role"], "properties": {"role": {"type": "string", "enum": ["LENDER_MANAGER", "LENDER_STAFF"]}}, "additionalProperties": false}, {"type": "object", "required": ["status"], "properties": {"status": {"const": "REVOKED"}}, "additionalProperties": false}]}}}}
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Membership"}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      summary: "Owner changes or revokes own Manager or Staff by member ID"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"oneOf": [{"type": "object", "properties": {"role": {"type": "string", "enum": ["LENDER_MANAGER", "LENDER_STAFF"]}}, "required": ["role"], "additionalProperties": false}, {"type": "object", "properties": {"status": {"const": "REVOKED"}}, "required": ["status"], "additionalProperties": false}]}}}}
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Membership"}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /lender/package-versions:
+    get:
+      summary: "Owner or Manager lists package versions in their active organization"
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"type": "array", "items": {"$ref": "#/components/schemas/ManagedPackageVersion"}}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
     post:
-      summary: "Owner or Manager creates a draft or a new version of an existing package"
+      summary: "Owner or Manager creates a draft; omit existing package by passing null"
       parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["packageId", "name", "minAmountVnd", "maxAmountVnd", "minTermMonths", "maxTermMonths", "annualInterestPct", "repaymentMethod"], "properties": {"packageId": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "name": {"type": "string"}, "minAmountVnd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "maxAmountVnd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "minTermMonths": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "maxTermMonths": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "annualInterestPct": {"type": "number", "minimum": 0}, "repaymentMethod": {"type": "string", "enum": ["AMORTIZED_FIXED", "EQUAL_PRINCIPAL"]}}, "additionalProperties": false}}}}
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"type": "object", "required": ["packageVersionId", "status"], "properties": {"packageVersionId": {"type": "string"}, "status": {"const": "DRAFT"}}, "additionalProperties": false}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"packageId": {"oneOf": [{"type": "string", "format": "uuid"}, {"type": "null"}]}, "name": {"type": "string", "minLength": 2, "maxLength": 120}, "minAmountVnd": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "maxAmountVnd": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "minTermMonths": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "maxTermMonths": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "annualInterestPct": {"type": "number", "minimum": 0}, "repaymentMethod": {"type": "string", "enum": ["AMORTIZED_FIXED", "EQUAL_PRINCIPAL"]}}, "required": ["packageId", "name", "minAmountVnd", "maxAmountVnd", "minTermMonths", "maxTermMonths", "annualInterestPct", "repaymentMethod"], "additionalProperties": false}}}}
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/ManagedPackageVersion"}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /lender/package-versions/{id}/publish:
     post:
-      summary: "Owner or Manager publishes immutable version for active organization"
-      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Package"}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      summary: "Publish by package version ID; supersede the previously published version"
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Package"}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
   /borrower/onboarding:
     get:
       summary: "Read own mock onboarding readiness"
@@ -305,16 +296,11 @@ components:
       required: ["id", "name", "status"]
       properties: {"id": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["DRAFT", "PENDING_VERIFICATION", "ACTIVE", "REJECTED", "SUSPENDED", "CLOSED"]}, "submissionSummary": {"type": "string", "maxLength": 1000}}
       additionalProperties: false
-    Membership:
-      type: "object"
-      required: ["id", "organizationId", "userId", "role", "status"]
-      properties: {"id": {"type": "string"}, "organizationId": {"type": "string"}, "userId": {"type": "string"}, "role": {"type": "string", "enum": ["BORROWER", "PLATFORM_ADMIN", "LENDER_OWNER", "LENDER_MANAGER", "LENDER_STAFF"]}, "status": {"type": "string", "enum": ["ACTIVE", "SUSPENDED", "REVOKED"]}}
-      additionalProperties: false
-    Package:
-      type: "object"
-      required: ["id", "organizationId", "packageVersionId", "name", "minAmountVnd", "maxAmountVnd", "minTermMonths", "maxTermMonths", "annualInterestPct", "repaymentMethod"]
-      properties: {"id": {"type": "string"}, "organizationId": {"type": "string"}, "packageVersionId": {"type": "string"}, "name": {"type": "string"}, "minAmountVnd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "maxAmountVnd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "minTermMonths": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "maxTermMonths": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "annualInterestPct": {"type": "number", "minimum": 0}, "repaymentMethod": {"type": "string", "enum": ["AMORTIZED_FIXED", "EQUAL_PRINCIPAL"]}}
-      additionalProperties: false
+    Membership: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "organizationId": {"type": "string", "format": "uuid"}, "userId": {"type": "string", "format": "uuid"}, "displayName": {"type": "string"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["LENDER_OWNER", "LENDER_MANAGER", "LENDER_STAFF"]}, "status": {"type": "string", "enum": ["ACTIVE", "SUSPENDED", "REVOKED"]}}, "required": ["id", "organizationId", "userId", "displayName", "email", "role", "status"], "additionalProperties": false}
+    Invitation: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["LENDER_MANAGER", "LENDER_STAFF"]}, "status": {"type": "string", "enum": ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"]}, "expiresAt": {"type": "string", "format": "date-time"}}, "required": ["id", "email", "role", "status", "expiresAt"], "additionalProperties": false}
+    IssuedInvitation: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["LENDER_MANAGER", "LENDER_STAFF"]}, "status": {"type": "string", "enum": ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"]}, "expiresAt": {"type": "string", "format": "date-time"}, "invitationToken": {"type": "string", "description": "Shown to the issuing Owner only. Share privately; never log."}}, "required": ["id", "email", "role", "status", "expiresAt", "invitationToken"], "additionalProperties": false}
+    Package: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "organizationId": {"type": "string", "format": "uuid"}, "organizationName": {"type": "string"}, "packageVersionId": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "minAmountVnd": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "maxAmountVnd": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "minTermMonths": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "maxTermMonths": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "annualInterestPct": {"type": "number", "minimum": 0}, "repaymentMethod": {"type": "string", "enum": ["AMORTIZED_FIXED", "EQUAL_PRINCIPAL"]}}, "required": ["id", "organizationId", "organizationName", "packageVersionId", "name", "minAmountVnd", "maxAmountVnd", "minTermMonths", "maxTermMonths", "annualInterestPct", "repaymentMethod"], "additionalProperties": false}
+    ManagedPackageVersion: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "organizationId": {"type": "string", "format": "uuid"}, "organizationName": {"type": "string"}, "packageVersionId": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "minAmountVnd": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "maxAmountVnd": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "minTermMonths": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "maxTermMonths": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "annualInterestPct": {"type": "number", "minimum": 0}, "repaymentMethod": {"type": "string", "enum": ["AMORTIZED_FIXED", "EQUAL_PRINCIPAL"]}, "versionNumber": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "status": {"type": "string", "enum": ["DRAFT", "PUBLISHED", "SUPERSEDED", "WITHDRAWN"]}}, "required": ["id", "organizationId", "organizationName", "packageVersionId", "name", "minAmountVnd", "maxAmountVnd", "minTermMonths", "maxTermMonths", "annualInterestPct", "repaymentMethod", "versionNumber", "status"], "additionalProperties": false}
     BorrowerScore:
       type: "object"
       required: ["score", "readiness", "assessedAt"]

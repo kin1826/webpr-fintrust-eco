@@ -9,31 +9,60 @@ enum LoanEstimator {
         termMonths: Int,
         annualRateBps: Int
     ) -> Estimate? {
-        guard amountVnd > 0, termMonths > 0, annualRateBps >= 0 else {
+        estimate(
+            amountVnd: amountVnd,
+            termMonths: termMonths,
+            annualInterestPct: Double(annualRateBps) / 100.0,
+            repaymentMethod: .amortizedFixed
+        )
+    }
+
+    static func estimate(
+        amountVnd: Int,
+        termMonths: Int,
+        annualInterestPct: Double,
+        repaymentMethod: RepaymentMethod
+    ) -> Estimate? {
+        guard amountVnd > 0, termMonths > 0, annualInterestPct >= 0 else {
             return nil
         }
 
         let principal = Double(amountVnd)
         let months = Double(termMonths)
-        let monthlyRate = Double(annualRateBps) / 10_000.0 / 12.0
+        let monthlyRate = annualInterestPct / 100.0 / 12.0
 
-        let monthlyRaw: Double
-        if monthlyRate == 0 {
-            monthlyRaw = principal / months
-        } else {
-            let denominator = 1.0 - pow(1.0 + monthlyRate, -months)
-            guard denominator > 0 else { return nil }
-            monthlyRaw = principal * monthlyRate / denominator
+        switch repaymentMethod {
+        case .amortizedFixed:
+            let monthlyRaw: Double
+            if monthlyRate == 0 {
+                monthlyRaw = principal / months
+            } else {
+                let denominator = 1.0 - pow(1.0 + monthlyRate, -months)
+                guard denominator > 0 else { return nil }
+                monthlyRaw = principal * monthlyRate / denominator
+            }
+
+            let totalPaidRaw = monthlyRaw * months
+            let totalInterestRaw = max(0, totalPaidRaw - principal)
+
+            return Estimate(
+                monthlyVnd: Int(monthlyRaw.rounded()),
+                totalInterestVnd: Int(totalInterestRaw.rounded()),
+                totalPaidVnd: Int(totalPaidRaw.rounded())
+            )
+
+        case .equalPrincipal:
+            let monthlyPrincipal = principal / months
+            let firstMonthRaw = monthlyPrincipal + (principal * monthlyRate)
+            let totalInterestRaw = max(0, principal * monthlyRate * (months + 1.0) / 2.0)
+            let totalPaidRaw = principal + totalInterestRaw
+
+            return Estimate(
+                monthlyVnd: Int(firstMonthRaw.rounded()),
+                totalInterestVnd: Int(totalInterestRaw.rounded()),
+                totalPaidVnd: Int(totalPaidRaw.rounded())
+            )
         }
-
-        let totalPaidRaw = monthlyRaw * months
-        let totalInterestRaw = max(0, totalPaidRaw - principal)
-
-        return Estimate(
-            monthlyVnd: Int(monthlyRaw.rounded()),
-            totalInterestVnd: Int(totalInterestRaw.rounded()),
-            totalPaidVnd: Int(totalPaidRaw.rounded())
-        )
     }
 
     static func validate(

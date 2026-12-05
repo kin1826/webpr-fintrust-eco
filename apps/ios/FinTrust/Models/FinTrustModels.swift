@@ -20,13 +20,27 @@ enum OrganizationKind: String, Codable, Sendable, Equatable, CaseIterable {
     }
 }
 
-enum RepaymentMethod: String, Codable, Sendable, Equatable {
+enum RepaymentMethod: String, Codable, Sendable, Equatable, CaseIterable, Identifiable {
     case amortizedFixed = "AMORTIZED_FIXED"
+    case equalPrincipal = "EQUAL_PRINCIPAL"
+
+    var id: String { rawValue }
 
     var labelVi: String {
         switch self {
         case .amortizedFixed:
             return "Trả góp đều theo dư nợ giảm dần"
+        case .equalPrincipal:
+            return "Gốc đều, lãi giảm dần"
+        }
+    }
+
+    var shortLabelVi: String {
+        switch self {
+        case .amortizedFixed:
+            return "Trả góp đều"
+        case .equalPrincipal:
+            return "Gốc đều"
         }
     }
 }
@@ -35,11 +49,69 @@ struct PackageTerms: Codable, Sendable, Equatable, Hashable {
     let minAmountVnd: Int
     let maxAmountVnd: Int
     let annualRateBps: Int
+    let annualInterestPct: Double
     let minTermMonths: Int
     let maxTermMonths: Int
     let minFhs: Int?
     let repaymentMethod: RepaymentMethod
     let conditions: [String]
+
+    init(
+        minAmountVnd: Int,
+        maxAmountVnd: Int,
+        annualRateBps: Int,
+        annualInterestPct: Double? = nil,
+        minTermMonths: Int,
+        maxTermMonths: Int,
+        minFhs: Int?,
+        repaymentMethod: RepaymentMethod,
+        conditions: [String]
+    ) {
+        self.minAmountVnd = minAmountVnd
+        self.maxAmountVnd = maxAmountVnd
+        self.annualRateBps = annualRateBps
+        self.annualInterestPct = annualInterestPct ?? (Double(annualRateBps) / 100.0)
+        self.minTermMonths = minTermMonths
+        self.maxTermMonths = maxTermMonths
+        self.minFhs = minFhs
+        self.repaymentMethod = repaymentMethod
+        self.conditions = conditions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case minAmountVnd
+        case maxAmountVnd
+        case annualRateBps
+        case annualInterestPct
+        case minTermMonths
+        case maxTermMonths
+        case minFhs
+        case repaymentMethod
+        case conditions
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.minAmountVnd = try c.decode(Int.self, forKey: .minAmountVnd)
+        self.maxAmountVnd = try c.decode(Int.self, forKey: .maxAmountVnd)
+        let decodedPct = try c.decodeIfPresent(Double.self, forKey: .annualInterestPct)
+        let decodedBps = try c.decodeIfPresent(Int.self, forKey: .annualRateBps)
+        if let pct = decodedPct {
+            self.annualInterestPct = pct
+            self.annualRateBps = decodedBps ?? Int((pct * 100.0).rounded())
+        } else if let bps = decodedBps {
+            self.annualRateBps = bps
+            self.annualInterestPct = Double(bps) / 100.0
+        } else {
+            self.annualRateBps = 0
+            self.annualInterestPct = 0
+        }
+        self.minTermMonths = try c.decode(Int.self, forKey: .minTermMonths)
+        self.maxTermMonths = try c.decode(Int.self, forKey: .maxTermMonths)
+        self.minFhs = try c.decodeIfPresent(Int.self, forKey: .minFhs)
+        self.repaymentMethod = try c.decodeIfPresent(RepaymentMethod.self, forKey: .repaymentMethod) ?? .amortizedFixed
+        self.conditions = try c.decodeIfPresent([String].self, forKey: .conditions) ?? []
+    }
 }
 
 struct PublicOrganization: Codable, Sendable, Equatable, Hashable, Identifiable {
@@ -51,12 +123,143 @@ struct PublicOrganization: Codable, Sendable, Equatable, Hashable, Identifiable 
 
 struct PublicPackage: Codable, Sendable, Equatable, Hashable, Identifiable {
     let id: String
+    let packageVersionId: String
+    let versionNumber: Int?
+    let status: String?
     let name: String
     let description: String
     let terms: PackageTerms
     let publishedAt: String?
     let expiresAt: String?
     let organization: PublicOrganization
+
+    init(
+        id: String,
+        packageVersionId: String? = nil,
+        versionNumber: Int? = nil,
+        status: String? = "PUBLISHED",
+        name: String,
+        description: String,
+        terms: PackageTerms,
+        publishedAt: String?,
+        expiresAt: String?,
+        organization: PublicOrganization
+    ) {
+        self.id = id
+        self.packageVersionId = packageVersionId ?? "\(id)-v1"
+        self.versionNumber = versionNumber
+        self.status = status
+        self.name = name
+        self.description = description
+        self.terms = terms
+        self.publishedAt = publishedAt
+        self.expiresAt = expiresAt
+        self.organization = organization
+    }
+
+    var isPubliclyVisible: Bool {
+        guard let status = status?.uppercased(), !status.isEmpty else {
+            return true
+        }
+        return status == "PUBLISHED" || status == "ACTIVE" || status == "OPEN"
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case packageVersionId
+        case versionNumber
+        case version
+        case status
+        case name
+        case description
+        case terms
+        case publishedAt
+        case expiresAt
+        case organization
+        case organizationId
+        case organizationName
+        case organizationKind
+        case organizationSummary
+        case minAmountVnd
+        case maxAmountVnd
+        case minTermMonths
+        case maxTermMonths
+        case annualInterestPct
+        case annualRateBps
+        case minFhs
+        case repaymentMethod
+        case conditions
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try c.decode(String.self, forKey: .id)
+        self.id = id
+        self.packageVersionId = try c.decodeIfPresent(String.self, forKey: .packageVersionId) ?? "\(id)-v1"
+        self.versionNumber = try c.decodeIfPresent(Int.self, forKey: .versionNumber)
+            ?? (try c.decodeIfPresent(Int.self, forKey: .version))
+        self.status = try c.decodeIfPresent(String.self, forKey: .status)
+        self.name = try c.decode(String.self, forKey: .name)
+        self.description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        self.publishedAt = try c.decodeIfPresent(String.self, forKey: .publishedAt)
+        self.expiresAt = try c.decodeIfPresent(String.self, forKey: .expiresAt)
+
+        if let nestedTerms = try c.decodeIfPresent(PackageTerms.self, forKey: .terms) {
+            self.terms = nestedTerms
+        } else {
+            let minAmount = try c.decode(Int.self, forKey: .minAmountVnd)
+            let maxAmount = try c.decode(Int.self, forKey: .maxAmountVnd)
+            let minTerm = try c.decode(Int.self, forKey: .minTermMonths)
+            let maxTerm = try c.decode(Int.self, forKey: .maxTermMonths)
+            let pct = try c.decodeIfPresent(Double.self, forKey: .annualInterestPct)
+            let bps = try c.decodeIfPresent(Int.self, forKey: .annualRateBps)
+            let resolvedPct = pct ?? (bps.map { Double($0) / 100.0 } ?? 0)
+            let resolvedBps = bps ?? Int((resolvedPct * 100.0).rounded())
+            let method = try c.decodeIfPresent(RepaymentMethod.self, forKey: .repaymentMethod) ?? .amortizedFixed
+            let minFhs = try c.decodeIfPresent(Int.self, forKey: .minFhs)
+            let conditions = try c.decodeIfPresent([String].self, forKey: .conditions) ?? []
+            self.terms = PackageTerms(
+                minAmountVnd: minAmount,
+                maxAmountVnd: maxAmount,
+                annualRateBps: resolvedBps,
+                annualInterestPct: resolvedPct,
+                minTermMonths: minTerm,
+                maxTermMonths: maxTerm,
+                minFhs: minFhs,
+                repaymentMethod: method,
+                conditions: conditions
+            )
+        }
+
+        if let nestedOrg = try c.decodeIfPresent(PublicOrganization.self, forKey: .organization) {
+            self.organization = nestedOrg
+        } else {
+            let orgId = try c.decode(String.self, forKey: .organizationId)
+            let orgName = try c.decodeIfPresent(String.self, forKey: .organizationName) ?? orgId
+            let orgKind = try c.decodeIfPresent(OrganizationKind.self, forKey: .organizationKind) ?? .bank
+            let orgSummary = try c.decodeIfPresent(String.self, forKey: .organizationSummary) ?? ""
+            self.organization = PublicOrganization(
+                id: orgId,
+                name: orgName,
+                kind: orgKind,
+                summary: orgSummary
+            )
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(packageVersionId, forKey: .packageVersionId)
+        try c.encodeIfPresent(versionNumber, forKey: .versionNumber)
+        try c.encodeIfPresent(status, forKey: .status)
+        try c.encode(name, forKey: .name)
+        try c.encode(description, forKey: .description)
+        try c.encode(terms, forKey: .terms)
+        try c.encodeIfPresent(publishedAt, forKey: .publishedAt)
+        try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try c.encode(organization, forKey: .organization)
+    }
 }
 
 enum PackageSortOption: String, CaseIterable, Identifiable, Sendable {

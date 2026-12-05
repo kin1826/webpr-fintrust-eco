@@ -22,6 +22,8 @@ import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { formatDateTime } from '../../utils/format';
 import { OrganizationReview } from './OrganizationReview';
+import { LenderMembersPanel } from './LenderMembersPanel';
+import { LenderPackagesPanel } from './LenderPackagesPanel';
 
 type LenderSection =
   | 'overview'
@@ -207,7 +209,7 @@ export function LenderWorkspacePage({
         )}
 
         {/* Newly registered DRAFT organization card (cached per active userId only) */}
-        {cachedOrganization && authMode === 'fixture' && section !== 'organization' && (
+        {cachedOrganization && (
           <section
             className="ft-card ft-card-pad ft-stack-sm"
             style={{ borderColor: 'var(--ft-border-strong)' }}
@@ -327,17 +329,20 @@ export function LenderWorkspacePage({
           </div>
         </section>
 
-        {(section === 'organization' ||
-          (section === 'overview' && authMode === 'api' &&
-            (session?.role === 'LENDER_OWNER' || session?.role === 'LENDER_MANAGER'))) &&
-          <OrganizationReview scope="lender" />}
+        {/* Active Phase 04 Section Panels */}
+        {section === 'organization' && <OrganizationReview scope="lender" />}
+        {section === 'staff' && <LenderMembersPanel />}
+        {section === 'packages' && <LenderPackagesPanel />}
+        {section === 'overview' && session?.role !== 'LENDER_STAFF' && (
+          <OrganizationReview scope="lender" />
+        )}
 
-        {section !== 'overview' && section !== 'organization' && (
+        {(section === 'applications' || section === 'activity') && (
           <div className="ft-alert ft-alert-info">
             <span>
-              Chức năng nghiệp vụ của mục <strong>{meta.breadcrumb}</strong> đang
-              chờ mở API nghiệp vụ tiếp theo từ Backend. Phân quyền truy cập đường
-              dẫn và xác thực phiên đang hoạt động theo đúng danh tính thực.
+              Chức năng nghiệp vụ của mục <strong>{meta.breadcrumb}</strong> sẽ
+              được nối trong Phase 05–06 tiếp theo. Phân quyền truy cập đường dẫn
+              và xác thực phiên đang hoạt động theo đúng danh tính thực.
             </span>
           </div>
         )}
@@ -473,8 +478,8 @@ export function AdminWorkspacePage({
           <div className="ft-alert ft-alert-info">
             <span>
               Mục <strong>{meta.breadcrumb}</strong> đã được bảo vệ theo quyền{' '}
-              <code>PLATFORM_ADMIN</code>; dữ liệu nghiệp vụ chi tiết sẽ hiển
-              thị khi các route quản trị tổ chức tiếp theo được kích hoạt trên API.
+              <code>PLATFORM_ADMIN</code>; nhật ký kiểm toán đầy đủ sẽ hiển thị
+              khi API giám sát được mở ở giai đoạn tiếp theo.
             </span>
           </div>
         )}

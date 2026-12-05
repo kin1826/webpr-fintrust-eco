@@ -343,6 +343,19 @@ export function LoginPage() {
                   </span>
                 </div>
                 <div className="ft-row" style={{ gap: 8 }}>
+                  <UserCheck
+                    size={16}
+                    color="var(--ft-primary)"
+                    aria-hidden="true"
+                  />
+                  <span style={{ fontSize: '0.9375rem' }}>
+                    Đã có mã lời mời từ Chủ tổ chức?{' '}
+                    <Link to="/invitations/accept" style={{ fontWeight: 600 }}>
+                      Nhận lời mời tham gia tổ chức
+                    </Link>
+                  </span>
+                </div>
+                <div className="ft-row" style={{ gap: 8 }}>
                   <Smartphone
                     size={16}
                     color="var(--ft-text-muted)"

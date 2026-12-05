@@ -43,7 +43,12 @@ export async function httpRequestV2<T>(
     body,
     token,
     idempotencyKey,
-  }: { method?: 'GET' | 'POST'; body?: object; token?: string; idempotencyKey?: string } = {},
+  }: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
+    body?: object;
+    token?: string;
+    idempotencyKey?: string;
+  } = {},
 ): Promise<{ status: number; result: V2Result<T> }> {
   const headers = new Headers({
     Accept: 'application/json',
@@ -51,7 +56,9 @@ export async function httpRequestV2<T>(
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
+  if (idempotencyKey) {
+    headers.set('Idempotency-Key', idempotencyKey);
+  }
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json');
   }

@@ -41,3 +41,7 @@ npm run smoke:auth:v02
 ```
 
 Replace the two `<controlled Gmail>` and `<FinTrust password>` fixture placeholders locally; no real credential belongs in this contract, repository, or client bundle.
+
+## Phase 04
+
+[Contract, bộ lọc và quy tắc phân quyền Phase 04](PHASE04.md) · [Fixture staff và catalog](phase04.fixture.json). Endpoint health giữ version Auth để tương thích với các client Phase 03.

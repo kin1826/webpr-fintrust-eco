@@ -118,12 +118,15 @@ final class AppState {
     var bankLinkState: BankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, accounts: [], disconnectReason: nil)
     private var creditedApplicationIds: Set<String> = ["APP-DEMO-1001"]
 
-    // Public packages
+    // Public packages (Phase 04 catalog v2)
     var packages: [PublicPackage]
     var packagesPhase: LoadPhase = .loaded
     var searchText: String = ""
     var selectedOrgId: String? = nil
+    var selectedRepaymentMethod: RepaymentMethod? = nil
     var sortOption: PackageSortOption = .newest
+    var selectedPackage: PublicPackage? = nil
+    var packageDetailPhase: LoadPhase = .idle
 
     // Borrower applications
     var allApplications: [BorrowerApplication]
@@ -199,12 +202,16 @@ final class AppState {
 
         let normalizedQuery = FinTrustFormatters.normalizedVietnameseSearchText(searchText)
         let matching = packages.filter { pkg in
+            guard pkg.isPubliclyVisible else { return false }
             if let orgId = selectedOrgId, pkg.organization.id != orgId {
+                return false
+            }
+            if let method = selectedRepaymentMethod, pkg.terms.repaymentMethod != method {
                 return false
             }
             guard !normalizedQuery.isEmpty else { return true }
             let haystack = FinTrustFormatters.normalizedVietnameseSearchText(
-                "\(pkg.name) \(pkg.organization.name) \(pkg.description)"
+                "\(pkg.name) \(pkg.id) \(pkg.packageVersionId) \(pkg.organization.name) \(pkg.organization.id) \(pkg.description)"
             )
             return haystack.contains(normalizedQuery)
         }
@@ -217,8 +224,8 @@ final class AppState {
             }
         case .rateAsc:
             return matching.sorted {
-                if $0.terms.annualRateBps != $1.terms.annualRateBps {
-                    return $0.terms.annualRateBps < $1.terms.annualRateBps
+                if $0.terms.annualInterestPct != $1.terms.annualInterestPct {
+                    return $0.terms.annualInterestPct < $1.terms.annualInterestPct
                 }
                 return $0.id < $1.id
             }
@@ -235,7 +242,16 @@ final class AppState {
     func resetFilters() {
         searchText = ""
         selectedOrgId = nil
+        selectedRepaymentMethod = nil
         sortOption = .newest
+    }
+
+    func selectPackage(_ package: PublicPackage) {
+        selectedPackage = package
+    }
+
+    func clearSelectedPackage() {
+        selectedPackage = nil
     }
 
     // MARK: - Phase 03 v0.2 Auth, Keychain Session & User Switch
@@ -1140,6 +1156,7 @@ final class AppState {
         URLCache.shared.removeAllCachedResponses()
         currentSession = nil
         pendingAuthPrefillPassword = ""
+        selectedPackage = nil
         selectedApplicationStatus = nil
         packagesPath = NavigationPath()
         applicationsPath = NavigationPath()
@@ -1161,12 +1178,12 @@ final class AppState {
             let result: Result<[PublicPackage], FinTrustAppError> = await api.request("public/packages")
             switch result {
             case .success(let value):
-                packages = value
+                packages = value.filter(\.isPubliclyVisible)
                 packagesPhase = .loaded
             case .failure(let error):
+                packages = []
                 if error.code == .notFound {
-                    packages = []
-                    packagesPhase = .failed("Danh mục gói vay sẽ mở sau khi phát hành API gói vay công khai.")
+                    packagesPhase = .failed("Danh mục gói vay công khai v2 chưa được mở trên máy chủ API hiện tại (404). Chờ Backend bàn giao Phase 04 rồi bấm Thử lại.")
                 } else {
                     packagesPhase = .failed(error.message)
                 }
@@ -1177,7 +1194,7 @@ final class AppState {
 
         switch previewPackagesMode {
         case .normal:
-            packages = PreviewFixtures.publicPackages
+            packages = PreviewFixtures.publicPackages.filter(\.isPubliclyVisible)
             packagesPhase = .loaded
         case .loading:
             packagesPhase = .loading
@@ -1187,6 +1204,38 @@ final class AppState {
         case .networkError:
             packagesPhase = .failed("Không thể tải danh mục gói vay từ dữ liệu mẫu. Vui lòng kiểm tra kết nối và thử lại.")
         }
+    }
+
+    func fetchPublicPackageDetail(id: String) async -> Result<PublicPackage, FinTrustAppError> {
+        packageDetailPhase = .loading
+        if !isPreview {
+            let encodedId = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+            let result: Result<PublicPackage, FinTrustAppError> = await api.request("public/packages/\(encodedId)")
+            switch result {
+            case .success(let pkg):
+                guard pkg.isPubliclyVisible else {
+                    let err = FinTrustAppError(code: .notFound, message: "Gói vay này hiện chưa được công bố công khai.")
+                    packageDetailPhase = .failed(err.message)
+                    return .failure(err)
+                }
+                if let idx = packages.firstIndex(where: { $0.id == pkg.id }) {
+                    packages[idx] = pkg
+                }
+                packageDetailPhase = .loaded
+                return .success(pkg)
+            case .failure(let error):
+                packageDetailPhase = .failed(error.message)
+                return .failure(error)
+            }
+        }
+
+        if let found = packages.first(where: { $0.id == id && $0.isPubliclyVisible }) {
+            packageDetailPhase = .loaded
+            return .success(found)
+        }
+        let notFound = FinTrustAppError(code: .notFound, message: "Không tìm thấy gói vay công khai.")
+        packageDetailPhase = .failed(notFound.message)
+        return .failure(notFound)
     }
 
     func refreshApplications() async {

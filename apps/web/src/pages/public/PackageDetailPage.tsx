@@ -4,26 +4,29 @@ import {
   ArrowLeft,
   Building2,
   Calculator,
-  CheckCircle2,
   Smartphone,
 } from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { apiClient } from '../../services/apiClient';
-import type { Estimate, PublicPackage } from '../../types/contracts';
+import { v2Phase04Client } from '../../services/v2Phase04Client';
+import type { V2PublicPackage, V2RepaymentMethod } from '../../types/v2Phase04';
+import { formatVnd } from '../../utils/format';
 import {
-  formatAnnualRate,
-  formatDate,
-  formatVnd,
-  labelOrgKind,
-} from '../../utils/format';
+  estimateV2Payment,
+  type V2PaymentEstimate,
+} from '../../utils/v2Estimator';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { Badge } from '../../components/StatusBadge';
 import { ErrorState, LoadingState } from '../../components/StateBlocks';
 
+const REPAYMENT_FULL_LABEL: Record<V2RepaymentMethod, string> = {
+  AMORTIZED_FIXED: 'Trả góp đều hàng tháng (AMORTIZED_FIXED)',
+  EQUAL_PRINCIPAL: 'Trả gốc đều, lãi giảm dần (EQUAL_PRINCIPAL)',
+};
+
 export function PackageDetailPage() {
   const { packageId } = useParams<{ packageId: string }>();
-  const [pkg, setPkg] = useState<PublicPackage | null>(null);
+  const [pkg, setPkg] = useState<V2PublicPackage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +35,7 @@ export function PackageDetailPage() {
   const [termInput, setTermInput] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [estimateError, setEstimateError] = useState<string | null>(null);
-  const [estimate, setEstimate] = useState<Estimate | null>(null);
+  const [estimate, setEstimate] = useState<V2PaymentEstimate | null>(null);
 
   const loadPackage = useCallback(async () => {
     if (!packageId) {
@@ -42,7 +45,7 @@ export function PackageDetailPage() {
     }
     setLoading(true);
     setError(null);
-    const res = await apiClient.public.getPackage(packageId);
+    const res = await v2Phase04Client.public.getPackage(packageId);
     if (!res.ok) {
       setError(res.error.message);
       setPkg(null);
@@ -52,15 +55,15 @@ export function PackageDetailPage() {
 
     const found = res.data;
     setPkg(found);
-    setAmountInput(String(found.terms.minAmountVnd));
-    setTermInput(String(found.terms.minTermMonths));
+    setAmountInput(String(found.minAmountVnd));
+    setTermInput(String(found.minTermMonths));
     setLoading(false);
 
-    const initEst = await apiClient.public.estimatePayment({
-      packageId: found.id,
-      amountVnd: found.terms.minAmountVnd,
-      termMonths: found.terms.minTermMonths,
-    });
+    const initEst = estimateV2Payment(
+      found,
+      found.minAmountVnd,
+      found.minTermMonths,
+    );
     if (initEst.ok) {
       setEstimate(initEst.data);
     }
@@ -70,7 +73,7 @@ export function PackageDetailPage() {
     void loadPackage();
   }, [loadPackage]);
 
-  const handleEstimateSubmit = async (e: FormEvent) => {
+  const handleEstimateSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!pkg) return;
 
@@ -80,16 +83,11 @@ export function PackageDetailPage() {
     const parsedAmount = Number(amountInput);
     const parsedTerm = Number(termInput);
 
-    const res = await apiClient.public.estimatePayment({
-      packageId: pkg.id,
-      amountVnd: parsedAmount,
-      termMonths: parsedTerm,
-    });
-
+    const res = estimateV2Payment(pkg, parsedAmount, parsedTerm);
     if (!res.ok) {
       setEstimate(null);
-      setFieldErrors(res.error.fieldErrors ?? {});
-      setEstimateError(res.error.message);
+      setFieldErrors(res.fieldErrors);
+      setEstimateError(res.message);
       return;
     }
 
@@ -120,7 +118,7 @@ export function PackageDetailPage() {
             />
           ) : (
             <div className="ft-grid ft-grid-2" style={{ alignItems: 'start' }}>
-              {/* Left: Terms & Conditions */}
+              {/* Left: Terms & Version Metadata */}
               <div className="ft-stack-md">
                 <article className="ft-card ft-card-pad ft-stack-md">
                   <div className="ft-stack-sm">
@@ -133,11 +131,9 @@ export function PackageDetailPage() {
                         }}
                       >
                         <Building2 size={17} aria-hidden="true" />
-                        {pkg.organization.name}
+                        {pkg.organizationName ?? pkg.organizationId}
                       </span>
-                      <Badge tone="neutral">
-                        {labelOrgKind(pkg.organization.kind)}
-                      </Badge>
+                      <Badge tone="success">Đang công bố</Badge>
                     </div>
                     <h1 style={{ margin: 0, fontSize: '1.625rem' }}>
                       {pkg.name}
@@ -145,10 +141,13 @@ export function PackageDetailPage() {
                     <p
                       style={{
                         margin: 0,
+                        fontSize: '0.875rem',
                         color: 'var(--ft-text-secondary)',
+                        overflowWrap: 'anywhere',
                       }}
                     >
-                      {pkg.description}
+                      Package ID: <code>{pkg.id}</code> · Package Version ID:{' '}
+                      <code>{pkg.packageVersionId}</code>
                     </p>
                   </div>
 
@@ -182,7 +181,7 @@ export function PackageDetailPage() {
                           color: 'var(--ft-primary)',
                         }}
                       >
-                        {formatAnnualRate(pkg.terms.annualRateBps)}
+                        {pkg.annualInterestPct}%/năm
                       </dd>
                     </div>
 
@@ -196,7 +195,7 @@ export function PackageDetailPage() {
                         Phương thức trả
                       </dt>
                       <dd style={{ margin: 0, fontWeight: 600 }}>
-                        Trả góp đều (dư nợ giảm dần)
+                        {REPAYMENT_FULL_LABEL[pkg.repaymentMethod]}
                       </dd>
                     </div>
 
@@ -213,8 +212,8 @@ export function PackageDetailPage() {
                         className="tabular-nums"
                         style={{ margin: 0, fontWeight: 600 }}
                       >
-                        {formatVnd(pkg.terms.minAmountVnd)} –{' '}
-                        {formatVnd(pkg.terms.maxAmountVnd)}
+                        {formatVnd(pkg.minAmountVnd)} –{' '}
+                        {formatVnd(pkg.maxAmountVnd)}
                       </dd>
                     </div>
 
@@ -231,88 +230,23 @@ export function PackageDetailPage() {
                         className="tabular-nums"
                         style={{ margin: 0, fontWeight: 600 }}
                       >
-                        {pkg.terms.minTermMonths} – {pkg.terms.maxTermMonths}{' '}
-                        tháng
-                      </dd>
-                    </div>
-
-                    <div>
-                      <dt
-                        style={{
-                          fontSize: '0.8125rem',
-                          color: 'var(--ft-text-muted)',
-                        }}
-                      >
-                        FHS tối thiểu (minh họa)
-                      </dt>
-                      <dd
-                        className="tabular-nums"
-                        style={{ margin: 0, fontWeight: 600 }}
-                      >
-                        {pkg.terms.minFhs !== null
-                          ? `${pkg.terms.minFhs} điểm`
-                          : 'Không yêu cầu'}
-                      </dd>
-                    </div>
-
-                    <div>
-                      <dt
-                        style={{
-                          fontSize: '0.8125rem',
-                          color: 'var(--ft-text-muted)',
-                        }}
-                      >
-                        Hiệu lực công bố
-                      </dt>
-                      <dd style={{ margin: 0, fontWeight: 600 }}>
-                        {formatDate(pkg.publishedAt)} →{' '}
-                        {formatDate(pkg.expiresAt)}
+                        {pkg.minTermMonths} – {pkg.maxTermMonths} tháng
                       </dd>
                     </div>
                   </dl>
-
-                  <div className="ft-stack-sm">
-                    <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-                      Điều kiện tham chiếu
-                    </h2>
-                    <ul
-                      style={{
-                        margin: 0,
-                        paddingLeft: 0,
-                        listStyle: 'none',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      }}
-                    >
-                      {pkg.terms.conditions.map((cond) => (
-                        <li key={cond} className="ft-row">
-                          <CheckCircle2
-                            size={16}
-                            color="var(--ft-primary)"
-                            aria-hidden="true"
-                          />
-                          <span>{cond}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
 
                   <div
                     style={{
                       paddingTop: 12,
                       borderTop: '1px solid var(--ft-border)',
+                      fontSize: '0.875rem',
+                      color: 'var(--ft-text-secondary)',
                     }}
                   >
-                    <p
-                      style={{
-                        margin: '0 0 8px',
-                        fontSize: '0.875rem',
-                        color: 'var(--ft-text-secondary)',
-                      }}
-                    >
-                      Về tổ chức: {pkg.organization.summary}
-                    </p>
+                    Mã tổ chức cung cấp: <code>{pkg.organizationId}</code>. Các
+                    thông số trên thuộc phiên bản bất biến{' '}
+                    <code>{pkg.packageVersionId}</code>; khi nộp hồ sơ từ ứng
+                    dụng iOS, hồ sơ sẽ gắn cố định với phiên bản gói vay này.
                   </div>
                 </article>
               </div>
@@ -345,7 +279,7 @@ export function PackageDetailPage() {
                     <FormField
                       label="Số tiền vay dự kiến (VND)"
                       required
-                      helpText={`Trong khoảng ${formatVnd(pkg.terms.minAmountVnd)} – ${formatVnd(pkg.terms.maxAmountVnd)}`}
+                      helpText={`Trong khoảng ${formatVnd(pkg.minAmountVnd)} – ${formatVnd(pkg.maxAmountVnd)}`}
                       error={fieldErrors.amountVnd}
                     >
                       {(props) => (
@@ -363,7 +297,7 @@ export function PackageDetailPage() {
                     <FormField
                       label="Kỳ hạn dự kiến (tháng)"
                       required
-                      helpText={`Từ ${pkg.terms.minTermMonths} đến ${pkg.terms.maxTermMonths} tháng`}
+                      helpText={`Từ ${pkg.minTermMonths} đến ${pkg.maxTermMonths} tháng`}
                       error={fieldErrors.termMonths}
                     >
                       {(props) => (
@@ -401,7 +335,9 @@ export function PackageDetailPage() {
                     >
                       <div className="ft-row-between">
                         <span style={{ color: 'var(--ft-text-secondary)' }}>
-                          Trả góp ước tính mỗi tháng
+                          {estimate.repaymentMethod === 'EQUAL_PRINCIPAL'
+                            ? 'Kỳ đầu ước tính (cao nhất)'
+                            : 'Trả góp ước tính mỗi tháng'}
                         </span>
                         <strong
                           className="tabular-nums"
@@ -410,9 +346,22 @@ export function PackageDetailPage() {
                             color: 'var(--ft-primary)',
                           }}
                         >
-                          {formatVnd(estimate.monthlyVnd)}
+                          {formatVnd(estimate.firstMonthVnd)}
                         </strong>
                       </div>
+                      {estimate.repaymentMethod === 'EQUAL_PRINCIPAL' && (
+                        <div className="ft-row-between">
+                          <span style={{ color: 'var(--ft-text-secondary)' }}>
+                            Kỳ cuối ước tính (thấp nhất)
+                          </span>
+                          <span
+                            className="tabular-nums"
+                            style={{ fontWeight: 600 }}
+                          >
+                            {formatVnd(estimate.lastMonthVnd)}
+                          </span>
+                        </div>
+                      )}
                       <div className="ft-row-between">
                         <span style={{ color: 'var(--ft-text-secondary)' }}>
                           Tổng tiền lãi minh họa
@@ -445,15 +394,14 @@ export function PackageDetailPage() {
                       color: 'var(--ft-text-muted)',
                     }}
                   >
-                    Lưu ý: Công cụ ước tính chỉ phục vụ tham khảo theo phương
-                    thức trả góp đều, không dùng để đánh giá khả năng trả nợ hay
-                    cam kết hạn mức cấp vốn.
+                    Lưu ý: Công cụ ước tính chỉ phục vụ tham khảo minh họa theo
+                    phương thức trả nợ của gói, không phải cam kết cấp tín dụng.
                   </p>
                 </section>
 
                 <section className="ft-card ft-card-pad ft-stack-sm">
                   <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-                    Sẵn sàng gửi hồ sơ mẫu?
+                    Sẵn sàng gửi hồ sơ vay?
                   </h2>
                   <p
                     style={{
@@ -462,8 +410,9 @@ export function PackageDetailPage() {
                       fontSize: '0.9375rem',
                     }}
                   >
-                    Việc nộp hồ sơ vay được thực hiện trên ứng dụng iOS
-                    Simulator của FinTrust để giữ đúng ngữ cảnh gói vay này.
+                    Việc nộp hồ sơ vay được thực hiện trên ứng dụng FinTrust iOS
+                    để gắn đúng mã gói <code>{pkg.id}</code> và phiên bản{' '}
+                    <code>{pkg.packageVersionId}</code>.
                   </p>
                   <div>
                     <Link

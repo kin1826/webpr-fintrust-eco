@@ -9,12 +9,16 @@ struct PackageListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 DemoDataBanner(
-                    modeTitle: "Danh mục gói vay công khai",
-                    detail: "Hiển thị dữ liệu giả lập theo hợp đồng PublicPackage. Chọn gói để ước tính khoản trả hoặc gửi hồ sơ."
+                    modeTitle: appState.isPreview
+                        ? "Sàn gói vay công khai (Fixture v0.2)"
+                        : "Sàn gói vay công khai (Catalog v2)",
+                    detail: appState.isPreview
+                        ? "Hiển thị dữ liệu giả lập theo hợp đồng gói vay v0.2. Khách và Người vay đều có thể tìm, lọc, xem chi tiết và chọn gói."
+                        : "Chỉ hiển thị phiên bản gói vay đã công bố từ tổ chức đang hoạt động. Khách và Người vay đều có thể tìm, lọc và chọn gói."
                 )
 
-                if appState.currentSession != nil && !appState.isEligibleToSubmit {
-                    readinessPromptBanner
+                if let selected = appState.selectedPackage {
+                    selectedPackageBanner(selected)
                 }
 
                 filterAndSortBar
@@ -25,7 +29,7 @@ struct PackageListView: View {
         }
         .background(BrandColors.groupedBackground)
         .navigationTitle("Gói vay")
-        .searchable(text: $state.searchText, prompt: "Tìm gói vay hoặc tổ chức...")
+        .searchable(text: $state.searchText, prompt: "Tìm tên gói, mã gói, phiên bản hoặc tổ chức...")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 accountStatusPill
@@ -54,22 +58,36 @@ struct PackageListView: View {
         }
     }
 
-    private var readinessPromptBanner: some View {
+    private func selectedPackageBanner(_ package: PublicPackage) -> some View {
         FinTrustCard {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Label("Bạn có thể xem gói vay trước khi xác minh", systemImage: "info.circle")
-                    .font(.subheadline.weight(.semibold))
+                HStack {
+                    Label("Gói vay đang chọn", systemImage: "checkmark.seal.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(BrandColors.green)
+                    Spacer()
+                    Button("Bỏ chọn") {
+                        appState.clearSelectedPackage()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .accessibilityIdentifier("clear-selected-package-button")
+                }
+
+                Text(package.name)
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(BrandColors.navy)
-                Text("Khi muốn nộp hồ sơ, hãy hoàn tất xác minh căn cước giả lập và liên kết ngân hàng demo trong tab Tài khoản.")
+
+                Text("Mã gói: \(package.id) • Phiên bản: \(package.packageVersionId)")
+                    .font(.caption2)
+                    .monospaced()
+                    .foregroundStyle(.secondary)
+
+                Text("Lượt hiện tại dừng ở xem và chọn gói; bước nộp hồ sơ sẽ mở ở Phase 06.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Mở hoàn thiện hồ sơ") {
-                    appState.selectedTab = .account
-                }
-                .font(.caption.weight(.semibold))
-                .tint(BrandColors.green)
             }
         }
+        .accessibilityIdentifier("selected-package-banner")
     }
 
     private var accountStatusPill: some View {
@@ -78,38 +96,64 @@ struct PackageListView: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: appState.currentSession == nil ? "person.crop.circle.badge.questionmark" : "person.crop.circle.fill")
-                Text(appState.currentSession?.displayName ?? "Đăng nhập")
+                Text(appState.currentSession?.displayName ?? "Khách")
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
             }
         }
         .accessibilityLabel(
-            appState.currentSession.map { "Tài khoản đang đăng nhập: \($0.displayName)" } ?? "Chưa đăng nhập tài khoản Borrower"
+            appState.currentSession.map { "Tài khoản đang đăng nhập: \($0.displayName)" } ?? "Đang xem với vai trò Khách. Chạm để mở tab Tài khoản."
         )
     }
 
     private var filterAndSortBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            FinTrustGlassChipGroup(spacing: BrandSpacing.xs) {
-                FinTrustFilterChip("Tất cả", isSelected: appState.selectedOrgId == nil) {
-                    appState.selectedOrgId = nil
-                }
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                FinTrustGlassChipGroup(spacing: BrandSpacing.xs) {
+                    FinTrustFilterChip("Tất cả tổ chức", isSelected: appState.selectedOrgId == nil) {
+                        appState.selectedOrgId = nil
+                    }
 
-                ForEach(appState.availableOrganizations) { org in
-                    FinTrustFilterChip(
-                        org.name,
-                        systemImage: org.kind == .bank ? "building.columns" : "building.2",
-                        isSelected: appState.selectedOrgId == org.id
-                    ) {
-                        if appState.selectedOrgId == org.id {
-                            appState.selectedOrgId = nil
-                        } else {
-                            appState.selectedOrgId = org.id
+                    ForEach(appState.availableOrganizations) { org in
+                        FinTrustFilterChip(
+                            org.name,
+                            systemImage: org.kind == .bank ? "building.columns" : "building.2",
+                            isSelected: appState.selectedOrgId == org.id
+                        ) {
+                            if appState.selectedOrgId == org.id {
+                                appState.selectedOrgId = nil
+                            } else {
+                                appState.selectedOrgId = org.id
+                            }
                         }
                     }
                 }
+                .padding(.vertical, 2)
             }
-            .padding(.vertical, 2)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                FinTrustGlassChipGroup(spacing: BrandSpacing.xs) {
+                    FinTrustFilterChip("Mọi phương thức", isSelected: appState.selectedRepaymentMethod == nil) {
+                        appState.selectedRepaymentMethod = nil
+                    }
+
+                    ForEach(RepaymentMethod.allCases) { method in
+                        FinTrustFilterChip(
+                            method.shortLabelVi,
+                            systemImage: method == .amortizedFixed ? "equal.circle" : "chart.line.downtrend.xyaxis",
+                            isSelected: appState.selectedRepaymentMethod == method
+                        ) {
+                            if appState.selectedRepaymentMethod == method {
+                                appState.selectedRepaymentMethod = nil
+                            } else {
+                                appState.selectedRepaymentMethod = method
+                            }
+                        }
+                        .accessibilityIdentifier("filter-repayment-\(method.rawValue)")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
         }
     }
 
@@ -136,14 +180,18 @@ struct PackageListView: View {
         case .idle, .loaded:
             let results = appState.filteredPackages
             if results.isEmpty {
-                let hasActiveFilters = !appState.searchText.isEmpty || appState.selectedOrgId != nil
+                let hasActiveFilters = !appState.searchText.isEmpty
+                    || appState.selectedOrgId != nil
+                    || appState.selectedRepaymentMethod != nil
                 FinTrustEmptyView(
                     title: hasActiveFilters ? "Không tìm thấy gói vay phù hợp" : "Chưa có gói vay công khai",
                     message: hasActiveFilters
-                        ? "Thử đổi từ khóa hoặc xóa bộ lọc tổ chức để xem toàn bộ gói vay đang mở."
-                        : "Danh mục gói vay hiện đang trống trong chế độ xem trước.",
+                        ? "Thử đổi từ khóa hoặc xóa bộ lọc để xem toàn bộ gói vay đang công bố."
+                        : (appState.isPreview
+                            ? "Danh mục gói vay hiện đang trống trong chế độ xem trước."
+                            : "Hiện chưa có phiên bản gói vay nào được công bố công khai từ tổ chức hoạt động."),
                     systemImage: hasActiveFilters ? "magnifyingglass" : "tray",
-                    actionTitle: hasActiveFilters ? "Xóa bộ lọc" : "Tải lại dữ liệu mẫu"
+                    actionTitle: hasActiveFilters ? "Xóa bộ lọc" : "Tải lại"
                 ) {
                     if hasActiveFilters {
                         appState.resetFilters()
@@ -155,10 +203,13 @@ struct PackageListView: View {
             } else {
                 LazyVStack(spacing: BrandSpacing.sm) {
                     ForEach(results) { pkg in
+                        let isSelected = appState.selectedPackage?.id == pkg.id
+                            && appState.selectedPackage?.packageVersionId == pkg.packageVersionId
                         NavigationLink(value: pkg) {
-                            PackageRowCard(package: pkg)
+                            PackageRowCard(package: pkg, isSelected: isSelected)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("package-row-\(pkg.id)")
                     }
                 }
             }
@@ -177,6 +228,7 @@ private struct PackageRowCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let package: PublicPackage
+    let isSelected: Bool
 
     var body: some View {
         FinTrustCard {
@@ -194,14 +246,40 @@ private struct PackageRowCard: View {
 
                     Spacer(minLength: BrandSpacing.xs)
 
-                    StatusBadge.availability(isOpen: true)
+                    if isSelected {
+                        StatusBadge(
+                            label: "Đã chọn",
+                            systemImage: "checkmark.seal.fill",
+                            foreground: BrandColors.success,
+                            background: BrandColors.successSoft
+                        )
+                    } else {
+                        StatusBadge.availability(isOpen: true)
+                    }
                 }
 
-                Text(package.description)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .multilineTextAlignment(.leading)
+                if !package.description.isEmpty {
+                    Text(package.description)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .multilineTextAlignment(.leading)
+                }
+
+                HStack(spacing: BrandSpacing.xs) {
+                    Text("ID: \(package.id)")
+                        .font(.caption2)
+                        .monospaced()
+                        .foregroundStyle(.secondary)
+                    Text("•")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Text("Ver: \(package.packageVersionId)")
+                        .font(.caption2)
+                        .monospaced()
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 Divider()
 
@@ -209,7 +287,7 @@ private struct PackageRowCard: View {
                     VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                         KeyValueRow(
                             "Lãi suất",
-                            value: FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps),
+                            value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct),
                             emphasize: true
                         )
                         KeyValueRow(
@@ -220,12 +298,16 @@ private struct PackageRowCard: View {
                             "Kỳ hạn",
                             value: "\(package.terms.minTermMonths)–\(package.terms.maxTermMonths) tháng"
                         )
+                        KeyValueRow(
+                            "Phương thức",
+                            value: package.terms.repaymentMethod.shortLabelVi
+                        )
                     }
                 } else {
                     HStack(spacing: BrandSpacing.md) {
                         metricBlock(
                             title: "Lãi suất",
-                            value: FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps)
+                            value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct)
                         )
                         metricBlock(
                             title: "Hạn mức",
@@ -238,15 +320,15 @@ private struct PackageRowCard: View {
                     }
                 }
 
-                if let minFhs = package.terms.minFhs {
-                    HStack(spacing: BrandSpacing.xxs) {
-                        Image(systemName: "shield.lefthalf.filled")
+                HStack(spacing: BrandSpacing.sm) {
+                    Label(package.terms.repaymentMethod.shortLabelVi, systemImage: "calendar.badge.clock")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    if let minFhs = package.terms.minFhs {
+                        Label("FHS ≥ \(minFhs)", systemImage: "shield.lefthalf.filled")
                             .font(.caption)
                             .foregroundStyle(BrandColors.info)
-                            .accessibilityHidden(true)
-                        Text("FHS tối thiểu (mẫu): \(minFhs)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                 }
             }

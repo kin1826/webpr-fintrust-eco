@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = path.resolve(process.cwd(), process.argv[2] || '../fintrust-pr/.env');
-const allowed = new Set(['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY']);
+const allowed = new Set(['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'FINTRUST_INVITATION_SECRET']);
 
 function readEnv(text) {
   const values = {};

@@ -668,6 +668,116 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
     }
 
+    @MainActor
+    func testPhase04CatalogBrowseFilterDetailAndSelectAsGuestFixture() throws {
+        let app = makeApp(preview: true)
+        app.launch()
+
+        // Guest stays signed out and opens Gói vay tab directly
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Gói vay"].tap()
+        XCTAssertTrue(app.navigationBars["Gói vay"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sàn gói vay công khai (Fixture v0.2)"].waitForExistence(timeout: 5))
+
+        // Filter by EQUAL_PRINCIPAL -> shows Mộc Ánh package with exact ID/version
+        let equalPrincipalChip = app.buttons["filter-repayment-EQUAL_PRINCIPAL"]
+        XCTAssertTrue(equalPrincipalChip.waitForExistence(timeout: 5))
+        equalPrincipalChip.tap()
+
+        let mocAnhRow = app.buttons["package-row-pkg-moc-anh-micro"]
+        XCTAssertTrue(mocAnhRow.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["package-row-pkg-hai-dang-flex"].exists)
+        attachScreenshot(named: "v02-p04-guest-filtered-catalog")
+
+        // Open detail -> verify ID, version, EQUAL_PRINCIPAL estimator, and Select Package CTA
+        mocAnhRow.tap()
+        XCTAssertTrue(app.navigationBars["Chi tiết gói vay"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["pkg-moc-anh-micro"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["pkg-ver-moc-anh-micro-v2"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "v02-p04-package-detail-id-version")
+
+        let selectCTA = app.buttons["select-package-cta"]
+        XCTAssertTrue(selectCTA.waitForExistence(timeout: 5))
+        selectCTA.tap()
+
+        let alert = app.alerts["Đã chọn gói vay"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Đóng"].tap()
+        XCTAssertTrue(app.staticTexts["Bạn đã chọn phiên bản gói vay này"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "v02-p04-package-selected")
+    }
+
+    @MainActor
+    func testPhase04LiveNoPreviewCatalogAndAuthRegressionOn4421() throws {
+        guard ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_P04_4421"] == "1" else {
+            throw XCTSkip("Run with FINTRUST_UI_LIVE_P04_4421=1 against http://127.0.0.1:4421/api/v2/")
+        }
+
+        let env = ProcessInfo.processInfo.environment
+        let app = makeApp(preview: false)
+        app.launch()
+
+        // 1. Guest opens Gói vay tab with --preview OFF
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        if app.buttons["Đăng xuất"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+            XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        }
+
+        app.tabBars.buttons["Gói vay"].tap()
+        XCTAssertTrue(app.navigationBars["Gói vay"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sàn gói vay công khai (Catalog v2)"].waitForExistence(timeout: 5))
+
+        // Wait for either live catalog packages, empty published catalog, or Backend 404 phase-gate error
+        let firstPackageRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "package-row-")).firstMatch
+        let emptyCatalog = app.staticTexts["Chưa có gói vay công khai"]
+        let errorCatalog = app.staticTexts["Không tải được gói vay"]
+
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline && !firstPackageRow.exists && !emptyCatalog.exists && !errorCatalog.exists {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        XCTAssertTrue(
+            firstPackageRow.exists || emptyCatalog.exists || errorCatalog.exists,
+            "Expected live catalog packages, empty state, or explicit Backend error state"
+        )
+        // Must NEVER fall back to stale offline fixture packages when --preview is OFF
+        XCTAssertFalse(app.buttons["package-row-pkg-hai-dang-flex"].exists)
+
+        if let forbiddenDraftId = env["FINTRUST_FORBID_DRAFT_PACKAGE_ID"], !forbiddenDraftId.isEmpty {
+            XCTAssertFalse(app.buttons["package-row-\(forbiddenDraftId)"].exists, "Draft package must never appear publicly")
+        }
+
+        if let expectedId = env["FINTRUST_EXPECT_PACKAGE_ID"], !expectedId.isEmpty {
+            let expectedRow = app.buttons["package-row-\(expectedId)"]
+            scrollToAndTap(expectedRow, in: app)
+            XCTAssertTrue(app.navigationBars["Chi tiết gói vay"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts[expectedId].waitForExistence(timeout: 5))
+            if let expectedVersion = env["FINTRUST_EXPECT_PACKAGE_VERSION_ID"], !expectedVersion.isEmpty {
+                XCTAssertTrue(app.staticTexts[expectedVersion].waitForExistence(timeout: 5))
+            }
+            app.buttons["select-package-cta"].tap()
+            let alert = app.alerts["Đã chọn gói vay"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 5))
+            alert.buttons["Đóng"].tap()
+            attachScreenshot(named: "v02-p04-live-selected-web-package")
+        } else {
+            attachScreenshot(named: "v02-p04-live-catalog-state")
+        }
+
+        // 2. Auth regression on live 4421: Borrower 1 login -> Keychain -> logout
+        app.tabBars.buttons["Tài khoản"].tap()
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-1"], in: app)
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["Đăng nhập Borrower"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Minh Anh Demo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+    }
+
     // MARK: - Helpers
 
     private func makeApp(

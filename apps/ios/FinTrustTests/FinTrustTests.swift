@@ -958,4 +958,167 @@ struct FinTrustTests {
         #expect(state.pendingAuthPrefillEmail.isEmpty)
         #expect(state.pendingAuthPrefillPassword.isEmpty)
     }
+
+    @Test
+    func loanEstimatorEqualPrincipalFormulaMatchesContract() throws {
+        let estimate = try #require(
+            LoanEstimator.estimate(
+                amountVnd: 12_000_000,
+                termMonths: 12,
+                annualInterestPct: 12.0,
+                repaymentMethod: .equalPrincipal
+            )
+        )
+        // Monthly principal = 1,000,000; month 1 interest = 12,000,000 * 1% = 120,000 -> 1,120,000
+        #expect(estimate.monthlyVnd == 1_120_000)
+        // Total interest = 12,000,000 * 0.01 * (12 + 1) / 2 = 780,000
+        #expect(estimate.totalInterestVnd == 780_000)
+        #expect(estimate.totalPaidVnd == 12_780_000)
+
+        let zeroRate = try #require(
+            LoanEstimator.estimate(
+                amountVnd: 12_000_000,
+                termMonths: 12,
+                annualInterestPct: 0,
+                repaymentMethod: .equalPrincipal
+            )
+        )
+        #expect(zeroRate.monthlyVnd == 1_000_000)
+        #expect(zeroRate.totalInterestVnd == 0)
+        #expect(zeroRate.totalPaidVnd == 12_000_000)
+    }
+
+    @MainActor
+    @Test
+    func v02PublicCatalogDecodesFlatOpenAPISchemaFiltersDraftsAndFetchesDetail() async throws {
+        let listJSON = """
+        {
+          "ok": true,
+          "data": [
+            {
+              "id": "pkg-v2-published-01",
+              "organizationId": "org-hai-dang",
+              "organizationName": "Hải Đăng Demo",
+              "packageVersionId": "pkg-ver-v2-001",
+              "versionNumber": 2,
+              "name": "Gói Tiêu Dùng V2",
+              "minAmountVnd": 10000000,
+              "maxAmountVnd": 100000000,
+              "minTermMonths": 6,
+              "maxTermMonths": 24,
+              "annualInterestPct": 11.5,
+              "repaymentMethod": "AMORTIZED_FIXED"
+            },
+            {
+              "id": "pkg-v2-equal-02",
+              "organizationId": "org-moc-anh",
+              "organizationName": "Mộc Ánh Demo",
+              "packageVersionId": "pkg-ver-v2-002",
+              "name": "Gói Gốc Đều V2",
+              "minAmountVnd": 20000000,
+              "maxAmountVnd": 250000000,
+              "minTermMonths": 12,
+              "maxTermMonths": 36,
+              "annualInterestPct": 13.25,
+              "repaymentMethod": "EQUAL_PRINCIPAL"
+            },
+            {
+              "id": "pkg-v2-draft-hidden",
+              "organizationId": "org-hai-dang",
+              "packageVersionId": "pkg-ver-draft-003",
+              "status": "DRAFT",
+              "name": "Gói Nháp Không Công Bố",
+              "minAmountVnd": 5000000,
+              "maxAmountVnd": 50000000,
+              "minTermMonths": 3,
+              "maxTermMonths": 12,
+              "annualInterestPct": 9.0,
+              "repaymentMethod": "AMORTIZED_FIXED"
+            }
+          ]
+        }
+        """
+
+        let detailJSON = """
+        {
+          "ok": true,
+          "data": {
+            "id": "pkg-v2-published-01",
+            "organizationId": "org-hai-dang",
+            "organizationName": "Hải Đăng Demo",
+            "packageVersionId": "pkg-ver-v2-001",
+            "versionNumber": 2,
+            "name": "Gói Tiêu Dùng V2",
+            "minAmountVnd": 10000000,
+            "maxAmountVnd": 100000000,
+            "minTermMonths": 6,
+            "maxTermMonths": 24,
+            "annualInterestPct": 11.5,
+            "repaymentMethod": "AMORTIZED_FIXED"
+          }
+        }
+        """
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            if path == "/api/v2/public/packages" {
+                // Public catalog must work for Guest without Authorization header
+                #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(listJSON.utf8))
+            }
+            if path == "/api/v2/public/packages/pkg-v2-published-01" {
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(detailJSON.utf8))
+            }
+            if path == "/api/v2/public/packages/pkg-v2-draft-hidden" {
+                return (
+                    HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"ok":false,"error":{"code":"NOT_FOUND","message":"Không tìm thấy gói vay công khai."}}"#.utf8)
+                )
+            }
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        #expect(state.currentSession == nil) // Guest
+
+        await state.refreshPackages()
+        #expect(state.packagesPhase == .loaded)
+        #expect(state.packages.count == 2)
+        #expect(!state.packages.contains { $0.id == "pkg-v2-draft-hidden" })
+
+        let p1 = try #require(state.packages.first { $0.id == "pkg-v2-published-01" })
+        #expect(p1.packageVersionId == "pkg-ver-v2-001")
+        #expect(p1.versionNumber == 2)
+        #expect(p1.terms.annualInterestPct == 11.5)
+        #expect(p1.terms.annualRateBps == 1150)
+        #expect(p1.terms.repaymentMethod == .amortizedFixed)
+
+        // Filter by repayment method EQUAL_PRINCIPAL
+        state.selectedRepaymentMethod = .equalPrincipal
+        #expect(state.filteredPackages.map(\.id) == ["pkg-v2-equal-02"])
+
+        // Search by packageVersionId
+        state.resetFilters()
+        state.searchText = "pkg-ver-v2-001"
+        #expect(state.filteredPackages.map(\.id) == ["pkg-v2-published-01"])
+
+        // Fetch detail by ID (published) vs draft (404)
+        let detailRes = await state.fetchPublicPackageDetail(id: "pkg-v2-published-01")
+        guard case .success(let detailed) = detailRes else {
+            Issue.record("Expected published package detail to succeed")
+            return
+        }
+        #expect(detailed.packageVersionId == "pkg-ver-v2-001")
+
+        let draftRes = await state.fetchPublicPackageDetail(id: "pkg-v2-draft-hidden")
+        if case .success = draftRes {
+            Issue.record("Draft package detail must fail with NOT_FOUND")
+        }
+
+        // Select package stops cleanly at selection
+        state.selectPackage(detailed)
+        #expect(state.selectedPackage?.id == "pkg-v2-published-01")
+        #expect(state.selectedPackage?.packageVersionId == "pkg-ver-v2-001")
+    }
 }

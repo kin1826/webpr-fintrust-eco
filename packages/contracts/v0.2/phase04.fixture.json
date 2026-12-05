@@ -1,0 +1,167 @@
+{
+  "contractVersion": "fintrust-v0.2-phase04.1",
+  "members": {
+    "ok": true,
+    "data": [
+      {
+        "id": "40000000-0000-4000-8000-000000000001",
+        "organizationId": "10000000-0000-4000-8000-000000000001",
+        "userId": "50000000-0000-4000-8000-000000000001",
+        "displayName": "Nhân sự demo",
+        "email": "staff.example@gmail.com",
+        "role": "LENDER_STAFF",
+        "status": "ACTIVE"
+      }
+    ]
+  },
+  "invitationList": {
+    "ok": true,
+    "data": [
+      {
+        "id": "60000000-0000-4000-8000-000000000001",
+        "email": "staff.example@gmail.com",
+        "role": "LENDER_STAFF",
+        "status": "PENDING",
+        "expiresAt": "2026-12-12T05:00:00Z"
+      }
+    ]
+  },
+  "issueInvitation": {
+    "ok": true,
+    "data": {
+      "id": "60000000-0000-4000-8000-000000000001",
+      "email": "staff.example@gmail.com",
+      "role": "LENDER_STAFF",
+      "status": "PENDING",
+      "expiresAt": "2026-12-12T05:00:00Z",
+      "invitationToken": "fixture-placeholder-not-a-live-token"
+    }
+  },
+  "acceptedMember": {
+    "ok": true,
+    "data": {
+      "id": "40000000-0000-4000-8000-000000000001",
+      "organizationId": "10000000-0000-4000-8000-000000000001",
+      "userId": "50000000-0000-4000-8000-000000000001",
+      "displayName": "Nhân sự demo",
+      "email": "staff.example@gmail.com",
+      "role": "LENDER_STAFF",
+      "status": "ACTIVE"
+    }
+  },
+  "revokedMember": {
+    "ok": true,
+    "data": {
+      "id": "40000000-0000-4000-8000-000000000001",
+      "organizationId": "10000000-0000-4000-8000-000000000001",
+      "userId": "50000000-0000-4000-8000-000000000001",
+      "displayName": "Nhân sự demo",
+      "email": "staff.example@gmail.com",
+      "role": "LENDER_STAFF",
+      "status": "REVOKED"
+    }
+  },
+  "createDraftRequest": {
+    "packageId": null,
+    "name": "Gói Demo Linh Hoạt",
+    "minAmountVnd": 10000000,
+    "maxAmountVnd": 50000000,
+    "minTermMonths": 6,
+    "maxTermMonths": 24,
+    "annualInterestPct": 12.5,
+    "repaymentMethod": "AMORTIZED_FIXED"
+  },
+  "draftVersion": {
+    "ok": true,
+    "data": {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "organizationId": "10000000-0000-4000-8000-000000000001",
+      "organizationName": "Tổ chức Demo",
+      "packageVersionId": "30000000-0000-4000-8000-000000000002",
+      "name": "Gói Demo Linh Hoạt",
+      "minAmountVnd": 10000000,
+      "maxAmountVnd": 50000000,
+      "minTermMonths": 6,
+      "maxTermMonths": 24,
+      "annualInterestPct": 12.5,
+      "repaymentMethod": "AMORTIZED_FIXED",
+      "versionNumber": 1,
+      "status": "DRAFT"
+    }
+  },
+  "publishedPackage": {
+    "ok": true,
+    "data": {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "organizationId": "10000000-0000-4000-8000-000000000001",
+      "organizationName": "Tổ chức Demo",
+      "packageVersionId": "30000000-0000-4000-8000-000000000002",
+      "name": "Gói Demo Linh Hoạt",
+      "minAmountVnd": 10000000,
+      "maxAmountVnd": 50000000,
+      "minTermMonths": 6,
+      "maxTermMonths": 24,
+      "annualInterestPct": 12.5,
+      "repaymentMethod": "AMORTIZED_FIXED"
+    }
+  },
+  "publicList": {
+    "ok": true,
+    "data": [
+      {
+        "id": "20000000-0000-4000-8000-000000000001",
+        "organizationId": "10000000-0000-4000-8000-000000000001",
+        "organizationName": "Tổ chức Demo",
+        "packageVersionId": "30000000-0000-4000-8000-000000000002",
+        "name": "Gói Demo Linh Hoạt",
+        "minAmountVnd": 10000000,
+        "maxAmountVnd": 50000000,
+        "minTermMonths": 6,
+        "maxTermMonths": 24,
+        "annualInterestPct": 12.5,
+        "repaymentMethod": "AMORTIZED_FIXED"
+      }
+    ]
+  },
+  "publicEmpty": {
+    "ok": true,
+    "data": []
+  },
+  "publicDetail": {
+    "ok": true,
+    "data": {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "organizationId": "10000000-0000-4000-8000-000000000001",
+      "organizationName": "Tổ chức Demo",
+      "packageVersionId": "30000000-0000-4000-8000-000000000002",
+      "name": "Gói Demo Linh Hoạt",
+      "minAmountVnd": 10000000,
+      "maxAmountVnd": 50000000,
+      "minTermMonths": 6,
+      "maxTermMonths": 24,
+      "annualInterestPct": 12.5,
+      "repaymentMethod": "AMORTIZED_FIXED"
+    }
+  },
+  "crossTenant": {
+    "ok": false,
+    "error": {
+      "code": "NOT_FOUND",
+      "message": "Không tìm thấy tài nguyên."
+    }
+  },
+  "invalidState": {
+    "ok": false,
+    "error": {
+      "code": "INVALID_STATE",
+      "message": "Thao tác không hợp lệ trong trạng thái hiện tại."
+    }
+  },
+  "revokedSession": {
+    "ok": false,
+    "error": {
+      "code": "UNAUTHENTICATED",
+      "message": "Phiên không còn hiệu lực."
+    }
+  }
+}

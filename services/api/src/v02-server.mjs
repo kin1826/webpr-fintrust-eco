@@ -1,5 +1,7 @@
 import http from 'node:http';
 import { Pool } from 'pg';
+import { createStaffService } from './staff-v02.mjs';
+import { createCatalogService } from './catalog-v02.mjs';
 import { createOrganizationService } from './organization-v02.mjs';
 import { AuthApiError, SupabaseAuthClient, createAuthService } from './auth-v02.mjs';
 
@@ -20,6 +22,8 @@ pool.on('error', (error) => {
 const auth = new SupabaseAuthClient({ url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY });
 const service = createAuthService({ db: pool, auth });
 const organizations = createOrganizationService(pool);
+const staff = createStaffService(pool, auth, process.env.FINTRUST_INVITATION_SECRET);
+const catalog = createCatalogService(pool);
 
 const errorStatus = {
   VALIDATION: 422,
@@ -62,7 +66,7 @@ async function readJson(req) {
 async function dispatch(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const url = new URL(req.url, 'http://localhost');
   if (!url.pathname.startsWith('/api/v2')) {
@@ -118,6 +122,36 @@ async function dispatch(req, res) {
       const session = await service.current(req);
       const data = await organizations.decide(session, decision[1], await readJson(req), req.headers['idempotency-key']);
       send(res, 200, { ok: true, data });
+      return;
+    }
+    const requestKey = req.headers['idempotency-key'];
+    const member = route.match(/^\/lender\/members\/([^/]+)$/);
+    const publish = route.match(/^\/lender\/package-versions\/([^/]+)\/publish$/);
+    const publicPackage = route.match(/^\/public\/packages\/([^/]+)$/);
+    let phase04;
+    if (req.method === 'GET' && route === '/public/packages') {
+      phase04 = () => catalog.publicList(url.searchParams);
+    } else if (req.method === 'GET' && publicPackage) {
+      phase04 = () => catalog.publicDetail(publicPackage[1]);
+    } else if (req.method === 'GET' && route === '/lender/members') {
+      phase04 = async () => staff.list(await service.current(req));
+    } else if (req.method === 'GET' && route === '/lender/invitations') {
+      phase04 = async () => staff.invitations(await service.current(req));
+    } else if (req.method === 'POST' && route === '/lender/invitations') {
+      phase04 = async () => staff.invite(await service.current(req), await readJson(req), requestKey);
+    } else if (req.method === 'POST' && route === '/lender/invitations/accept') {
+      phase04 = async () => staff.accept(await readJson(req), requestKey);
+    } else if (req.method === 'PATCH' && member) {
+      phase04 = async () => staff.update(await service.current(req), member[1], await readJson(req), requestKey);
+    } else if (req.method === 'GET' && route === '/lender/package-versions') {
+      phase04 = async () => catalog.list(await service.current(req));
+    } else if (req.method === 'POST' && route === '/lender/package-versions') {
+      phase04 = async () => catalog.draft(await service.current(req), await readJson(req), requestKey);
+    } else if (req.method === 'POST' && publish) {
+      phase04 = async () => catalog.publish(await service.current(req), publish[1], requestKey);
+    }
+    if (phase04) {
+      send(res, 200, { ok: true, data: await phase04() });
       return;
     }
     send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy endpoint.' } });

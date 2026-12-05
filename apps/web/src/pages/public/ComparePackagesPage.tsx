@@ -12,14 +12,9 @@ import {
 } from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
 import { useCompare } from '../../context/CompareContext';
-import { apiClient } from '../../services/apiClient';
-import type { PublicPackage } from '../../types/contracts';
-import {
-  formatAnnualRate,
-  formatDate,
-  formatVnd,
-  labelOrgKind,
-} from '../../utils/format';
+import { v2Phase04Client } from '../../services/v2Phase04Client';
+import type { V2PublicPackage, V2RepaymentMethod } from '../../types/v2Phase04';
+import { formatVnd } from '../../utils/format';
 import { filterComparePackages } from '../../utils/compare';
 import { Button } from '../../components/Button';
 import { Badge } from '../../components/StatusBadge';
@@ -29,10 +24,15 @@ import {
   LoadingState,
 } from '../../components/StateBlocks';
 
+const REPAYMENT_LABEL: Record<V2RepaymentMethod, string> = {
+  AMORTIZED_FIXED: 'Trả góp đều (AMORTIZED_FIXED)',
+  EQUAL_PRINCIPAL: 'Trả gốc đều (EQUAL_PRINCIPAL)',
+};
+
 export function ComparePackagesPage() {
   const { selectedIds, removePackage, pruneToValidIds, clearCompare } =
     useCompare();
-  const [publicPackages, setPublicPackages] = useState<PublicPackage[]>([]);
+  const [publicPackages, setPublicPackages] = useState<V2PublicPackage[]>([]);
   const [removedHiddenIds, setRemovedHiddenIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function ComparePackagesPage() {
     setLoading(true);
     setError(null);
 
-    const res = await apiClient.public.listPackages({ sort: 'NEWEST' });
+    const res = await v2Phase04Client.public.listPackages({ sort: 'RATE_ASC' });
     if (!res.ok) {
       setError(res.error.message);
       setLoading(false);
@@ -99,8 +99,9 @@ export function ComparePackagesPage() {
                 </h1>
               </div>
               <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-                Đối chiếu 2–3 gói vay đang mở theo cùng cột lãi suất năm, hạn
-                mức VND, kỳ hạn và điều kiện tham chiếu.
+                Đối chiếu 2–3 gói vay đang công bố trên danh mục v2 theo mã gói,
+                phiên bản công bố, lãi suất năm (%/năm), hạn mức VND, kỳ hạn và
+                phương thức trả nợ.
               </p>
             </div>
 
@@ -133,20 +134,20 @@ export function ComparePackagesPage() {
               <span>
                 Đã tự động loại bỏ{' '}
                 <strong>{removedHiddenIds.length}</strong> gói không còn công
-                khai (tạm dừng, hết hạn, đã đóng hoặc tổ chức bị tạm khóa):{' '}
+                khai (chưa công bố, bị thu hồi hoặc tổ chức bị tạm khóa):{' '}
                 <code>{removedHiddenIds.join(', ')}</code>.
               </span>
             </div>
           )}
 
           {loading ? (
-            <LoadingState label="Đang đối chiếu danh sách gói vay công khai..." />
+            <LoadingState label="Đang đối chiếu danh sách gói vay công khai v2..." />
           ) : error ? (
             <ErrorState description={error} onRetry={loadComparison} />
           ) : packages.length === 0 ? (
             <EmptyState
               title="Chưa có gói vay nào trong danh sách so sánh"
-              description="Chọn từ 2 đến 3 gói vay đang công khai tại Marketplace để xem bảng đối chiếu chi tiết."
+              description="Chọn từ 2 đến 3 gói vay đang công bố tại Marketplace để xem bảng đối chiếu chi tiết."
               action={
                 <Link to="/loans" className="ft-btn ft-btn-primary">
                   <Plus size={16} aria-hidden="true" />
@@ -173,22 +174,36 @@ export function ComparePackagesPage() {
                   <div className="ft-row-between">
                     <span className="ft-row" style={{ fontWeight: 600 }}>
                       <Building2 size={16} aria-hidden="true" />
-                      {pkg.organization.name}
+                      {pkg.organizationName ?? pkg.organizationId}
                     </span>
                     <Badge tone="neutral">
-                      {labelOrgKind(pkg.organization.kind)}
+                      {REPAYMENT_LABEL[pkg.repaymentMethod]}
                     </Badge>
                   </div>
                   <h2 style={{ margin: 0, fontSize: '1.25rem' }}>{pkg.name}</h2>
+                  <div
+                    style={{
+                      fontSize: '0.8125rem',
+                      color: 'var(--ft-text-muted)',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    Mã gói: <code>{pkg.id}</code> · Phiên bản:{' '}
+                    <code>{pkg.packageVersionId}</code>
+                  </div>
                   <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
                     Lãi suất:{' '}
                     <strong className="tabular-nums">
-                      {formatAnnualRate(pkg.terms.annualRateBps)}
+                      {pkg.annualInterestPct}%/năm
                     </strong>{' '}
                     • Hạn mức:{' '}
                     <strong className="tabular-nums">
-                      {formatVnd(pkg.terms.minAmountVnd)} –{' '}
-                      {formatVnd(pkg.terms.maxAmountVnd)}
+                      {formatVnd(pkg.minAmountVnd)} –{' '}
+                      {formatVnd(pkg.maxAmountVnd)}
+                    </strong>{' '}
+                    • Kỳ hạn:{' '}
+                    <strong className="tabular-nums">
+                      {pkg.minTermMonths} – {pkg.maxTermMonths} tháng
                     </strong>
                   </p>
                   <div className="ft-row">
@@ -197,7 +212,7 @@ export function ComparePackagesPage() {
                       Thêm gói thứ 2 để so sánh
                     </Link>
                     <Link
-                      to={`/loans/${pkg.id}`}
+                      to={`/loans/${encodeURIComponent(pkg.id)}`}
                       className="ft-btn ft-btn-outline ft-btn-sm"
                     >
                       Xem chi tiết
@@ -222,11 +237,11 @@ export function ComparePackagesPage() {
             >
               <table className="ft-table" style={{ minWidth: 720 }}>
                 <caption className="sr-only">
-                  So sánh {packages.length} gói vay công khai
+                  So sánh {packages.length} gói vay công khai v2
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col" style={{ width: 200 }}>
+                    <th scope="col" style={{ width: 210 }}>
                       Tiêu chí đối chiếu
                     </th>
                     {packages.map((pkg) => (
@@ -238,7 +253,7 @@ export function ComparePackagesPage() {
                         <div className="ft-stack-sm" style={{ gap: 6 }}>
                           <div className="ft-row-between">
                             <Link
-                              to={`/loans/${pkg.id}`}
+                              to={`/loans/${encodeURIComponent(pkg.id)}`}
                               style={{
                                 color: 'var(--ft-navy)',
                                 fontSize: '1rem',
@@ -262,7 +277,7 @@ export function ComparePackagesPage() {
                               color: 'var(--ft-text-secondary)',
                             }}
                           >
-                            {pkg.organization.name}
+                            {pkg.organizationName ?? pkg.organizationId}
                           </span>
                         </div>
                       </th>
@@ -275,18 +290,34 @@ export function ComparePackagesPage() {
                     {packages.map((pkg) => (
                       <td key={pkg.id}>
                         <div className="ft-stack-sm" style={{ gap: 4 }}>
-                          <Link
-                            to={`/lenders/${pkg.organization.id}`}
-                            style={{ fontWeight: 600 }}
+                          <strong>
+                            {pkg.organizationName ?? pkg.organizationId}
+                          </strong>
+                          <span
+                            style={{
+                              fontSize: '0.75rem',
+                              color: 'var(--ft-text-muted)',
+                            }}
                           >
-                            {pkg.organization.name}
-                          </Link>
-                          <div>
-                            <Badge tone="neutral">
-                              {labelOrgKind(pkg.organization.kind)}
-                            </Badge>
-                          </div>
+                            <code>{pkg.organizationId}</code>
+                          </span>
                         </div>
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Mã gói (Package ID)</th>
+                    {packages.map((pkg) => (
+                      <td key={pkg.id} style={{ overflowWrap: 'anywhere' }}>
+                        <code>{pkg.id}</code>
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Phiên bản công bố</th>
+                    {packages.map((pkg) => (
+                      <td key={pkg.id} style={{ overflowWrap: 'anywhere' }}>
+                        <code>{pkg.packageVersionId}</code>
                       </td>
                     ))}
                   </tr>
@@ -301,7 +332,7 @@ export function ComparePackagesPage() {
                             color: 'var(--ft-primary)',
                           }}
                         >
-                          {formatAnnualRate(pkg.terms.annualRateBps)}
+                          {pkg.annualInterestPct}%/năm
                         </strong>
                       </td>
                     ))}
@@ -310,8 +341,8 @@ export function ComparePackagesPage() {
                     <th scope="row">Hạn mức vay (VND)</th>
                     {packages.map((pkg) => (
                       <td key={pkg.id} className="tabular-nums">
-                        {formatVnd(pkg.terms.minAmountVnd)} –{' '}
-                        {formatVnd(pkg.terms.maxAmountVnd)}
+                        {formatVnd(pkg.minAmountVnd)} –{' '}
+                        {formatVnd(pkg.maxAmountVnd)}
                       </td>
                     ))}
                   </tr>
@@ -319,52 +350,15 @@ export function ComparePackagesPage() {
                     <th scope="row">Kỳ hạn vay</th>
                     {packages.map((pkg) => (
                       <td key={pkg.id} className="tabular-nums">
-                        {pkg.terms.minTermMonths} – {pkg.terms.maxTermMonths}{' '}
-                        tháng
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <th scope="row">FHS tối thiểu (minh họa)</th>
-                    {packages.map((pkg) => (
-                      <td key={pkg.id} className="tabular-nums">
-                        {pkg.terms.minFhs !== null
-                          ? `${pkg.terms.minFhs} điểm`
-                          : 'Không yêu cầu'}
+                        {pkg.minTermMonths} – {pkg.maxTermMonths} tháng
                       </td>
                     ))}
                   </tr>
                   <tr>
                     <th scope="row">Phương thức trả</th>
                     {packages.map((pkg) => (
-                      <td key={pkg.id}>Trả góp đều (dư nợ giảm dần)</td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <th scope="row">Hiệu lực &amp; Hết hạn</th>
-                    {packages.map((pkg) => (
-                      <td key={pkg.id} className="tabular-nums">
-                        {formatDate(pkg.publishedAt)} →{' '}
-                        {formatDate(pkg.expiresAt)}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <th scope="row">Điều kiện tham chiếu</th>
-                    {packages.map((pkg) => (
                       <td key={pkg.id}>
-                        <ul
-                          style={{
-                            margin: 0,
-                            paddingLeft: 18,
-                            fontSize: '0.875rem',
-                            color: 'var(--ft-text-secondary)',
-                          }}
-                        >
-                          {pkg.terms.conditions.map((c) => (
-                            <li key={c}>{c}</li>
-                          ))}
-                        </ul>
+                        {REPAYMENT_LABEL[pkg.repaymentMethod]}
                       </td>
                     ))}
                   </tr>
@@ -374,7 +368,7 @@ export function ComparePackagesPage() {
                       <td key={pkg.id}>
                         <div className="ft-stack-sm">
                           <Link
-                            to={`/loans/${pkg.id}`}
+                            to={`/loans/${encodeURIComponent(pkg.id)}`}
                             className="ft-btn ft-btn-outline ft-btn-sm"
                           >
                             Ước tính &amp; Chi tiết

@@ -20,7 +20,10 @@ enum FinTrustFormatters {
     }
 
     static func annualRatePercent(fromBps bps: Int) -> String {
-        let percent = Double(bps) / 100.0
+        annualRatePercent(Double(bps) / 100.0)
+    }
+
+    static func annualRatePercent(_ percent: Double) -> String {
         let formatted = percent.formatted(
             .number
                 .locale(viLocale)

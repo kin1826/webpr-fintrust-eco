@@ -2,16 +2,16 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { RotateCcw, Scale, Search, SlidersHorizontal, X } from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { apiClient } from '../../services/apiClient';
 import { useCompare } from '../../context/CompareContext';
+import { v2Phase04Client } from '../../services/v2Phase04Client';
 import type {
-  PublicOrganization,
-  PublicPackage,
-  PublicQuery,
-} from '../../types/contracts';
+  V2PublicCatalogQuery,
+  V2PublicPackage,
+  V2RepaymentMethod,
+} from '../../types/v2Phase04';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
-import { PackageCard } from '../../components/PackageCard';
+import { V2PackageCard } from '../../components/V2PackageCard';
 import {
   EmptyState,
   ErrorState,
@@ -27,57 +27,62 @@ export function MarketplacePage() {
   const [termInput, setTermInput] = useState(
     () => searchParams.get('termMonths') ?? '',
   );
-  const [maxRatePctInput, setMaxRatePctInput] = useState(() => {
-    const bps = searchParams.get('maxAnnualRateBps');
-    if (!bps) return '';
-    const num = Number(bps);
-    return Number.isFinite(num) ? String(num / 100) : '';
-  });
-  const [orgIdInput, setOrgIdInput] = useState(
-    () => searchParams.get('orgId') ?? '',
+  const [maxRatePctInput, setMaxRatePctInput] = useState(
+    () => searchParams.get('maxAnnualInterestPct') ?? '',
+  );
+  const [repaymentInput, setRepaymentInput] = useState<V2RepaymentMethod | ''>(
+    () => {
+      const r = searchParams.get('repaymentMethod');
+      return r === 'AMORTIZED_FIXED' || r === 'EQUAL_PRINCIPAL' ? r : '';
+    },
   );
   const [sortInput, setSortInput] = useState<
-    'NEWEST' | 'RATE_ASC' | 'AMOUNT_DESC'
+    'RATE_ASC' | 'AMOUNT_DESC' | 'NAME_ASC'
   >(() => {
     const s = searchParams.get('sort');
-    if (s === 'RATE_ASC' || s === 'AMOUNT_DESC') return s;
-    return 'NEWEST';
+    if (s === 'AMOUNT_DESC' || s === 'NAME_ASC') return s;
+    return 'RATE_ASC';
   });
 
-  const [packages, setPackages] = useState<PublicPackage[]>([]);
-  const [orgs, setOrgs] = useState<PublicOrganization[]>([]);
+  const [packages, setPackages] = useState<V2PublicPackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const { selectedIds, clearCompare } = useCompare();
 
-  const buildQueryFromParams = useCallback((): PublicQuery => {
+  const buildQueryFromParams = useCallback((): V2PublicCatalogQuery => {
     const q = searchParams.get('q') ?? undefined;
     const amountRaw = searchParams.get('amountVnd');
     const termRaw = searchParams.get('termMonths');
-    const rateRaw = searchParams.get('maxAnnualRateBps');
-    const orgId = searchParams.get('orgId') ?? undefined;
+    const rateRaw = searchParams.get('maxAnnualInterestPct');
+    const repRaw = searchParams.get('repaymentMethod');
+    const orgId = searchParams.get('organizationId') ?? undefined;
     const sortRaw = searchParams.get('sort');
 
     const amountVnd =
       amountRaw && Number(amountRaw) > 0 ? Number(amountRaw) : undefined;
     const termMonths =
       termRaw && Number(termRaw) > 0 ? Number(termRaw) : undefined;
-    const maxAnnualRateBps =
+    const maxAnnualInterestPct =
       rateRaw !== null && rateRaw !== '' && Number(rateRaw) >= 0
         ? Number(rateRaw)
         : undefined;
+    const repaymentMethod =
+      repRaw === 'AMORTIZED_FIXED' || repRaw === 'EQUAL_PRINCIPAL'
+        ? repRaw
+        : undefined;
     const sort =
-      sortRaw === 'RATE_ASC' || sortRaw === 'AMOUNT_DESC'
+      sortRaw === 'AMOUNT_DESC' || sortRaw === 'NAME_ASC'
         ? sortRaw
-        : 'NEWEST';
+        : 'RATE_ASC';
 
     return {
       q,
       amountVnd,
       termMonths,
-      maxAnnualRateBps,
-      orgId,
+      maxAnnualInterestPct,
+      repaymentMethod,
+      organizationId: orgId,
       sort,
     };
   }, [searchParams]);
@@ -86,10 +91,7 @@ export function MarketplacePage() {
     setLoading(true);
     setError(null);
     const query = buildQueryFromParams();
-    const [pkgRes, orgRes] = await Promise.all([
-      apiClient.public.listPackages(query),
-      apiClient.public.listOrganizations(),
-    ]);
+    const pkgRes = await v2Phase04Client.public.listPackages(query);
 
     if (!pkgRes.ok) {
       setError(pkgRes.error.message);
@@ -97,9 +99,6 @@ export function MarketplacePage() {
       return;
     }
     setPackages(pkgRes.data);
-    if (orgRes.ok) {
-      setOrgs(orgRes.data);
-    }
     setLoading(false);
   }, [buildQueryFromParams]);
 
@@ -118,13 +117,10 @@ export function MarketplacePage() {
       next.set('termMonths', String(Math.round(Number(termInput))));
     }
     if (maxRatePctInput.trim() !== '' && Number(maxRatePctInput) >= 0) {
-      next.set(
-        'maxAnnualRateBps',
-        String(Math.round(Number(maxRatePctInput) * 100)),
-      );
+      next.set('maxAnnualInterestPct', String(Number(maxRatePctInput)));
     }
-    if (orgIdInput) next.set('orgId', orgIdInput);
-    if (sortInput !== 'NEWEST') next.set('sort', sortInput);
+    if (repaymentInput) next.set('repaymentMethod', repaymentInput);
+    if (sortInput !== 'RATE_ASC') next.set('sort', sortInput);
     setSearchParams(next);
   };
 
@@ -133,8 +129,8 @@ export function MarketplacePage() {
     setAmountInput('');
     setTermInput('');
     setMaxRatePctInput('');
-    setOrgIdInput('');
-    setSortInput('NEWEST');
+    setRepaymentInput('');
+    setSortInput('RATE_ASC');
     setSearchParams(new URLSearchParams());
   };
 
@@ -149,8 +145,9 @@ export function MarketplacePage() {
               Thị trường gói vay công khai
             </h1>
             <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-              Chỉ hiển thị gói đang mở, còn hiệu lực từ các tổ chức đang hoạt
-              động. Hỗ trợ tìm kiếm tiếng Việt không dấu.
+              Chỉ hiển thị các phiên bản gói vay đã công bố từ những tổ chức cho
+              vay đang hoạt động (<code>ACTIVE</code>). Bản nháp (<code>DRAFT</code>
+              ) và tổ chức chưa duyệt không bao giờ xuất hiện tại đây.
             </p>
           </div>
 
@@ -189,7 +186,7 @@ export function MarketplacePage() {
                     {...props}
                     type="search"
                     className="ft-input"
-                    placeholder="Vd: tieu dung, Hai Dang..."
+                    placeholder="Vd: kinh doanh, Minh An..."
                     value={qInput}
                     onChange={(e) => setQInput(e.target.value)}
                   />
@@ -204,7 +201,7 @@ export function MarketplacePage() {
                     min={0}
                     step={1_000_000}
                     className="ft-input tabular-nums"
-                    placeholder="Vd: 30000000"
+                    placeholder="Vd: 50000000"
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                   />
@@ -217,7 +214,7 @@ export function MarketplacePage() {
                     {...props}
                     type="number"
                     min={1}
-                    max={120}
+                    max={360}
                     className="ft-input tabular-nums"
                     placeholder="Vd: 12"
                     value={termInput}
@@ -242,20 +239,25 @@ export function MarketplacePage() {
                 )}
               </FormField>
 
-              <FormField label="Tổ chức cho vay">
+              <FormField label="Phương thức trả nợ">
                 {(props) => (
                   <select
                     {...props}
                     className="ft-select"
-                    value={orgIdInput}
-                    onChange={(e) => setOrgIdInput(e.target.value)}
+                    value={repaymentInput}
+                    onChange={(e) =>
+                      setRepaymentInput(
+                        e.target.value as V2RepaymentMethod | '',
+                      )
+                    }
                   >
-                    <option value="">Tất cả tổ chức đang hoạt động</option>
-                    {orgs.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
+                    <option value="">Tất cả phương thức</option>
+                    <option value="AMORTIZED_FIXED">
+                      Trả góp đều (AMORTIZED_FIXED)
+                    </option>
+                    <option value="EQUAL_PRINCIPAL">
+                      Trả gốc đều (EQUAL_PRINCIPAL)
+                    </option>
                   </select>
                 )}
               </FormField>
@@ -269,15 +271,15 @@ export function MarketplacePage() {
                     onChange={(e) =>
                       setSortInput(
                         e.target.value as
-                          | 'NEWEST'
                           | 'RATE_ASC'
-                          | 'AMOUNT_DESC',
+                          | 'AMOUNT_DESC'
+                          | 'NAME_ASC',
                       )
                     }
                   >
-                    <option value="NEWEST">Mới công bố nhất</option>
                     <option value="RATE_ASC">Lãi suất thấp đến cao</option>
                     <option value="AMOUNT_DESC">Hạn mức cao đến thấp</option>
+                    <option value="NAME_ASC">Tên gói A → Z</option>
                   </select>
                 )}
               </FormField>
@@ -301,14 +303,15 @@ export function MarketplacePage() {
                   fontSize: '0.9375rem',
                 }}
               >
-                Tìm thấy <strong>{packages.length}</strong> gói vay phù hợp
+                Tìm thấy <strong>{packages.length}</strong> gói vay công khai phù
+                hợp
               </p>
             </div>
           )}
 
           {/* Results List */}
           {loading ? (
-            <LoadingState label="Đang lọc danh sách gói vay..." />
+            <LoadingState label="Đang tải danh sách gói vay công khai..." />
           ) : error ? (
             <ErrorState description={error} onRetry={fetchMarketplace} />
           ) : packages.length === 0 ? (
@@ -324,7 +327,7 @@ export function MarketplacePage() {
           ) : (
             <div className="ft-grid ft-grid-3">
               {packages.map((pkg) => (
-                <PackageCard key={pkg.id} pkg={pkg} />
+                <V2PackageCard key={pkg.id} pkg={pkg} />
               ))}
             </div>
           )}

@@ -10,10 +10,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { apiClient } from '../../services/apiClient';
-import type { PublicPackage } from '../../types/contracts';
+import { v2Phase04Client } from '../../services/v2Phase04Client';
+import type { V2PublicPackage } from '../../types/v2Phase04';
 import { Button } from '../../components/Button';
-import { PackageCard } from '../../components/PackageCard';
+import { V2PackageCard } from '../../components/V2PackageCard';
 import {
   EmptyState,
   ErrorState,
@@ -42,7 +42,7 @@ const FAQ_ITEMS = [
 
 export function HomePage() {
   const [keyword, setKeyword] = useState('');
-  const [featured, setFeatured] = useState<PublicPackage[]>([]);
+  const [featured, setFeatured] = useState<V2PublicPackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -51,7 +51,7 @@ export function HomePage() {
   const loadFeatured = async () => {
     setLoading(true);
     setError(null);
-    const res = await apiClient.public.listPackages({ sort: 'NEWEST' });
+    const res = await v2Phase04Client.public.listPackages({ sort: 'RATE_ASC' });
     if (res.ok) {
       setFeatured(res.data.slice(0, 3));
     } else {
@@ -194,7 +194,7 @@ export function HomePage() {
           ) : (
             <div className="ft-grid ft-grid-3">
               {featured.map((pkg) => (
-                <PackageCard key={pkg.id} pkg={pkg} />
+                <V2PackageCard key={pkg.id} pkg={pkg} />
               ))}
             </div>
           )}

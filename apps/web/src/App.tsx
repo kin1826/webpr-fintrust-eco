@@ -12,6 +12,7 @@ import { LenderPublicDetailPage } from './pages/public/LenderPublicDetailPage';
 import { AppGuidePage } from './pages/public/AppGuidePage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterOrganizationPage } from './pages/auth/RegisterOrganizationPage';
+import { AcceptInvitationPage } from './pages/auth/AcceptInvitationPage';
 import {
   AdminWorkspacePage,
   BorrowerAccountPage,
@@ -40,9 +41,13 @@ export function App() {
               />
               <Route path="/app-guide" element={<AppGuidePage />} />
 
-              {/* Auth (fintrust-v0.2-auth.1) */}
+              {/* Auth (fintrust-v0.2-auth.1 + Phase 04 invitations) */}
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterOrganizationPage />} />
+              <Route
+                path="/invitations/accept"
+                element={<AcceptInvitationPage />}
+              />
 
               {/* Role-guarded Portals */}
               <Route
