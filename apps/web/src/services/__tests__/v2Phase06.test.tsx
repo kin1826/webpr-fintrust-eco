@@ -419,6 +419,12 @@ describe('FinTrust v0.2 Phase 06 — HTTP Contract Client (fintrust-v0.2-phase06
       'app-1',
       'idem-ver-http',
     );
+    await v2HttpPhase06Client.lender.decide(
+      'app-1',
+      { decision: 'AGREE', reason: 'Đủ điều kiện giải ngân', reportVersionId: 'ver-1' },
+      'idem-bank-dec-http',
+    );
+    await v2HttpPhase06Client.lender.getReceipt('app-1');
 
     const headerAt = (idx: number, key: string) =>
       (fetchMock.mock.calls[idx][1].headers as Headers).get(key);
@@ -456,6 +462,23 @@ describe('FinTrust v0.2 Phase 06 — HTTP Contract Client (fintrust-v0.2-phase06
       '/api/v2/admin/applications/app-1/report/versions',
     );
     expect(headerAt(5, 'Idempotency-Key')).toBe('idem-ver-http');
+
+    // 6. POST /api/v2/lender/applications/app-1/decision
+    expect(fetchMock.mock.calls[6][0]).toBe(
+      '/api/v2/lender/applications/app-1/decision',
+    );
+    expect(headerAt(6, 'Idempotency-Key')).toBe('idem-bank-dec-http');
+    expect(JSON.parse(fetchMock.mock.calls[6][1].body)).toEqual({
+      decision: 'AGREE',
+      reason: 'Đủ điều kiện giải ngân',
+      reportVersionId: 'ver-1',
+    });
+
+    // 7. GET /api/v2/lender/applications/app-1/receipt
+    expect(fetchMock.mock.calls[7][0]).toBe(
+      '/api/v2/lender/applications/app-1/receipt',
+    );
+    expect(fetchMock.mock.calls[7][1].method).toBe('GET');
   });
 });
 
@@ -494,14 +517,14 @@ describe('FinTrust v0.2 Phase 06 — SSR Render Checks', () => {
       'Hồ sơ vay',
     );
     expect(wrap(<V2InboxPanel scope="admin" />)).toContain('Hộp thư thông báo');
-    expect(
-      wrap(
-        <ReportPdfPanel
-          scope="admin"
-          applicationId={FIXTURE_P06_APP_IDS.hdWaitingAssigned}
-          onClose={() => {}}
-        />,
-      ),
-    ).toContain('Báo cáo thẩm định PDF');
+    const dialogHtml = wrap(
+      <ReportPdfPanel
+        scope="admin"
+        applicationId={FIXTURE_P06_APP_IDS.hdWaitingAssigned}
+        onClose={() => {}}
+      />,
+    );
+    expect(dialogHtml).toContain('<dialog class="ft-report-dialog"');
+    expect(dialogHtml).toContain('Báo cáo thẩm định PDF');
   });
 });

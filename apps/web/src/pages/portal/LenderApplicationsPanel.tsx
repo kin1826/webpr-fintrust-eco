@@ -231,6 +231,15 @@ function LenderApplicationDetailView({
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState('');
+  const [reason, setReason] = useState('');
+  const [decisionError, setDecisionError] = useState('');
+  const [deciding, setDeciding] = useState(false);
+  const [receipt, setReceipt] = useState<{
+    reference: string;
+    amountVnd: number;
+    accountMask: string;
+    confirmedAt?: string;
+  } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -254,6 +263,13 @@ function LenderApplicationDetailView({
       return;
     }
     setApp(appRes.data);
+    setReceipt(null);
+    if (appRes.data.status === 'DISBURSED') {
+      const receiptRes = await v2Phase06Client.lender.getReceipt(applicationId);
+      if (receiptRes.ok) {
+        setReceipt(receiptRes.data);
+      }
+    }
     setSelectedStaffId(appRes.data.assignedMemberId ?? '');
     setReport(repRes.ok ? repRes.data : null);
     if (memRes.ok) {
@@ -288,6 +304,36 @@ function LenderApplicationDetailView({
       selectedStaffId
         ? 'Đã cập nhật nhân viên phụ trách hồ sơ.'
         : 'Đã gỡ phân công nhân viên cho hồ sơ.',
+      'success',
+    );
+  };
+
+  const handleDecision = async (decision: 'AGREE' | 'DECLINE') => {
+    if (!report?.viewedAt || deciding || !reason.trim()) return;
+    setDeciding(true);
+    setDecisionError('');
+    const result = await v2Phase06Client.lender.decide(applicationId, {
+      decision,
+      reason: reason.trim(),
+      reportVersionId: report.pdfVersionId,
+    });
+    setDeciding(false);
+    if (!result.ok) {
+      setDecisionError(result.error.message);
+      if (
+        result.error.code === 'REPORT_VERSION_STALE' ||
+        result.error.code === 'REPORT_VIEW_REQUIRED'
+      ) {
+        await loadDetail();
+      }
+      return;
+    }
+    setApp(result.data);
+    setReason('');
+    pushToast(
+      decision === 'AGREE'
+        ? 'Đã gửi điều khoản cho người vay.'
+        : 'Đã từ chối giải ngân.',
       'success',
     );
   };
@@ -383,11 +429,11 @@ function LenderApplicationDetailView({
 
         <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <Button
-            variant={reportPanelOpen ? 'secondary' : 'primary'}
-            onClick={() => setReportPanelOpen((open) => !open)}
+            aria-haspopup="dialog"
+            onClick={() => setReportPanelOpen(true)}
           >
             <FileText size={16} aria-hidden="true" />
-            {reportPanelOpen ? 'Ẩn panel báo cáo PDF' : 'Xem báo cáo'}
+            Xem báo cáo
           </Button>
           {report && (
             <Badge tone={report.viewedAt ? 'success' : 'warning'}>
@@ -399,13 +445,90 @@ function LenderApplicationDetailView({
         </div>
       </section>
 
-      {/* Inline PDF Report Viewer */}
+      {/* Bank Decision Section (Owner / Manager after FinTrust Admin approval) */}
+      {v2Phase06Client.mode === 'api' &&
+        canAssign &&
+        app.status === 'PENDING_BANK_CONFIRMATION' && (
+          <section
+            className="ft-card ft-card-pad ft-stack-md"
+            aria-label="Quyết định của ngân hàng"
+          >
+            <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
+              Quyết định của ngân hàng
+            </h2>
+            {!report?.viewedAt && (
+              <div className="ft-alert ft-alert-warning" role="status">
+                <span>
+                  Hãy mở báo cáo PDF và đánh dấu đã xem trước khi quyết định.
+                </span>
+              </div>
+            )}
+            <FormField label="Lý do quyết định" required>
+              {(props) => (
+                <textarea
+                  {...props}
+                  id="bank-decision-reason"
+                  rows={3}
+                  maxLength={1000}
+                  className="ft-input"
+                  disabled={!report?.viewedAt || deciding}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Nhập lý do đồng ý hoặc từ chối giải ngân..."
+                />
+              )}
+            </FormField>
+            {decisionError && (
+              <div className="ft-alert ft-alert-danger" role="alert">
+                {decisionError}
+              </div>
+            )}
+            <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
+              <Button
+                disabled={!report?.viewedAt || !reason.trim() || deciding}
+                onClick={() => void handleDecision('AGREE')}
+              >
+                Đồng ý giải ngân
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!report?.viewedAt || !reason.trim() || deciding}
+                onClick={() => void handleDecision('DECLINE')}
+              >
+                Từ chối giải ngân
+              </Button>
+            </div>
+          </section>
+        )}
+
+      {/* Simulated Disbursement Receipt */}
+      {receipt && (
+        <section
+          className="ft-card ft-card-pad ft-stack-sm"
+          aria-label="Biên nhận giải ngân"
+        >
+          <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
+            Biên nhận giải ngân mô phỏng
+          </h2>
+          <div className="tabular-nums" style={{ fontWeight: 700, fontSize: '1.0625rem' }}>
+            {formatVnd(receipt.amountVnd)} · {receipt.accountMask}
+          </div>
+          <div style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
+            Mã biên nhận: <code>{receipt.reference}</code>
+            {receipt.confirmedAt && (
+              <> · Xác nhận lúc: {formatDateTime(receipt.confirmedAt)}</>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Floating PDF Report Dialog */}
       {reportPanelOpen && (
         <ReportPdfPanel
           scope="lender"
           applicationId={app.id}
           onClose={() => setReportPanelOpen(false)}
-          onReportUpdated={(updated) => setReport(updated)}
+          onReportUpdated={setReport}
         />
       )}
 
@@ -456,14 +579,13 @@ function LenderApplicationDetailView({
         </section>
       )}
 
-      {/* Phase 07 Scope Note (No bank decision buttons in Phase 06) */}
+      {/* Scope Note */}
       <div className="ft-alert ft-alert-info" role="note">
         <Info size={16} aria-hidden="true" />
         <span>
-          Trong Phase 06, cổng ngân hàng hỗ trợ xem hồ sơ, phân công Staff theo
-          quyền, xem/tải báo cáo PDF và <strong>Đánh dấu đã xem</strong> theo
-          đúng tài khoản hiện tại. Thao tác xác nhận / từ chối giải ngân của
-          ngân hàng thuộc Phase 07.
+          Chủ tổ chức và Quản lý cần tự xem báo cáo PDF phiên bản hiện hành và
+          bấm <strong>Đánh dấu đã xem</strong> trước khi thực hiện Đồng ý hoặc
+          Từ chối giải ngân.
         </span>
       </div>
     </div>

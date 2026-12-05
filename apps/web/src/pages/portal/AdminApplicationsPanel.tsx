@@ -429,11 +429,11 @@ function AdminApplicationDetailView({
 
         <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <Button
-            variant={reportPanelOpen ? 'secondary' : 'primary'}
-            onClick={() => setReportPanelOpen((open) => !open)}
+            aria-haspopup="dialog"
+            onClick={() => setReportPanelOpen(true)}
           >
             <FileText size={16} aria-hidden="true" />
-            {reportPanelOpen ? 'Ẩn panel báo cáo PDF' : 'Xem báo cáo'}
+            Xem báo cáo
           </Button>
           {report && (
             <Badge tone={isReportViewed ? 'success' : 'warning'}>
@@ -445,14 +445,14 @@ function AdminApplicationDetailView({
         </div>
       </section>
 
-      {/* Inline PDF Report Viewer */}
+      {/* Floating PDF Report Dialog */}
       {reportPanelOpen && (
         <ReportPdfPanel
           scope="admin"
           applicationId={app.id}
           reloadSignal={reportReloadSignal}
           onClose={() => setReportPanelOpen(false)}
-          onReportUpdated={(updated) => setReport(updated)}
+          onReportUpdated={setReport}
         />
       )}
 

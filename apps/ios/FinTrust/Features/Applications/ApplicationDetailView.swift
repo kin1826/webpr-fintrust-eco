@@ -5,6 +5,11 @@ struct ApplicationDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let application: BorrowerApplication
+    @State private var terms: V2LoanTermsDTO?
+    @State private var termsError: String?
+    @State private var accepting = false
+    @State private var confirmTerms = false
+    @State private var loadingTerms = false
 
     private var liveApplication: BorrowerApplication {
         appState.allApplications.first(where: { $0.id == application.id }) ?? application
@@ -23,6 +28,9 @@ struct ApplicationDetailView: View {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 overviewCard
                 lifecycleAndDecisionCard
+                if !appState.isPreview && liveApplication.status == .awaitingTermsAcceptance {
+                    offeredTermsCard
+                }
                 if let disbursement = liveApplication.disbursement {
                     disbursementCard(disbursement)
                 }
@@ -56,6 +64,55 @@ struct ApplicationDetailView: View {
         }
         .refreshable {
             _ = await appState.refreshApplicationDetail(id: liveApplication.id)
+        }
+    }
+
+    private var offeredTermsCard: some View {
+        FinTrustCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                Text("Điều khoản vay mô phỏng").font(.headline)
+                if let terms {
+                    KeyValueRow("Phiên bản", value: "v\(terms.version)")
+                    KeyValueRow("Số tiền", value: FinTrustFormatters.vnd(terms.amountVnd))
+                    KeyValueRow("Kỳ hạn", value: "\(terms.termMonths) tháng")
+                    KeyValueRow("Lãi suất năm", value: FinTrustFormatters.annualRatePercent(terms.annualInterestPct))
+                    KeyValueRow("Tài khoản nhận", value: terms.accountMask)
+                    KeyValueRow("Hiệu lực đến", value: FinTrustFormatters.dateTime(terms.expiresAt))
+                    FinTrustPrimaryButton("Chấp nhận điều khoản", systemImage: "checkmark.seal",
+                                          isLoading: accepting, isDisabled: accepting) {
+                        confirmTerms = true
+                    }
+                    .confirmationDialog("Chấp nhận điều khoản vay mô phỏng?", isPresented: $confirmTerms, titleVisibility: .visible) {
+                        Button("Xác nhận") {
+                            Task {
+                                accepting = true
+                                termsError = nil
+                                defer { accepting = false }
+                                if case .failure(let error) = await appState.acceptLoanTerms(id: application.id, versionId: terms.id) {
+                                    termsError = error.message
+                                    _ = await appState.refreshApplicationDetail(id: application.id)
+                                }
+                            }
+                        }
+                    }
+                } else if loadingTerms {
+                    ProgressView("Đang tải điều khoản")
+                } else {
+                    Button("Tải điều khoản") { Task { await loadTerms() } }
+                }
+                if let termsError { Text(termsError).foregroundStyle(.red) }
+            }
+        }
+        .task { await loadTerms() }
+    }
+
+    private func loadTerms() async {
+        loadingTerms = true
+        termsError = nil
+        defer { loadingTerms = false }
+        switch await appState.fetchLoanTerms(id: application.id) {
+        case .success(let value): terms = value
+        case .failure(let error): termsError = error.message
         }
     }
 

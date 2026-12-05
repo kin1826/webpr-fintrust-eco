@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MyApplicationsView: View {
     @Environment(AppState.self) private var appState
+    @State private var totalDisbursedVnd: Int?
 
     var body: some View {
         ScrollView {
@@ -14,6 +15,11 @@ struct MyApplicationsView: View {
                 if appState.currentSession == nil {
                     unauthenticatedPrompt
                 } else {
+                    if let totalDisbursedVnd {
+                        FinTrustCard {
+                            KeyValueRow("Tổng đã giải ngân mô phỏng", value: FinTrustFormatters.vnd(totalDisbursedVnd), emphasize: true)
+                        }
+                    }
                     statusFilterBar
                     applicationsContent
                 }
@@ -35,6 +41,13 @@ struct MyApplicationsView: View {
                 }
             }
         }
+        .task(id: appState.currentSession?.userId) {
+            totalDisbursedVnd = nil
+            totalDisbursedVnd = await appState.fetchDisbursementTotal()
+        }
+        .onChange(of: appState.allApplications.filter { $0.status == .disbursed }.count) { _, _ in
+            Task { totalDisbursedVnd = await appState.fetchDisbursementTotal() }
+        }
         .task(id: appState.selectedTab) {
             if !appState.isPreview, appState.selectedTab == .applications {
                 await appState.refreshApplications()
@@ -42,6 +55,7 @@ struct MyApplicationsView: View {
         }
         .refreshable {
             await appState.refreshApplications()
+            totalDisbursedVnd = await appState.fetchDisbursementTotal()
         }
     }
 

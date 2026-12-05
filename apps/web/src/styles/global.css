@@ -783,3 +783,51 @@ a:hover {
     transform: rotate(360deg);
   }
 }
+
+.ft-report-dialog {
+  box-sizing: border-box;
+  width: min(70rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ft-border);
+  border-radius: var(--ft-radius-lg);
+  color: var(--ft-text);
+  background: var(--ft-surface);
+}
+
+.ft-report-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ft-report-dialog::backdrop {
+  background: rgb(15 23 42 / 65%);
+}
+
+.ft-report-dialog-header,
+.ft-report-dialog-actions {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  background: var(--ft-surface);
+}
+
+.ft-report-dialog-header {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--ft-border);
+}
+
+.ft-report-dialog-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+}
+
+.ft-report-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  border: 1px solid var(--ft-border);
+  border-radius: var(--ft-radius-sm);
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -35,6 +35,17 @@ export function ReportPdfPanel({
   onReportUpdated,
 }: ReportPdfPanelProps) {
   const { pushToast } = useToast();
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
   const [report, setReport] = useState<V2Report | null>(null);
   const [reportLoading, setReportLoading] = useState(true);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -65,16 +76,22 @@ export function ReportPdfPanel({
       }
       activeUrlRef.current = null;
     }
-    setPdfUrl(null);
   }, []);
 
-  useEffect(() => revokeUrl, [revokeUrl]);
+  useEffect(
+    () => () => {
+      requestIdRef.current++;
+      revokeUrl();
+    },
+    [revokeUrl],
+  );
 
   const loadPdfForReport = useCallback(
-    async (targetReport: V2Report) => {
+    async (targetReport: V2Report, requestId = ++requestIdRef.current) => {
       setPreviewStatus('loading');
       setPdfError(null);
       setPdfPayload(null);
+      setPdfUrl(null);
       revokeUrl();
 
       const pdfRes = await v2Phase06Client.reports.fetchPdfByPath(
@@ -85,6 +102,7 @@ export function ReportPdfPanel({
           pdfVersion: targetReport.pdfVersion,
         },
       );
+      if (requestId !== requestIdRef.current) return;
       if (!pdfRes.ok) {
         setPreviewStatus('error');
         setPdfError(pdfRes.error.message);
@@ -106,11 +124,13 @@ export function ReportPdfPanel({
   );
 
   const loadReportAndPdf = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setReportLoading(true);
     setReportError(null);
     setAckError(null);
 
     const res = await v2Phase06Client.reports.getReport(scope, applicationId);
+    if (requestId !== requestIdRef.current) return;
     if (!res.ok) {
       setReport(null);
       setReportError(res.error.message);
@@ -134,7 +154,7 @@ export function ReportPdfPanel({
     setReportLoading(false);
     onReportUpdated?.(nextReport);
 
-    await loadPdfForReport(nextReport);
+    await loadPdfForReport(nextReport, requestId);
   }, [applicationId, loadPdfForReport, onReportUpdated, scope]);
 
   useEffect(() => {
@@ -185,6 +205,7 @@ export function ReportPdfPanel({
   const canMarkViewed =
     Boolean(report) &&
     previewStatus === 'loaded' &&
+    Boolean(pdfUrl) &&
     pdfPayload?.pdfVersionId === report?.pdfVersionId &&
     !isViewed &&
     !acknowledging;
@@ -225,20 +246,20 @@ export function ReportPdfPanel({
   };
 
   return (
-    <section
-      className="ft-card ft-card-pad ft-stack-md"
-      style={{
-        borderColor: 'var(--ft-primary)',
-        borderWidth: 2,
+    <dialog
+      ref={dialogRef}
+      className="ft-report-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
       }}
-      aria-label="Bảng xem trước báo cáo PDF thẩm định"
     >
-      {/* Header */}
-      <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+      <header className="ft-report-dialog-header ft-row-between">
         <div className="ft-row" style={{ gap: 8 }}>
           <FileText size={20} color="var(--ft-primary)" aria-hidden="true" />
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
+            <h2 id={titleId} style={{ margin: 0, fontSize: '1.125rem' }}>
               Báo cáo thẩm định PDF (mô phỏng)
             </h2>
             {report && (
@@ -276,239 +297,234 @@ export function ReportPdfPanel({
           </Button>
           <Button variant="ghost" size="sm" onClick={onClose}>
             <X size={15} aria-hidden="true" />
-            Đóng panel
+            Đóng
           </Button>
         </div>
-      </div>
+      </header>
 
-      {versionChangedNotice && (
-        <div className="ft-alert ft-alert-warning" role="alert">
-          <AlertTriangle size={18} aria-hidden="true" />
-          <span>{versionChangedNotice}</span>
-        </div>
-      )}
+      <div className="ft-report-dialog-body ft-stack-md">
+        {versionChangedNotice && (
+          <div className="ft-alert ft-alert-warning" role="alert">
+            <AlertTriangle size={18} aria-hidden="true" />
+            <span>{versionChangedNotice}</span>
+          </div>
+        )}
 
-      {reportLoading ? (
-        <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-          Đang tải thông tin báo cáo thẩm định...
-        </p>
-      ) : reportError || !report ? (
-        <div className="ft-alert ft-alert-danger ft-row-between" role="alert">
-          <span>{reportError ?? 'Không thể tải báo cáo thẩm định.'}</span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void loadReportAndPdf()}
-          >
-            Thử lại
-          </Button>
-        </div>
-      ) : (
-        <>
-          {/* Report Metadata & Simulated Score Summary */}
-          <div
-            className="ft-grid ft-grid-3"
-            style={{
-              padding: 12,
-              borderRadius: 'var(--ft-radius-sm)',
-              backgroundColor: 'var(--ft-bg)',
-              border: '1px solid var(--ft-border)',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-                Phiên bản PDF &amp; Mô hình
-              </div>
-              <strong>{`v${report.pdfVersion}`}</strong>{' '}
-              <span
-                style={{
-                  fontSize: '0.8125rem',
-                  color: 'var(--ft-text-secondary)',
-                }}
-              >
-                ({report.version} · {report.modelVersion})
-              </span>
-            </div>
-            <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-                Điểm tổng hợp (0–100 · mô phỏng)
-              </div>
-              <strong>
-                {report.score !== null ? `${report.score} / 100` : 'Ẩn theo vai trò / chưa có'}
-              </strong>
-              {report.components && (
-                <div
+        {reportLoading ? (
+          <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
+            Đang tải thông tin báo cáo thẩm định...
+          </p>
+        ) : reportError || !report ? (
+          <div className="ft-alert ft-alert-danger ft-row-between" role="alert">
+            <span>{reportError ?? 'Không thể tải báo cáo thẩm định.'}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void loadReportAndPdf()}
+            >
+              Thử lại
+            </Button>
+          </div>
+        ) : (
+          <>
+            {/* Report Metadata & Simulated Score Summary */}
+            <div
+              className="ft-grid ft-grid-3"
+              style={{
+                padding: 12,
+                borderRadius: 'var(--ft-radius-sm)',
+                backgroundColor: 'var(--ft-bg)',
+                border: '1px solid var(--ft-border)',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
+                  Phiên bản PDF &amp; Mô hình
+                </div>
+                <strong>{`v${report.pdfVersion}`}</strong>{' '}
+                <span
                   style={{
-                    fontSize: '0.75rem',
+                    fontSize: '0.8125rem',
                     color: 'var(--ft-text-secondary)',
                   }}
                 >
-                  D: {report.components.D ?? '—'} · A:{' '}
-                  {report.components.A ?? '—'} · R: {report.components.R ?? '—'}{' '}
-                  · I: {report.components.I ?? '—'}
-                </div>
-              )}
-            </div>
-            <div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-                Thời điểm lập báo cáo
-              </div>
-              <span>{formatDateTime(report.generatedAt)}</span>
-            </div>
-          </div>
-
-          <p
-            style={{
-              margin: 0,
-              fontSize: '0.875rem',
-              color: 'var(--ft-text-secondary)',
-            }}
-          >
-            <strong>Tóm tắt mô phỏng:</strong> {report.summary}
-          </p>
-
-          {/* Action Bar: Download PDF (?download=true) + Mark as Viewed (PUT .../viewed) */}
-          <div
-            className="ft-row-between"
-            style={{
-              flexWrap: 'wrap',
-              gap: 10,
-              padding: '10px 12px',
-              borderRadius: 'var(--ft-radius-sm)',
-              border: '1px solid var(--ft-border)',
-            }}
-          >
-            <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={
-                  downloading ||
-                  previewStatus !== 'loaded' ||
-                  !pdfPayload ||
-                  pdfPayload.pdfVersionId !== report.pdfVersionId
-                }
-                onClick={() => void handleDownloadPdf()}
-              >
-                <Download size={15} aria-hidden="true" />
-                {downloading
-                  ? 'Đang tải PDF...'
-                  : `Tải PDF (v${report.pdfVersion})`}
-              </Button>
-
-              {isViewed ? (
-                <span
-                  className="ft-row"
-                  style={{
-                    gap: 6,
-                    fontSize: '0.875rem',
-                    color: 'var(--ft-success-text, #065f46)',
-                    fontWeight: 600,
-                  }}
-                >
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  Đã đánh dấu đã xem (v{report.pdfVersion})
-                  {report.viewedAt
-                    ? ` lúc ${formatDateTime(report.viewedAt)}`
-                    : ''}
+                  ({report.version} · {report.modelVersion})
                 </span>
-              ) : (
-                <Button
-                  size="sm"
-                  disabled={!canMarkViewed}
-                  onClick={() => void handleMarkViewed()}
-                >
-                  <Eye size={15} aria-hidden="true" />
-                  {acknowledging
-                    ? 'Đang xác nhận...'
-                    : `Đánh dấu đã xem (v${report.pdfVersion})`}
-                </Button>
-              )}
+              </div>
+              <div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
+                  Điểm tổng hợp (0–100 · mô phỏng)
+                </div>
+                <strong>
+                  {report.score !== null
+                    ? `${report.score} / 100`
+                    : 'Ẩn theo vai trò / chưa có'}
+                </strong>
+                {report.components && (
+                  <div
+                    style={{
+                      fontSize: '0.75rem',
+                      color: 'var(--ft-text-secondary)',
+                    }}
+                  >
+                    D: {report.components.D ?? '—'} · A:{' '}
+                    {report.components.A ?? '—'} · R: {report.components.R ?? '—'}{' '}
+                    · I: {report.components.I ?? '—'}
+                  </div>
+                )}
+              </div>
+              <div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
+                  Thời điểm lập báo cáo
+                </div>
+                <span>{formatDateTime(report.generatedAt)}</span>
+              </div>
             </div>
 
-            {!isViewed && previewStatus !== 'loaded' && (
-              <span
-                style={{
-                  fontSize: '0.8125rem',
-                  color: 'var(--ft-text-muted)',
-                }}
-              >
-                Nút Đánh dấu đã xem chỉ mở sau khi bản xem trước PDF tải xong.
-              </span>
-            )}
-          </div>
-
-          {ackError && (
-            <div className="ft-alert ft-alert-danger" role="alert">
-              {ackError}
-            </div>
-          )}
-
-          {/* PDF Preview Container */}
-          {previewStatus === 'loading' ? (
-            <div
-              role="status"
+            <p
               style={{
-                padding: 32,
-                textAlign: 'center',
-                borderRadius: 'var(--ft-radius-sm)',
-                border: '1px dashed var(--ft-border-strong)',
+                margin: 0,
+                fontSize: '0.875rem',
                 color: 'var(--ft-text-secondary)',
               }}
             >
-              Đang tải bản xem trước PDF phiên bản{' '}
-              <strong>{`v${report.pdfVersion}`}</strong>...
-            </div>
-          ) : previewStatus === 'error' ? (
-            <div
-              className="ft-alert ft-alert-danger ft-row-between"
-              role="alert"
-              style={{ flexWrap: 'wrap', gap: 10 }}
-            >
-              <span>
-                {pdfError ??
-                  'Không thể tải bản xem trước PDF. Bạn chưa thể đánh dấu đã xem.'}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void loadPdfForReport(report)}
+              <strong>Tóm tắt mô phỏng:</strong> {report.summary}
+            </p>
+
+            {/* PDF Preview Container */}
+            {previewStatus === 'loading' ? (
+              <div
+                role="status"
+                style={{
+                  padding: 32,
+                  textAlign: 'center',
+                  borderRadius: 'var(--ft-radius-sm)',
+                  border: '1px dashed var(--ft-border-strong)',
+                  color: 'var(--ft-text-secondary)',
+                }}
               >
-                <RefreshCw size={14} aria-hidden="true" />
-                Thử lại
-              </Button>
-            </div>
-          ) : previewStatus === 'loaded' ? (
-            <div
-              className="ft-stack-sm"
-              style={{
-                border: '1px solid var(--ft-border)',
-                borderRadius: 'var(--ft-radius-sm)',
-                overflow: 'hidden',
-              }}
-            >
-              {pdfUrl ? (
-                <iframe
-                  title={`Xem trước PDF báo cáo ${report.id} (v${report.pdfVersion})`}
-                  src={pdfUrl}
+                Đang tải bản xem trước PDF phiên bản{' '}
+                <strong>{`v${report.pdfVersion}`}</strong>...
+              </div>
+            ) : previewStatus === 'error' ? (
+              <div
+                className="ft-alert ft-alert-danger ft-row-between"
+                role="alert"
+                style={{ flexWrap: 'wrap', gap: 10 }}
+              >
+                <span>
+                  {pdfError ??
+                    'Không thể tải bản xem trước PDF. Bạn chưa thể đánh dấu đã xem.'}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadPdfForReport(report)}
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  Thử lại
+                </Button>
+              </div>
+            ) : previewStatus === 'loaded' ? (
+              <div
+                className="ft-stack-sm"
+                style={{
+                  border: '1px solid var(--ft-border)',
+                  borderRadius: 'var(--ft-radius-sm)',
+                  overflow: 'hidden',
+                }}
+              >
+                {pdfUrl ? (
+                  <iframe
+                    title={`Xem trước PDF báo cáo ${report.id} (v${report.pdfVersion})`}
+                    src={pdfUrl}
+                    style={{
+                      width: '100%',
+                      height: 'clamp(280px, 58dvh, 760px)',
+                      border: 'none',
+                      display: 'block',
+                      backgroundColor: '#f1f5f9',
+                    }}
+                  />
+                ) : (
+                  <div style={{ padding: 16, fontSize: '0.875rem' }}>
+                    Trình duyệt này không hỗ trợ xem trước. Dùng trình duyệt hỗ
+                    trợ PDF để xem và xác nhận.
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {/* Action Bar: Download PDF (?download=true) + Mark as Viewed (PUT .../viewed) */}
+            <div className="ft-report-dialog-actions ft-row-between">
+              <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    downloading ||
+                    previewStatus !== 'loaded' ||
+                    !pdfPayload ||
+                    pdfPayload.pdfVersionId !== report.pdfVersionId
+                  }
+                  onClick={() => void handleDownloadPdf()}
+                >
+                  <Download size={15} aria-hidden="true" />
+                  {downloading
+                    ? 'Đang tải PDF...'
+                    : `Tải PDF (v${report.pdfVersion})`}
+                </Button>
+
+                {isViewed ? (
+                  <span
+                    className="ft-row"
+                    style={{
+                      gap: 6,
+                      fontSize: '0.875rem',
+                      color: 'var(--ft-success-text, #065f46)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    Đã đánh dấu đã xem (v{report.pdfVersion})
+                    {report.viewedAt
+                      ? ` lúc ${formatDateTime(report.viewedAt)}`
+                      : ''}
+                  </span>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={!canMarkViewed}
+                    onClick={() => void handleMarkViewed()}
+                  >
+                    <Eye size={15} aria-hidden="true" />
+                    {acknowledging
+                      ? 'Đang xác nhận...'
+                      : `Đánh dấu đã xem (v${report.pdfVersion})`}
+                  </Button>
+                )}
+              </div>
+
+              {!isViewed && previewStatus !== 'loaded' && (
+                <span
                   style={{
-                    width: '100%',
-                    height: 460,
-                    border: 'none',
-                    display: 'block',
-                    backgroundColor: '#f1f5f9',
+                    fontSize: '0.8125rem',
+                    color: 'var(--ft-text-muted)',
                   }}
-                />
-              ) : (
-                <div style={{ padding: 16, fontSize: '0.875rem' }}>
-                  Bản PDF phiên bản <code>{`v${report.pdfVersion}`}</code> đã
-                  tải thành công ({pdfPayload?.filename}).
-                </div>
+                >
+                  Nút Đánh dấu đã xem chỉ mở sau khi bản xem trước PDF tải xong.
+                </span>
               )}
             </div>
-          ) : null}
-        </>
-      )}
-    </section>
+
+            {ackError && (
+              <div className="ft-alert ft-alert-danger" role="alert">
+                {ackError}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </dialog>
   );
 }

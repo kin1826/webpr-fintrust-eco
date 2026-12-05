@@ -1526,6 +1526,46 @@ final class AppState {
         }
     }
 
+    func fetchLoanTerms(id: String) async -> Result<V2LoanTermsDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        let result: Result<V2LoanTermsDTO, FinTrustAppError> = await api.request(
+            "borrower/applications/\(id)/terms", token: session.token
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        return result
+    }
+
+    func acceptLoanTerms(id: String, versionId: String) async -> Result<V2ApplicationDetailDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        let result: Result<V2ApplicationDetailDTO, FinTrustAppError> = await api.request(
+            "borrower/applications/\(id)/terms/accept", method: "POST", token: session.token,
+            headers: ["Idempotency-Key": "accept-\(versionId)"], body: ["termsVersionId": versionId]
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        if case .success(let detail) = result,
+           let index = allApplications.firstIndex(where: { $0.id == detail.application.id }) {
+            allApplications[index] = mapV2Application(detail.application, receipt: detail.receipt)
+        }
+        return result
+    }
+
+    func fetchDisbursementTotal() async -> Int? {
+        guard !isPreview, let session = currentSession else { return nil }
+        let result: Result<V2DisbursementSummaryDTO, FinTrustAppError> = await api.request(
+            "borrower/disbursement-summary", token: session.token
+        )
+        guard currentSession?.token == session.token, case .success(let summary) = result else { return nil }
+        return summary.totalDisbursedVnd
+    }
+
     func refreshApplicationOutcome(id: String) async {
         guard !isPreview else { return }
         _ = await refreshApplicationDetail(id: id)
@@ -1557,7 +1597,7 @@ final class AppState {
             let maskLabel = payoutAccountHint?.displayLabel ?? existing?.lockedPayoutAccountLabel ?? "Tài khoản \(rcpt.accountMask)"
             return DisbursementOrder(
                 status: .disbursed,
-                lockedPayoutAccountId: payoutAccountHint?.id ?? existing?.lockedPayoutAccountId ?? "",
+                lockedPayoutAccountId: rcpt.payoutAccountId ?? payoutAccountHint?.id ?? existing?.lockedPayoutAccountId ?? "",
                 lockedPayoutAccountLabel: maskLabel,
                 reason: nil,
                 updatedAt: rcpt.confirmedAt,
@@ -1565,7 +1605,7 @@ final class AppState {
                     id: rcpt.reference,
                     ledgerEntryId: rcpt.reference,
                     applicationId: rcpt.applicationId,
-                    payoutAccountId: payoutAccountHint?.id ?? existing?.lockedPayoutAccountId ?? "",
+                    payoutAccountId: rcpt.payoutAccountId ?? payoutAccountHint?.id ?? existing?.lockedPayoutAccountId ?? "",
                     payoutAccountLabel: maskLabel,
                     amountVnd: rcpt.amountVnd,
                     disbursedAt: rcpt.confirmedAt
@@ -1820,7 +1860,8 @@ final class AppState {
                     "packageVersionId": package.packageVersionId,
                     "amountVnd": amountVnd,
                     "termMonths": termMonths,
-                    "payoutAccountId": payoutAccount.id
+                    "payoutAccountId": payoutAccount.id,
+                    "consentPolicyVersion": "DEMO-1"
                 ]
             )
             if currentSession?.token == session.token {

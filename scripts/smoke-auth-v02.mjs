@@ -1,3 +1,4 @@
+import { smokePhase07 } from './smoke-phase07-v02-cases.mjs';
 import assert from 'node:assert/strict';
 import { smokePhase06 } from './smoke-phase06-v02-cases.mjs';
 import { smokePhase05 } from './smoke-phase05-v02-cases.mjs';
@@ -378,7 +379,7 @@ try {
   await smokePhase06({
     send: (method,route,options) => request(base,method,route,options), sqlAdmin, adminContext,
     otherTenant: await loginForPhase06(ownerBEmail),
-    noScoreBorrower: await loginForPhase06(borrowerEmail,borrowerPassword),
+    noShareBorrower: await loginForPhase06(borrowerEmail,borrowerPassword),
     loginFixture: async key => {
       const email = key+'-phase06-local@gmail.com';
       const subject = randomUUID();
@@ -401,6 +402,63 @@ try {
         etag:response.headers.get('etag')};
     }
   });
+  await smokePhase07({
+    send: (method,route,options) => request(base,method,route,options),
+    sqlAdmin, adminContext,
+    lender: await loginForPhase06('user-hd-owner-phase06-local@gmail.com'),
+    outsider: await loginForPhase06(ownerBEmail)
+  });
+  if (process.env.FINTRUST_UI_SIMULATOR_ID) {
+    const lender = await loginForPhase06('user-hd-owner-phase06-local@gmail.com');
+    const packages = assertOk(await request(base,'GET','/public/packages'),200,'public catalog');
+    const pkg = packages.find(item=>item.organizationName.includes('Hải Đăng'));
+    const secret = randomUUID();
+    const reviewServer = createServer(async (req,res)=>{
+      try {
+        const [,key,encodedEmail] = new URL(req.url,'http://localhost').pathname.split('/');
+        if (key !== secret || !encodedEmail) return jsonResponse(res,404,{});
+        const email = decodeURIComponent(encodedEmail);
+        assert.match(email,/^p05\.ios\.\d+@gmail\.com$/);
+        const id = sqlAdmin(`SELECT a.id FROM fintrust.applications a JOIN fintrust.users u ON u.id=a.borrower_id
+          WHERE u.email='${email}' AND a.submitted_at IS NOT NULL`).trim();
+        assert.match(id,/^[a-f0-9-]{36}$/);
+        for (const [scope,context,decision] of [['admin',adminContext,'APPROVE'],['lender',lender,'AGREE']]) {
+          const route = `/${scope}/applications/${id}`;
+          const pdf = assertOk(await request(base,'GET',route+'/report',context),200,'report metadata');
+          const content = await fetch(base+pdf.pdfPath.replace(/^\/api\/v2/,''),{headers:{Authorization:`Bearer ${context.token}`}});
+          assert.equal(content.headers.get('content-type'),'application/pdf');
+          assert.ok(Buffer.from(await content.arrayBuffer()).toString().startsWith('%PDF-'));
+          assertOk(await request(base,'PUT',`${route}/report/versions/${pdf.pdfVersionId}/viewed`,context),200,'view PDF');
+          assertOk(await request(base,'POST',route+'/decision',{...context,requestKey:randomUUID(),
+            body:{decision,reason:'Local Simulator smoke',reportVersionId:pdf.pdfVersionId}}),200,decision);
+        }
+        jsonResponse(res,200,{id});
+      } catch (error) {
+        console.error(error.message);
+        jsonResponse(res,500,{});
+      }
+    });
+    reviewServer.listen(0,'127.0.0.1');
+    await once(reviewServer,'listening');
+    try {
+      const ui = spawn('xcodebuild',[
+        '-project','apps/ios/FinTrust.xcodeproj','-scheme','FinTrust',
+        '-destination',`id=${process.env.FINTRUST_UI_SIMULATOR_ID}`,
+        '-parallel-testing-enabled','NO','-derivedDataPath',path.join(os.tmpdir(),'fintrust-phase07-build'),
+        '-only-testing:FinTrustUITests/FinTrustUITests/testLiveTempDBNewBorrowerOnboardingAndPayout',
+        'test','-quiet'
+      ],{cwd:root,stdio:'inherit',env:{...process.env,
+        TEST_RUNNER_FINTRUST_UI_LIVE_P05_TEMP_DB:'1', TEST_RUNNER_FINTRUST_TEST_API_BASE_URL:base+'/',
+        TEST_RUNNER_FINTRUST_P07_PACKAGE_ID:pkg.id,
+        TEST_RUNNER_FINTRUST_P07_REVIEW_URL:`http://127.0.0.1:${reviewServer.address().port}/${secret}/`
+      }});
+      const [code] = await once(ui,'exit');
+      assert.equal(code,0,'Simulator smoke');
+      console.log('PASS Simulator signup, mock onboarding, terms acceptance and receipt against temporary API');
+    } finally {
+      await new Promise(resolve=>reviewServer.close(resolve));
+    }
+  }
   console.log('PASS organization review · owner scope, admin roles, transitions, audit notes and idempotent decision');
   console.log(`PASS Auth API local smoke · PostgreSQL ${run(path.join(pgBin, 'postgres'), ['--version']).trim().split(' ').at(-1)} · ${dbSummary} users:organizations:audit:sessionDigests:revoked`);
   console.log('PASS wrong password, duplicate email, Auth-only retry, role from DB, no Admin self-signup, tenant override, logout after restart, login after restart');

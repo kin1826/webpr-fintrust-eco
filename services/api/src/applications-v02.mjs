@@ -1,20 +1,23 @@
 import { audit, fail, first, idempotent, invalid, missing, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, hasAdminScope, lenderActor, requireApplicationRole, reviewAccess } from './application-access-v02.mjs';
-import { currentPdf, issuePdf, notifyReport, requireAdminPdfView } from './application-reports-v02.mjs';
+import { currentPdf, issuePdf, notifyReport, requirePdfView } from './application-reports-v02.mjs';
+
+import { payoutReceipt } from './disbursements-v02.mjs';
 
 const precondition = message => fail(422,'PRECONDITION_FAILED',message);
 const order = ' ORDER BY a.submitted_at DESC NULLS LAST,a.id';
 const fhsReady = row => row?.readiness === 'READY' && row.score !== null && (row.is_fixture || row.active);
 
 function submitInput(input) {
-  const {packageVersionId,amountVnd,termMonths,payoutAccountId} = input;
-  if (Object.keys(input).length !== 4 || !uuid(packageVersionId) || !uuid(payoutAccountId)
+  const {packageVersionId,amountVnd,termMonths,payoutAccountId,consentPolicyVersion} = input;
+  if ((Object.keys(input).length !== (consentPolicyVersion === undefined ? 4 : 5))
+    || (consentPolicyVersion !== undefined && consentPolicyVersion !== 'DEMO-1') || !uuid(packageVersionId) || !uuid(payoutAccountId)
     || !Number.isSafeInteger(amountVnd) || amountVnd<1 || !Number.isInteger(termMonths)
     || termMonths<1 || termMonths>2147483647) invalid('Thông tin hồ sơ vay không hợp lệ.');
-  return [packageVersionId.toLowerCase(),amountVnd,termMonths,payoutAccountId.toLowerCase()];
+  return [packageVersionId.toLowerCase(),amountVnd,termMonths,payoutAccountId.toLowerCase(), ...(consentPolicyVersion ? [consentPolicyVersion] : [])];
 }
 
-async function borrowerEligibility(db,userId,orgId,accountId) {
+async function borrowerEligibility(db,userId,orgId,accountId,consentPolicyVersion) {
   const borrower = await first(db,'SELECT identity_status FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE',[userId]);
   const account = await first(db,'SELECT linked FROM fintrust.bank_accounts WHERE borrower_id=$1 AND id=$2 FOR SHARE',[userId,accountId]);
   if (!borrower || !account) missing();
@@ -23,6 +26,18 @@ async function borrowerEligibility(db,userId,orgId,accountId) {
     FROM fintrust.fhs_assessments f JOIN fintrust.fhs_models m ON m.version=f.model_version
     WHERE f.borrower_id=$1 ORDER BY f.assessed_at DESC,f.id DESC LIMIT 1`,[userId]);
   if (!fhsReady(fhs)) precondition('Chưa có kết quả FHS đủ điều kiện để nộp.');
+  if (consentPolicyVersion) {
+    await db.query(`INSERT INTO fintrust.consents
+      (borrower_id,recipient_org_id,purpose,scopes,policy_version,granted_at,expires_at)
+      SELECT $1,x.org_id,x.purpose,ARRAY['fhs','eligibility'],$3,statement_timestamp(),
+             statement_timestamp()+interval '30 days'
+      FROM (VALUES (NULL::uuid,'ASSESSMENT'),($2::uuid,'LENDER_SHARE')) x(org_id,purpose)
+      WHERE NOT EXISTS (SELECT 1 FROM fintrust.consents c WHERE c.borrower_id=$1
+        AND c.purpose=x.purpose AND c.recipient_org_id IS NOT DISTINCT FROM x.org_id
+        AND c.policy_version=$3 AND c.revoked_at IS NULL
+        AND c.granted_at<=statement_timestamp() AND c.expires_at>statement_timestamp())`,
+      [userId,orgId,consentPolicyVersion]);
+  }
   const {rows} = await db.query(`SELECT DISTINCT ON (purpose) id,purpose
     FROM fintrust.consents WHERE borrower_id=$1
       AND ((purpose='ASSESSMENT' AND recipient_org_id IS NULL)
@@ -54,15 +69,15 @@ export function createApplicationsService(pool) {
     submit(session,input,key) {
       requireApplicationRole(session,'BORROWER');
       const normalized = submitInput(input);
-      const [versionId,amountVnd,termMonths,accountId] = normalized;
+      const [versionId,amountVnd,termMonths,accountId,consentPolicyVersion] = normalized;
       const actor = session.userId;
       return transaction(pool,db=>idempotent(db,
         {actor,scope:actor,operation:'application.submit',key,input:normalized},async()=>{
           const offer = await pinPackage(db,versionId,amountVnd,termMonths);
-          const prerequisites = await borrowerEligibility(db,actor,offer.organization_id,accountId);
+          const prerequisites = await borrowerEligibility(db,actor,offer.organization_id,accountId,consentPolicyVersion);
           const duplicate = await first(db,`SELECT id FROM fintrust.applications
             WHERE borrower_id=$1 AND package_version_id=$2 AND amount_vnd=$3 AND term_months=$4
-              AND payout_account_id=$5 AND submitted_at IS NOT NULL LIMIT 1`,[actor,...normalized]);
+              AND payout_account_id=$5 AND submitted_at IS NOT NULL LIMIT 1`,[actor,versionId,amountVnd,termMonths,accountId]);
           if (duplicate) fail(409,'CONFLICT','Đã nộp hồ sơ với cùng thông tin.');
           let inserted;
           try {
@@ -99,7 +114,7 @@ export function createApplicationsService(pool) {
       if (!uuid(id)) missing();
       const row = await first(pool,applicationQuery+' WHERE a.id=$1 AND a.borrower_id=$2',[id,session.userId]);
       if (!row) missing();
-      return {application:applicationDto(row,{hideAssignment:true}),receipt:null};
+      return {application:applicationDto(row,{hideAssignment:true}),receipt:await payoutReceipt(pool,id)};
     },
 
     async adminQueue(session) {
@@ -187,7 +202,7 @@ export function createApplicationsService(pool) {
           input:[input.decision,reason,versionId]},async()=>{
           const app = await first(db,applicationQuery+' WHERE a.id=$1',[id]);
           if (app.status !== 'WAITING_FINTRUST_ADMIN') state('Hồ sơ không còn chờ FinTrust xét duyệt.');
-          const pdfId = await requireAdminPdfView(db,access,versionId);
+          const pdfId = await requirePdfView(db,access,versionId);
           const report = await first(db,'SELECT id FROM fintrust.assessment_reports WHERE application_id=$1',[id]);
           await db.query(`INSERT INTO fintrust.admin_decisions(application_id,report_id,actor_id,decision,reason,pdf_version_id)
             VALUES($1,$2,$3,$4,$5,$6)`,[id,report.id,session.userId,input.decision,reason,pdfId]);

@@ -130,7 +130,7 @@ export function createApplicationReports(pool) {
   };
 }
 
-export async function requireAdminPdfView(db,access,versionId) {
+export async function requirePdfView(db,access,versionId) {
   const pdf = await currentPdf(db,access.applicationId);
   if (!pdf) readRequired();
   if (pdf.id !== versionId) staleReport();

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 
-export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSecondAdmin,adminContext,otherTenant,noScoreBorrower}) {
+export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSecondAdmin,adminContext,otherTenant,noShareBorrower}) {
   const borrower = await loginFixture('user-borrower-1');
   const otherBorrower = await loginFixture('user-borrower-2');
   const owner = await loginFixture('user-hd-owner');
@@ -33,8 +33,8 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   await post(root,borrower,'out-of-bounds',{...body,amountVnd:10},422,'PRECONDITION_FAILED');
   await post(root,borrower,'foreign-account',{...body,payoutAccountId:foreignAccount},404,'NOT_FOUND');
   await post(root,borrower,'unknown-version',{...body,packageVersionId:randomUUID()},404,'NOT_FOUND');
-  const mockAccount = (await get('/borrower/onboarding',noScoreBorrower)).accounts[0].id;
-  await post(root,noScoreBorrower,'missing-fhs',{...body,payoutAccountId:mockAccount},422,'PRECONDITION_FAILED');
+  const mockAccount = (await get('/borrower/onboarding',noShareBorrower)).accounts[0].id;
+  await post(root,noShareBorrower,'missing-consent-new-borrower',{...body,payoutAccountId:mockAccount},422,'PRECONDITION_FAILED');
   const share = sqlAdmin(`SELECT id FROM fintrust.consents WHERE purpose='LENDER_SHARE'
     AND borrower_id='${borrower.userId}' AND recipient_org_id='${organizationId}'`).trim();
   sqlAdmin(`UPDATE fintrust.consents SET revoked_at=now() WHERE id='${share}'`);

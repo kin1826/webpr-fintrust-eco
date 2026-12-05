@@ -78,9 +78,16 @@ async function createMockSnapshot(db, userId, accountId, consentId) {
                        "essentialExpenseVnd":6500000,"liquidAssetsVnd":25000000,"incomeCv":0.2}'::jsonb END,
            $3,$4
       FROM fintrust.users u WHERE u.id=$1
-    ON CONFLICT (borrower_id,source_version) DO NOTHING RETURNING id`,
+    ON CONFLICT (borrower_id,source_version) DO NOTHING RETURNING id,synthetic_inputs`,
   [userId, source, accountId, consentId]);
-  if (snapshot) await audit(db, userId, null, 'MOCK_BANK_SNAPSHOT_CAPTURED', snapshot.id);
+  if (!snapshot) return;
+  await audit(db, userId, null, 'MOCK_BANK_SNAPSHOT_CAPTURED', snapshot.id);
+  const ready = snapshot.synthetic_inputs.monthlyIncomeVnd != null;
+  // Use the existing synthetic persona score. No production model is active.
+  await db.query(`INSERT INTO fintrust.fhs_assessments
+    (borrower_id,snapshot_id,model_version,readiness,score,assessed_at,is_fixture)
+    VALUES ($1,$2,'FHS-DEMO-0.1',$3,$4,clock_timestamp(),true)`,
+    [userId,snapshot.id,ready ? 'READY' : 'INSUFFICIENT_DATA',ready ? 82 : null]);
 }
 
 export function createBorrowerService(pool) {
@@ -92,8 +99,12 @@ export function createBorrowerService(pool) {
     async score(session) {
       const userId = borrowerId(session);
       if (!(await first(pool, 'SELECT 1 FROM fintrust.borrowers WHERE user_id=$1', [userId]))) missing();
-      // The active scoring rules, rounding, and missing-data policy require approval.
-      return { score: null, readiness: 'INSUFFICIENT_DATA', assessedAt: null };
+      const row = await first(pool,`SELECT f.score,f.readiness,f.assessed_at
+        FROM fintrust.fhs_assessments f JOIN fintrust.financial_snapshots s ON s.id=f.snapshot_id
+        JOIN fintrust.bank_accounts a ON a.id=s.bank_account_id AND a.linked
+        WHERE f.borrower_id=$1 AND f.is_fixture ORDER BY f.assessed_at DESC,f.id DESC LIMIT 1`,[userId]);
+      return {score:row?.score == null ? null : Number(row.score),
+        readiness:row?.readiness ?? 'INSUFFICIENT_DATA',assessedAt:row?.assessed_at.toISOString() ?? null};
     },
 
     verify(session, input) {

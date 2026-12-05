@@ -961,7 +961,7 @@ final class FinTrustUITests: XCTestCase {
     }
 
     @MainActor
-    func testPhase05LiveTempDBNewBorrowerFullOnboardingRelaunchAndInsufficientFHS() throws {
+    func testLiveTempDBNewBorrowerOnboardingAndPayout() throws {
         guard ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_P05_TEMP_DB"] == "1" else {
             throw XCTSkip("Run with FINTRUST_UI_LIVE_P05_TEMP_DB=1 against Backend Phase 05 temp DB")
         }
@@ -1008,6 +1008,26 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
         attachScreenshot(named: "p05-tempdb-01-new-borrower-registered")
 
+        // 1b. Logout and sign back in with the newly registered borrower (đăng ký -> đăng nhập)
+        app.swipeDown()
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["Đăng nhập bằng Gmail"], in: app)
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+        let loginEmailField = app.textFields["Địa chỉ Gmail"]
+        XCTAssertTrue(loginEmailField.waitForExistence(timeout: 5))
+        loginEmailField.tap()
+        loginEmailField.typeText(uniqueEmail)
+        let loginPasswordField = app.secureTextFields["auth-password-field"]
+        loginPasswordField.tap()
+        loginPasswordField.typeText(password)
+        scrollToAndTap(app.buttons["Đăng nhập Borrower"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts[displayName].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "p05-tempdb-01b-new-borrower-logged-in")
+
         // 2. CCCD error (RETRY -> RETRY_REQUIRED) then retry (PASS -> VERIFIED)
         let kycRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Xác minh căn cước giả lập")).firstMatch
         scrollToAndTap(kycRow, in: app)
@@ -1037,12 +1057,11 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Đã đồng bộ dữ liệu mô phỏng"].waitForExistence(timeout: 5))
         attachScreenshot(named: "p05-tempdb-04-bank-linked-synced")
 
-        // 4. Confirm FHS shows INSUFFICIENT_DATA from Backend Phase 05 API (no local score computation)
+        // 4. Confirm the API-derived synthetic score.
         scrollToAndTap(app.buttons["bank-link-open-fhs"], in: app)
         XCTAssertTrue(app.navigationBars["Sức khỏe tài chính"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Thiếu thông tin điểm FHS"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Chưa đủ dữ liệu mô phỏng"].waitForExistence(timeout: 5))
-        attachScreenshot(named: "p05-tempdb-05-fhs-insufficient-data")
+        XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "p05-tempdb-05-fhs-ready")
 
         // 5. Close & reopen app -> Keychain + PostgreSQL temp DB preserve full 3/3 onboarding state!
         app.terminate()
@@ -1054,9 +1073,96 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Hoàn tất (3/3)"].waitForExistence(timeout: 10))
         attachScreenshot(named: "p05-tempdb-06-relaunch-persisted")
 
-        // Re-check FHS still reports INSUFFICIENT_DATA after relaunch
+        // Re-check FHS after relaunch.
         app.tabBars.buttons["Sức khỏe"].tap()
-        XCTAssertTrue(app.staticTexts["Thiếu thông tin điểm FHS"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 10))
+
+        if let trigger = ProcessInfo.processInfo.environment["FINTRUST_P07_REVIEW_URL"],
+           let triggerURL = URL(string: trigger),
+           let packageId = ProcessInfo.processInfo.environment["FINTRUST_P07_PACKAGE_ID"] {
+            app.tabBars.buttons["Gói vay"].tap()
+            scrollToAndTap(app.buttons["package-row-\(packageId)"], in: app)
+            app.buttons["apply-package-cta"].tap()
+            scrollToAndTap(app.buttons["Xem lại và xác nhận"], in: app)
+            scrollToAndTap(app.switches["application-assessment-consent"], in: app)
+            scrollToAndTap(app.buttons["Xác nhận gửi hồ sơ"], in: app)
+            XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 15))
+            let submittedIdElement = app.staticTexts["submitted-application-id"]
+            XCTAssertTrue(submittedIdElement.waitForExistence(timeout: 5))
+            let submittedAppId = submittedIdElement.label
+            XCTAssertFalse(submittedAppId.isEmpty)
+
+            scrollToAndTap(app.buttons["Xem trong Hồ sơ của tôi"], in: app)
+            let appRow = app.buttons["application-row-\(submittedAppId)"]
+            if appRow.waitForExistence(timeout: 10) {
+                appRow.tap()
+            } else {
+                let waiting = app.staticTexts["Chờ FinTrust xét duyệt"].firstMatch
+                XCTAssertTrue(waiting.waitForExistence(timeout: 15))
+                waiting.tap()
+            }
+            XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 8))
+
+            let review = expectation(description: "Admin and bank confirmed current PDF on temp API")
+            var reviewExpectedAmountText: String?
+            let url = triggerURL.appendingPathComponent(uniqueEmail)
+            URLSession.shared.dataTask(with: url) { data, response, _ in
+                XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+                if let data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let formatted = json["expectedAmountText"] as? String {
+                    reviewExpectedAmountText = formatted
+                }
+                review.fulfill()
+            }.resume()
+            wait(for: [review], timeout: 15)
+
+            app.buttons["refresh-application-detail"].tap()
+            XCTAssertTrue(app.staticTexts["Điều khoản vay mô phỏng"].waitForExistence(timeout: 15))
+            scrollToAndTap(app.buttons["Chấp nhận điều khoản"], in: app)
+            app.buttons["Xác nhận"].tap()
+
+            // Verify Đã giải ngân mô phỏng, số tiền, tài khoản nhận che số, và mã biên nhận
+            XCTAssertTrue(app.staticTexts["Đã giải ngân mô phỏng"].firstMatch.waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["Biên nhận giải ngân mô phỏng"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["Mã biên nhận"].waitForExistence(timeout: 5))
+            XCTAssertTrue(
+                app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "FT-MOCK-")).firstMatch.waitForExistence(timeout: 5),
+                "Expected non-empty disbursement receipt code (FT-MOCK-...)"
+            )
+            XCTAssertTrue(app.staticTexts["Số tiền đã giải ngân"].waitForExistence(timeout: 5))
+            XCTAssertTrue(
+                app.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "••••", "****")
+                ).firstMatch.waitForExistence(timeout: 5),
+                "Expected masked payout account number on disbursement receipt"
+            )
+            let expectedAmountText = reviewExpectedAmountText
+                ?? ProcessInfo.processInfo.environment["FINTRUST_P07_EXPECTED_AMOUNT_TEXT"]
+                ?? "20.000.000\u{00A0}₫"
+            XCTAssertTrue(
+                app.staticTexts[expectedAmountText].firstMatch.waitForExistence(timeout: 5),
+                "Expected disbursed amount \(expectedAmountText) on receipt"
+            )
+            attachScreenshot(named: "p07-tempdb-01-disbursement-receipt")
+
+            // Refresh detail and relaunch app to verify total disbursed is counted exactly once
+            app.buttons["refresh-application-detail"].tap()
+            XCTAssertTrue(app.staticTexts["Đã giải ngân mô phỏng"].firstMatch.waitForExistence(timeout: 10))
+
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+            app.tabBars.buttons["Hồ sơ"].tap()
+            XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["Tổng đã giải ngân mô phỏng"].waitForExistence(timeout: 15))
+            XCTAssertTrue(
+                app.staticTexts[expectedAmountText].firstMatch.waitForExistence(timeout: 10),
+                "Expected single-counted total disbursed \(expectedAmountText) after relaunch"
+            )
+            attachScreenshot(named: "p07-tempdb-02-relaunch-total-counted-once")
+        }
 
         // 6. Clean logout
         app.tabBars.buttons["Tài khoản"].tap()
@@ -1208,6 +1314,7 @@ final class FinTrustUITests: XCTestCase {
 
         scrollToAndTap(app.buttons["Xem lại và xác nhận"], in: app)
         XCTAssertTrue(app.navigationBars["Xác nhận gửi hồ sơ"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.switches["application-assessment-consent"], in: app)
         scrollToAndTap(app.buttons["Xác nhận gửi hồ sơ"], in: app)
 
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 15))

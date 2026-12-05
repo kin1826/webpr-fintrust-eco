@@ -12,6 +12,7 @@ struct ApplicationConfirmationView: View {
     let requestId: String
     let onFinishDismiss: () -> Void
 
+    @State private var allowsAssessment = false
     @State private var submittedApplication: BorrowerApplication? = nil
     @State private var submissionError: FinTrustAppError? = nil
 
@@ -95,12 +96,16 @@ struct ApplicationConfirmationView: View {
             }
         }
 
+        if !appState.isPreview {
+            Toggle("Tôi đồng ý để FinTrust đánh giá dữ liệu mô phỏng và chia sẻ kết quả với \(package.organization.name) trong 30 ngày.", isOn: $allowsAssessment)
+                .accessibilityIdentifier("application-assessment-consent")
+        }
         VStack(spacing: BrandSpacing.sm) {
             FinTrustPrimaryButton(
                 appState.isSubmittingApplication ? "Đang gửi hồ sơ..." : "Xác nhận gửi hồ sơ",
                 systemImage: "paperplane.fill",
                 isLoading: appState.isSubmittingApplication,
-                isDisabled: appState.isSubmittingApplication
+                isDisabled: appState.isSubmittingApplication || (!appState.isPreview && !allowsAssessment)
             ) {
                 performSubmit()
             }
@@ -168,6 +173,7 @@ struct ApplicationConfirmationView: View {
     }
 
     private func performSubmit() {
+        guard appState.isPreview || allowsAssessment else { return }
         submissionError = nil
         Task {
             let result = await appState.submitApplication(

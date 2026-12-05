@@ -16,6 +16,11 @@ export const applicationQuery = `
      CASE WHEN a.submitted_at IS NULL THEN 'DRAFT'
           WHEN d.decision='DECLINE' THEN 'FINTRUST_DECLINED'
           WHEN k.decision='DECLINE' THEN 'BANK_DECLINED'
+          WHEN p.status='SUCCESS' THEN 'DISBURSED'
+          WHEN p.status='UNKNOWN' THEN 'PAYOUT_UNKNOWN'
+          WHEN p.status IN ('PENDING','SENT') THEN 'PAYOUT_PENDING'
+          WHEN p.status IN ('FAILED','CANCELLED') THEN 'PAYOUT_FAILED'
+          WHEN t.expires_at<=statement_timestamp() THEN 'TERMS_EXPIRED'
           WHEN k.decision='AGREE' THEN 'AWAITING_TERMS_ACCEPTANCE'
           WHEN d.decision='APPROVE' THEN 'PENDING_BANK_CONFIRMATION'
           WHEN r.id IS NULL THEN 'ANALYZING'
@@ -24,14 +29,24 @@ export const applicationQuery = `
   LEFT JOIN fintrust.assignments x ON x.application_id=a.id
   LEFT JOIN fintrust.admin_decisions d ON d.application_id=a.id
   LEFT JOIN fintrust.bank_decisions k ON k.application_id=a.id
-  LEFT JOIN fintrust.assessment_reports r ON r.application_id=a.id`;
+  LEFT JOIN fintrust.assessment_reports r ON r.application_id=a.id
+  LEFT JOIN LATERAL (
+    SELECT expires_at FROM fintrust.terms_versions WHERE application_id=a.id ORDER BY version_no DESC LIMIT 1
+  ) t ON true
+  LEFT JOIN LATERAL (
+    SELECT status FROM fintrust.payouts WHERE application_id=a.id
+    ORDER BY (status IN ('PENDING','SENT','UNKNOWN','SUCCESS')) DESC,created_at DESC,id DESC LIMIT 1
+  ) p ON true`;
 
 export function applicationDto(row, { hideAssignment = false } = {}) {
   return {
     id:row.id, organizationId:row.organization_id, packageId:row.package_id, packageVersionId:row.package_version_id,
     amountVnd:Number(row.amount_vnd), termMonths:row.term_months, status:row.status,
     submittedAt:row.submitted_at?.toISOString() ?? null,
-    publicReason:row.status === 'FINTRUST_DECLINED' ? 'FinTrust từ chối hồ sơ mô phỏng.' : null,
+    publicReason:({
+      FINTRUST_DECLINED:'FinTrust từ chối hồ sơ mô phỏng.',
+      BANK_DECLINED:'Ngân hàng từ chối giải ngân mô phỏng.'
+    })[row.status] ?? null,
     assignedMemberId:hideAssignment ? null : row.assigned_member_id ?? null
   };
 }
@@ -68,5 +83,5 @@ export async function reviewAccess(db, session, audience, id, { lock = false, op
       ))
     ${lock ? 'FOR UPDATE OF a' : ''}`, [id,organizationId,actor?.staff ? actor.memberId : null]);
   if (!app) missing();
-  return { role, organizationId, actorId:session.userId, applicationId:app.id };
+  return { role, organizationId, memberId:actor?.memberId, actorId:session.userId, applicationId:app.id };
 }

@@ -409,8 +409,23 @@ struct V2ReceiptDTO: Codable, Sendable, Equatable {
     let reference: String
     let amountVnd: Int
     let accountMask: String
+    let payoutAccountId: String?
     let confirmedAt: String
     let simulation: Bool
+}
+
+struct V2LoanTermsDTO: Decodable {
+    let id: String
+    let version: Int
+    let amountVnd: Int
+    let termMonths: Int
+    let annualInterestPct: Double
+    let accountMask: String
+    let expiresAt: String
+}
+
+struct V2DisbursementSummaryDTO: Decodable {
+    let totalDisbursedVnd: Int
 }
 
 struct V2ApplicationDetailDTO: Codable, Sendable, Equatable {

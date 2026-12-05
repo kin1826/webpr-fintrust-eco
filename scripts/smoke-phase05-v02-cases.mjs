@@ -79,7 +79,7 @@ export async function smokePhase05({ send, sqlAdmin, borrowerLogin, borrowerCred
   assert.equal(linked.accounts[0].linked,true);
   assert.equal(linked.accounts[0].primary,true);
   await post(link(accountId),own,'link-a',{...input,primary:false},409,'IDEMPOTENCY_CONFLICT');
-  assert.deepEqual(await get(score,own),noScore);
+  assert.equal((await get(score,own)).score,82);
   assert.deepEqual(await get(score,other),noScore);
   assert.equal((await get(view,other)).syncStatus,'NOT_SYNCED');
 
@@ -117,17 +117,17 @@ export async function smokePhase05({ send, sqlAdmin, borrowerLogin, borrowerCred
            (SELECT count(*) FROM fintrust.fhs_assessments WHERE borrower_id='${actor}')||'|'||
            (SELECT count(*) FROM fintrust.audit_events WHERE actor_user_id='${actor}' AND action='MOCK_BANK_SNAPSHOT_CAPTURED')
   `).trim();
-  assert.equal(dbResult,'1|2|1|0|1');
+  assert.equal(dbResult,'1|2|1|1|1');
 
   await restartApi();
   const afterRestart = await get(view,own);
   assert.equal(afterRestart.syncStatus,'SYNCED');
   assert.equal(afterRestart.accounts[0].id,accountId);
   assert.equal(afterRestart.consentStatus,'REVOKED');
-  assert.deepEqual(await get(score,own),noScore);
+  assert.equal((await get(score,own)).score,82);
   await call('POST','/auth/logout',own);
   await call('GET',view,own,401,'UNAUTHENTICATED');
   const loggedAgain = await call('POST','/auth/login',{body:borrowerCredentials});
   assert.deepEqual(await get(view,{token:loggedAgain.token}),afterRestart);
-  console.log(`PASS Phase 05 · CCCD retry/PASS, consent before sync, expiry/revocation, ownership, concurrent retries, FHS disabled, API restart · ${dbResult} accounts:consents:snapshots:assessments:snapshotAudit`);
+  console.log(`PASS Phase 05 · CCCD retry/PASS, consent before sync, expiry/revocation, ownership, concurrent retries, synthetic FHS, API restart · ${dbResult} accounts:consents:snapshots:assessments:snapshotAudit`);
 }

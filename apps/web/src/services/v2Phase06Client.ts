@@ -116,6 +116,49 @@ export const v2HttpPhase06Client = {
       );
       return result;
     },
+    async decide(
+      applicationId: string,
+      input: {
+        decision: 'AGREE' | 'DECLINE';
+        reason: string;
+        reportVersionId: string;
+      },
+      idempotencyKey = makeIdempotencyKey('bank-dec'),
+    ): Promise<V2Result<V2Application>> {
+      const { result } = await httpRequestV2<V2Application>(
+        `/lender/applications/${encodeURIComponent(applicationId)}/decision`,
+        {
+          method: 'POST',
+          token: tokenOrEmpty(),
+          idempotencyKey,
+          body: {
+            decision: input.decision,
+            reason: input.reason.trim(),
+            reportVersionId: input.reportVersionId,
+          },
+        },
+      );
+      return result;
+    },
+    async getReceipt(applicationId: string): Promise<
+      V2Result<{
+        reference: string;
+        amountVnd: number;
+        accountMask: string;
+        confirmedAt?: string;
+      } | null>
+    > {
+      const { result } = await httpRequestV2<{
+        reference: string;
+        amountVnd: number;
+        accountMask: string;
+        confirmedAt?: string;
+      } | null>(
+        `/lender/applications/${encodeURIComponent(applicationId)}/receipt`,
+        { method: 'GET', token: tokenOrEmpty() },
+      );
+      return result;
+    },
     async assignStaff(
       applicationId: string,
       memberId: string | null,
@@ -289,6 +332,22 @@ export function createV2Phase06Client(
       listApplications: () => v2Phase06Fixture.listLenderApplications(),
       getApplication: (applicationId: string) =>
         v2Phase06Fixture.getLenderApplication(applicationId),
+      decide: async (): Promise<V2Result<V2Application>> => ({
+        ok: false,
+        error: {
+          code: 'PRECONDITION_FAILED',
+          message: 'Dùng phiên kết nối API để xác nhận giải ngân.',
+        },
+      }),
+      getReceipt: async () => ({
+        ok: true as const,
+        data: null as {
+          reference: string;
+          amountVnd: number;
+          accountMask: string;
+          confirmedAt?: string;
+        } | null,
+      }),
       assignStaff: (applicationId: string, memberId: string | null) =>
         v2Phase06Fixture.assignLenderApplication(applicationId, memberId),
     },
