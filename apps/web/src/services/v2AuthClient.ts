@@ -36,13 +36,14 @@ export function getAuthV2Mode(): AuthV2TransportMode {
   return 'fixture';
 }
 
-async function httpRequestV2<T>(
+export async function httpRequestV2<T>(
   path: string,
   {
     method = 'GET',
     body,
     token,
-  }: { method?: 'GET' | 'POST'; body?: object; token?: string } = {},
+    idempotencyKey,
+  }: { method?: 'GET' | 'POST'; body?: object; token?: string; idempotencyKey?: string } = {},
 ): Promise<{ status: number; result: V2Result<T> }> {
   const headers = new Headers({
     Accept: 'application/json',
@@ -50,6 +51,7 @@ async function httpRequestV2<T>(
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
+  if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json');
   }

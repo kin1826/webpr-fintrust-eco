@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { Pool } from 'pg';
+import { createOrganizationService } from './organization-v02.mjs';
 import { AuthApiError, SupabaseAuthClient, createAuthService } from './auth-v02.mjs';
 
 const required = ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
@@ -18,6 +19,7 @@ pool.on('error', (error) => {
 });
 const auth = new SupabaseAuthClient({ url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY });
 const service = createAuthService({ db: pool, auth });
+const organizations = createOrganizationService(pool);
 
 const errorStatus = {
   VALIDATION: 422,
@@ -25,6 +27,8 @@ const errorStatus = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  INVALID_STATE: 409,
+  IDEMPOTENCY_CONFLICT: 409,
   RATE_LIMITED: 429,
   TEMPORARILY_UNAVAILABLE: 503
 };
@@ -57,7 +61,7 @@ async function readJson(req) {
 
 async function dispatch(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const url = new URL(req.url, 'http://localhost');
@@ -94,6 +98,26 @@ async function dispatch(req, res) {
     if (req.method === 'POST' && route === '/auth/logout') {
       await service.logout(req);
       send(res, 200, { ok: true, data: null });
+      return;
+    }
+    if (req.method === 'GET' && route === '/lender/organization') {
+      send(res, 200, { ok: true, data: await organizations.current(await service.current(req)) });
+      return;
+    }
+    if (req.method === 'POST' && route === '/lender/organization/submit') {
+      const session = await service.current(req);
+      send(res, 200, { ok: true, data: await organizations.submit(session, await readJson(req)) });
+      return;
+    }
+    if (req.method === 'GET' && route === '/admin/organizations') {
+      send(res, 200, { ok: true, data: await organizations.listForReview(await service.current(req)) });
+      return;
+    }
+    const decision = route.match(/^\/admin\/organizations\/([^/]+)\/decision$/);
+    if (req.method === 'POST' && decision) {
+      const session = await service.current(req);
+      const data = await organizations.decide(session, decision[1], await readJson(req), req.headers['idempotency-key']);
+      send(res, 200, { ok: true, data });
       return;
     }
     send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy endpoint.' } });

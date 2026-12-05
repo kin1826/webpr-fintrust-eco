@@ -303,7 +303,7 @@ components:
     Organization:
       type: "object"
       required: ["id", "name", "status"]
-      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["DRAFT", "PENDING_VERIFICATION", "ACTIVE", "REJECTED", "SUSPENDED", "CLOSED"]}}
+      properties: {"id": {"type": "string"}, "name": {"type": "string"}, "status": {"type": "string", "enum": ["DRAFT", "PENDING_VERIFICATION", "ACTIVE", "REJECTED", "SUSPENDED", "CLOSED"]}, "submissionSummary": {"type": "string", "maxLength": 1000}}
       additionalProperties: false
     Membership:
       type: "object"

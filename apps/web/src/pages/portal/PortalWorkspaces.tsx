@@ -21,6 +21,7 @@ import {
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { formatDateTime } from '../../utils/format';
+import { OrganizationReview } from './OrganizationReview';
 
 type LenderSection =
   | 'overview'
@@ -206,7 +207,7 @@ export function LenderWorkspacePage({
         )}
 
         {/* Newly registered DRAFT organization card (cached per active userId only) */}
-        {cachedOrganization && (
+        {cachedOrganization && authMode === 'fixture' && section !== 'organization' && (
           <section
             className="ft-card ft-card-pad ft-stack-sm"
             style={{ borderColor: 'var(--ft-border-strong)' }}
@@ -326,7 +327,12 @@ export function LenderWorkspacePage({
           </div>
         </section>
 
-        {section !== 'overview' && (
+        {(section === 'organization' ||
+          (section === 'overview' && authMode === 'api' &&
+            (session?.role === 'LENDER_OWNER' || session?.role === 'LENDER_MANAGER'))) &&
+          <OrganizationReview scope="lender" />}
+
+        {section !== 'overview' && section !== 'organization' && (
           <div className="ft-alert ft-alert-info">
             <span>
               Chức năng nghiệp vụ của mục <strong>{meta.breadcrumb}</strong> đang
@@ -461,7 +467,9 @@ export function AdminWorkspacePage({
           </Link>
         </div>
 
-        {section !== 'overview' && (
+        {section === 'organizations' && <OrganizationReview scope="admin" />}
+
+        {section === 'monitoring' && (
           <div className="ft-alert ft-alert-info">
             <span>
               Mục <strong>{meta.breadcrumb}</strong> đã được bảo vệ theo quyền{' '}

@@ -156,12 +156,13 @@ async function startApi(databaseUrl, authPort) {
   throw new Error(`v0.2 API startup timed out: ${apiLogs}`);
 }
 
-async function request(base, method, route, { body, token } = {}) {
+async function request(base, method, route, { body, token, requestKey } = {}) {
   const response = await fetch(base + route, {
     method,
     headers: {
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(requestKey ? { 'Idempotency-Key': requestKey } : {})
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
@@ -304,6 +305,55 @@ try {
   assert.equal(callCounts.signIn, 6, 'wrong password, duplicate signup recovery, and successful logins');
   assert.ok(callCounts.getUser >= 3);
   assert.ok(callCounts.logout >= 4);
+  const adminEmail = 'phase04-admin-local@gmail.com';
+  const adminSubject = randomUUID();
+  sqlAdmin(`SET ROLE fintrust_provisioner; SELECT fintrust.bind_demo_auth_identity('user-admin','${adminEmail}','${adminSubject}')`);
+  authUsers.set(adminEmail, { id: adminSubject, email: adminEmail, password: ownerPassword });
+  const admin = assertOk(await request(base, 'POST', '/auth/login', {
+    body: { email: adminEmail, password: ownerPassword },
+  }), 200, 'platform admin login');
+  assert.equal(admin.session.role, 'PLATFORM_ADMIN');
+  const ownerContext = { token: ownerLogin.token };
+  const adminContext = { token: admin.token };
+  const orgPath = '/lender/organization';
+  const queue = '/admin/organizations';
+  const orgDecision = `${queue}/${ownerA.organization.id}/decision`;
+
+  assert.equal(assertOk(await request(base, 'GET', orgPath, ownerContext), 200, 'read own organization').id, ownerA.organization.id);
+  assert.equal((await request(base, 'GET', queue, ownerContext)).status, 403);
+  assert.equal((await request(base, 'POST', `${orgPath}/submit`, {
+    token: borrowerLogin.token, body: { summary: 'borrower attempt' },
+  })).status, 403);
+  assert.equal((await request(base, 'POST', orgDecision, {
+    ...adminContext, requestKey: 'before-submission', body: { action: 'APPROVE', reason: 'too early' },
+  })).status, 409);
+
+  const submitted = assertOk(await request(base, 'POST', `${orgPath}/submit`, {
+    ...ownerContext, body: { summary: 'Hồ sơ thử nghiệm', organizationId: ownerB.organization.id },
+  }), 200, 'owner submits own organization');
+  assert.equal(submitted.id, ownerA.organization.id);
+  assert.equal(submitted.status, 'PENDING_VERIFICATION');
+  const list = assertOk(await request(base, 'GET', queue, adminContext), 200, 'admin verification queue');
+  assert.equal(list.find((org) => org.id === submitted.id)?.submissionSummary, 'Hồ sơ thử nghiệm');
+  assert.equal(list.find((org) => org.id === ownerB.organization.id)?.status, 'DRAFT');
+
+  const approve = { ...adminContext, requestKey: 'test-approve', body: { action: 'APPROVE', reason: 'Đã kiểm tra hồ sơ' } };
+  const approved = assertOk(await request(base, 'POST', orgDecision, approve), 200, 'approve organization');
+  assert.equal(approved.status, 'ACTIVE');
+  assert.deepEqual(assertOk(await request(base, 'POST', orgDecision, approve), 200, 'replay approval'), approved);
+  assert.equal((await request(base, 'POST', orgDecision, {
+    ...approve, body: { ...approve.body, reason: 'Different reason' },
+  })).json.error.code, 'IDEMPOTENCY_CONFLICT');
+  assert.equal(sqlAdmin(`SELECT count(*) FROM fintrust.audit_events WHERE target_id='${submitted.id}'
+    AND action='ORGANIZATION_APPROVE' AND organization_review_note='Đã kiểm tra hồ sơ'`).trim(), '1');
+  for (const [action, status] of [['SUSPEND', 'SUSPENDED'], ['REACTIVATE', 'ACTIVE']]) {
+    const result = assertOk(await request(base, 'POST', orgDecision, {
+      ...adminContext, requestKey: action, body: { action, reason: 'Kiểm tra vòng đời' },
+    }), 200, action);
+    assert.equal(result.status, status);
+  }
+  assert.equal(assertOk(await request(base, 'GET', orgPath, ownerContext), 200, 'read updated state').status, 'ACTIVE');
+  console.log('PASS organization review · owner scope, admin roles, transitions, audit notes and idempotent decision');
   console.log(`PASS Auth API local smoke · PostgreSQL ${run(path.join(pgBin, 'postgres'), ['--version']).trim().split(' ').at(-1)} · ${dbSummary} users:organizations:audit:sessionDigests:revoked`);
   console.log('PASS wrong password, duplicate email, Auth-only retry, role from DB, no Admin self-signup, tenant override, logout after restart, login after restart');
   console.log('PASS runtime cannot update users or execute provisioning; provisioner can only call idempotent binder; no project writes');
