@@ -1,12 +1,24 @@
 SET ROLE fintrust_runtime;
 SET search_path = fintrust, pg_catalog;
 
+CREATE FUNCTION pg_temp.reviewed_pdf(app uuid, report uuid, actor uuid) RETURNS uuid
+LANGUAGE plpgsql AS $test$
+DECLARE version uuid;
+BEGIN
+  INSERT INTO fintrust.report_pdf_versions(report_id,application_id,version_no,template_version,generated_at,pdf_bytes)
+    VALUES(report,app,1,'sql-constraint-fixture',now(),convert_to('%PDF-1.4'||repeat(' ',64),'UTF8')) RETURNING id INTO version;
+  INSERT INTO fintrust.report_pdf_views(pdf_version_id,application_id,actor_id,actor_role)
+    VALUES(version,app,actor,'PLATFORM_ADMIN');
+  RETURN version;
+END $test$;
+
 DO $$
 DECLARE
   a applications;
   b applications;
   admin uuid;
   report uuid;
+  pdf uuid;
   owner_id uuid;
   other_owner uuid;
   staff_id uuid;
@@ -67,8 +79,15 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
-  INSERT INTO admin_decisions (application_id,report_id,actor_id,decision,reason)
-    VALUES (a.id,report,admin,'APPROVE','manual demo review');
+  BEGIN
+    INSERT INTO admin_decisions (application_id,report_id,actor_id,decision,reason)
+      VALUES (a.id,report,admin,'APPROVE','without PDF confirmation');
+    RAISE EXCEPTION 'Admin decision without PDF confirmation was accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  pdf := pg_temp.reviewed_pdf(a.id,report,admin);
+  INSERT INTO admin_decisions (application_id,report_id,actor_id,decision,reason,pdf_version_id)
+    VALUES (a.id,report,admin,'APPROVE','manual demo review',pdf);
   BEGIN
     INSERT INTO bank_decisions (application_id,organization_id,actor_member_id,decision,reason)
       VALUES (a.id,a.organization_id,staff_id,'AGREE','staff must be blocked');
@@ -147,6 +166,7 @@ DECLARE
   bank_declined_app uuid := gen_random_uuid();
   candidate uuid;
   report uuid;
+  pdf uuid;
   admin uuid;
   manager uuid;
   other_owner uuid;
@@ -168,11 +188,12 @@ BEGIN
       INSERT INTO admin_decisions (application_id,report_id,actor_id,decision,reason)
         VALUES (candidate,report,admin,'APPROVE','outside review scope');
       RAISE EXCEPTION 'Admin outside review scope can decide';
-    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    EXCEPTION WHEN check_violation THEN NULL;
     END;
     INSERT INTO admin_review_scopes (application_id,admin_id) VALUES (candidate,admin);
-    INSERT INTO admin_decisions (application_id,report_id,actor_id,decision,reason)
-      VALUES (candidate,report,admin,CASE WHEN candidate=denied_app THEN 'DECLINE' ELSE 'APPROVE' END,'demo decision');
+    pdf := pg_temp.reviewed_pdf(candidate,report,admin);
+    INSERT INTO admin_decisions (application_id,report_id,actor_id,decision,reason,pdf_version_id)
+      VALUES (candidate,report,admin,CASE WHEN candidate=denied_app THEN 'DECLINE' ELSE 'APPROVE' END,'demo decision',pdf);
   END LOOP;
   BEGIN
     INSERT INTO bank_decisions (application_id,organization_id,actor_member_id,decision,reason)

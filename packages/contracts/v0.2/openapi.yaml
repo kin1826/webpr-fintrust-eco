@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: FinTrust v0.2 demo API
-  version: fintrust-v0.2-phase05.1
-  description: Phase 05 adds mock borrower onboarding. FHS scoring remains disabled pending approved rules.
+  version: fintrust-v0.2-phase06.1
+  description: Phase 06 adds application review and versioned simulation PDFs. FHS scoring remains disabled pending approved rules.
 servers:
   - url: /api/v2
 security:
@@ -159,7 +159,7 @@ paths:
     post:
       summary: "Submit with pinned version and owned payout account"
       parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["packageVersionId", "amountVnd", "termMonths", "payoutAccountId"], "properties": {"packageVersionId": {"type": "string"}, "amountVnd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "termMonths": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "payoutAccountId": {"type": "string"}}, "additionalProperties": false}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["packageVersionId", "amountVnd", "termMonths", "payoutAccountId"], "properties": {"packageVersionId": {"type": "string", "format": "uuid"}, "amountVnd": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "termMonths": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "payoutAccountId": {"type": "string", "format": "uuid"}}, "additionalProperties": false}}}}
       responses:
         "201": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Application"}}, "additionalProperties": false}}}}
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
@@ -193,7 +193,7 @@ paths:
     put:
       summary: "Owner or Manager assigns active Staff in own organization"
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["memberId"], "properties": {"memberId": {"type": "string"}}, "additionalProperties": false}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["memberId"], "properties": {"memberId": {"oneOf": [{"type": "string", "format": "uuid"}, {"type": "null"}]}}, "additionalProperties": false}}}}
       responses:
         "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Application"}}, "additionalProperties": false}}}}
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
@@ -211,26 +211,20 @@ paths:
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /admin/applications/{id}/report:
     get:
-      summary: "Read the same report within reviewer scope"
-      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Report"}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      summary: "Read current version and own acknowledgement"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Report"}}, "additionalProperties": false}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
   /lender/applications/{id}/report:
     get:
-      summary: "Read the same report within reviewer scope"
-      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Report"}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      summary: "Read current version and own acknowledgement"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Report"}}, "additionalProperties": false}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
   /admin/applications/{id}/decision:
     post:
-      summary: "Admin records a manual decision with reason"
-      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
-      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["decision", "reason"], "properties": {"decision": {"type": "string", "enum": ["APPROVE", "DECLINE"]}, "reason": {"type": "string"}}, "additionalProperties": false}}}}
-      responses:
-        "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Application"}}, "additionalProperties": false}}}}
-        "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+      summary: "Manual decision requires the same Admin to confirm the current PDF"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "Idempotency-Key", "in": "header", "schema": {"type": "string", "minLength": 1, "maxLength": 120}, "required": true}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Application"}}, "additionalProperties": false}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["decision", "reason", "reportVersionId"], "properties": {"decision": {"type": "string", "enum": ["APPROVE", "DECLINE"]}, "reason": {"type": "string", "minLength": 1, "maxLength": 1000}, "reportVersionId": {"type": "string", "format": "uuid"}}, "additionalProperties": false}}}}
   /lender/applications/{id}/bank-decision:
     post:
       summary: "Owner or Manager agrees or declines after Admin approval"
@@ -267,6 +261,36 @@ paths:
       responses:
         "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/InboxItem"}}, "additionalProperties": false}}}}
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
+  /admin/applications/{id}/report/versions/{versionId}/pdf:
+    get:
+      summary: "Read immutable PDF, inline or as attachment"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "versionId", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "download", "in": "query", "schema": {"type": "boolean"}, "required": false}]
+      responses: {"200": {"description": "PDF", "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
+  /admin/applications/{id}/report/versions/{versionId}/viewed:
+    put:
+      summary: "Confirm current PDF viewed for the authenticated actor and scope"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "versionId", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/ReportView"}}, "additionalProperties": false}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
+  /lender/applications/{id}/report/versions/{versionId}/pdf:
+    get:
+      summary: "Read immutable PDF, inline or as attachment"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "versionId", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "download", "in": "query", "schema": {"type": "boolean"}, "required": false}]
+      responses: {"200": {"description": "PDF", "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
+  /lender/applications/{id}/report/versions/{versionId}/viewed:
+    put:
+      summary: "Confirm current PDF viewed for the authenticated actor and scope"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "versionId", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/ReportView"}}, "additionalProperties": false}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
+  /admin/applications/{id}:
+    get:
+      summary: "Read submitted application; Admin without review scope gets status and audit events only"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}]
+      responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"oneOf": [{"$ref": "#/components/schemas/Application"}, {"$ref": "#/components/schemas/AdminApplicationStatus"}]}}, "additionalProperties": false}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
+  /admin/applications/{id}/report/versions:
+    post:
+      summary: "Issue a new PDF version before Admin decision"
+      parameters: [{"name": "id", "in": "path", "schema": {"type": "string", "format": "uuid"}, "required": true}, {"name": "Idempotency-Key", "in": "header", "schema": {"type": "string", "minLength": 1, "maxLength": 120}, "required": true}]
+      responses: {"201": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Report"}}, "additionalProperties": false}}}}, "default": {"description": "Error", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer}
@@ -274,7 +298,7 @@ components:
     Error:
       type: "object"
       required: ["code", "message"]
-      properties: {"code": {"type": "string", "enum": ["VALIDATION", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "INVALID_STATE", "IDEMPOTENCY_CONFLICT", "TERMS_STALE", "PRECONDITION_FAILED", "RATE_LIMITED", "TEMPORARILY_UNAVAILABLE"]}, "message": {"type": "string"}, "fieldErrors": {"type": "object", "additionalProperties": {"type": "string"}}}
+      properties: {"code": {"type": "string", "enum": ["VALIDATION", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "INVALID_STATE", "IDEMPOTENCY_CONFLICT", "TERMS_STALE", "PRECONDITION_FAILED", "REPORT_VIEW_REQUIRED", "REPORT_VERSION_STALE", "RATE_LIMITED", "TEMPORARILY_UNAVAILABLE"]}, "message": {"type": "string"}, "fieldErrors": {"type": "object", "additionalProperties": {"type": "string"}}}
       additionalProperties: false
     Registration:
       type: "object"
@@ -318,14 +342,12 @@ components:
       additionalProperties: false
     Application:
       type: "object"
-      required: ["id", "organizationId", "packageId", "packageVersionId", "amountVnd", "termMonths", "status", "submittedAt", "publicReason"]
-      properties: {"id": {"type": "string"}, "organizationId": {"type": "string"}, "packageId": {"type": "string"}, "packageVersionId": {"type": "string"}, "amountVnd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "termMonths": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "status": {"type": "string", "enum": ["DRAFT", "SUBMITTED", "ANALYZING", "WAITING_FINTRUST_ADMIN", "FINTRUST_DECLINED", "PENDING_BANK_CONFIRMATION", "BANK_DECLINED", "AWAITING_TERMS_ACCEPTANCE", "TERMS_EXPIRED", "PAYOUT_PENDING", "PAYOUT_UNKNOWN", "PAYOUT_FAILED", "DISBURSED"]}, "submittedAt": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}, "publicReason": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+      required: ["id", "organizationId", "packageId", "packageVersionId", "amountVnd", "termMonths", "status", "submittedAt", "publicReason", "assignedMemberId"]
+      properties: {"id": {"type": "string"}, "organizationId": {"type": "string"}, "packageId": {"type": "string"}, "packageVersionId": {"type": "string"}, "amountVnd": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "termMonths": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "status": {"type": "string", "enum": ["DRAFT", "SUBMITTED", "ANALYZING", "WAITING_FINTRUST_ADMIN", "FINTRUST_DECLINED", "PENDING_BANK_CONFIRMATION", "BANK_DECLINED", "AWAITING_TERMS_ACCEPTANCE", "TERMS_EXPIRED", "PAYOUT_PENDING", "PAYOUT_UNKNOWN", "PAYOUT_FAILED", "DISBURSED"]}, "submittedAt": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}, "publicReason": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "assignedMemberId": {"oneOf": [{"type": "string", "format": "uuid"}, {"type": "null"}]}}
       additionalProperties: false
-    Report:
-      type: "object"
-      required: ["id", "applicationId", "version", "modelVersion", "score", "components", "summary", "generatedAt"]
-      properties: {"id": {"type": "string"}, "applicationId": {"type": "string"}, "version": {"type": "string"}, "modelVersion": {"type": "string"}, "score": {"type": ["number", "null"], "minimum": 0, "maximum": 100}, "components": {"oneOf": [{"type": "object", "required": ["D", "A", "R", "I"], "properties": {"D": {"type": ["number", "null"], "minimum": 0, "maximum": 100}, "A": {"type": ["number", "null"], "minimum": 0, "maximum": 100}, "R": {"type": ["number", "null"], "minimum": 0, "maximum": 100}, "I": {"type": ["number", "null"], "minimum": 0, "maximum": 100}}, "additionalProperties": false}, {"type": "null"}]}, "summary": {"type": "string"}, "generatedAt": {"type": "string", "format": "date-time"}}
-      additionalProperties: false
+    Report: {"type": "object", "required": ["id", "applicationId", "version", "modelVersion", "score", "components", "summary", "generatedAt", "pdfVersionId", "pdfVersion", "pdfPath", "viewedAt"], "properties": {"id": {"type": "string", "format": "uuid"}, "applicationId": {"type": "string", "format": "uuid"}, "version": {"type": "string"}, "modelVersion": {"type": "string"}, "score": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 100}, {"type": "null"}]}, "components": {"oneOf": [{"type": "object"}, {"type": "null"}]}, "summary": {"type": "string"}, "generatedAt": {"type": "string", "format": "date-time"}, "pdfVersionId": {"type": "string", "format": "uuid"}, "pdfVersion": {"type": "integer", "minimum": 1}, "pdfPath": {"type": "string"}, "viewedAt": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}}, "additionalProperties": false}
+    AdminApplicationStatus: {"type":"object","required":["id","status","submittedAt","audit"],"properties":{"id":{"type":"string","format":"uuid"},"status":{"type":"string"},"submittedAt":{"type":"string","format":"date-time"},"audit":{"type":"array","items":{"type":"object","required":["action","createdAt"],"properties":{"action":{"type":"string"},"createdAt":{"type":"string","format":"date-time"}},"additionalProperties":false}}},"additionalProperties":false}
+    ReportView: {"type": "object", "required": ["applicationId", "reportVersionId", "viewedAt"], "properties": {"applicationId": {"type": "string", "format": "uuid"}, "reportVersionId": {"type": "string", "format": "uuid"}, "viewedAt": {"type": "string", "format": "date-time"}}, "additionalProperties": false}
     Terms:
       type: "object"
       required: ["id", "applicationId", "packageVersionId", "amountVnd", "termMonths", "annualInterestPct", "repaymentMethod", "feesVnd", "documentRef", "expiresAt"]

@@ -548,45 +548,36 @@ struct FinTrustTests {
         #expect(pkgState.packages.count == 1)
         #expect(pkgState.packages[0].id == pkg.id)
 
-        let createdApp = BorrowerApplication(
-            id: "app-contract-01",
-            orgId: pkg.organization.id,
-            organizationName: pkg.organization.name,
-            packageId: pkg.id,
-            packageName: pkg.name,
-            borrowerUserId: "user-borrower-1",
-            borrowerLabel: "Minh Anh Demo",
-            requestedAmountVnd: 20_000_000,
-            termMonths: 12,
-            termsSnapshot: pkg.terms,
-            status: .waitingFinTrustAdmin,
-            submittedAt: "2026-12-04T03:50:00Z",
-            requestId: "req-stable-123"
-        )
-        let appData = try JSONEncoder().encode(createdApp)
-        let appString = String(data: appData, encoding: .utf8)!
-        let submitJSON = "{\"ok\":true,\"data\":\(appString)}"
-        let listJSON = "{\"ok\":true,\"data\":[\(appString)]}"
-        let outcomeJSON = #"{"ok":true,"data":{"applicationId":"app-contract-01","status":"WAITING_FINTRUST_ADMIN","decision":null,"disbursement":null,"receipt":null,"balanceVnd":25000000}}"#
-        let notificationsJSON = #"{"ok":true,"data":[]}"#
+        let v2AppJSON = """
+        {
+          "id": "app-contract-01",
+          "organizationId": "\(pkg.organization.id)",
+          "packageId": "\(pkg.id)",
+          "packageVersionId": "\(pkg.packageVersionId)",
+          "amountVnd": 20000000,
+          "termMonths": 12,
+          "status": "WAITING_FINTRUST_ADMIN",
+          "submittedAt": "2026-12-04T03:50:00Z",
+          "publicReason": null
+        }
+        """
+        let submitJSON = "{\"ok\":true,\"data\":\(v2AppJSON)}"
+        let listJSON = "{\"ok\":true,\"data\":[\(v2AppJSON)]}"
 
-        var observedRequestIds: [String] = []
+        var observedIdempotencyKeys: [String] = []
         let appAPI = makeMockedAPI { request in
             let path = request.url?.path ?? ""
             if request.httpMethod == "POST", path.hasSuffix("/borrower/applications") {
-                if let obj = readBodyJSON(request), let reqId = obj["requestId"] as? String {
-                    observedRequestIds.append(reqId)
+                if let key = request.value(forHTTPHeaderField: "Idempotency-Key") {
+                    observedIdempotencyKeys.append(key)
                 }
+                let obj = readBodyJSON(request)
+                #expect(obj?["packageVersionId"] as? String == pkg.packageVersionId)
+                #expect(obj?["amountVnd"] as? Int == 20_000_000)
+                #expect(obj?["termMonths"] as? Int == 12)
+                #expect(obj?["payoutAccountId"] as? String == "bank-acc-income-01")
                 let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
                 return (response, Data(submitJSON.utf8))
-            }
-            if path.hasSuffix("/borrower/applications/app-contract-01/outcome") {
-                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-                return (response, Data(outcomeJSON.utf8))
-            }
-            if path.hasSuffix("/notifications") {
-                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-                return (response, Data(notificationsJSON.utf8))
             }
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, Data(listJSON.utf8))
@@ -595,6 +586,7 @@ struct FinTrustTests {
         let appState = AppState(isPreview: false, api: appAPI)
         appState.currentSession = DemoSession(userId: "user-borrower-1", displayName: "Minh Anh Demo", role: "BORROWER", orgId: nil, token: "tok-1")
         appState.kycRecord = PreviewFixtures.initialKyc(for: "user-borrower-1")
+        appState.consentStatus = .active
         appState.bankLinkState = PreviewFixtures.initialBankLink(for: "user-borrower-1")
 
         let first = await appState.submitApplication(package: pkg, amountVnd: 20_000_000, termMonths: 12, requestId: "req-stable-123")
@@ -605,7 +597,8 @@ struct FinTrustTests {
         }
         #expect(app1.id == "app-contract-01")
         #expect(app2.id == "app-contract-01")
-        #expect(observedRequestIds == ["req-stable-123", "req-stable-123"])
+        #expect(app1.packageVersionId == pkg.packageVersionId)
+        #expect(observedIdempotencyKeys == ["req-stable-123", "req-stable-123"])
         #expect(appState.currentBorrowerApplications.count == 1)
 
         await appState.refreshApplications()
@@ -726,23 +719,36 @@ struct FinTrustTests {
     func fullDemoContractOnboardingProfileConsentAndOutcomeSync() async throws {
         let pkg = PreviewFixtures.publicPackages[0]
         var isLinked = false
-        let appDTO = BorrowerApplication(
-            id: "app-live-mock-01",
-            orgId: pkg.organization.id,
-            organizationName: pkg.organization.name,
-            packageId: pkg.id,
-            packageName: pkg.name,
-            borrowerUserId: "user-reg-01",
-            borrowerLabel: "Phạm Gia Huy",
-            requestedAmountVnd: 15_000_000,
-            termMonths: 12,
-            termsSnapshot: pkg.terms,
-            status: .finTrustApproved,
-            submittedAt: "2026-12-04T10:00:00.000Z",
-            requestId: nil
-        )
-        let appData = try JSONEncoder().encode([appDTO])
-        let appListJSON = "{\"ok\":true,\"data\":\(String(data: appData, encoding: .utf8)!)}"
+        let v2AppJSON = """
+        {
+          "id": "app-live-mock-01",
+          "organizationId": "\(pkg.organization.id)",
+          "packageId": "\(pkg.id)",
+          "packageVersionId": "\(pkg.packageVersionId)",
+          "amountVnd": 15000000,
+          "termMonths": 12,
+          "status": "DISBURSED",
+          "submittedAt": "2026-12-04T10:00:00.000Z",
+          "publicReason": null
+        }
+        """
+        let appListJSON = "{\"ok\":true,\"data\":[\(v2AppJSON)]}"
+        let appDetailJSON = """
+        {
+          "ok": true,
+          "data": {
+            "application": \(v2AppJSON),
+            "receipt": {
+              "applicationId": "app-live-mock-01",
+              "reference": "SIM-CREDIT-1111",
+              "amountVnd": 15000000,
+              "accountMask": "****0000",
+              "confirmedAt": "2026-12-04T10:06:00.000Z",
+              "simulation": true
+            }
+          }
+        }
+        """
 
         let api = makeMockedAPI { request in
             let path = request.url?.path ?? ""
@@ -763,14 +769,14 @@ struct FinTrustTests {
             case ("PUT", path.hasSuffix("/borrower/profile")):
                 return ok(#"{"userId":"user-reg-01","fullName":"Phạm Gia Huy","phone":"+84900000101","version":2,"updatedAt":"2026-12-04T09:05:00.000Z"}"#)
             case ("GET", path.hasSuffix("/borrower/onboarding")):
-                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"\#(isLinked ? "ACTIVE" : "MISSING")","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":\#(isLinked),"primary":\#(isLinked)}]}"#)
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"\#(isLinked ? "ACTIVE" : "MISSING")","syncStatus":"\#(isLinked ? "SYNCED" : "NOT_SYNCED")","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":\#(isLinked),"primary":\#(isLinked)}]}"#)
             case ("POST", path.hasSuffix("/borrower/identity/verify")):
-                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"MISSING","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":false,"primary":false}]}"#)
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"MISSING","syncStatus":"NOT_SYNCED","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":false,"primary":false}]}"#)
             case ("POST", path.hasSuffix("/borrower/consents")):
                 return ok(#"{"id":"consent-01","expiresAt":"2026-12-10T09:07:00.000Z"}"#)
             case ("POST", path.hasSuffix("/borrower/bank-accounts/bank-acc-1/link")):
                 isLinked = true
-                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"ACTIVE","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":true,"primary":true}]}"#)
+                return ok(#"{"identityStatus":"VERIFIED","consentStatus":"ACTIVE","syncStatus":"SYNCED","accounts":[{"id":"bank-acc-1","label":"Tài khoản thanh toán demo","accountMask":"****0000","linked":true,"primary":true}]}"#)
             case ("POST", path.hasSuffix("/borrower/bank-accounts/unlink")):
                 isLinked = false
                 return ok(#"{"accountId":"bank-acc-1","status":"UNLINKED","unlinkedAt":"2026-12-04T09:08:00.000Z"}"#)
@@ -778,8 +784,8 @@ struct FinTrustTests {
                 return ok(#"{"score":null,"readiness":"PENDING","assessedAt":null}"#)
             case ("GET", path.hasSuffix("/borrower/applications")):
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(appListJSON.utf8))
-            case ("GET", path.hasSuffix("/borrower/applications/app-live-mock-01/outcome")):
-                return ok(#"{"applicationId":"app-live-mock-01","status":"FINTRUST_APPROVED","decision":{"id":"dec-1","applicationId":"app-live-mock-01","reportId":"rep-1","decision":"APPROVE","reason":"Đủ điều kiện demo","actorId":"user-admin","decidedAt":"2026-12-04T10:05:00.000Z"},"disbursement":{"id":"disb-1","applicationId":"app-live-mock-01","orgId":"org-hai-dang","status":"DISBURSED","recipientAccountId":"bank-acc-1","createdAt":"2026-12-04T10:05:00.000Z","adminDecisionId":"dec-1","decidedBy":"user-hd-owner","decidedAt":"2026-12-04T10:06:00.000Z"},"receipt":{"id":"rcpt-1","reference":"SIM-CREDIT-1111","applicationId":"app-live-mock-01","accountId":"bank-acc-1","amountVnd":15000000,"creditedAt":"2026-12-04T10:06:00.000Z","balanceAfterVnd":15000000},"balanceVnd":15000000}"#)
+            case ("GET", path.hasSuffix("/borrower/applications/app-live-mock-01")):
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(appDetailJSON.utf8))
             case ("GET", path.hasSuffix("/notifications")):
                 return ok(#"[{"id":"notice-1","userId":"user-reg-01","orgId":null,"message":"Khoản vay mô phỏng đã được giải ngân.","createdAt":"2026-12-04T10:06:00.000Z","kind":"DEMO_DISBURSED","targetId":"app-live-mock-01"}]"#)
             default:
@@ -819,11 +825,10 @@ struct FinTrustTests {
         #expect(state.isEligibleToSubmit)
 
         await state.refreshApplications()
+        _ = await state.refreshApplicationDetail(id: "app-live-mock-01")
         let app = try #require(state.allApplications.first { $0.id == "app-live-mock-01" })
         #expect(app.disbursement?.status == .disbursed)
         #expect(app.disbursement?.receipt?.ledgerEntryId == "SIM-CREDIT-1111")
-        #expect(state.bankLinkState.primaryAccount?.demoBalanceVnd == 15_000_000)
-        #expect(state.bankLinkState.primaryAccount?.hasKnownBalance == true)
         #expect(state.notifications.count == 1)
 
         await state.disconnectDemoBank()
@@ -1373,5 +1378,135 @@ struct FinTrustTests {
         #expect(consentKeys.count == 3)
         #expect(consentKeys[2] != consentKeys[1])
         #expect(consentKeys[2] != consentKeys[0])
+    }
+
+    @MainActor
+    @Test
+    func v02Phase06SubmitPinVersionIdempotentRetryStatusRefreshAndBorrowerIsolation() async throws {
+        let pkg = PreviewFixtures.publicPackages[0]
+        var currentStatus = "WAITING_FINTRUST_ADMIN"
+        var currentReason: String? = nil
+        var submitKeys: [String] = []
+        var submittedPayoutAccounts: [String] = []
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            func ok(_ json: String, status: Int = 200) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, Data("{\"ok\":true,\"data\":\(json)}".utf8))
+            }
+
+            let reasonJSON: String
+            if let r = currentReason {
+                reasonJSON = "\"\(r)\""
+            } else {
+                reasonJSON = "null"
+            }
+            let appJSON = """
+            {"id":"app-v02-p06-001","organizationId":"\(pkg.organization.id)","packageId":"\(pkg.id)","packageVersionId":"\(pkg.packageVersionId)","amountVnd":30000000,"termMonths":12,"status":"\(currentStatus)","submittedAt":"2026-12-06T00:40:00Z","publicReason":\(reasonJSON)}
+            """
+
+            if method == "POST", path == "/api/v2/borrower/applications" {
+                if let key = request.value(forHTTPHeaderField: "Idempotency-Key") {
+                    submitKeys.append(key)
+                }
+                let body = readBodyJSON(request)
+                #expect(body?["packageVersionId"] as? String == pkg.packageVersionId)
+                #expect(body?["amountVnd"] as? Int == 30_000_000)
+                #expect(body?["termMonths"] as? Int == 12)
+                if let acc = body?["payoutAccountId"] as? String {
+                    submittedPayoutAccounts.append(acc)
+                }
+                return ok(appJSON, status: 201)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/applications" {
+                if request.value(forHTTPHeaderField: "Authorization") == "Bearer tok-b2" {
+                    return ok("[]")
+                }
+                return ok("[\(appJSON)]")
+            }
+
+            if method == "GET", path == "/api/v2/borrower/applications/app-v02-p06-001" {
+                return ok(#"{"application":\#(appJSON),"receipt":null}"#)
+            }
+
+            if method == "POST", path == "/api/v2/auth/logout" {
+                return ok("null")
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        state.currentSession = DemoSession(userId: "u-b1", displayName: "Minh Anh", role: "BORROWER", orgId: nil, token: "tok-b1")
+        state.packages = [pkg]
+
+        // 1. Prerequisites enforced before submit
+        let blockedNoKyc = await state.submitApplication(package: pkg, amountVnd: 30_000_000, termMonths: 12, requestId: "idem-p06-1")
+        if case .success = blockedNoKyc {
+            Issue.record("Submit must fail before CCCD verification")
+        }
+
+        state.kycRecord = PreviewFixtures.initialKyc(for: "user-borrower-1")
+        state.consentStatus = .active
+        state.bankLinkState = PreviewFixtures.initialBankLink(for: "user-borrower-1")
+
+        // 2. Submit choosing secondary linked account + retry with same Idempotency-Key -> no duplicates
+        let first = await state.submitApplication(
+            package: pkg,
+            amountVnd: 30_000_000,
+            termMonths: 12,
+            requestId: "idem-p06-1",
+            payoutAccountId: "bank-acc-spending-02"
+        )
+        let retry = await state.submitApplication(
+            package: pkg,
+            amountVnd: 30_000_000,
+            termMonths: 12,
+            requestId: "idem-p06-1",
+            payoutAccountId: "bank-acc-spending-02"
+        )
+        guard case .success(let app1) = first, case .success(let app2) = retry else {
+            Issue.record("Expected submit + idempotent retry to succeed")
+            return
+        }
+        #expect(app1.id == "app-v02-p06-001")
+        #expect(app2.id == "app-v02-p06-001")
+        #expect(app1.status == .waitingFinTrustAdmin)
+        #expect(app1.status.labelVi == "Chờ FinTrust xét duyệt")
+        #expect(submitKeys == ["idem-p06-1", "idem-p06-1"])
+        #expect(submittedPayoutAccounts == ["bank-acc-spending-02", "bank-acc-spending-02"])
+        #expect(state.currentBorrowerApplications.count == 1)
+
+        // 3. Refresh detail reflects FinTrust Admin decisions (PENDING_BANK_CONFIRMATION & FINTRUST_DECLINED + publicReason)
+        currentStatus = "PENDING_BANK_CONFIRMATION"
+        let approvedRes = await state.refreshApplicationDetail(id: "app-v02-p06-001")
+        guard case .success(let pendingBank) = approvedRes else {
+            Issue.record("Expected detail refresh to succeed")
+            return
+        }
+        #expect(pendingBank.status == .pendingBankConfirmation)
+        #expect(pendingBank.status.labelVi == "Chờ ngân hàng xác nhận")
+
+        currentStatus = "FINTRUST_DECLINED"
+        currentReason = "Hồ sơ chưa đáp ứng điều kiện xét duyệt mô phỏng."
+        let declinedRes = await state.refreshApplicationDetail(id: "app-v02-p06-001")
+        guard case .success(let declined) = declinedRes else {
+            Issue.record("Expected declined detail refresh to succeed")
+            return
+        }
+        #expect(declined.status == .finTrustDeclined)
+        #expect(declined.status.labelVi == "FinTrust từ chối")
+        #expect(declined.publicReason == "Hồ sơ chưa đáp ứng điều kiện xét duyệt mô phỏng.")
+
+        // 4. Logout & switch borrower -> zero application leakage
+        await state.signOut()
+        #expect(state.allApplications.isEmpty)
+        state.currentSession = DemoSession(userId: "u-b2", displayName: "Khánh Linh", role: "BORROWER", orgId: nil, token: "tok-b2")
+        await state.refreshApplications()
+        #expect(state.currentBorrowerApplications.isEmpty)
     }
 }

@@ -49,3 +49,7 @@ Replace the two `<controlled Gmail>` and `<FinTrust password>` fixture placehold
 ## Phase 05
 
 [Contract borrower onboarding](PHASE05.md) · [Fixture CCCD, consent, ngân hàng và FHS](phase05.fixture.json). Health tiếp tục trả version Auth cho các client Phase 03.
+
+## Phase 06
+
+[Contract hồ sơ, PDF và quyết định](PHASE06.md) · [Fixture Web/iOS](phase06.fixture.json).

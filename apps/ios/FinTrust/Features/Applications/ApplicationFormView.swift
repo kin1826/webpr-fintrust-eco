@@ -8,6 +8,7 @@ struct ApplicationFormView: View {
 
     @State private var amountText: String
     @State private var termText: String
+    @State private var selectedPayoutAccountId: String = ""
     @State private var fieldErrors: [String: String] = [:]
     @State private var requestId: String = UUID().uuidString
     @State private var confirmationRequest: DraftApplication? = nil
@@ -17,6 +18,8 @@ struct ApplicationFormView: View {
         let package: PublicPackage
         let amountVnd: Int
         let termMonths: Int
+        let payoutAccountId: String
+        let payoutAccountLabel: String
         let requestId: String
     }
 
@@ -45,8 +48,15 @@ struct ApplicationFormView: View {
         return LoanEstimator.estimate(
             amountVnd: amount,
             termMonths: term,
-            annualRateBps: package.terms.annualRateBps
+            annualInterestPct: package.terms.annualInterestPct,
+            repaymentMethod: package.terms.repaymentMethod
         )
+    }
+
+    private var selectedPayoutAccount: DemoBankAccount? {
+        appState.linkedBankAccounts.first(where: { $0.id == selectedPayoutAccountId })
+            ?? appState.linkedBankAccounts.first(where: { $0.isPrimary })
+            ?? appState.linkedBankAccounts.first
     }
 
     var body: some View {
@@ -85,11 +95,27 @@ struct ApplicationFormView: View {
                 }
             }
         }
+        .onAppear {
+            if selectedPayoutAccountId.isEmpty {
+                selectedPayoutAccountId = selectedPayoutAccount?.id ?? ""
+            }
+        }
+        .onChange(of: amountText) { _, _ in
+            requestId = UUID().uuidString
+        }
+        .onChange(of: termText) { _, _ in
+            requestId = UUID().uuidString
+        }
+        .onChange(of: selectedPayoutAccountId) { _, _ in
+            requestId = UUID().uuidString
+        }
         .navigationDestination(item: $confirmationRequest) { draft in
             ApplicationConfirmationView(
                 package: draft.package,
                 amountVnd: draft.amountVnd,
                 termMonths: draft.termMonths,
+                payoutAccountId: draft.payoutAccountId,
+                payoutAccountLabel: draft.payoutAccountLabel,
                 requestId: draft.requestId,
                 onFinishDismiss: {
                     dismiss()
@@ -107,17 +133,16 @@ struct ApplicationFormView: View {
                 Text(package.name)
                     .font(.headline)
                     .foregroundStyle(BrandColors.navy)
+                Text("Mã gói: \(package.id) • Phiên bản: \(package.packageVersionId)")
+                    .font(.caption2)
+                    .monospaced()
+                    .foregroundStyle(.secondary)
                 if let session = appState.currentSession {
                     Text("Người vay: \(session.displayName)")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if let payout = appState.bankLinkState.primaryAccount {
-                    Text("Tài khoản nhận giải ngân sẽ khóa: \(payout.displayLabel)")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(BrandColors.info)
-                }
-                Text("Lãi suất gói: \(FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps))")
+                Text("Lãi suất gói: \(FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct))")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -198,6 +223,62 @@ struct ApplicationFormView: View {
                             .foregroundStyle(BrandColors.danger)
                     }
                 }
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    Text("Tài khoản nhận đã liên kết")
+                        .font(.subheadline.weight(.medium))
+
+                    if appState.linkedBankAccounts.isEmpty {
+                        Label("Chưa có tài khoản ngân hàng đã liên kết.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(BrandColors.danger)
+                    } else if appState.linkedBankAccounts.count == 1, let single = appState.linkedBankAccounts.first {
+                        HStack {
+                            Image(systemName: "building.columns.fill")
+                                .foregroundStyle(BrandColors.green)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(single.displayLabel)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(BrandColors.navy)
+                                Text(single.accountPurpose)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if single.isPrimary {
+                                StatusBadge(
+                                    label: "Chính",
+                                    systemImage: "star.fill",
+                                    foreground: BrandColors.success,
+                                    background: BrandColors.successSoft
+                                )
+                            }
+                        }
+                        .padding(BrandSpacing.xs)
+                        .background(
+                            RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
+                                .fill(BrandColors.groupedBackground)
+                        )
+                    } else {
+                        Picker("Tài khoản nhận giải ngân", selection: $selectedPayoutAccountId) {
+                            ForEach(appState.linkedBankAccounts) { account in
+                                Text("\(account.displayLabel)\(account.isPrimary ? " (Chính)" : "")")
+                                    .tag(account.id)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("payout-account-picker")
+                    }
+
+                    if let error = fieldErrors["payoutAccountId"] {
+                        Label(error, systemImage: "exclamationmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(BrandColors.danger)
+                    }
+                }
             }
         }
     }
@@ -237,11 +318,16 @@ struct ApplicationFormView: View {
     }
 
     private func validateAndContinue() {
-        let errors = LoanEstimator.validate(
+        var errors = LoanEstimator.validate(
             amountVnd: parsedAmount,
             termMonths: parsedTerm,
             against: package.terms
         )
+        guard let payoutAccount = selectedPayoutAccount else {
+            errors["payoutAccountId"] = "Vui lòng chọn tài khoản ngân hàng đã liên kết."
+            fieldErrors = errors
+            return
+        }
         fieldErrors = errors
         guard errors.isEmpty, let amount = parsedAmount, let term = parsedTerm else {
             return
@@ -251,6 +337,8 @@ struct ApplicationFormView: View {
             package: package,
             amountVnd: amount,
             termMonths: term,
+            payoutAccountId: payoutAccount.id,
+            payoutAccountLabel: payoutAccount.displayLabel,
             requestId: requestId
         )
     }

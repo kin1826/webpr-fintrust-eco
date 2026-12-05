@@ -192,11 +192,17 @@ final class AppState {
     var isSubmittingApplication: Bool = false
     var lastSubmissionError: FinTrustAppError? = nil
 
+    var linkedBankAccounts: [DemoBankAccount] {
+        bankLinkState.accounts.filter { $0.isLinked && $0.status == "ACTIVE" }
+    }
+
     var isEligibleToSubmit: Bool {
         currentSession != nil &&
         kycRecord.status == .verified &&
+        consentStatus != .expired &&
+        consentStatus != .revoked &&
         bankLinkState.status == .linked &&
-        bankLinkState.primaryAccount != nil
+        !linkedBankAccounts.isEmpty
     }
 
     var submissionBlockReasons: [String] {
@@ -1451,22 +1457,20 @@ final class AppState {
                 applicationsPhase = .loaded
                 return
             }
-            let result: Result<[BorrowerApplication], FinTrustAppError> = await api.request(
+            let result: Result<[V2ApplicationDTO], FinTrustAppError> = await api.request(
                 "borrower/applications", token: session.token
             )
             guard currentSession?.token == session.token else { return }
             switch result {
-            case .success(let value):
-                allApplications = value
-                await hydrateApplicationOutcomes(for: value.map(\.id), token: session.token)
-                await refreshNotifications()
+            case .success(let dtos):
+                allApplications = dtos.map { mapV2Application($0) }
                 applicationsPhase = .loaded
             case .failure(let error):
                 if error.code == .unauthenticated || error.code == .forbidden {
                     await handleExpiredOrInvalidSession()
                     applicationsPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
                 } else if error.code == .notFound {
-                    applicationsPhase = .failed("Danh sách hồ sơ sẽ mở sau khi Backend phát hành API nộp hồ sơ.")
+                    applicationsPhase = .failed("API hồ sơ vay Phase 06 chưa mở trên máy chủ hiện tại (404). Chờ Backend báo READY rồi bấm Thử lại.")
                 } else {
                     applicationsPhase = .failed(error.message)
                 }
@@ -1487,9 +1491,110 @@ final class AppState {
         }
     }
 
+    func refreshApplicationDetail(id: String) async -> Result<BorrowerApplication, FinTrustAppError> {
+        guard !isPreview else {
+            if let existing = allApplications.first(where: { $0.id == id }) {
+                return .success(existing)
+            }
+            return .failure(FinTrustAppError(code: .notFound, message: "Không tìm thấy hồ sơ."))
+        }
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        let encodedId = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        let result: Result<V2ApplicationDetailDTO, FinTrustAppError> = await api.request(
+            "borrower/applications/\(encodedId)",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        switch result {
+        case .success(let detail):
+            let mapped = mapV2Application(detail.application, receipt: detail.receipt)
+            if let idx = allApplications.firstIndex(where: { $0.id == mapped.id }) {
+                allApplications[idx] = mapped
+            } else {
+                allApplications.insert(mapped, at: 0)
+            }
+            return .success(mapped)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
+        }
+    }
+
     func refreshApplicationOutcome(id: String) async {
-        guard !isPreview, let session = currentSession else { return }
-        await hydrateApplicationOutcomes(for: [id], token: session.token)
+        guard !isPreview else { return }
+        _ = await refreshApplicationDetail(id: id)
+    }
+
+    private func mapV2Application(
+        _ dto: V2ApplicationDTO,
+        receipt: V2ReceiptDTO? = nil,
+        packageHint: PublicPackage? = nil,
+        payoutAccountHint: DemoBankAccount? = nil,
+        requestIdHint: String? = nil
+    ) -> BorrowerApplication {
+        let existing = allApplications.first(where: { $0.id == dto.id })
+        let matchedPackage = packageHint
+            ?? packages.first(where: { $0.packageVersionId == dto.packageVersionId || $0.id == dto.packageId })
+        let fallbackTerms = PackageTerms(
+            minAmountVnd: dto.amountVnd,
+            maxAmountVnd: dto.amountVnd,
+            annualRateBps: 0,
+            annualInterestPct: 0,
+            minTermMonths: dto.termMonths,
+            maxTermMonths: dto.termMonths,
+            minFhs: nil,
+            repaymentMethod: .amortizedFixed,
+            conditions: []
+        )
+
+        let mappedDisbursement: DisbursementOrder? = receipt.map { rcpt in
+            let maskLabel = payoutAccountHint?.displayLabel ?? existing?.lockedPayoutAccountLabel ?? "Tài khoản \(rcpt.accountMask)"
+            return DisbursementOrder(
+                status: .disbursed,
+                lockedPayoutAccountId: payoutAccountHint?.id ?? existing?.lockedPayoutAccountId ?? "",
+                lockedPayoutAccountLabel: maskLabel,
+                reason: nil,
+                updatedAt: rcpt.confirmedAt,
+                receipt: DisbursementReceipt(
+                    id: rcpt.reference,
+                    ledgerEntryId: rcpt.reference,
+                    applicationId: rcpt.applicationId,
+                    payoutAccountId: payoutAccountHint?.id ?? existing?.lockedPayoutAccountId ?? "",
+                    payoutAccountLabel: maskLabel,
+                    amountVnd: rcpt.amountVnd,
+                    disbursedAt: rcpt.confirmedAt
+                )
+            )
+        } ?? existing?.disbursement
+
+        return BorrowerApplication(
+            id: dto.id,
+            orgId: dto.organizationId,
+            organizationName: matchedPackage?.organization.name ?? existing?.organizationName ?? dto.organizationId,
+            packageId: dto.packageId,
+            packageVersionId: dto.packageVersionId,
+            packageName: matchedPackage?.name ?? existing?.packageName ?? "Gói vay (\(dto.packageId))",
+            borrowerUserId: currentSession?.userId ?? existing?.borrowerUserId ?? "",
+            borrowerLabel: currentSession?.displayName ?? existing?.borrowerLabel ?? "Borrower",
+            requestedAmountVnd: dto.amountVnd,
+            termMonths: dto.termMonths,
+            termsSnapshot: matchedPackage?.terms ?? existing?.termsSnapshot ?? fallbackTerms,
+            status: dto.status,
+            submittedAt: dto.submittedAt ?? existing?.submittedAt ?? "",
+            requestId: requestIdHint ?? existing?.requestId,
+            publicReason: dto.publicReason ?? existing?.publicReason,
+            lockedPayoutAccountId: payoutAccountHint?.id ?? existing?.lockedPayoutAccountId,
+            lockedPayoutAccountLabel: payoutAccountHint?.displayLabel ?? existing?.lockedPayoutAccountLabel,
+            aiReportVersion: nil,
+            adminDecision: nil,
+            disbursement: mappedDisbursement
+        )
     }
 
     private func hydrateApplicationOutcomes(for applicationIds: [String], token: String) async {
@@ -1647,7 +1752,8 @@ final class AppState {
         package: PublicPackage,
         amountVnd: Int,
         termMonths: Int,
-        requestId: String
+        requestId: String,
+        payoutAccountId: String? = nil
     ) async -> Result<BorrowerApplication, FinTrustAppError> {
         guard let session = currentSession else {
             return .failure(FinTrustAppError(
@@ -1658,15 +1764,25 @@ final class AppState {
 
         guard kycRecord.status == .verified else {
             return .failure(FinTrustAppError(
-                code: .forbidden,
-                message: "Bạn cần hoàn tất xác minh căn cước giả lập trước khi nộp hồ sơ."
+                code: .preconditionFailed,
+                message: "Bạn cần hoàn tất xác minh căn cước giả lập (VERIFIED) trước khi nộp hồ sơ."
             ))
         }
 
-        guard bankLinkState.status == .linked, let payoutAccount = bankLinkState.primaryAccount else {
+        guard consentStatus != .expired && consentStatus != .revoked else {
             return .failure(FinTrustAppError(
-                code: .forbidden,
-                message: "Bạn cần liên kết ngân hàng demo và chọn tài khoản chính trước khi nộp hồ sơ."
+                code: .preconditionFailed,
+                message: "Đồng ý chia sẻ dữ liệu đã hết hạn hoặc bị thu hồi. Vui lòng đồng ý lại trước khi nộp hồ sơ."
+            ))
+        }
+
+        let chosenPayoutAccount = linkedBankAccounts.first(where: { $0.id == payoutAccountId })
+            ?? linkedBankAccounts.first(where: { $0.isPrimary })
+            ?? linkedBankAccounts.first
+        guard bankLinkState.status == .linked, let payoutAccount = chosenPayoutAccount else {
+            return .failure(FinTrustAppError(
+                code: .preconditionFailed,
+                message: "Bạn cần liên kết ít nhất một tài khoản ngân hàng mô phỏng trước khi nộp hồ sơ."
             ))
         }
 
@@ -1695,42 +1811,57 @@ final class AppState {
         defer { isSubmittingApplication = false }
 
         if !isPreview {
-            let result: Result<BorrowerApplication, FinTrustAppError> = await api.request(
-                "borrower/applications", method: "POST", token: session.token,
-                body: ["packageId": package.id, "amountVnd": amountVnd,
-                       "termMonths": termMonths, "requestId": requestId]
+            let result: Result<V2ApplicationDTO, FinTrustAppError> = await api.request(
+                "borrower/applications",
+                method: "POST",
+                token: session.token,
+                headers: ["Idempotency-Key": requestId],
+                body: [
+                    "packageVersionId": package.packageVersionId,
+                    "amountVnd": amountVnd,
+                    "termMonths": termMonths,
+                    "payoutAccountId": payoutAccount.id
+                ]
             )
             if currentSession?.token == session.token {
                 switch result {
-                case .success(let application):
-                    allApplications.removeAll { $0.id == application.id }
-                    allApplications.insert(application, at: 0)
-                    await refreshApplicationOutcome(id: application.id)
-                    await refreshNotifications()
+                case .success(let dto):
+                    let mapped = mapV2Application(
+                        dto,
+                        packageHint: package,
+                        payoutAccountHint: payoutAccount,
+                        requestIdHint: requestId
+                    )
+                    allApplications.removeAll { $0.id == mapped.id }
+                    allApplications.insert(mapped, at: 0)
+                    return .success(mapped)
                 case .failure(let error):
                     lastSubmissionError = error
                     if error.code == .unauthenticated || error.code == .forbidden {
                         await handleExpiredOrInvalidSession()
                     }
+                    return .failure(error)
                 }
             }
-            return result
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
         }
 
         try? await Task.sleep(for: .milliseconds(700))
 
-        // Idempotent retry check matching contract: same requestId & same payload returns existing application
+        // Idempotent retry check matching contract: same Idempotency-Key & same payload returns existing application
         if let existing = allApplications.first(where: {
             $0.borrowerUserId == session.userId && $0.requestId == requestId
         }) {
             if existing.packageId == package.id &&
+                (existing.packageVersionId ?? package.packageVersionId) == package.packageVersionId &&
                 existing.requestedAmountVnd == amountVnd &&
-                existing.termMonths == termMonths {
+                existing.termMonths == termMonths &&
+                (existing.lockedPayoutAccountId ?? payoutAccount.id) == payoutAccount.id {
                 return .success(existing)
             } else {
                 let conflict = FinTrustAppError(
-                    code: .conflict,
-                    message: "Mã yêu cầu (requestId) đã được dùng cho nội dung khác."
+                    code: .idempotencyConflict,
+                    message: "Khóa chống nộp trùng (Idempotency-Key) đã được dùng cho nội dung khác."
                 )
                 lastSubmissionError = conflict
                 return .failure(conflict)
@@ -1745,15 +1876,17 @@ final class AppState {
                 orgId: package.organization.id,
                 organizationName: package.organization.name,
                 packageId: package.id,
+                packageVersionId: package.packageVersionId,
                 packageName: package.name,
                 borrowerUserId: session.userId,
                 borrowerLabel: session.displayName,
                 requestedAmountVnd: amountVnd,
                 termMonths: termMonths,
                 termsSnapshot: package.terms,
-                status: .analyzing,
+                status: .waitingFinTrustAdmin,
                 submittedAt: ISO8601DateFormatter().string(from: Date()),
                 requestId: requestId,
+                publicReason: nil,
                 lockedPayoutAccountId: payoutAccount.id,
                 lockedPayoutAccountLabel: payoutAccount.displayLabel,
                 aiReportVersion: nil,

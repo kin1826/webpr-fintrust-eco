@@ -92,6 +92,18 @@ export function App() {
                 element={<AdminWorkspacePage section="overview" />}
               />
               <Route
+                path="/admin/review-queue"
+                element={<AdminWorkspacePage section="review-queue" />}
+              />
+              <Route
+                path="/admin/applications/:applicationId"
+                element={<AdminWorkspacePage section="review-queue" />}
+              />
+              <Route
+                path="/admin/inbox"
+                element={<AdminWorkspacePage section="inbox" />}
+              />
+              <Route
                 path="/admin/organizations"
                 element={<AdminWorkspacePage section="organizations" />}
               />

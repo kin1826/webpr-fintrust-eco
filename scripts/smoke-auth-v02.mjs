@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { smokePhase06 } from './smoke-phase06-v02-cases.mjs';
 import { smokePhase05 } from './smoke-phase05-v02-cases.mjs';
 import { smokePhase04 } from './smoke-phase04-v02-cases.mjs';
 import { createServer } from 'node:http';
@@ -368,6 +369,36 @@ try {
     restartApi: async () => {
       await stopProcess(apiProcess);
       base = await startApi(databaseUrl,authPort);
+    }
+  });
+  async function loginForPhase06(email,password=ownerPassword) {
+    const info = assertOk(await request(base,'POST','/auth/login',{body:{email,password}}),200,'Phase 06 fixture login');
+    return {token:info.token,userId:info.session.userId};
+  }
+  await smokePhase06({
+    send: (method,route,options) => request(base,method,route,options), sqlAdmin, adminContext,
+    otherTenant: await loginForPhase06(ownerBEmail),
+    noScoreBorrower: await loginForPhase06(borrowerEmail,borrowerPassword),
+    loginFixture: async key => {
+      const email = key+'-phase06-local@gmail.com';
+      const subject = randomUUID();
+      sqlAdmin(`SET ROLE fintrust_provisioner; SELECT fintrust.bind_demo_auth_identity('${key}','${email}','${subject}')`);
+      authUsers.set(email,{id:subject,email,password:ownerPassword});
+      return loginForPhase06(email);
+    },
+    loginSecondAdmin: async () => {
+      const email = 'phase06-second-admin-local@gmail.com';
+      const subject = randomUUID();
+      sqlAdmin(`INSERT INTO fintrust.users(auth_subject,email,display_name,kind)
+        VALUES('${subject}','${email}','Phase 06 Second Admin','PLATFORM_ADMIN')`);
+      authUsers.set(email,{id:subject,email,password:ownerPassword});
+      return loginForPhase06(email);
+    },
+    download: async (path,{token}) => {
+      const response = await fetch(base+path.replace(/^\/api\/v2/,''),{headers:{Authorization:`Bearer ${token}`}});
+      return {status:response.status,bytes:Buffer.from(await response.arrayBuffer()),
+        contentType:response.headers.get('content-type'),disposition:response.headers.get('content-disposition'),
+        etag:response.headers.get('etag')};
     }
   });
   console.log('PASS organization review · owner scope, admin roles, transitions, audit notes and idempotent decision');

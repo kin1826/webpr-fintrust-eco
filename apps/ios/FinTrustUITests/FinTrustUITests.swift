@@ -1066,6 +1066,202 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
     }
 
+    @MainActor
+    func testPhase06SubmitPinVersionStatusAndSwitchBorrowerIsolationFixture() throws {
+        let app = makeApp(preview: true)
+        app.launch()
+
+        // 1. Login Borrower 1 (verified + linked bank account)
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-1"], in: app)
+        enterPasswordAndSubmit(app: app, password: "FinTrustDemo1234")
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
+
+        // 2. Open published package -> Đăng ký gói vay mẫu -> verify pinned packageVersionId + linked account
+        app.tabBars.buttons["Gói vay"].tap()
+        let pkgRow = app.buttons["package-row-pkg-hai-dang-flex"]
+        scrollToAndTap(pkgRow, in: app)
+        XCTAssertTrue(app.navigationBars["Chi tiết gói vay"].waitForExistence(timeout: 5))
+        app.buttons["apply-package-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Đăng ký gói vay"].waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "pkg-ver-hai-dang-flex-v1")).firstMatch.waitForExistence(timeout: 5)
+        )
+
+        // 3. Review -> Submit -> Confirm ID & status -> View in Hồ sơ của tôi
+        scrollToAndTap(app.buttons["Xem lại và xác nhận"], in: app)
+        XCTAssertTrue(app.navigationBars["Xác nhận gửi hồ sơ"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["pkg-ver-hai-dang-flex-v1"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["Xác nhận gửi hồ sơ"], in: app)
+        XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Chờ FinTrust xét duyệt"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "v02-p06-01-submitted-application-id")
+
+        scrollToAndTap(app.buttons["Xem trong Hồ sơ của tôi"], in: app)
+        XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 5))
+        let createdRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "application-row-APP-DEMO-3")).firstMatch
+        XCTAssertTrue(createdRow.waitForExistence(timeout: 5))
+        let createdRowId = createdRow.identifier
+        createdRow.tap()
+
+        // 4. Verify FinTrust Declined & Pending Bank Confirmation statuses in detail
+        XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["Admin FinTrust từ chối"], in: app)
+        XCTAssertTrue(app.staticTexts["FinTrust từ chối"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "v02-p06-02-fintrust-declined")
+
+        // 5. Switch to Borrower 2 -> Borrower 1's submitted application must NOT appear
+        app.tabBars.buttons["Tài khoản"].tap()
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-2"], in: app)
+        enterPasswordAndSubmit(app: app, password: "FinTrustDemo1234")
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
+
+        app.tabBars.buttons["Hồ sơ"].tap()
+        XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons[createdRowId].exists, "Previous borrower's application must not leak after switching users")
+        attachScreenshot(named: "v02-p06-03-switched-borrower-isolated")
+    }
+
+    @MainActor
+    func testPhase06LiveNoPreviewApplicationsAndAuthRegressionOn4421() throws {
+        guard ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_P06_4421"] == "1" else {
+            throw XCTSkip("Run with FINTRUST_UI_LIVE_P06_4421=1 against live API")
+        }
+
+        let app = makeApp(preview: false)
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        if app.buttons["Đăng xuất"].waitForExistence(timeout: 2) {
+            app.swipeDown()
+            scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+            XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        }
+
+        // Login Borrower 1 on live API -> check Hồ sơ của tôi (cleanly handles live list, empty, or 404 phase-gate)
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-1"], in: app)
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["Đăng nhập Borrower"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Hồ sơ"].tap()
+        XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 10))
+        let hasLiveResult = app.staticTexts["Bạn chưa có hồ sơ vay nào"].waitForExistence(timeout: 5)
+            || app.staticTexts["Không tải được hồ sơ"].exists
+            || app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "application-row-")).firstMatch.exists
+        XCTAssertTrue(hasLiveResult)
+        // Must NOT show offline preview fixture APP-DEMO-1001 when --preview is OFF
+        XCTAssertFalse(app.buttons["application-row-APP-DEMO-1001"].exists)
+        attachScreenshot(named: "v02-p06-live-applications-state")
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        app.swipeDown()
+        app.swipeDown()
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testPhase06LiveTempDBSubmitRefreshAdminDecisionAndSwitchBorrower() throws {
+        guard ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_P06_TEMP_DB"] == "1" else {
+            throw XCTSkip("Run with FINTRUST_UI_LIVE_P06_TEMP_DB=1 against Backend Phase 06 temp DB")
+        }
+
+        let env = ProcessInfo.processInfo.environment
+        let b1Email = env["FINTRUST_P06_B1_EMAIL"] ?? "b1.p06@gmail.com"
+        let b2Email = env["FINTRUST_P06_B2_EMAIL"] ?? "b2.p06@gmail.com"
+        let password = env["FINTRUST_P06_PASSWORD"] ?? "FinTrustPhase06!2026"
+        let adminApproveTriggerURL = env["FINTRUST_P06_ADMIN_APPROVE_URL"] ?? ""
+
+        let app = makeApp(preview: false)
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        if app.buttons["Đăng xuất"].waitForExistence(timeout: 2) {
+            app.swipeDown()
+            scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+            XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        }
+
+        // 1. Login seeded Borrower 1 (already VERIFIED + linked bank account + READY FHS + consents)
+        app.buttons["Đăng nhập bằng Gmail"].tap()
+        signInInSheet(app: app, email: b1Email, password: password)
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        // Wait for onboarding hydration (VERIFIED + linked bank account)
+        XCTAssertTrue(app.staticTexts["Đã xác minh"].waitForExistence(timeout: 10))
+
+        // 2. Open Gói vay -> pick target published package -> Nộp hồ sơ vay
+        app.tabBars.buttons["Gói vay"].tap()
+        XCTAssertTrue(app.navigationBars["Gói vay"].waitForExistence(timeout: 10))
+        let targetPkgId = env["FINTRUST_P06_PACKAGE_ID"] ?? ""
+        let targetRow = targetPkgId.isEmpty
+            ? app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "package-row-")).firstMatch
+            : app.buttons["package-row-\(targetPkgId)"]
+        scrollToAndTap(targetRow, in: app)
+
+        XCTAssertTrue(app.navigationBars["Chi tiết gói vay"].waitForExistence(timeout: 5))
+        app.buttons["apply-package-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Đăng ký gói vay"].waitForExistence(timeout: 5))
+
+        scrollToAndTap(app.buttons["Xem lại và xác nhận"], in: app)
+        XCTAssertTrue(app.navigationBars["Xác nhận gửi hồ sơ"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["Xác nhận gửi hồ sơ"], in: app)
+
+        XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Chờ FinTrust xét duyệt"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "p06-tempdb-01-submitted")
+
+        // 3. View in Hồ sơ của tôi -> open newly submitted application detail
+        scrollToAndTap(app.buttons["Xem trong Hồ sơ của tôi"], in: app)
+        XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 5))
+        let waitingBadge = app.staticTexts["Chờ FinTrust xét duyệt"].firstMatch
+        XCTAssertTrue(waitingBadge.waitForExistence(timeout: 10))
+        waitingBadge.tap()
+        XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
+
+        // 4. Trigger Admin approval via harness endpoint (which also verifies same ID on Web Admin/Lender APIs!)
+        if let triggerURL = URL(string: adminApproveTriggerURL) {
+            let semaphore = DispatchSemaphore(value: 0)
+            var triggerOK = false
+            URLSession.shared.dataTask(with: triggerURL) { _, response, _ in
+                triggerOK = ((response as? HTTPURLResponse)?.statusCode == 200)
+                semaphore.signal()
+            }.resume()
+            _ = semaphore.wait(timeout: .now() + 15)
+            XCTAssertTrue(triggerOK, "Expected Admin approval + cross-client ID verification to succeed")
+
+            // Tap Refresh on detail -> sees PENDING_BANK_CONFIRMATION ("Chờ ngân hàng xác nhận")!
+            app.buttons["refresh-application-detail"].tap()
+            XCTAssertTrue(app.staticTexts["Chờ ngân hàng xác nhận"].waitForExistence(timeout: 15))
+            attachScreenshot(named: "p06-tempdb-02-admin-approved-refreshed")
+        }
+
+        // 5. Logout & switch to Borrower 2 -> confirm zero cross-borrower data leakage
+        app.tabBars.buttons["Tài khoản"].tap()
+        app.swipeDown()
+        app.swipeDown()
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+
+        app.buttons["Đăng nhập bằng Gmail"].tap()
+        signInInSheet(app: app, email: b2Email, password: password)
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Hồ sơ"].tap()
+        XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Chờ ngân hàng xác nhận"].exists)
+        attachScreenshot(named: "p06-tempdb-03-borrower2-isolated")
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        app.swipeDown()
+        app.swipeDown()
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+    }
+
     // MARK: - Helpers
 
     private func makeApp(

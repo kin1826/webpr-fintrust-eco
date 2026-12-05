@@ -28,6 +28,13 @@ struct StatusBadge: View {
 extension StatusBadge {
     static func application(_ status: ApplicationStatus) -> StatusBadge {
         switch status {
+        case .draft:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "doc.badge.ellipsis",
+                foreground: BrandColors.neutral,
+                background: BrandColors.neutralSoft
+            )
         case .submitted:
             return StatusBadge(
                 label: status.labelVi,
@@ -35,28 +42,30 @@ extension StatusBadge {
                 foreground: BrandColors.info,
                 background: BrandColors.infoSoft
             )
-        case .analyzing, .assessing:
+        case .analyzing, .assessing, .payoutPending:
             return StatusBadge(
                 label: status.labelVi,
                 systemImage: "sparkles",
                 foreground: BrandColors.info,
                 background: BrandColors.infoSoft
             )
-        case .waitingFinTrustAdmin, .decisionPending, .needsMoreInfo:
+        case .waitingFinTrustAdmin, .pendingBankConfirmation, .awaitingTermsAcceptance, .payoutUnknown, .decisionPending, .needsMoreInfo:
             return StatusBadge(
                 label: status.labelVi,
-                systemImage: status == .needsMoreInfo ? "exclamationmark.bubble.fill" : "clock.fill",
+                systemImage: status == .pendingBankConfirmation
+                    ? "building.columns.fill"
+                    : (status == .needsMoreInfo ? "exclamationmark.bubble.fill" : "clock.fill"),
                 foreground: BrandColors.warning,
                 background: BrandColors.warningSoft
             )
-        case .finTrustApproved, .approved:
+        case .finTrustApproved, .approved, .disbursed:
             return StatusBadge(
                 label: status.labelVi,
-                systemImage: "checkmark.circle.fill",
+                systemImage: status == .disbursed ? "checkmark.seal.fill" : "checkmark.circle.fill",
                 foreground: BrandColors.success,
                 background: BrandColors.successSoft
             )
-        case .finTrustDeclined, .rejected:
+        case .finTrustDeclined, .bankDeclined, .termsExpired, .payoutFailed, .rejected:
             return StatusBadge(
                 label: status.labelVi,
                 systemImage: "xmark.circle.fill",

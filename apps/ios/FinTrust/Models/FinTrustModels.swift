@@ -282,11 +282,20 @@ enum PackageSortOption: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
+    case draft = "DRAFT"
     case submitted = "SUBMITTED"
     case analyzing = "ANALYZING"
     case waitingFinTrustAdmin = "WAITING_FINTRUST_ADMIN"
     case finTrustApproved = "FINTRUST_APPROVED"
     case finTrustDeclined = "FINTRUST_DECLINED"
+    case pendingBankConfirmation = "PENDING_BANK_CONFIRMATION"
+    case bankDeclined = "BANK_DECLINED"
+    case awaitingTermsAcceptance = "AWAITING_TERMS_ACCEPTANCE"
+    case termsExpired = "TERMS_EXPIRED"
+    case payoutPending = "PAYOUT_PENDING"
+    case payoutUnknown = "PAYOUT_UNKNOWN"
+    case payoutFailed = "PAYOUT_FAILED"
+    case disbursed = "DISBURSED"
     case needsMoreInfo = "NEEDS_MORE_INFO"
     case assessing = "ASSESSING"
     case decisionPending = "DECISION_PENDING"
@@ -296,16 +305,34 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
 
     var labelVi: String {
         switch self {
+        case .draft:
+            return "Bản nháp"
         case .submitted:
-            return "Đã gửi"
+            return "Đã nộp"
         case .analyzing:
             return "Đang phân tích"
         case .waitingFinTrustAdmin:
-            return "Chờ Admin FinTrust"
+            return "Chờ FinTrust xét duyệt"
         case .finTrustApproved:
             return "FinTrust đã duyệt"
         case .finTrustDeclined:
             return "FinTrust từ chối"
+        case .pendingBankConfirmation:
+            return "Chờ ngân hàng xác nhận"
+        case .bankDeclined:
+            return "Ngân hàng từ chối"
+        case .awaitingTermsAcceptance:
+            return "Chờ xác nhận điều khoản"
+        case .termsExpired:
+            return "Điều khoản hết hạn"
+        case .payoutPending:
+            return "Đang xử lý giải ngân"
+        case .payoutUnknown:
+            return "Chờ đối soát giải ngân"
+        case .payoutFailed:
+            return "Giải ngân thất bại"
+        case .disbursed:
+            return "Đã giải ngân mô phỏng"
         case .needsMoreInfo:
             return "Cần bổ sung"
         case .assessing:
@@ -365,11 +392,38 @@ struct DisbursementOrder: Codable, Sendable, Equatable, Hashable {
     let receipt: DisbursementReceipt?
 }
 
+struct V2ApplicationDTO: Codable, Sendable, Equatable {
+    let id: String
+    let organizationId: String
+    let packageId: String
+    let packageVersionId: String
+    let amountVnd: Int
+    let termMonths: Int
+    let status: ApplicationStatus
+    let submittedAt: String?
+    let publicReason: String?
+}
+
+struct V2ReceiptDTO: Codable, Sendable, Equatable {
+    let applicationId: String
+    let reference: String
+    let amountVnd: Int
+    let accountMask: String
+    let confirmedAt: String
+    let simulation: Bool
+}
+
+struct V2ApplicationDetailDTO: Codable, Sendable, Equatable {
+    let application: V2ApplicationDTO
+    let receipt: V2ReceiptDTO?
+}
+
 struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable {
     let id: String
     let orgId: String
     let organizationName: String?
     let packageId: String
+    let packageVersionId: String?
     let packageName: String
     let borrowerUserId: String
     let borrowerLabel: String
@@ -379,6 +433,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
     let status: ApplicationStatus
     let submittedAt: String
     let requestId: String?
+    let publicReason: String?
     let lockedPayoutAccountId: String?
     let lockedPayoutAccountLabel: String?
     let aiReportVersion: String?
@@ -390,6 +445,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         orgId: String,
         organizationName: String?,
         packageId: String,
+        packageVersionId: String? = nil,
         packageName: String,
         borrowerUserId: String,
         borrowerLabel: String,
@@ -399,6 +455,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         status: ApplicationStatus,
         submittedAt: String,
         requestId: String?,
+        publicReason: String? = nil,
         lockedPayoutAccountId: String? = nil,
         lockedPayoutAccountLabel: String? = nil,
         aiReportVersion: String? = nil,
@@ -409,6 +466,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         self.orgId = orgId
         self.organizationName = organizationName
         self.packageId = packageId
+        self.packageVersionId = packageVersionId
         self.packageName = packageName
         self.borrowerUserId = borrowerUserId
         self.borrowerLabel = borrowerLabel
@@ -418,6 +476,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         self.status = status
         self.submittedAt = submittedAt
         self.requestId = requestId
+        self.publicReason = publicReason
         self.lockedPayoutAccountId = lockedPayoutAccountId
         self.lockedPayoutAccountLabel = lockedPayoutAccountLabel
         self.aiReportVersion = aiReportVersion

@@ -48,7 +48,7 @@ export async function tenant(db, session, roles, write = false) {
   const member = await first(db, `SELECT id,role FROM fintrust.members
     WHERE organization_id=$1 AND user_id=$2 AND status='ACTIVE'`, [organization.id, session.userId]);
   if (!member || !roles.includes(member.role)) fail(403, 'FORBIDDEN', 'Tài khoản không có quyền trong tổ chức.');
-  return { ...organization, memberId: member.id };
+  return { ...organization, memberId: member.id, memberRole: member.role };
 }
 
 export function requireKey(key) {

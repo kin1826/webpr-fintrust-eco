@@ -32,19 +32,20 @@ migrator() {
   env -u PGOPTIONS -u PGSERVICE -u PGSERVICEFILE "$psql" -X -h "$cluster" -p 5432 -U fintrust_migrator -d postgres -v ON_ERROR_STOP=1 "$@"
 }
 seed() { migrator -q -f "$root/supabase/seed.sql"; }
-seeded_before_007=false
+seeded_before_upgrade=false
 for migration in "$root"/supabase/migrations/*_v02_*.sql; do
-  if [[ "${SEED_BEFORE_MIGRATION_007:-}" == 1 && "$(basename "$migration")" == 202612040007_* ]]; then
+  if [[ "${SEED_BEFORE_MIGRATION_007:-}" == 1 && "$(basename "$migration")" == 202612040007_* ]] ||
+     [[ "${SEED_BEFORE_MIGRATION_008:-}" == 1 && "$(basename "$migration")" == 202612040008_* ]]; then
     seed
-    seeded_before_007=true
+    seeded_before_upgrade=true
   fi
   migrator -q -f "$migration"
   echo "Applied $(basename "$migration")"
 done
-if "$seeded_before_007"; then
+if "$seeded_before_upgrade"; then
   [[ "$(sql -Atc "SELECT count(*) || ':' || count(bank_account_id) || ':' || count(bank_read_consent_id) FROM fintrust.financial_snapshots")" = '3:0:0' ]]
   [[ "$(sql -Atc "SELECT count(*) FROM fintrust.fhs_assessments WHERE is_fixture")" = '3' ]]
-  echo 'Upgrade on seeded 006 preserved historical snapshots and fixture assessments'
+  echo 'Upgrade on seeded database preserved historical snapshots and fixture assessments'
 else
   seed
 fi

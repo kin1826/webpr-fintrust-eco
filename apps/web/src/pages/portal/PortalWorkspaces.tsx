@@ -24,6 +24,9 @@ import { formatDateTime } from '../../utils/format';
 import { OrganizationReview } from './OrganizationReview';
 import { LenderMembersPanel } from './LenderMembersPanel';
 import { LenderPackagesPanel } from './LenderPackagesPanel';
+import { AdminApplicationsPanel } from './AdminApplicationsPanel';
+import { LenderApplicationsPanel } from './LenderApplicationsPanel';
+import { V2InboxPanel } from './V2InboxPanel';
 
 type LenderSection =
   | 'overview'
@@ -33,7 +36,12 @@ type LenderSection =
   | 'applications'
   | 'activity';
 
-type AdminSection = 'overview' | 'organizations' | 'monitoring';
+type AdminSection =
+  | 'overview'
+  | 'organizations'
+  | 'review-queue'
+  | 'inbox'
+  | 'monitoring';
 
 const LENDER_SECTION_META: Record<
   LenderSection,
@@ -103,6 +111,18 @@ const ADMIN_SECTION_META: Record<
     title: 'Thẩm định & Duyệt tổ chức cho vay',
     subtitle:
       'Kiểm tra tổ chức mới đăng ký từ trạng thái Bản nháp / Chờ xác minh và ghi nhận lý do kiểm toán.',
+  },
+  'review-queue': {
+    breadcrumb: 'Hàng đợi hồ sơ',
+    title: 'Hàng đợi thẩm định hồ sơ vay',
+    subtitle:
+      'Xem trước báo cáo PDF phiên bản hiện hành, xác nhận đã xem và ghi nhận quyết định Duyệt / Từ chối kèm lý do.',
+  },
+  inbox: {
+    breadcrumb: 'Hộp thư thông báo',
+    title: 'Thông báo hồ sơ cần thẩm định',
+    subtitle:
+      'Các sự kiện hồ sơ mới nhất dẫn thẳng về chi tiết hồ sơ để xem báo cáo PDF.',
   },
   monitoring: {
     breadcrumb: 'Giám sát & Nhật ký',
@@ -329,22 +349,14 @@ export function LenderWorkspacePage({
           </div>
         </section>
 
-        {/* Active Phase 04 Section Panels */}
+        {/* Active Phase 04 & Phase 06 Section Panels */}
         {section === 'organization' && <OrganizationReview scope="lender" />}
         {section === 'staff' && <LenderMembersPanel />}
         {section === 'packages' && <LenderPackagesPanel />}
+        {section === 'applications' && <LenderApplicationsPanel />}
+        {section === 'activity' && <V2InboxPanel scope="lender" />}
         {section === 'overview' && session?.role !== 'LENDER_STAFF' && (
           <OrganizationReview scope="lender" />
-        )}
-
-        {(section === 'applications' || section === 'activity') && (
-          <div className="ft-alert ft-alert-info">
-            <span>
-              Chức năng nghiệp vụ của mục <strong>{meta.breadcrumb}</strong> sẽ
-              được nối trong Phase 05–06 tiếp theo. Phân quyền truy cập đường dẫn
-              và xác thực phiên đang hoạt động theo đúng danh tính thực.
-            </span>
-          </div>
         )}
       </div>
     </PortalGuard>
@@ -446,6 +458,32 @@ export function AdminWorkspacePage({
 
         <div className="ft-grid ft-grid-2">
           <Link
+            to="/admin/review-queue"
+            className="ft-card ft-card-pad ft-stack-sm"
+          >
+            <div className="ft-row">
+              <FileText size={18} color="var(--ft-primary)" aria-hidden="true" />
+              <strong>Hàng đợi thẩm định hồ sơ</strong>
+            </div>
+            <span style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
+              Mở báo cáo PDF, xác nhận đã xem và quyết định Duyệt / Từ chối kèm lý do.
+            </span>
+          </Link>
+
+          <Link
+            to="/admin/inbox"
+            className="ft-card ft-card-pad ft-stack-sm"
+          >
+            <div className="ft-row">
+              <Activity size={18} color="var(--ft-primary)" aria-hidden="true" />
+              <strong>Hộp thư thông báo Admin</strong>
+            </div>
+            <span style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
+              Theo dõi hồ sơ mới đến và mở thẳng màn chi tiết hồ sơ tương ứng.
+            </span>
+          </Link>
+
+          <Link
             to="/admin/organizations"
             className="ft-card ft-card-pad ft-stack-sm"
           >
@@ -473,6 +511,8 @@ export function AdminWorkspacePage({
         </div>
 
         {section === 'organizations' && <OrganizationReview scope="admin" />}
+        {section === 'review-queue' && <AdminApplicationsPanel />}
+        {section === 'inbox' && <V2InboxPanel scope="admin" />}
 
         {section === 'monitoring' && (
           <div className="ft-alert ft-alert-info">

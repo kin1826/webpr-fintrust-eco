@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { Pool } from 'pg';
+import { createPhase06Routes } from './phase06-routes-v02.mjs';
 import { createBorrowerService } from './borrower-v02.mjs';
 import { createStaffService } from './staff-v02.mjs';
 import { createCatalogService } from './catalog-v02.mjs';
@@ -26,6 +27,7 @@ const organizations = createOrganizationService(pool);
 const staff = createStaffService(pool, auth, process.env.FINTRUST_INVITATION_SECRET);
 const catalog = createCatalogService(pool);
 const borrowers = createBorrowerService(pool);
+const phase06 = createPhase06Routes(pool, service, readJson);
 
 const errorStatus = {
   VALIDATION: 422,
@@ -36,6 +38,8 @@ const errorStatus = {
   CONFLICT: 409,
   INVALID_STATE: 409,
   IDEMPOTENCY_CONFLICT: 409,
+  REPORT_VIEW_REQUIRED: 409,
+  REPORT_VERSION_STALE: 409,
   RATE_LIMITED: 429,
   TEMPORARILY_UNAVAILABLE: 503
 };
@@ -69,7 +73,8 @@ async function readJson(req) {
 async function dispatch(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, ETag');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const url = new URL(req.url, 'http://localhost');
   if (!url.pathname.startsWith('/api/v2')) {
@@ -174,6 +179,7 @@ async function dispatch(req, res) {
       send(res, 200, { ok: true, data: await phase04() });
       return;
     }
+    if (await phase06(req,res,url,route,send)) return;
     send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy endpoint.' } });
   } catch (error) {
     if (error instanceof AuthApiError) {

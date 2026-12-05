@@ -103,6 +103,16 @@ export function PortalLayout({
       icon: <LayoutDashboard size={18} aria-hidden="true" />,
     },
     {
+      to: '/admin/review-queue',
+      label: 'Hàng đợi hồ sơ',
+      icon: <FileText size={18} aria-hidden="true" />,
+    },
+    {
+      to: '/admin/inbox',
+      label: 'Thông báo',
+      icon: <Activity size={18} aria-hidden="true" />,
+    },
+    {
       to: '/admin/organizations',
       label: 'Quản lý tổ chức',
       icon: <ShieldCheck size={18} aria-hidden="true" />,

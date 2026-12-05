@@ -67,13 +67,10 @@ struct MyApplicationsView: View {
                     ApplicationStatus.submitted,
                     .analyzing,
                     .waitingFinTrustAdmin,
-                    .finTrustApproved,
                     .finTrustDeclined,
-                    .needsMoreInfo,
-                    .assessing,
-                    .decisionPending,
-                    .approved,
-                    .rejected
+                    .pendingBankConfirmation,
+                    .bankDeclined,
+                    .disbursed
                 ], id: \.self) { status in
                     FinTrustFilterChip(
                         status.labelVi,
@@ -139,6 +136,7 @@ struct MyApplicationsView: View {
                             ApplicationRowCard(application: application)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("application-row-\(application.id)")
                     }
                 }
             }
@@ -212,6 +210,20 @@ private struct ApplicationRowCard: View {
                                 .monospacedDigit()
                         }
                     }
+                }
+
+                if let versionId = application.packageVersionId {
+                    Text("Phiên bản gói: \(versionId)")
+                        .font(.caption2)
+                        .monospaced()
+                        .foregroundStyle(.secondary)
+                }
+
+                if let publicReason = application.publicReason, !publicReason.isEmpty {
+                    Text(publicReason)
+                        .font(.caption)
+                        .foregroundStyle(application.status == .finTrustDeclined || application.status == .bankDeclined ? BrandColors.danger : .secondary)
+                        .lineLimit(2)
                 }
 
                 Text("Ngày gửi: \(FinTrustFormatters.dateTime(application.submittedAt))")

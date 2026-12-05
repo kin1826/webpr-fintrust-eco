@@ -7,6 +7,8 @@ struct ApplicationConfirmationView: View {
     let package: PublicPackage
     let amountVnd: Int
     let termMonths: Int
+    let payoutAccountId: String
+    let payoutAccountLabel: String
     let requestId: String
     let onFinishDismiss: () -> Void
 
@@ -17,7 +19,8 @@ struct ApplicationConfirmationView: View {
         LoanEstimator.estimate(
             amountVnd: amountVnd,
             termMonths: termMonths,
-            annualRateBps: package.terms.annualRateBps
+            annualInterestPct: package.terms.annualInterestPct,
+            repaymentMethod: package.terms.repaymentMethod
         )
     }
 
@@ -72,15 +75,15 @@ struct ApplicationConfirmationView: View {
                 Divider()
                 KeyValueRow("Gói vay", value: package.name)
                 Divider()
+                KeyValueRow("Phiên bản gói (cố định)", value: package.packageVersionId)
+                Divider()
                 KeyValueRow("Số tiền đề nghị", value: FinTrustFormatters.vnd(amountVnd), emphasize: true)
                 Divider()
                 KeyValueRow("Kỳ hạn", value: "\(termMonths) tháng", emphasize: true)
                 Divider()
-                KeyValueRow("Lãi suất snapshot", value: FinTrustFormatters.annualRatePercent(fromBps: package.terms.annualRateBps))
-                if let payout = appState.bankLinkState.primaryAccount {
-                    Divider()
-                    KeyValueRow("Tài khoản nhận (sẽ khóa)", value: payout.displayLabel)
-                }
+                KeyValueRow("Lãi suất snapshot", value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct))
+                Divider()
+                KeyValueRow("Tài khoản nhận đã chọn", value: payoutAccountLabel)
                 Divider()
                 KeyValueRow("Phương thức trả", value: package.terms.repaymentMethod.labelVi)
                 if let estimate {
@@ -133,7 +136,11 @@ struct ApplicationConfirmationView: View {
                     Divider()
 
                     KeyValueRow("Mã hồ sơ", value: application.id, emphasize: true)
+                        .accessibilityIdentifier("submitted-application-id")
                     KeyValueRow("Trạng thái", value: application.status.labelVi)
+                    if let versionId = application.packageVersionId {
+                        KeyValueRow("Phiên bản gói", value: versionId)
+                    }
                     if let lockedAccount = application.lockedPayoutAccountLabel {
                         KeyValueRow("Tài khoản nhận đã khóa", value: lockedAccount)
                     }
@@ -167,7 +174,8 @@ struct ApplicationConfirmationView: View {
                 package: package,
                 amountVnd: amountVnd,
                 termMonths: termMonths,
-                requestId: requestId
+                requestId: requestId,
+                payoutAccountId: payoutAccountId
             )
             switch result {
             case .success(let created):

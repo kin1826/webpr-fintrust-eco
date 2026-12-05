@@ -1,0 +1,235 @@
+{
+    "contractVersion": "fintrust-v0.2-phase06.1",
+    "submitRequest": {
+        "packageVersionId": "06000000-0000-4000-8000-000000000004",
+        "amountVnd": 12000000,
+        "termMonths": 12,
+        "payoutAccountId": "06000000-0000-4000-8000-000000000008"
+    },
+    "submit": {
+        "ok": true,
+        "data": {
+            "id": "06000000-0000-4000-8000-000000000001",
+            "organizationId": "06000000-0000-4000-8000-000000000002",
+            "packageId": "06000000-0000-4000-8000-000000000003",
+            "packageVersionId": "06000000-0000-4000-8000-000000000004",
+            "amountVnd": 12000000,
+            "termMonths": 12,
+            "status": "WAITING_FINTRUST_ADMIN",
+            "submittedAt": "2026-12-06T05:00:00Z",
+            "publicReason": null,
+            "assignedMemberId": null
+        }
+    },
+    "borrowerDetail": {
+        "ok": true,
+        "data": {
+            "application": {
+                "id": "06000000-0000-4000-8000-000000000001",
+                "organizationId": "06000000-0000-4000-8000-000000000002",
+                "packageId": "06000000-0000-4000-8000-000000000003",
+                "packageVersionId": "06000000-0000-4000-8000-000000000004",
+                "amountVnd": 12000000,
+                "termMonths": 12,
+                "status": "WAITING_FINTRUST_ADMIN",
+                "submittedAt": "2026-12-06T05:00:00Z",
+                "publicReason": null,
+                "assignedMemberId": null
+            },
+            "receipt": null
+        }
+    },
+    "adminQueue": {
+        "ok": true,
+        "data": [
+            {
+                "id": "06000000-0000-4000-8000-000000000001",
+                "organizationId": "06000000-0000-4000-8000-000000000002",
+                "packageId": "06000000-0000-4000-8000-000000000003",
+                "packageVersionId": "06000000-0000-4000-8000-000000000004",
+                "amountVnd": 12000000,
+                "termMonths": 12,
+                "status": "WAITING_FINTRUST_ADMIN",
+                "submittedAt": "2026-12-06T05:00:00Z",
+                "publicReason": null,
+                "assignedMemberId": null
+            }
+        ]
+    },
+    "lenderList": {
+        "ok": true,
+        "data": [
+            {
+                "id": "06000000-0000-4000-8000-000000000001",
+                "organizationId": "06000000-0000-4000-8000-000000000002",
+                "packageId": "06000000-0000-4000-8000-000000000003",
+                "packageVersionId": "06000000-0000-4000-8000-000000000004",
+                "amountVnd": 12000000,
+                "termMonths": 12,
+                "status": "WAITING_FINTRUST_ADMIN",
+                "submittedAt": "2026-12-06T05:00:00Z",
+                "publicReason": null,
+                "assignedMemberId": null
+            }
+        ]
+    },
+    "assignmentRequest": {
+        "memberId": "06000000-0000-4000-8000-000000000009"
+    },
+    "assigned": {
+        "ok": true,
+        "data": {
+            "id": "06000000-0000-4000-8000-000000000001",
+            "organizationId": "06000000-0000-4000-8000-000000000002",
+            "packageId": "06000000-0000-4000-8000-000000000003",
+            "packageVersionId": "06000000-0000-4000-8000-000000000004",
+            "amountVnd": 12000000,
+            "termMonths": 12,
+            "status": "WAITING_FINTRUST_ADMIN",
+            "submittedAt": "2026-12-06T05:00:00Z",
+            "publicReason": null,
+            "assignedMemberId": "06000000-0000-4000-8000-000000000009"
+        }
+    },
+    "report": {
+        "ok": true,
+        "data": {
+            "id": "06000000-0000-4000-8000-000000000005",
+            "applicationId": "06000000-0000-4000-8000-000000000001",
+            "version": "demo-report-v1",
+            "modelVersion": "FHS-DEMO-0.1",
+            "score": 82,
+            "components": null,
+            "summary": "Phân tích mô phỏng, phục vụ xét duyệt thủ công.",
+            "generatedAt": "2026-12-06T05:00:00Z",
+            "pdfVersionId": "06000000-0000-4000-8000-000000000006",
+            "pdfVersion": 1,
+            "pdfPath": "/api/v2/admin/applications/06000000-0000-4000-8000-000000000001/report/versions/06000000-0000-4000-8000-000000000006/pdf",
+            "viewedAt": null
+        }
+    },
+    "bankReport": {
+        "ok": true,
+        "data": {
+            "id": "06000000-0000-4000-8000-000000000005",
+            "applicationId": "06000000-0000-4000-8000-000000000001",
+            "version": "demo-report-v1",
+            "modelVersion": "FHS-DEMO-0.1",
+            "score": 82,
+            "components": null,
+            "summary": "Phân tích mô phỏng, phục vụ xét duyệt thủ công.",
+            "generatedAt": "2026-12-06T05:00:00Z",
+            "pdfVersionId": "06000000-0000-4000-8000-000000000006",
+            "pdfVersion": 1,
+            "pdfPath": "/api/v2/lender/applications/06000000-0000-4000-8000-000000000001/report/versions/06000000-0000-4000-8000-000000000006/pdf",
+            "viewedAt": null
+        }
+    },
+    "staffReport": {
+        "ok": true,
+        "data": {
+            "id": "06000000-0000-4000-8000-000000000005",
+            "applicationId": "06000000-0000-4000-8000-000000000001",
+            "version": "demo-report-v1",
+            "modelVersion": "FHS-DEMO-0.1",
+            "score": null,
+            "components": null,
+            "summary": "Báo cáo mô phỏng đã sẵn sàng.",
+            "generatedAt": "2026-12-06T05:00:00Z",
+            "pdfVersionId": "06000000-0000-4000-8000-000000000006",
+            "pdfVersion": 1,
+            "pdfPath": "/api/v2/lender/applications/06000000-0000-4000-8000-000000000001/report/versions/06000000-0000-4000-8000-000000000006/pdf",
+            "viewedAt": null
+        }
+    },
+    "confirm": {
+        "ok": true,
+        "data": {
+            "applicationId": "06000000-0000-4000-8000-000000000001",
+            "reportVersionId": "06000000-0000-4000-8000-000000000006",
+            "viewedAt": "2026-12-06T05:00:00Z"
+        }
+    },
+    "decisionRequest": {
+        "decision": "APPROVE",
+        "reason": "Đã xét duyệt hồ sơ mô phỏng.",
+        "reportVersionId": "06000000-0000-4000-8000-000000000006"
+    },
+    "approved": {
+        "ok": true,
+        "data": {
+            "id": "06000000-0000-4000-8000-000000000001",
+            "organizationId": "06000000-0000-4000-8000-000000000002",
+            "packageId": "06000000-0000-4000-8000-000000000003",
+            "packageVersionId": "06000000-0000-4000-8000-000000000004",
+            "amountVnd": 12000000,
+            "termMonths": 12,
+            "status": "PENDING_BANK_CONFIRMATION",
+            "submittedAt": "2026-12-06T05:00:00Z",
+            "publicReason": null,
+            "assignedMemberId": null
+        }
+    },
+    "declined": {
+        "ok": true,
+        "data": {
+            "id": "06000000-0000-4000-8000-000000000001",
+            "organizationId": "06000000-0000-4000-8000-000000000002",
+            "packageId": "06000000-0000-4000-8000-000000000003",
+            "packageVersionId": "06000000-0000-4000-8000-000000000004",
+            "amountVnd": 12000000,
+            "termMonths": 12,
+            "status": "FINTRUST_DECLINED",
+            "submittedAt": "2026-12-06T05:00:00Z",
+            "publicReason": "FinTrust từ chối hồ sơ mô phỏng.",
+            "assignedMemberId": null
+        }
+    },
+    "adminInbox": {
+        "ok": true,
+        "data": [
+            {
+                "id": "06000000-0000-4000-8000-000000000010",
+                "applicationId": "06000000-0000-4000-8000-000000000001",
+                "event": "REPORT_READY",
+                "reportId": "06000000-0000-4000-8000-000000000005",
+                "createdAt": "2026-12-06T05:00:00Z",
+                "readAt": null
+            }
+        ]
+    },
+    "bankInbox": {
+        "ok": true,
+        "data": [
+            {
+                "id": "06000000-0000-4000-8000-000000000011",
+                "applicationId": "06000000-0000-4000-8000-000000000001",
+                "event": "REPORT_READY",
+                "reportId": "06000000-0000-4000-8000-000000000005",
+                "createdAt": "2026-12-06T05:00:00Z",
+                "readAt": null
+            }
+        ]
+    },
+    "reviewRequired": {
+        "ok": false,
+        "error": {
+            "code": "REPORT_VIEW_REQUIRED",
+            "message": "Tải lại hồ sơ và kiểm tra báo cáo."
+        }
+    },
+    "staleVersion": {
+        "ok": false,
+        "error": {
+            "code": "REPORT_VERSION_STALE",
+            "message": "Tải lại hồ sơ và kiểm tra báo cáo."
+        }
+    },
+    "foreign": {
+        "ok": false,
+        "error": {
+            "code": "NOT_FOUND",
+            "message": "Tải lại hồ sơ và kiểm tra báo cáo."
+        }
+    }
+}

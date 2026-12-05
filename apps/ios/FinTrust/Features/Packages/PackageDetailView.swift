@@ -376,17 +376,22 @@ struct PackageDetailView: View {
 
     @ViewBuilder
     private var primaryActionButtons: some View {
-        if appState.isPreview {
-            VStack(spacing: BrandSpacing.xs) {
-                FinTrustPrimaryButton("Đăng ký gói vay mẫu", systemImage: "square.and.pencil") {
-                    if appState.currentSession == nil {
-                        showAccountRequiredAlert = true
-                    } else if !appState.isEligibleToSubmit {
-                        showPrerequisiteSheet = true
-                    } else {
-                        showApplicationForm = true
-                    }
+        VStack(spacing: BrandSpacing.xs) {
+            FinTrustPrimaryButton(
+                appState.isPreview ? "Đăng ký gói vay mẫu" : "Nộp hồ sơ vay",
+                systemImage: "square.and.pencil"
+            ) {
+                if appState.currentSession == nil {
+                    showAccountRequiredAlert = true
+                } else if !appState.isEligibleToSubmit {
+                    showPrerequisiteSheet = true
+                } else {
+                    showApplicationForm = true
                 }
+            }
+            .accessibilityIdentifier("apply-package-cta")
+
+            if appState.isPreview {
                 FinTrustSecondaryButton(
                     isSelectedPackage ? "Đã chọn gói này" : "Chọn gói vay này",
                     systemImage: isSelectedPackage ? "checkmark.seal.fill" : "hand.tap"
@@ -396,15 +401,6 @@ struct PackageDetailView: View {
                 }
                 .accessibilityIdentifier("select-package-cta")
             }
-        } else {
-            FinTrustPrimaryButton(
-                isSelectedPackage ? "Đã chọn gói này" : "Chọn gói vay này",
-                systemImage: isSelectedPackage ? "checkmark.seal.fill" : "hand.tap"
-            ) {
-                appState.selectPackage(package)
-                showSelectionConfirmation = true
-            }
-            .accessibilityIdentifier("select-package-cta")
         }
     }
 }

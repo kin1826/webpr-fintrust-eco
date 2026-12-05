@@ -59,6 +59,11 @@ struct DemoAccountView: View {
                 await appState.refreshAccounts()
             }
         }
+        .task(id: appState.currentSession?.userId) {
+            if !appState.isPreview, appState.currentSession != nil {
+                await appState.refreshOnboarding()
+            }
+        }
         .refreshable {
             await appState.refreshAccounts()
         }

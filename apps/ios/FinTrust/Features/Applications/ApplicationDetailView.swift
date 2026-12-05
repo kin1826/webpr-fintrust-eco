@@ -37,15 +37,25 @@ struct ApplicationDetailView: View {
         .background(BrandColors.groupedBackground)
         .navigationTitle("Chi tiết hồ sơ")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task {
+                        _ = await appState.refreshApplicationDetail(id: liveApplication.id)
+                    }
+                } label: {
+                    Label("Làm mới", systemImage: "arrow.clockwise")
+                }
+                .accessibilityIdentifier("refresh-application-detail")
+            }
+        }
         .task(id: liveApplication.id) {
             if !appState.isPreview {
-                await appState.refreshApplicationOutcome(id: liveApplication.id)
-                await appState.refreshNotifications()
+                _ = await appState.refreshApplicationDetail(id: liveApplication.id)
             }
         }
         .refreshable {
-            await appState.refreshApplicationOutcome(id: liveApplication.id)
-            await appState.refreshNotifications()
+            _ = await appState.refreshApplicationDetail(id: liveApplication.id)
         }
     }
 
@@ -72,6 +82,9 @@ struct ApplicationDetailView: View {
                 Divider()
 
                 KeyValueRow("Người vay", value: liveApplication.borrowerLabel)
+                if let versionId = liveApplication.packageVersionId {
+                    KeyValueRow("Phiên bản gói", value: versionId)
+                }
                 KeyValueRow("Số tiền đề nghị", value: FinTrustFormatters.vnd(liveApplication.requestedAmountVnd), emphasize: true)
                 KeyValueRow("Kỳ hạn đề nghị", value: "\(liveApplication.termMonths) tháng")
                 KeyValueRow("Thời điểm gửi", value: FinTrustFormatters.dateTime(liveApplication.submittedAt))
@@ -98,26 +111,62 @@ struct ApplicationDetailView: View {
                 }
 
                 switch liveApplication.status {
+                case .draft:
+                    Text("Hồ sơ đang ở trạng thái bản nháp.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 case .submitted:
-                    Text("Hồ sơ đã được ghi nhận và khóa snapshot điều khoản. Đang chuẩn bị phân tích mô phỏng.")
+                    Text("Hồ sơ đã nộp thành công và khóa phiên bản gói vay. Hệ thống đang chuẩn bị phân tích.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 case .analyzing:
-                    Text("Đang chạy phân tích AI mô phỏng từ dữ liệu giao dịch giả lập để gửi báo cáo cho Admin FinTrust và ngân hàng.")
+                    Text("Hồ sơ đang được phân tích từ dữ liệu mô phỏng để chuyển tới đội ngũ xét duyệt.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 case .waitingFinTrustAdmin:
-                    Text("Báo cáo AI \(liveApplication.aiReportVersion ?? "v1.0") đã sẵn sàng. Hồ sơ đang chờ Admin FinTrust xét duyệt thủ công.")
+                    Text("Hồ sơ đang chờ FinTrust xét duyệt thủ công. Kéo xuống để làm mới trạng thái.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                case .pendingBankConfirmation:
+                    Text("FinTrust đã phê duyệt hồ sơ. Hồ sơ đang chờ ngân hàng xác nhận giải ngân.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 case .finTrustApproved, .approved:
-                    Text("Admin FinTrust đã phê duyệt hồ sơ. Chỉ Admin FinTrust mới có quyền duyệt trước bước ngân hàng giải ngân.")
+                    Text("Admin FinTrust đã phê duyệt hồ sơ và chuyển bước xác nhận ngân hàng.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 case .finTrustDeclined, .rejected:
-                    Text("Admin FinTrust đã từ chối hồ sơ. Hồ sơ từ chối không chuyển sang lệnh giải ngân của ngân hàng.")
+                    Text("FinTrust đã từ chối hồ sơ. Hồ sơ từ chối không chuyển sang bước giải ngân.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.danger)
+                case .bankDeclined:
+                    Text("Ngân hàng đã từ chối giải ngân mô phỏng cho hồ sơ này.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.danger)
+                case .awaitingTermsAcceptance:
+                    Text("Ngân hàng đã đồng ý. Đang chờ người vay xác nhận điều khoản khoản vay.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                case .termsExpired:
+                    Text("Điều khoản đề nghị cho hồ sơ này đã hết hiệu lực.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.danger)
+                case .payoutPending:
+                    Text("Đang xử lý lệnh giải ngân mô phỏng vào tài khoản đã liên kết.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                case .payoutUnknown:
+                    Text("Lệnh giải ngân mô phỏng đang chờ đối soát kết quả.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.warning)
+                case .payoutFailed:
+                    Text("Lệnh giải ngân mô phỏng chưa thành công.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.danger)
+                case .disbursed:
+                    Text("Khoản vay mô phỏng đã được giải ngân thành công.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.success)
                 case .needsMoreInfo:
                     Text("Admin FinTrust yêu cầu bổ sung thông tin trước khi xét duyệt tiếp.")
                         .font(.subheadline)
@@ -132,7 +181,13 @@ struct ApplicationDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let decision = liveApplication.adminDecision {
+                if let publicReason = liveApplication.publicReason, !publicReason.isEmpty {
+                    Divider()
+                    Text("Thông báo từ FinTrust: \(publicReason)")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .accessibilityIdentifier("application-public-reason")
+                } else if let decision = liveApplication.adminDecision {
                     Divider()
                     KeyValueRow("Người quyết định", value: decision.actorLabel)
                     KeyValueRow("Thời điểm quyết định", value: FinTrustFormatters.dateTime(decision.decidedAt))
