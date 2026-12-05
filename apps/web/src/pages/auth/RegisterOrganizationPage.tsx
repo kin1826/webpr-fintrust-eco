@@ -2,13 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   Building2,
-  Eye,
-  EyeOff,
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
+import { PasswordInput } from '../../components/PasswordInput';
 import { LoadingState } from '../../components/StateBlocks';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
@@ -33,6 +32,7 @@ export function RegisterOrganizationPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -280,36 +280,18 @@ export function RegisterOrganizationPage() {
                   error={fieldErrors.password}
                 >
                   {(fieldProps) => (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <input
-                        {...fieldProps}
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        className={`ft-input ${
-                          fieldErrors.password ? 'error' : ''
-                        }`}
-                        style={{ flex: 1 }}
-                        placeholder="Từ 12 đến 128 ký tự"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="ft-btn ft-btn-outline"
-                        style={{ minWidth: 44, minHeight: 44, paddingInline: 12 }}
-                        aria-label={
-                          showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'
-                        }
-                        aria-pressed={showPassword}
-                        onClick={() => setShowPassword((prev) => !prev)}
-                      >
-                        {showPassword ? (
-                          <EyeOff size={18} aria-hidden="true" />
-                        ) : (
-                          <Eye size={18} aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
+                    <PasswordInput
+                      {...fieldProps}
+                      autoComplete="new-password"
+                      hasError={Boolean(fieldErrors.password)}
+                      placeholder="Từ 12 đến 128 ký tự"
+                      value={password}
+                      visible={showPassword}
+                      onVisibleChange={setShowPassword}
+                      showLabel="Hiện mật khẩu FinTrust"
+                      hideLabel="Ẩn mật khẩu FinTrust"
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
                   )}
                 </FormField>
 
@@ -319,15 +301,16 @@ export function RegisterOrganizationPage() {
                   error={fieldErrors.confirmPassword}
                 >
                   {(fieldProps) => (
-                    <input
+                    <PasswordInput
                       {...fieldProps}
-                      type={showPassword ? 'text' : 'password'}
                       autoComplete="new-password"
-                      className={`ft-input ${
-                        fieldErrors.confirmPassword ? 'error' : ''
-                      }`}
+                      hasError={Boolean(fieldErrors.confirmPassword)}
                       placeholder="Nhập lại mật khẩu FinTrust"
                       value={confirmPassword}
+                      visible={showConfirmPassword}
+                      onVisibleChange={setShowConfirmPassword}
+                      showLabel="Hiện mật khẩu xác nhận"
+                      hideLabel="Ẩn mật khẩu xác nhận"
                       onChange={(e) => setConfirmPassword(e.target.value)}
                     />
                   )}

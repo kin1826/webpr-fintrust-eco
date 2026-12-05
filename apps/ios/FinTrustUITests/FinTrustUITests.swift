@@ -71,9 +71,13 @@ final class FinTrustUITests: XCTestCase {
         regEmailField.tap()
         regEmailField.typeText("baoan.demo@gmail.com")
 
-        let regPassField = app.secureTextFields["Mật khẩu FinTrust"]
+        let regPassField = app.secureTextFields["auth-password-field"]
         regPassField.tap()
         regPassField.typeText("FinTrustPass1234")
+
+        let regConfirmField = app.secureTextFields["auth-confirm-password-field"]
+        regConfirmField.tap()
+        regConfirmField.typeText("FinTrustPass1234")
 
         app.buttons["Đăng ký Borrower"].tap()
         dismissSavePasswordIfPresent(app)
@@ -223,9 +227,13 @@ final class FinTrustUITests: XCTestCase {
         emailField.tap()
         emailField.typeText("giahuy@gmail.com")
 
-        let passwordField = app.secureTextFields["Mật khẩu FinTrust"]
+        let passwordField = app.secureTextFields["auth-password-field"]
         passwordField.tap()
         passwordField.typeText("FinTrustPass1234")
+
+        let confirmField = app.secureTextFields["auth-confirm-password-field"]
+        confirmField.tap()
+        confirmField.typeText("FinTrustPass1234")
 
         app.buttons["Đăng ký Borrower"].tap()
         dismissSavePasswordIfPresent(app)
@@ -314,9 +322,13 @@ final class FinTrustUITests: XCTestCase {
         emailField.tap()
         emailField.typeText("fintrust.connectivity.smoke@gmail.com")
 
-        let passwordField = app.secureTextFields["Mật khẩu FinTrust"]
+        let passwordField = app.secureTextFields["auth-password-field"]
         passwordField.tap()
         passwordField.typeText("FinTrustSmoke1234")
+
+        let confirmField = app.secureTextFields["auth-confirm-password-field"]
+        confirmField.tap()
+        confirmField.typeText("FinTrustSmoke1234")
 
         app.buttons["Đăng ký Borrower"].tap()
 
@@ -393,9 +405,13 @@ final class FinTrustUITests: XCTestCase {
             emailField.tap()
             emailField.typeText(regEmail)
 
-            let passwordField = app.secureTextFields["Mật khẩu FinTrust"]
+            let passwordField = app.secureTextFields["auth-password-field"]
             passwordField.tap()
             passwordField.typeText(regPassword)
+
+            let confirmField = app.secureTextFields["auth-confirm-password-field"]
+            confirmField.tap()
+            confirmField.typeText(regPassword)
 
             app.buttons["Đăng ký Borrower"].tap()
             dismissSavePasswordIfPresent(app)
@@ -427,12 +443,244 @@ final class FinTrustUITests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testPasswordShowHidePreservesTextAndFocusOnLoginRegisterAndConfirm() throws {
+        let app = makeApp(preview: true)
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        app.buttons["Đăng nhập bằng Gmail"].tap()
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+
+        // 1. Login password field: type -> toggle Hiện -> verify text & focus preserved -> continue typing -> toggle Ẩn -> continue typing -> toggle Hiện
+        let loginSecure = app.secureTextFields["auth-password-field"]
+        XCTAssertTrue(loginSecure.waitForExistence(timeout: 5))
+        loginSecure.tap()
+        loginSecure.typeText("FinTrustPass")
+
+        let loginToggle = app.buttons["toggle-password-visibility"]
+        XCTAssertTrue(loginToggle.waitForExistence(timeout: 5))
+        loginToggle.tap()
+
+        let loginPlain = app.textFields["auth-password-field"]
+        XCTAssertTrue(loginPlain.waitForExistence(timeout: 5))
+        XCTAssertFalse(loginSecure.exists)
+        XCTAssertEqual(loginPlain.value as? String, "FinTrustPass")
+
+        // Type without tapping field again -> proves focus stayed in the password field
+        app.typeText("1234")
+        XCTAssertEqual(loginPlain.value as? String, "FinTrustPass1234")
+        attachScreenshot(named: "pw-toggle-login-revealed")
+
+        loginToggle.tap()
+        XCTAssertTrue(loginSecure.waitForExistence(timeout: 5))
+        XCTAssertFalse(loginPlain.exists)
+
+        // Continue typing while masked without re-tapping -> toggle Hiện to confirm appended chars
+        app.typeText("56")
+        loginToggle.tap()
+        XCTAssertTrue(loginPlain.waitForExistence(timeout: 5))
+        XCTAssertEqual(loginPlain.value as? String, "FinTrustPass123456")
+
+        // 2. Switch to Registration -> verify Show/Hide & focus on BOTH password and confirm password
+        app.buttons["Đăng ký mới"].tap()
+        XCTAssertTrue(app.navigationBars["Đăng ký Borrower"].waitForExistence(timeout: 5))
+
+        let regSecure = app.secureTextFields["auth-password-field"]
+        XCTAssertTrue(regSecure.waitForExistence(timeout: 5))
+        regSecure.tap()
+        regSecure.typeText("RegSecret")
+
+        loginToggle.tap()
+        let regPlain = app.textFields["auth-password-field"]
+        XCTAssertTrue(regPlain.waitForExistence(timeout: 5))
+        XCTAssertEqual(regPlain.value as? String, "RegSecret")
+        app.typeText("9999")
+        XCTAssertEqual(regPlain.value as? String, "RegSecret9999")
+
+        // Confirm password field Show/Hide + focus preservation
+        let confirmSecure = app.secureTextFields["auth-confirm-password-field"]
+        XCTAssertTrue(confirmSecure.waitForExistence(timeout: 5))
+        confirmSecure.tap()
+        confirmSecure.typeText("RegSecret")
+
+        let confirmToggle = app.buttons["toggle-confirm-password-visibility"]
+        XCTAssertTrue(confirmToggle.waitForExistence(timeout: 5))
+        confirmToggle.tap()
+
+        let confirmPlain = app.textFields["auth-confirm-password-field"]
+        XCTAssertTrue(confirmPlain.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirmSecure.exists)
+        XCTAssertEqual(confirmPlain.value as? String, "RegSecret")
+        app.typeText("0000")
+        XCTAssertEqual(confirmPlain.value as? String, "RegSecret0000")
+        attachScreenshot(named: "pw-toggle-register-and-confirm")
+
+        // Submitting mismatched confirm password shows inline error
+        scrollToAndTap(app.buttons["Đăng ký Borrower"], in: app)
+        XCTAssertTrue(
+            app.staticTexts["Mật khẩu xác nhận không khớp."].waitForExistence(timeout: 5)
+        )
+
+        // Toggle confirm password back to masked
+        confirmToggle.tap()
+        XCTAssertTrue(confirmSecure.waitForExistence(timeout: 5))
+        XCTAssertFalse(confirmPlain.exists)
+    }
+
+    @MainActor
+    func testMissingLocalDemoConfigShowsManualPromptWithoutStaleAlias() throws {
+        let app = makeApp(
+            preview: false,
+            extraEnv: ["FINTRUST_DISABLE_DEBUG_DEMO_CONFIG": "1"]
+        )
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        if app.buttons["Đăng xuất"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+            XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        }
+
+        let missingNotice = app.staticTexts["Chưa có cấu hình Borrower demo cục bộ"]
+        for _ in 0..<4 where !missingNotice.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(missingNotice.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["sample-tile-user-borrower-1"].exists)
+        XCTAssertFalse(app.staticTexts["fintrust.demo.minhanh@gmail.com"].exists)
+        attachScreenshot(named: "missing-demo-config-manual-entry")
+
+        scrollToAndTap(app.buttons["Nhập tay để đăng nhập"], in: app)
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Thiếu cấu hình Borrower demo cục bộ"].waitForExistence(timeout: 5))
+        let emailField = app.textFields["Địa chỉ Gmail"]
+        let emailValue = emailField.value as? String ?? ""
+        XCTAssertTrue(emailValue.isEmpty || emailValue == "tenban@gmail.com")
+        XCTAssertFalse(emailValue.contains("fintrust.demo."))
+    }
+
+    @MainActor
+    func testLiveV02DebugBorrower1LogoutBorrower2On4421() throws {
+        guard ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_4421_DEMO_TILES"] == "1" else {
+            throw XCTSkip("Run with FINTRUST_UI_LIVE_4421_DEMO_TILES=1 against http://127.0.0.1:4421/api/v2/")
+        }
+
+        let app = makeApp(preview: false)
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Xác thực Borrower bằng Gmail"].waitForExistence(timeout: 5))
+
+        // Start cleanly logged out
+        if app.buttons["Đăng xuất"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+            XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        }
+
+        // Must NOT show stale fixture aliases when running live Debug build
+        XCTAssertFalse(app.staticTexts["fintrust.demo.minhanh@gmail.com"].exists)
+        XCTAssertFalse(app.staticTexts["fintrust.demo.khanhlinh@gmail.com"].exists)
+
+        // 1. Tap Borrower 1 tile -> fills email + masked password, waits for user to tap Login
+        let tile1 = app.buttons["sample-tile-user-borrower-1"]
+        scrollToAndTap(tile1, in: app)
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+
+        let b1EmailField = app.textFields["Địa chỉ Gmail"]
+        XCTAssertTrue(b1EmailField.waitForExistence(timeout: 5))
+        let b1Email = (b1EmailField.value as? String ?? "").lowercased()
+        XCTAssertTrue(b1Email.hasSuffix("@gmail.com"), "Expected provisioned Gmail for Borrower 1")
+        XCTAssertFalse(b1Email.contains("fintrust.demo."), "Must not prefill stale fixture alias")
+
+        let b1PasswordSecure = app.secureTextFields["auth-password-field"]
+        XCTAssertTrue(b1PasswordSecure.waitForExistence(timeout: 5), "Password must remain masked after tapping Borrower 1 tile")
+        XCTAssertFalse(app.textFields["auth-password-field"].exists, "Password must NOT be revealed by default")
+        let b1MaskedValue = b1PasswordSecure.value as? String ?? ""
+        XCTAssertFalse(b1MaskedValue.isEmpty)
+        XCTAssertNotEqual(b1MaskedValue, "Tối thiểu 12 ký tự")
+        attachScreenshot(named: "live-4421-01-borrower1-prefilled-masked")
+
+        // User explicitly taps Login -> signs in as Borrower 1 (Minh Anh Demo)
+        scrollToAndTap(app.buttons["Đăng nhập Borrower"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Đang đăng nhập"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Minh Anh Demo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[b1Email].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "live-4421-02-borrower1-signed-in")
+
+        // 2. Logout -> session & Keychain cleared
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Đang đăng nhập"].exists)
+        attachScreenshot(named: "live-4421-03-logged-out")
+
+        // 3. Tap Borrower 2 tile -> fills Borrower 2 email + masked password, waits for Login tap
+        let tile2 = app.buttons["sample-tile-user-borrower-2"]
+        scrollToAndTap(tile2, in: app)
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+
+        let b2EmailField = app.textFields["Địa chỉ Gmail"]
+        XCTAssertTrue(b2EmailField.waitForExistence(timeout: 5))
+        let b2Email = (b2EmailField.value as? String ?? "").lowercased()
+        XCTAssertTrue(b2Email.hasSuffix("@gmail.com"), "Expected provisioned Gmail for Borrower 2")
+        XCTAssertNotEqual(b2Email, b1Email, "Borrower 2 must have a distinct Gmail from Borrower 1")
+        XCTAssertFalse(b2Email.contains("fintrust.demo."), "Must not prefill stale fixture alias")
+
+        let b2PasswordSecure = app.secureTextFields["auth-password-field"]
+        XCTAssertTrue(b2PasswordSecure.waitForExistence(timeout: 5), "Password must remain masked after tapping Borrower 2 tile")
+        XCTAssertFalse(app.textFields["auth-password-field"].exists)
+        let b2MaskedValue = b2PasswordSecure.value as? String ?? ""
+        XCTAssertFalse(b2MaskedValue.isEmpty)
+        XCTAssertNotEqual(b2MaskedValue, "Tối thiểu 12 ký tự")
+        attachScreenshot(named: "live-4421-04-borrower2-prefilled-masked")
+
+        // User taps Login -> signs in as Borrower 2 (Khánh Linh Demo)
+        scrollToAndTap(app.buttons["Đăng nhập Borrower"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Đang đăng nhập"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Khánh Linh Demo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[b2Email].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+
+        // Confirm Borrower 1 is no longer the active user (Borrower 1 tile is re-enabled; Borrower 2 tile is disabled)
+        let tile1AfterSwitch = app.buttons["sample-tile-user-borrower-1"]
+        let tile2AfterSwitch = app.buttons["sample-tile-user-borrower-2"]
+        for _ in 0..<4 where !tile2AfterSwitch.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(tile1AfterSwitch.isEnabled, "Borrower 1 must no longer be the active signed-in account")
+        XCTAssertFalse(tile2AfterSwitch.isEnabled, "Borrower 2 must be the active signed-in account")
+        attachScreenshot(named: "live-4421-05-borrower2-signed-in")
+
+        // 4. Final logout and relaunch check to confirm old session cleared cleanly
+        for _ in 0..<4 where !app.buttons["Đăng xuất"].isHittable {
+            app.swipeDown()
+        }
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+    }
+
     // MARK: - Helpers
 
-    private func makeApp(preview: Bool, extraArgs: [String] = []) -> XCUIApplication {
+    private func makeApp(
+        preview: Bool,
+        extraArgs: [String] = [],
+        extraEnv: [String: String] = [:]
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         if let baseURL = ProcessInfo.processInfo.environment["FINTRUST_API_BASE_URL"] {
             app.launchEnvironment["FINTRUST_API_BASE_URL"] = baseURL
+        }
+        for (key, value) in extraEnv {
+            app.launchEnvironment[key] = value
         }
         if preview {
             app.launchArguments.append("--preview")

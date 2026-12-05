@@ -1,4 +1,213 @@
 import SwiftUI
+import UIKit
+
+private struct FinTrustPasswordInputRepresentable: UIViewRepresentable {
+    let placeholder: String
+    let accessibilityFieldName: String
+    let fieldIdentifier: String
+    @Binding var text: String
+    let isRevealed: Bool
+    let shouldBeFocused: Bool
+    let onFocusChange: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let textField = UITextField(frame: .zero)
+        textField.delegate = context.coordinator
+        textField.placeholder = placeholder
+        textField.font = UIFont.preferredFont(forTextStyle: .body)
+        textField.adjustsFontForContentSizeCategory = true
+        textField.textColor = .label
+        textField.borderStyle = .none
+        textField.textContentType = .oneTimeCode
+        textField.autocapitalizationType = .none
+        textField.autocorrectionType = .no
+        textField.spellCheckingType = .no
+        textField.smartQuotesType = .no
+        textField.smartDashesType = .no
+        textField.smartInsertDeleteType = .no
+        textField.clearsOnBeginEditing = false
+        textField.clearsOnInsertion = false
+        textField.returnKeyType = .done
+        textField.isSecureTextEntry = !isRevealed
+        textField.accessibilityLabel = accessibilityFieldName
+        textField.accessibilityIdentifier = fieldIdentifier
+        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textField.setContentHuggingPriority(.required, for: .vertical)
+        textField.addTarget(
+            context.coordinator,
+            action: #selector(Coordinator.editingChanged(_:)),
+            for: .editingChanged
+        )
+        return textField
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        context.coordinator.parent = self
+        uiView.placeholder = placeholder
+        uiView.accessibilityLabel = accessibilityFieldName
+        uiView.accessibilityIdentifier = fieldIdentifier
+
+        let desiredSecure = !isRevealed
+        if uiView.isSecureTextEntry != desiredSecure {
+            context.coordinator.isUpdatingProgrammatically = true
+            let existingText = text
+            let wasFirstResponder = uiView.isFirstResponder
+            let savedSelection = uiView.selectedTextRange
+
+            uiView.isSecureTextEntry = desiredSecure
+            uiView.clearsOnInsertion = false
+
+            if wasFirstResponder {
+                // Re-insert existing text inside the active editing session so UIKit does not
+                // clear previously typed characters when resuming input in secure mode.
+                uiView.text = ""
+                if !existingText.isEmpty {
+                    uiView.insertText(existingText)
+                }
+                if let savedSelection {
+                    uiView.selectedTextRange = savedSelection
+                }
+            } else {
+                uiView.text = existingText
+            }
+            context.coordinator.isUpdatingProgrammatically = false
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        } else if uiView.text != text {
+            context.coordinator.isUpdatingProgrammatically = true
+            uiView.text = text
+            context.coordinator.isUpdatingProgrammatically = false
+        }
+
+        if shouldBeFocused && !uiView.isFirstResponder && uiView.window != nil {
+            DispatchQueue.main.async {
+                if self.shouldBeFocused && !uiView.isFirstResponder {
+                    uiView.becomeFirstResponder()
+                }
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: FinTrustPasswordInputRepresentable
+        var isUpdatingProgrammatically = false
+
+        init(_ parent: FinTrustPasswordInputRepresentable) {
+            self.parent = parent
+        }
+
+        @objc func editingChanged(_ textField: UITextField) {
+            guard !isUpdatingProgrammatically else { return }
+            let next = textField.text ?? ""
+            if parent.text != next {
+                parent.text = next
+            }
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            textField.clearsOnInsertion = false
+            parent.onFocusChange(true)
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            parent.onFocusChange(false)
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            textField.resignFirstResponder()
+            return true
+        }
+    }
+}
+
+private struct FinTrustPasswordField: View {
+    let title: String
+    let placeholder: String
+    let accessibilityFieldName: String
+    let fieldIdentifier: String
+    let toggleIdentifier: String
+    @Binding var text: String
+    @Binding var isRevealed: Bool
+    let isFocused: Bool
+    let onFocusChange: (Bool) -> Void
+    let helperText: String?
+    let errorText: String?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+
+            HStack(spacing: BrandSpacing.xs) {
+                FinTrustPasswordInputRepresentable(
+                    placeholder: placeholder,
+                    accessibilityFieldName: accessibilityFieldName,
+                    fieldIdentifier: fieldIdentifier,
+                    text: $text,
+                    isRevealed: isRevealed,
+                    shouldBeFocused: isFocused,
+                    onFocusChange: onFocusChange
+                )
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+
+                Button {
+                    isRevealed.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: isRevealed ? "eye.slash" : "eye")
+                            .imageScale(.medium)
+                            .accessibilityHidden(true)
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Text(isRevealed ? "Ẩn" : "Hiện")
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                    .foregroundStyle(BrandColors.navy)
+                    .padding(.horizontal, BrandSpacing.xs)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(toggleIdentifier)
+                .accessibilityLabel(isRevealed ? "Ẩn \(accessibilityFieldName)" : "Hiện \(accessibilityFieldName)")
+                .accessibilityHint(isRevealed ? "Chạm để che mật khẩu" : "Chạm để hiển thị mật khẩu đang nhập")
+            }
+            .padding(.leading, BrandSpacing.sm)
+            .padding(.trailing, 2)
+            .background(
+                RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
+                    .fill(BrandColors.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
+                    .stroke(
+                        errorText != nil
+                            ? BrandColors.danger
+                            : (isFocused ? BrandColors.green : BrandColors.border),
+                        lineWidth: (isFocused || errorText != nil) ? 1.5 : 1
+                    )
+            )
+
+            if let helperText {
+                Text(helperText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let errorText {
+                Text(errorText)
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.danger)
+            }
+        }
+    }
+}
 
 struct DemoAuthSheet: View {
     @Environment(AppState.self) private var appState
@@ -13,13 +222,21 @@ struct DemoAuthSheet: View {
     enum FocusedField: Hashable {
         case displayName
         case email
+    }
+
+    enum ActivePasswordField: Hashable {
         case password
+        case confirmPassword
     }
 
     @State private var mode: AuthMode = .signIn
     @State private var displayName: String = ""
     @State private var email: String = ""
     @State private var password: String = ""
+    @State private var confirmPassword: String = ""
+    @State private var isPasswordRevealed: Bool = false
+    @State private var isConfirmPasswordRevealed: Bool = false
+    @State private var activePasswordField: ActivePasswordField? = nil
     @State private var isSubmitting: Bool = false
     @State private var errorMessage: String? = nil
     @State private var fieldErrors: [String: String] = [:]
@@ -33,7 +250,7 @@ struct DemoAuthSheet: View {
                     modeTitle: appState.isPreview
                         ? "Xác thực Borrower (Fixture cục bộ)"
                         : "Xác thực Borrower bằng Gmail",
-                    detail: "Dùng địa chỉ Gmail (@gmail.com) và mật khẩu FinTrust (12–128 ký tự). Token phiên lưu trong Keychain; không lưu mật khẩu."
+                    detail: "Dùng địa chỉ Gmail (@gmail.com) và mật khẩu FinTrust (12–128 ký tự). Token phiên lưu trong Keychain; mật khẩu chỉ giữ tạm trong màn đăng nhập."
                 )
 
                 Picker("Chế độ xác thực", selection: $mode) {
@@ -45,6 +262,11 @@ struct DemoAuthSheet: View {
                 .onChange(of: mode) { _, _ in
                     errorMessage = nil
                     fieldErrors = [:]
+                    password = ""
+                    confirmPassword = ""
+                    isPasswordRevealed = false
+                    isConfirmPasswordRevealed = false
+                    activePasswordField = nil
                 }
 
                 if let errorMessage {
@@ -57,9 +279,11 @@ struct DemoAuthSheet: View {
                     .accessibilityFocused($errorSummaryFocused)
                 }
 
-                if mode == .signIn, !appState.sampleTiles.isEmpty {
-                    sampleEmailQuickFillCard
+                #if DEBUG
+                if mode == .signIn {
+                    debugDemoQuickFillSection
                 }
+                #endif
 
                 credentialsFormCard
 
@@ -81,42 +305,75 @@ struct DemoAuthSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Đóng") { dismiss() }
-                    .accessibilityIdentifier("close-auth-sheet")
+                Button("Đóng") {
+                    clearSensitiveInputs()
+                    dismiss()
+                }
+                .accessibilityIdentifier("close-auth-sheet")
             }
         }
         .onAppear {
             applyInitialState()
         }
-        .onChange(of: appState.pendingAuthPrefillEmail) { _, newValue in
-            if !newValue.isEmpty {
-                mode = .signIn
-                email = newValue
-                password = ""
-                errorMessage = nil
-                fieldErrors = [:]
-                focusedField = .password
+        .onDisappear {
+            clearSensitiveInputs()
+        }
+        .onChange(of: appState.pendingAuthPrefillNonce) { _, _ in
+            applyPendingPrefillIfPresent()
+        }
+    }
+
+    #if DEBUG
+    @ViewBuilder
+    private var debugDemoQuickFillSection: some View {
+        switch appState.demoConfigStatus {
+        case .loaded:
+            if !appState.sampleTiles.isEmpty {
+                sampleEmailQuickFillCard
             }
+        case .missing(let message):
+            FinTrustCard {
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    Label("Thiếu cấu hình Borrower demo cục bộ", systemImage: "exclamationmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(BrandColors.warning)
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("sheet-missing-demo-config-notice")
+        case .disabledInRelease:
+            EmptyView()
         }
     }
 
     private var sampleEmailQuickFillCard: some View {
         FinTrustCard {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Label("Ô mẫu (chỉ điền Gmail)", systemImage: "envelope.badge")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BrandColors.navy)
-                Text("Chạm một mẫu bên dưới để điền Gmail. Mật khẩu không được lưu sẵn.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Label(
+                    appState.isPreview ? "Ô mẫu (Fixture Preview)" : "Borrower demo (Debug cục bộ)",
+                    systemImage: "person.badge.key"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColors.navy)
+                Text(
+                    appState.isPreview
+                        ? "Chạm một mẫu bên dưới để điền Gmail fixture."
+                        : "Chạm một ô Borrower demo để điền sẵn Gmail và mật khẩu đã provision (giữ mật khẩu được che), sau đó bấm Đăng nhập."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
                 ForEach(appState.sampleTiles) { tile in
                     Button {
                         email = tile.email
-                        password = ""
+                        password = tile.password ?? ""
+                        isPasswordRevealed = false
                         errorMessage = nil
                         fieldErrors = [:]
-                        focusedField = .password
+                        focusedField = nil
+                        activePasswordField = (tile.password?.isEmpty == false) ? nil : .password
                     } label: {
                         HStack(spacing: BrandSpacing.xs) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -129,7 +386,7 @@ struct DemoAuthSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text("Điền email")
+                            Text(tile.password?.isEmpty == false ? "Điền sẵn" : "Điền email")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(BrandColors.green)
                         }
@@ -142,11 +399,12 @@ struct DemoAuthSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("sheet-sample-tile-\(tile.id)")
-                    .accessibilityLabel("Điền Gmail mẫu \(tile.displayName): \(tile.email)")
+                    .accessibilityLabel("Điền tài khoản demo \(tile.displayName): \(tile.email)")
                 }
             }
         }
     }
+    #endif
 
     private var credentialsFormCard: some View {
         FinTrustCard {
@@ -186,22 +444,46 @@ struct DemoAuthSheet: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Text("Mật khẩu FinTrust (12–128 ký tự)")
-                        .font(.subheadline.weight(.medium))
-                    SecureField("Tối thiểu 12 ký tự", text: $password)
-                        .textContentType(.oneTimeCode)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($focusedField, equals: .password)
-                        .accessibilityLabel("Mật khẩu FinTrust")
-                    Text("Hỗ trợ dán mật khẩu; không sử dụng mật khẩu ngân hàng thật.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    if let err = fieldErrors["password"] {
-                        Text(err)
-                            .font(.caption)
-                            .foregroundStyle(BrandColors.danger)
-                    }
+                FinTrustPasswordField(
+                    title: "Mật khẩu FinTrust (12–128 ký tự)",
+                    placeholder: "Tối thiểu 12 ký tự",
+                    accessibilityFieldName: "Mật khẩu FinTrust",
+                    fieldIdentifier: "auth-password-field",
+                    toggleIdentifier: "toggle-password-visibility",
+                    text: $password,
+                    isRevealed: $isPasswordRevealed,
+                    isFocused: activePasswordField == .password,
+                    onFocusChange: { focused in
+                        if focused {
+                            activePasswordField = .password
+                        } else if activePasswordField == .password {
+                            activePasswordField = nil
+                        }
+                    },
+                    helperText: "Hỗ trợ dán mật khẩu; không sử dụng mật khẩu ngân hàng thật.",
+                    errorText: fieldErrors["password"]
+                )
+
+                if mode == .register {
+                    FinTrustPasswordField(
+                        title: "Xác nhận mật khẩu FinTrust",
+                        placeholder: "Nhập lại mật khẩu FinTrust",
+                        accessibilityFieldName: "Xác nhận mật khẩu FinTrust",
+                        fieldIdentifier: "auth-confirm-password-field",
+                        toggleIdentifier: "toggle-confirm-password-visibility",
+                        text: $confirmPassword,
+                        isRevealed: $isConfirmPasswordRevealed,
+                        isFocused: activePasswordField == .confirmPassword,
+                        onFocusChange: { focused in
+                            if focused {
+                                activePasswordField = .confirmPassword
+                            } else if activePasswordField == .confirmPassword {
+                                activePasswordField = nil
+                            }
+                        },
+                        helperText: nil,
+                        errorText: fieldErrors["confirmPassword"]
+                    )
                 }
             }
         }
@@ -227,15 +509,44 @@ struct DemoAuthSheet: View {
 
     private func applyInitialState() {
         mode = appState.pendingAuthDefaultToRegister ? .register : .signIn
+        isPasswordRevealed = false
+        isConfirmPasswordRevealed = false
         if !appState.pendingAuthPrefillEmail.isEmpty {
             email = appState.pendingAuthPrefillEmail
-            password = ""
-            focusedField = .password
+            password = appState.pendingAuthPrefillPassword
+            confirmPassword = ""
+            focusedField = nil
+            activePasswordField = appState.pendingAuthPrefillPassword.isEmpty ? .password : nil
         } else if mode == .register {
+            activePasswordField = nil
             focusedField = .displayName
         } else {
+            activePasswordField = nil
             focusedField = .email
         }
+    }
+
+    private func applyPendingPrefillIfPresent() {
+        guard !appState.pendingAuthPrefillEmail.isEmpty else { return }
+        mode = .signIn
+        email = appState.pendingAuthPrefillEmail
+        password = appState.pendingAuthPrefillPassword
+        confirmPassword = ""
+        isPasswordRevealed = false
+        isConfirmPasswordRevealed = false
+        errorMessage = nil
+        fieldErrors = [:]
+        focusedField = nil
+        activePasswordField = appState.pendingAuthPrefillPassword.isEmpty ? .password : nil
+    }
+
+    private func clearSensitiveInputs() {
+        password = ""
+        confirmPassword = ""
+        isPasswordRevealed = false
+        isConfirmPasswordRevealed = false
+        activePasswordField = nil
+        appState.clearPendingAuthPrefill()
     }
 
     private func submit() async {
@@ -250,7 +561,8 @@ struct DemoAuthSheet: View {
             result = await appState.registerDemoBorrower(
                 displayName: displayName,
                 email: email,
-                password: password
+                password: password,
+                confirmPassword: confirmPassword
             )
         case .signIn:
             result = await appState.signInWithDemoEmail(email: email, password: password)
@@ -258,7 +570,7 @@ struct DemoAuthSheet: View {
 
         switch result {
         case .success:
-            password = ""
+            clearSensitiveInputs()
             dismiss()
         case .failure(let error):
             errorMessage = error.message

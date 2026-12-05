@@ -1,0 +1,16 @@
+[
+  {
+    "id": "user-borrower-1",
+    "displayName": "Minh Anh Demo",
+    "email": "<provisioned-borrower-1@gmail.com>",
+    "password": "<provisioned-fintrust-password-12+>",
+    "personaNote": "Borrower demo đã provision (tài khoản 1)."
+  },
+  {
+    "id": "user-borrower-2",
+    "displayName": "Khánh Linh Demo",
+    "email": "<provisioned-borrower-2@gmail.com>",
+    "password": "<provisioned-fintrust-password-12+>",
+    "personaNote": "Borrower demo đã provision (tài khoản 2)."
+  }
+]

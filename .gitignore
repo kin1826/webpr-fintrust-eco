@@ -4,3 +4,13 @@ services/api/.runtime/
 .DS_Store
 
 xcuserdata/
+
+# Local database configuration and demo sign-in details
+.env
+.env.*
+!.env.example
+/docs/private/demo-accounts.md
+
+# Generated credentials for local demo clients
+/apps/web/.local/
+/apps/ios/.local/

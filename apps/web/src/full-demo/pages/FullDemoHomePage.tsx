@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Building2, LogIn, UserPlus } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
+import { PasswordInput } from '../../components/PasswordInput';
 import { ErrorState, LoadingState } from '../../components/StateBlocks';
 import { OrgStatusBadge, RoleBadge } from '../../components/StatusBadge';
 import { useLegacySession as useSession } from '../../services/LegacySessionContext';
@@ -165,13 +166,15 @@ export function FullDemoHomePage() {
               error={regErrors.password}
             >
               {(props) => (
-                <input
+                <PasswordInput
                   {...props}
-                  type="password"
-                  className="ft-input"
+                  autoComplete="new-password"
+                  hasError={Boolean(regErrors.password)}
                   placeholder="••••••••"
                   value={password}
                   disabled={registering}
+                  showLabel="Hiện mật khẩu đăng ký demo"
+                  hideLabel="Ẩn mật khẩu đăng ký demo"
                   onChange={(e) => setPassword(e.target.value)}
                 />
               )}
@@ -253,12 +256,15 @@ export function FullDemoHomePage() {
 
               <FormField label="Mật khẩu" required error={loginError ?? undefined}>
                 {(props) => (
-                  <input
+                  <PasswordInput
                     {...props}
-                    type="password"
-                    className="ft-input"
+                    autoComplete="current-password"
+                    hasError={Boolean(loginError)}
+                    placeholder="Nhập mật khẩu demo"
                     value={loginPassword}
                     disabled={loggingIn}
+                    showLabel="Hiện mật khẩu đăng nhập demo"
+                    hideLabel="Ẩn mật khẩu đăng nhập demo"
                     onChange={(e) => setLoginPassword(e.target.value)}
                   />
                 )}

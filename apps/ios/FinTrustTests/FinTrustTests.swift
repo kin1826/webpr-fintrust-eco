@@ -829,4 +829,133 @@ struct FinTrustTests {
         await state.disconnectDemoBank()
         #expect(state.bankLinkState.status == .unlinked)
     }
+
+    @Test
+    func v02AuthValidatorChecksConfirmPasswordMismatchAndMatch() {
+        let mismatch = V2AuthValidator.validateRegistration(
+            displayName: "Nguyễn Minh Anh",
+            email: "minhanh@gmail.com",
+            password: "ValidPassword12",
+            confirmPassword: "DifferentPass12"
+        )
+        #expect(mismatch["confirmPassword"] != nil)
+
+        let matched = V2AuthValidator.validateRegistration(
+            displayName: "Nguyễn Minh Anh",
+            email: "minhanh@gmail.com",
+            password: "ValidPassword12",
+            confirmPassword: "ValidPassword12"
+        )
+        #expect(matched.isEmpty)
+    }
+
+    @MainActor
+    @Test
+    func debugLocalDemoConfigLoadsEnvJSONAndNeverFallsBackToStaleFixtureWhenMissing() {
+        let disabledStatus = LocalDemoBorrowerConfig.load(
+            isPreview: false,
+            environment: ["FINTRUST_DISABLE_DEBUG_DEMO_CONFIG": "1"]
+        )
+        if case .missing(let message) = disabledStatus {
+            #expect(message.contains("nhập tay"))
+        } else {
+            Issue.record("Expected .missing when Debug demo config is disabled")
+        }
+
+        let missingState = AppState(isPreview: false, demoConfigStatus: disabledStatus)
+        #expect(missingState.sampleTiles.isEmpty)
+
+        let validJSON = """
+        [
+          {
+            "id": "user-borrower-1",
+            "displayName": "Minh Anh Local",
+            "email": "local.b1@gmail.com",
+            "password": "LocalProvisionedPass123!",
+            "personaNote": "Synthetic local borrower 1"
+          }
+        ]
+        """
+        let loadedStatus = LocalDemoBorrowerConfig.load(
+            isPreview: false,
+            environment: ["FINTRUST_DEBUG_DEMO_BORROWERS_JSON": validJSON]
+        )
+        guard case .loaded(let tiles) = loadedStatus else {
+            Issue.record("Expected .loaded from FINTRUST_DEBUG_DEMO_BORROWERS_JSON")
+            return
+        }
+        #expect(tiles.count == 1)
+        #expect(tiles[0].email == "local.b1@gmail.com")
+        #expect(tiles[0].password == "LocalProvisionedPass123!")
+    }
+
+    @MainActor
+    @Test
+    func switchBorrowerWithPrefillPasswordClearsSessionAndWipesPrefillAfterSignIn() async throws {
+        let store = InMemorySessionStore()
+        var loggedOutTokens: [String] = []
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            if method == "POST", path == "/api/v2/auth/login" {
+                let body = readBodyJSON(request)
+                let email = body?["email"] as? String ?? ""
+                if email == "b2.local@gmail.com" {
+                    return (
+                        HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                        Data(#"{"ok":true,"data":{"token":"tok-b2","expiresAt":"2026-12-05T18:00:00Z","session":{"userId":"user-borrower-2","displayName":"Khánh Linh Demo","role":"BORROWER","organizationId":null,"emailVerified":false}}}"#.utf8)
+                    )
+                }
+                return (
+                    HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"ok":true,"data":{"token":"tok-b1","expiresAt":"2026-12-05T18:00:00Z","session":{"userId":"user-borrower-1","displayName":"Minh Anh Demo","role":"BORROWER","organizationId":null,"emailVerified":false}}}"#.utf8)
+                )
+            }
+
+            if method == "POST", path == "/api/v2/auth/logout" {
+                if let auth = request.value(forHTTPHeaderField: "Authorization") {
+                    loggedOutTokens.append(auth)
+                }
+                return (
+                    HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"ok":true,"data":null}"#.utf8)
+                )
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: store)
+        let first = await state.signInWithDemoEmail(email: "b1.local@gmail.com", password: "LocalPassBorrower1!")
+        guard case .success(let s1) = first else {
+            Issue.record("Expected Borrower 1 login to succeed")
+            return
+        }
+        #expect(s1.userId == "user-borrower-1")
+        #expect(store.load()?.token == "tok-b1")
+
+        await state.beginSwitchBorrower(prefillEmail: "b2.local@gmail.com", prefillPassword: "LocalPassBorrower2!")
+        #expect(loggedOutTokens == ["Bearer tok-b1"])
+        #expect(state.currentSession == nil)
+        #expect(store.load() == nil)
+        #expect(state.pendingAuthPrefillEmail == "b2.local@gmail.com")
+        #expect(state.pendingAuthPrefillPassword == "LocalPassBorrower2!")
+        #expect(state.showAuthSheet == true)
+
+        let second = await state.signInWithDemoEmail(
+            email: state.pendingAuthPrefillEmail,
+            password: state.pendingAuthPrefillPassword
+        )
+        guard case .success(let s2) = second else {
+            Issue.record("Expected Borrower 2 login to succeed")
+            return
+        }
+        #expect(s2.userId == "user-borrower-2")
+        #expect(store.load()?.token == "tok-b2")
+        #expect(state.pendingAuthPrefillEmail.isEmpty)
+        #expect(state.pendingAuthPrefillPassword.isEmpty)
+    }
 }

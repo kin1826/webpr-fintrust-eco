@@ -2,8 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
-  Eye,
-  EyeOff,
   LogIn,
   ShieldCheck,
   Smartphone,
@@ -11,16 +9,23 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
+import { PasswordInput } from '../../components/PasswordInput';
 import { LoadingState } from '../../components/StateBlocks';
 import { OrgStatusBadge, RoleBadge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { v2AuthClient } from '../../services/v2AuthClient';
+import {
+  applySampleAccountSelection,
+  loadDevDemoAutofill,
+  type V2DevDemoCredential,
+} from '../../services/v2DevDemoAutofill';
 import { resolvePostLoginPath } from '../../services/v2AuthNavigation';
 import {
   normalizeGmail,
   validateV2Credentials,
 } from '../../services/v2AuthValidation';
+import type { V2SampleAccount } from '../../types/v2Auth';
 import { PublicLayout } from '../../layouts/PublicLayout';
 
 interface LoginRedirectState {
@@ -54,15 +59,32 @@ export function LoginPage() {
   const [apiHealthState, setApiHealthState] = useState<
     'idle' | 'ok' | 'unavailable'
   >('idle');
+  const [devAccounts, setDevAccounts] = useState<
+    Record<string, V2DevDemoCredential>
+  >({});
+  const [devAutofillConfigured, setDevAutofillConfigured] = useState(false);
 
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (redirectState?.prefillEmail) {
       setEmail(redirectState.prefillEmail);
     }
   }, [redirectState?.prefillEmail]);
+
+  useEffect(() => {
+    let active = true;
+    void loadDevDemoAutofill().then((payload) => {
+      if (!active) return;
+      setDevAccounts(payload.accounts);
+      setDevAutofillConfigured(payload.configured);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (authMode !== 'api') return;
@@ -98,18 +120,27 @@ export function LoginPage() {
   const normalizedEmail = normalizeGmail(email);
   const bannerNotice = redirectState?.notice || sessionNotice;
 
-  const handleSelectSampleEmail = (sampleEmail: string) => {
+  const handleSelectSampleAccount = (acc: V2SampleAccount) => {
     clearSessionNotice();
-    setEmail(sampleEmail);
+    const selection = applySampleAccountSelection(acc, devAccounts);
+    setEmail(selection.email);
+    setPassword(selection.password);
+    // Always keep password masked after autofilling from a demo tile
+    setShowPassword(false);
     setFieldErrors((prev) => {
-      if (!prev.email) return prev;
+      if (!prev.email && !prev.password) return prev;
       const next = { ...prev };
       delete next.email;
+      delete next.password;
       return next;
     });
     setSubmitError(null);
     window.requestAnimationFrame(() => {
-      passwordInputRef.current?.focus();
+      if (selection.hasPassword) {
+        submitButtonRef.current?.focus();
+      } else {
+        passwordInputRef.current?.focus();
+      }
     });
   };
 
@@ -262,48 +293,25 @@ export function LoginPage() {
                   error={fieldErrors.password}
                 >
                   {(fieldProps) => (
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 8,
-                        alignItems: 'center',
-                      }}
-                    >
-                      <input
-                        {...fieldProps}
-                        ref={passwordInputRef}
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        className={`ft-input ${
-                          fieldErrors.password ? 'error' : ''
-                        }`}
-                        style={{ flex: 1 }}
-                        placeholder="Nhập mật khẩu FinTrust"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="ft-btn ft-btn-outline"
-                        style={{ minWidth: 44, minHeight: 44, paddingInline: 12 }}
-                        aria-label={
-                          showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'
-                        }
-                        aria-pressed={showPassword}
-                        onClick={() => setShowPassword((prev) => !prev)}
-                      >
-                        {showPassword ? (
-                          <EyeOff size={18} aria-hidden="true" />
-                        ) : (
-                          <Eye size={18} aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
+                    <PasswordInput
+                      {...fieldProps}
+                      ref={passwordInputRef}
+                      autoComplete="current-password"
+                      hasError={Boolean(fieldErrors.password)}
+                      placeholder="Nhập mật khẩu FinTrust"
+                      value={password}
+                      visible={showPassword}
+                      onVisibleChange={setShowPassword}
+                      showLabel="Hiện mật khẩu FinTrust"
+                      hideLabel="Ẩn mật khẩu FinTrust"
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
                   )}
                 </FormField>
 
                 <div className="ft-row-between" style={{ gap: 12 }}>
                   <Button
+                    ref={submitButtonRef}
                     type="submit"
                     loading={submitting}
                     style={{ flex: 1, minHeight: 44 }}
@@ -368,7 +376,9 @@ export function LoginPage() {
                   id="sample-accounts-heading"
                   style={{ margin: 0, fontSize: '1.125rem' }}
                 >
-                  Tài khoản mẫu (chỉ điền Gmail)
+                  {devAutofillConfigured
+                    ? 'Tài khoản mẫu (điền sẵn từ cấu hình dev cục bộ)'
+                    : 'Tài khoản mẫu (chỉ điền Gmail)'}
                 </h2>
               </div>
 
@@ -379,8 +389,9 @@ export function LoginPage() {
                   color: 'var(--ft-text-secondary)',
                 }}
               >
-                Chọn một ô bên dưới để điền sẵn địa chỉ Gmail vào biểu mẫu bên
-                trái, sau đó tự nhập mật khẩu FinTrust để đăng nhập.
+                {devAutofillConfigured
+                  ? 'Chọn một ô bên dưới để điền sẵn Gmail và mật khẩu demo cục bộ (mật khẩu vẫn được che), sau đó chủ động bấm Đăng nhập.'
+                  : 'Chọn một ô bên dưới để điền sẵn địa chỉ Gmail vào biểu mẫu bên trái, sau đó tự nhập mật khẩu FinTrust để đăng nhập.'}
               </p>
 
               {authMode === 'fixture' ? (
@@ -393,15 +404,13 @@ export function LoginPage() {
                   </span>
                 </div>
               ) : (
+                !devAutofillConfigured &&
                 !v2AuthClient.hasCustomSampleEmails() && (
                   <div className="ft-alert ft-alert-info">
                     <span style={{ fontSize: '0.8125rem' }}>
-                      Đang nối trực tiếp API thật (<code>/api/v2</code>). Nếu bộ
-                      tài khoản mẫu đã dùng Gmail khác trên Supabase, nhập trực
-                      tiếp Gmail vào ô bên trái hoặc khai báo{' '}
-                      <code>VITE_FINTRUST_V2_SAMPLE_EMAILS</code> trong{' '}
-                      <code>.env.local</code> (chỉ điền email, không lưu mật
-                      khẩu).
+                      Đang nối trực tiếp API thật (<code>/api/v2</code>). Nhập
+                      trực tiếp Gmail và mật khẩu đã provision, hoặc chạy Web ở
+                      chế độ dev cục bộ để điền sẵn từ tệp tài khoản demo.
                     </span>
                   </div>
                 )
@@ -409,13 +418,15 @@ export function LoginPage() {
 
               <div className="ft-stack-sm">
                 {sampleAccounts.map((acc) => {
-                  const isSelected = normalizedEmail === acc.email;
+                  const effectiveEmail =
+                    devAccounts[acc.fixtureKey]?.email ?? acc.email;
+                  const isSelected = normalizedEmail === effectiveEmail;
                   return (
                     <button
                       key={acc.fixtureKey}
                       type="button"
                       aria-pressed={isSelected}
-                      onClick={() => handleSelectSampleEmail(acc.email)}
+                      onClick={() => handleSelectSampleAccount(acc)}
                       className="ft-card ft-card-pad"
                       style={{
                         width: '100%',
@@ -455,7 +466,7 @@ export function LoginPage() {
                           color: 'var(--ft-text-secondary)',
                         }}
                       >
-                        <code>{acc.email}</code>
+                        <code>{effectiveEmail}</code>
                         <span>{acc.organizationName}</span>
                       </div>
                     </button>

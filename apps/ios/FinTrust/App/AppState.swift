@@ -71,12 +71,19 @@ final class AppState {
     init(
         isPreview: Bool = false,
         api: DemoAPI = DemoAPI(),
-        tokenStore: SessionTokenStoring? = nil
+        tokenStore: SessionTokenStoring? = nil,
+        demoConfigStatus: LocalDemoBorrowerConfigStatus? = nil
     ) {
         self.isPreview = isPreview
         self.api = api
         self.tokenStore = tokenStore ?? (isPreview ? InMemorySessionStore() : KeychainSessionStore())
-        self.sampleTiles = PreviewFixtures.sampleBorrowerTiles
+        let resolvedDemoConfig = demoConfigStatus ?? LocalDemoBorrowerConfig.load(isPreview: isPreview)
+        self.demoConfigStatus = resolvedDemoConfig
+        if case .loaded(let tiles) = resolvedDemoConfig {
+            self.sampleTiles = tiles
+        } else {
+            self.sampleTiles = []
+        }
         self.accounts = isPreview ? PreviewFixtures.demoAccounts : []
         self.packages = isPreview ? PreviewFixtures.publicPackages : []
         self.allApplications = isPreview ? PreviewFixtures.applications : []
@@ -87,6 +94,7 @@ final class AppState {
     var applicationsPath = NavigationPath()
 
     // Phase 03 v0.2 Auth & Keychain Session State
+    var demoConfigStatus: LocalDemoBorrowerConfigStatus
     var sampleTiles: [SampleBorrowerTile]
     var accounts: [DemoAccount]
     var accountsPhase: LoadPhase = .loaded
@@ -96,6 +104,8 @@ final class AppState {
     var authNoticeMessage: String? = nil
     var showAuthSheet: Bool = false
     var pendingAuthPrefillEmail: String = ""
+    var pendingAuthPrefillPassword: String = ""
+    var pendingAuthPrefillNonce: Int = 0
     var pendingAuthDefaultToRegister: Bool = false
 
     var storedCredentialMetadata: StoredAuthSession? {
@@ -316,30 +326,53 @@ final class AppState {
         }
     }
 
-    func beginSwitchBorrower(prefillEmail: String) async {
+    func beginSwitchBorrower(prefillEmail: String, prefillPassword: String = "") async {
         if currentSession != nil || tokenStore.load() != nil {
             await signOut(preserveNotice: true)
         }
         let normalized = V2AuthValidator.normalizedGmail(prefillEmail)
         pendingAuthPrefillEmail = normalized
+        pendingAuthPrefillPassword = prefillPassword
+        pendingAuthPrefillNonce &+= 1
         pendingAuthDefaultToRegister = false
-        authNoticeMessage = normalized.isEmpty
-            ? "Đã xóa phiên cũ. Nhập Gmail và mật khẩu FinTrust để đăng nhập."
-            : "Đã điền sẵn Gmail \(normalized). Nhập mật khẩu FinTrust để đăng nhập (mật khẩu không được lưu sẵn)."
+        if normalized.isEmpty {
+            authNoticeMessage = "Đã xóa phiên cũ. Nhập Gmail và mật khẩu FinTrust để đăng nhập."
+        } else if !prefillPassword.isEmpty {
+            authNoticeMessage = "Đã xóa phiên cũ và điền sẵn Gmail \(normalized) cùng mật khẩu demo (đang được che). Bấm Đăng nhập để tiếp tục."
+        } else {
+            authNoticeMessage = "Đã điền sẵn Gmail \(normalized). Nhập mật khẩu FinTrust để đăng nhập."
+        }
         selectedTab = .account
         showAuthSheet = true
     }
 
-    func openAuthModal(prefillEmail: String = "", defaultToRegister: Bool = false) {
+    func openAuthModal(
+        prefillEmail: String = "",
+        prefillPassword: String = "",
+        defaultToRegister: Bool = false
+    ) {
         pendingAuthPrefillEmail = prefillEmail.isEmpty ? "" : V2AuthValidator.normalizedGmail(prefillEmail)
+        pendingAuthPrefillPassword = prefillPassword
+        pendingAuthPrefillNonce &+= 1
         pendingAuthDefaultToRegister = defaultToRegister
         showAuthSheet = true
+    }
+
+    func clearPendingAuthPrefill() {
+        pendingAuthPrefillEmail = ""
+        pendingAuthPrefillPassword = ""
     }
 
     func refreshAccounts() async {
         accountsPhase = .loading
         if !isPreview {
-            sampleTiles = PreviewFixtures.sampleBorrowerTiles
+            let status = LocalDemoBorrowerConfig.load(isPreview: false)
+            demoConfigStatus = status
+            if case .loaded(let tiles) = status {
+                sampleTiles = tiles
+            } else {
+                sampleTiles = []
+            }
             await verifyStoredSession()
             accountsPhase = .loaded
             return
@@ -348,7 +381,13 @@ final class AppState {
 
         switch previewAccountMode {
         case .normal:
-            sampleTiles = PreviewFixtures.sampleBorrowerTiles
+            let status = LocalDemoBorrowerConfig.load(isPreview: true)
+            demoConfigStatus = status
+            if case .loaded(let tiles) = status {
+                sampleTiles = tiles
+            } else {
+                sampleTiles = []
+            }
             accountsPhase = .loaded
         case .loading:
             accountsPhase = .loading
@@ -363,14 +402,16 @@ final class AppState {
     func registerDemoBorrower(
         displayName: String,
         email: String,
-        password: String
+        password: String,
+        confirmPassword: String? = nil
     ) async -> Result<DemoSession, FinTrustAppError> {
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedEmail = V2AuthValidator.normalizedGmail(email)
         let fieldErrors = V2AuthValidator.validateRegistration(
             displayName: trimmedName,
             email: normalizedEmail,
-            password: password
+            password: password,
+            confirmPassword: confirmPassword
         )
         if !fieldErrors.isEmpty {
             return .failure(FinTrustAppError(
@@ -591,6 +632,7 @@ final class AppState {
         currentSession = session
         sessionRestorePhase = .loaded
         pendingAuthPrefillEmail = ""
+        pendingAuthPrefillPassword = ""
         authNoticeMessage = nil
 
         if isPreview {
@@ -1097,6 +1139,7 @@ final class AppState {
         }
         URLCache.shared.removeAllCachedResponses()
         currentSession = nil
+        pendingAuthPrefillPassword = ""
         selectedApplicationStatus = nil
         packagesPath = NavigationPath()
         applicationsPath = NavigationPath()

@@ -6,7 +6,9 @@ struct DemoAccountView: View {
 
     @State private var isBusyAction: Bool = false
     @State private var verificationFeedback: String? = nil
+    #if DEBUG
     @State private var showPreviewControls: Bool = false
+    #endif
 
     var body: some View {
         @Bindable var state = appState
@@ -40,11 +42,13 @@ struct DemoAccountView: View {
                     notificationsSection
                 }
 
+                #if DEBUG
                 sampleGmailTilesSection
 
                 if appState.isPreview {
                     previewSimulationSection
                 }
+                #endif
             }
             .padding(BrandSpacing.md)
         }
@@ -195,7 +199,17 @@ struct DemoAccountView: View {
                         }
                     } else {
                         VStack(spacing: BrandSpacing.xs) {
-                            FinTrustPrimaryButton("Đổi tài khoản (Đăng xuất & chọn mẫu)", systemImage: "person.2.badge.gearshape", isLoading: isBusyAction) {
+                            FinTrustPrimaryButton(
+                                {
+                                    #if DEBUG
+                                    return "Đổi tài khoản (Đăng xuất & chọn mẫu)"
+                                    #else
+                                    return "Đổi tài khoản khác"
+                                    #endif
+                                }(),
+                                systemImage: "person.2.badge.gearshape",
+                                isLoading: isBusyAction
+                            ) {
                                 Task { await switchToAnotherAccount() }
                             }
                             .disabled(isBusyAction)
@@ -339,32 +353,41 @@ struct DemoAccountView: View {
         }
     }
 
+    #if DEBUG
     private var sampleGmailTilesSection: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             HStack {
-                Text("Tài khoản mẫu (Chỉ điền email)")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
+                Text(
+                    appState.isPreview
+                        ? "Tài khoản mẫu (Fixture Preview)"
+                        : "Tài khoản Borrower demo (Debug cục bộ)"
+                )
+                .font(.headline)
+                .foregroundStyle(BrandColors.navy)
                 Spacer()
                 StatusBadge(
-                    label: "Không lưu mật khẩu",
-                    systemImage: "key.slash",
+                    label: appState.isPreview ? "Fixture cục bộ" : "Debug cục bộ",
+                    systemImage: appState.isPreview ? "doc.text.magnifyingglass" : "wrench.and.screwdriver",
                     foreground: BrandColors.info,
                     background: BrandColors.infoSoft
                 )
             }
 
-            Text("Chọn một ô mẫu để điền sẵn địa chỉ Gmail vào màn đăng nhập. Nếu đang đăng nhập tài khoản khác, ứng dụng sẽ đăng xuất và xóa phiên cũ trước khi đổi người.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                appState.isPreview
+                    ? "Chọn một ô mẫu để điền sẵn Gmail fixture vào màn đăng nhập."
+                    : "Lấy đúng email và mật khẩu đã provision từ cấu hình cục bộ. Bấm một ô để điền sẵn cả hai (giữ mật khẩu được che) rồi bấm Đăng nhập. Nếu đang đăng nhập tài khoản khác, ứng dụng sẽ đăng xuất và xóa phiên cũ trước."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
             switch appState.accountsPhase {
             case .loading:
-                FinTrustLoadingView("Đang làm mới danh sách mẫu...")
+                FinTrustLoadingView("Đang làm mới danh sách Borrower demo...")
 
             case .failed(let message):
                 FinTrustErrorView(
-                    title: "Không tải được danh sách mẫu",
+                    title: "Không tải được danh sách Borrower demo",
                     message: message,
                     retryTitle: "Thử lại"
                 ) {
@@ -377,18 +400,40 @@ struct DemoAccountView: View {
                 }
 
             case .idle, .loaded:
-                if appState.sampleTiles.isEmpty {
-                    FinTrustEmptyView(
-                        title: "Chưa có ô tài khoản mẫu",
-                        message: "Bạn vẫn có thể bấm Đăng nhập hoặc Đăng ký và tự nhập địa chỉ Gmail.",
-                        systemImage: "envelope.open",
-                        actionTitle: "Mở đăng nhập Gmail"
-                    ) {
-                        appState.openAuthModal(defaultToRegister: false)
+                switch appState.demoConfigStatus {
+                case .missing(let message):
+                    FinTrustCard {
+                        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                            Label("Chưa có cấu hình Borrower demo cục bộ", systemImage: "exclamationmark.triangle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BrandColors.warning)
+                            Text(message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            FinTrustSecondaryButton("Nhập tay để đăng nhập", systemImage: "keyboard") {
+                                appState.openAuthModal(defaultToRegister: false)
+                            }
+                        }
                     }
-                } else {
-                    ForEach(appState.sampleTiles) { tile in
-                        sampleTileRow(tile)
+                    .accessibilityIdentifier("missing-demo-config-notice")
+
+                case .disabledInRelease:
+                    EmptyView()
+
+                case .loaded:
+                    if appState.sampleTiles.isEmpty {
+                        FinTrustEmptyView(
+                            title: "Chưa có ô Borrower demo",
+                            message: "Bạn vẫn có thể bấm Đăng nhập hoặc Đăng ký và tự nhập địa chỉ Gmail cùng mật khẩu.",
+                            systemImage: "envelope.open",
+                            actionTitle: "Mở đăng nhập Gmail"
+                        ) {
+                            appState.openAuthModal(defaultToRegister: false)
+                        }
+                    } else {
+                        ForEach(appState.sampleTiles) { tile in
+                            sampleTileRow(tile)
+                        }
                     }
                 }
             }
@@ -398,11 +443,12 @@ struct DemoAccountView: View {
     private func sampleTileRow(_ tile: SampleBorrowerTile) -> some View {
         let isCurrentEmail = appState.currentSession?.email?.lowercased() == tile.email.lowercased()
         let isSignedInOther = appState.currentSession != nil && !isCurrentEmail
+        let hasProvisionedPassword = !(tile.password ?? "").isEmpty
 
         return FinTrustCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                    Image(systemName: isCurrentEmail ? "person.crop.circle.badge.checkmark" : "envelope.circle")
+                    Image(systemName: isCurrentEmail ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
                         .font(.title2)
                         .foregroundStyle(isCurrentEmail ? BrandColors.success : BrandColors.green)
                         .accessibilityHidden(true)
@@ -437,17 +483,26 @@ struct DemoAccountView: View {
                     Task {
                         if isSignedInOther {
                             isBusyAction = true
-                            await appState.beginSwitchBorrower(prefillEmail: tile.email)
+                            await appState.beginSwitchBorrower(
+                                prefillEmail: tile.email,
+                                prefillPassword: tile.password ?? ""
+                            )
                             isBusyAction = false
                         } else {
-                            appState.openAuthModal(prefillEmail: tile.email, defaultToRegister: false)
+                            appState.openAuthModal(
+                                prefillEmail: tile.email,
+                                prefillPassword: tile.password ?? "",
+                                defaultToRegister: false
+                            )
                         }
                     }
                 } label: {
                     Text(
                         isCurrentEmail
-                            ? "Đang sử dụng Gmail này"
-                            : (isSignedInOther ? "Đăng xuất & điền Gmail này" : "Điền Gmail này để đăng nhập")
+                            ? "Đang sử dụng tài khoản này"
+                            : (isSignedInOther
+                                ? (hasProvisionedPassword ? "Đăng xuất & điền tài khoản demo" : "Đăng xuất & điền Gmail này")
+                                : (hasProvisionedPassword ? "Điền email & mật khẩu demo" : "Điền Gmail này để đăng nhập"))
                     )
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
@@ -460,6 +515,7 @@ struct DemoAccountView: View {
             }
         }
     }
+    #endif
 
     private func onboardingLinkRow(title: String, subtitle: String, badge: StatusBadge) -> some View {
         HStack(alignment: .center, spacing: BrandSpacing.sm) {
@@ -482,6 +538,7 @@ struct DemoAccountView: View {
         .padding(.vertical, BrandSpacing.xxs)
     }
 
+    #if DEBUG
     private var previewSimulationSection: some View {
         @Bindable var state = appState
 
@@ -553,6 +610,7 @@ struct DemoAccountView: View {
             }
         }
     }
+    #endif
 
     private func verifyCurrentSessionAction() async {
         isBusyAction = true

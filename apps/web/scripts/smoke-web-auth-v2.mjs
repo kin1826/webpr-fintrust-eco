@@ -16,9 +16,10 @@ function arg(flag, fallback = null) {
 
 const apiTarget =
   arg('--api-target', process.env.FINTRUST_V2_API_TARGET) ||
-  'http://127.0.0.1:4420';
+  'http://127.0.0.1:4421';
 const webPort = Number(arg('--web-port', process.env.FINTRUST_WEB_SMOKE_PORT || '5179'));
 const accountsFile = arg('--accounts', process.env.FINTRUST_DEMO_ACCOUNTS_FILE || null);
+const useDevAutofill = process.argv.includes('--use-dev-autofill');
 const registerEmail = arg('--register-email', process.env.FINTRUST_SMOKE_REGISTER_EMAIL || null);
 const registerFromAccounts = process.argv.includes('--register-from-accounts');
 const registerPassword =
@@ -218,7 +219,53 @@ try {
     assert.equal(adminSelfReg.status, 422, `Expected 422 on PLATFORM_ADMIN register, got ${adminSelfReg.status}`);
 
     const roleChecks = [];
-    const roleCreds = await loadRoleCredentials();
+    let roleCreds = await loadRoleCredentials();
+    let devAutofillSwitchVerified = null;
+
+    if (useDevAutofill) {
+      const devRes = await fetch(`${viteBase}/__fintrust_dev/demo-accounts`, {
+        headers: { Accept: 'application/json' },
+      });
+      assert.equal(devRes.status, 200, 'Dev autofill middleware must return 200');
+      const devJson = await devRes.json();
+      assert.equal(devJson?.ok, true);
+      assert.equal(devJson?.data?.configured, true, 'Local demo accounts config must be loaded in dev');
+      const devAccounts = devJson.data.accounts;
+
+      // Verify Admin, Owner, Manager, Staff all have distinct local email & password
+      const adminEntry = devAccounts['user-admin'];
+      const ownerEntry = devAccounts['user-hd-owner'];
+      const managerEntry = devAccounts['user-hd-manager'];
+      const staffEntry = devAccounts['user-hd-staff'];
+      assert.ok(adminEntry?.email && adminEntry?.password, 'Admin dev autofill missing');
+      assert.ok(ownerEntry?.email && ownerEntry?.password, 'Owner dev autofill missing');
+      assert.ok(managerEntry?.email && managerEntry?.password, 'Manager dev autofill missing');
+      assert.ok(staffEntry?.email && staffEntry?.password, 'Staff dev autofill missing');
+
+      // Consecutive selection check: switching Admin -> Owner -> Manager -> Staff replaces BOTH email & password
+      assert.notEqual(adminEntry.email, ownerEntry.email);
+      assert.notEqual(adminEntry.password, ownerEntry.password);
+      assert.notEqual(ownerEntry.email, managerEntry.email);
+      assert.notEqual(ownerEntry.password, managerEntry.password);
+      assert.notEqual(managerEntry.email, staffEntry.email);
+      assert.notEqual(managerEntry.password, staffEntry.password);
+      assert.equal('user-borrower-1' in devAccounts, false, 'Web dev autofill must exclude Borrower accounts');
+
+      devAutofillSwitchVerified = {
+        configured: true,
+        webAccountCount: Object.keys(devAccounts).length,
+        distinctEmailAndPasswordPairs: 4,
+      };
+
+      if (roleCreds.length === 0) {
+        roleCreds = ROLE_ROSTER.map((entry) => ({
+          ...entry,
+          email: devAccounts[entry.fixtureKey].email,
+          password: devAccounts[entry.fixtureKey].password,
+        }));
+      }
+    }
+
     let previousUserId = null;
 
     for (const item of roleCreds) {
@@ -372,6 +419,7 @@ try {
           webProxyBase: viteBase,
           health: health.json.data,
           privilegedSelfRegisterBlocked: 422,
+          devAutofillSwitchVerified,
           roleChecks,
           registeredOwner: registeredOwnerSummary,
         },

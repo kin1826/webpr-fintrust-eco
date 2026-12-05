@@ -4,9 +4,11 @@ enum PreviewFixtures {
     static let v02AuthContractVersion = "fintrust-v0.2-auth.1"
     static let v02AuthFixtureVersion = "auth-phase03-fixture.1"
 
-    /// Public placeholder Gmail tiles only — NO passwords or private credentials are bundled.
-    /// Developers can optionally override emails via FINTRUST_SAMPLE_BORROWER_EMAILS="email1,email2,email3".
-    static var sampleBorrowerTiles: [SampleBorrowerTile] {
+    /// Offline `--preview` fixture tiles only (Debug builds).
+    /// Live Debug API builds read provisioned credentials exclusively via `LocalDemoBorrowerConfig`
+    /// and never fall back to these offline preview aliases. Release builds compile zero demo accounts.
+    static var previewSampleBorrowerTiles: [SampleBorrowerTile] {
+        #if DEBUG
         let overrides = (ProcessInfo.processInfo.environment["FINTRUST_SAMPLE_BORROWER_EMAILS"] ?? "")
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
@@ -21,21 +23,31 @@ enum PreviewFixtures {
                 id: "user-borrower-1",
                 displayName: "Minh Anh Demo",
                 email: email1,
-                personaNote: "Tài khoản mẫu (chỉ điền Gmail; fixture điểm tổng 82/100)."
+                password: nil,
+                personaNote: "Fixture Preview (điền Gmail mẫu; nhập mật khẩu mẫu 12+ ký tự; FHS 82/100)."
             ),
             SampleBorrowerTile(
                 id: "user-borrower-2",
                 displayName: "Khánh Linh Demo",
                 email: email2,
-                personaNote: "Tài khoản mẫu (chỉ điền Gmail; fixture điểm tổng 52/100)."
+                password: nil,
+                personaNote: "Fixture Preview (điền Gmail mẫu; nhập mật khẩu mẫu 12+ ký tự; FHS 52/100)."
             ),
             SampleBorrowerTile(
                 id: "user-borrower-missing",
                 displayName: "Borrower thiếu dữ liệu Demo",
                 email: email3,
-                personaNote: "Tài khoản mẫu thiếu dữ liệu (chỉ điền Gmail; INSUFFICIENT_DATA)."
+                password: nil,
+                personaNote: "Fixture Preview thiếu dữ liệu (điền Gmail mẫu; INSUFFICIENT_DATA)."
             )
         ]
+        #else
+        return []
+        #endif
+    }
+
+    static var sampleBorrowerTiles: [SampleBorrowerTile] {
+        previewSampleBorrowerTiles
     }
 
     static let haiDangOrg = PublicOrganization(
@@ -52,6 +64,7 @@ enum PreviewFixtures {
         summary: "Công ty tài chính giả lập tập trung vào vốn lưu động hộ kinh doanh và tiểu thương."
     )
 
+    #if DEBUG
     static let demoAccounts: [DemoAccount] = [
         DemoAccount(
             userId: "user-borrower-1",
@@ -81,7 +94,11 @@ enum PreviewFixtures {
             personaNote: "Tài khoản mẫu thiếu dữ liệu để tính điểm (INSUFFICIENT_DATA)."
         )
     ]
+    #else
+    static let demoAccounts: [DemoAccount] = []
+    #endif
 
+    #if DEBUG
     static let publicPackages: [PublicPackage] = [
         PublicPackage(
             id: "pkg-hai-dang-flex",
@@ -170,7 +187,11 @@ enum PreviewFixtures {
             organization: mocAnhOrg
         )
     ]
+    #else
+    static let publicPackages: [PublicPackage] = []
+    #endif
 
+    #if DEBUG
     static let assessmentsByUserId: [String: BorrowerAssessment] = [
         "borrower-minh-anh": BorrowerAssessment(
             fhs: 82,
@@ -203,9 +224,13 @@ enum PreviewFixtures {
             recordedAt: "2026-12-04T09:00:00Z"
         )
     ]
+    #else
+    static let assessmentsByUserId: [String: BorrowerAssessment] = [:]
+    #endif
 
     static func defaultDemoBankAccounts() -> [DemoBankAccount] {
-        [
+        #if DEBUG
+        return [
             DemoBankAccount(
                 id: "bank-acc-income-01",
                 bankName: "Ngân hàng Demo Hải Đăng",
@@ -225,9 +250,13 @@ enum PreviewFixtures {
                 demoBalanceVnd: 2_300_000
             )
         ]
+        #else
+        return []
+        #endif
     }
 
     static func initialProfile(for userId: String, displayName: String, email: String) -> BorrowerProfile {
+        #if DEBUG
         switch userId {
         case "borrower-minh-anh", "user-borrower-1":
             return BorrowerProfile(
@@ -251,9 +280,13 @@ enum PreviewFixtures {
                 occupationSummary: ""
             )
         }
+        #else
+        return BorrowerProfile(fullName: displayName, email: email, phoneNumber: "", occupationSummary: "")
+        #endif
     }
 
     static func initialKyc(for userId: String) -> BorrowerKycRecord {
+        #if DEBUG
         switch userId {
         case "borrower-minh-anh", "user-borrower-1":
             return BorrowerKycRecord(
@@ -270,9 +303,13 @@ enum PreviewFixtures {
                 note: nil
             )
         }
+        #else
+        return BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
+        #endif
     }
 
     static func initialBankLink(for userId: String) -> BankLinkState {
+        #if DEBUG
         switch userId {
         case "borrower-minh-anh", "user-borrower-1":
             return BankLinkState(
@@ -291,8 +328,12 @@ enum PreviewFixtures {
                 disconnectReason: nil
             )
         }
+        #else
+        return BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, accounts: [], disconnectReason: nil)
+        #endif
     }
 
+    #if DEBUG
     static let applications: [BorrowerApplication] = [
         BorrowerApplication(
             id: "APP-DEMO-1001",
@@ -446,4 +487,7 @@ enum PreviewFixtures {
             )
         )
     ]
+    #else
+    static let applications: [BorrowerApplication] = []
+    #endif
 }

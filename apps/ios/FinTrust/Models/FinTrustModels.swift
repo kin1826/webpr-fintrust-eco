@@ -583,11 +583,26 @@ struct V2AuthLoginDTO: Codable, Sendable, Equatable {
     let session: V2AuthSessionDTO
 }
 
-struct SampleBorrowerTile: Identifiable, Sendable, Equatable {
+struct SampleBorrowerTile: Codable, Identifiable, Sendable, Equatable {
     let id: String
     let displayName: String
     let email: String
+    let password: String?
     let personaNote: String
+
+    init(
+        id: String,
+        displayName: String,
+        email: String,
+        password: String? = nil,
+        personaNote: String
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.email = email
+        self.password = password
+        self.personaNote = personaNote
+    }
 }
 
 enum V2AuthValidator {
@@ -613,11 +628,19 @@ enum V2AuthValidator {
         return errors
     }
 
-    static func validateRegistration(displayName rawName: String, email rawEmail: String, password: String) -> [String: String] {
+    static func validateRegistration(
+        displayName rawName: String,
+        email rawEmail: String,
+        password: String,
+        confirmPassword: String? = nil
+    ) -> [String: String] {
         var errors = validateLogin(email: rawEmail, password: password)
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         if name.count < 2 || name.count > 100 {
             errors["displayName"] = "Họ và tên phải dài từ 2 đến 100 ký tự."
+        }
+        if let confirmPassword, confirmPassword != password {
+            errors["confirmPassword"] = "Mật khẩu xác nhận không khớp."
         }
         return errors
     }
