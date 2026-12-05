@@ -13,6 +13,9 @@ if (process.env.SUPABASE_SECRET_KEY) throw new Error('Do not load SUPABASE_SECRE
 
 const port = Number(process.env.PORT || 4020);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 8, connectionTimeoutMillis: 8000 });
+pool.on('error', (error) => {
+  console.error('FinTrust v0.2 idle database connection lost:', error.code || error.name);
+});
 const auth = new SupabaseAuthClient({ url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY });
 const service = createAuthService({ db: pool, auth });
 
