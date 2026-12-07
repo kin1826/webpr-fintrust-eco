@@ -14,6 +14,7 @@ enum HomeRoute: Hashable {
     case kyc
     case bankLink
     case application(BorrowerApplication)
+    case package(PublicPackage)
 }
 
 enum HomeNextAction: Equatable {
@@ -261,6 +262,23 @@ final class AppState {
             .first
     }
 
+    var featuredHomePackages: [PublicPackage] {
+        Array(packages.filter(\.isPubliclyVisible).sorted(by: Self.packageRateAscending).prefix(3))
+    }
+
+    private nonisolated static func packageRateAscending(_ lhs: PublicPackage, _ rhs: PublicPackage) -> Bool {
+        (lhs.terms.annualInterestPct, lhs.id) < (rhs.terms.annualInterestPct, rhs.id)
+    }
+
+    func openPackagesFromHome(query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchText = trimmed
+        selectedOrgId = nil
+        selectedRepaymentMethod = nil
+        packagesPath = NavigationPath()
+        selectedTab = .packages
+    }
+
     var homeNextAction: HomeNextAction {
         guard let session = currentSession else {
             return .guestExploreAndSignIn
@@ -327,12 +345,7 @@ final class AppState {
                 (($0.publishedAt ?? "") == ($1.publishedAt ?? "") && $0.id < $1.id)
             }
         case .rateAsc:
-            return matching.sorted {
-                if $0.terms.annualInterestPct != $1.terms.annualInterestPct {
-                    return $0.terms.annualInterestPct < $1.terms.annualInterestPct
-                }
-                return $0.id < $1.id
-            }
+            return matching.sorted(by: Self.packageRateAscending)
         case .amountDesc:
             return matching.sorted {
                 if $0.terms.maxAmountVnd != $1.terms.maxAmountVnd {
@@ -1648,11 +1661,11 @@ final class AppState {
     }
 
     func refreshHomeData() async {
+        if packages.isEmpty && packagesPhase != .loading {
+            await refreshPackages()
+        }
         guard let session = currentSession else {
             homeTotalDisbursedVnd = nil
-            if packages.isEmpty {
-                await refreshPackages()
-            }
             return
         }
         if isPreview {

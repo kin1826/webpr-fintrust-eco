@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, Search, Smartphone, UserCheck, X } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
@@ -12,6 +12,8 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   const { session, signOut } = useSession();
   const { pushToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isHome = location.pathname === '/';
 
   const portalPath = session ? homePathForRole(session.role) : '/login';
 
@@ -24,6 +26,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
   return (
     <div
+      className={isHome ? 'ft-public-layout--home' : undefined}
       style={{
         minHeight: '100vh',
         display: 'flex',
@@ -43,7 +46,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               </span>
               <span>FinTrust</span>
             </Link>
-            <DemoDataBadge />
+            {!isHome && <DemoDataBadge />}
           </div>
 
           <nav className="ft-nav-links" aria-label="Điều hướng chính">
@@ -251,9 +254,9 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 <strong style={{ fontSize: '1.125rem' }}>FinTrust</strong>
               </div>
               <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.875rem' }}>
-                Nền tảng minh bạch kết nối gói vay giữa khách hàng và tổ chức
-                tài chính. Toàn bộ số liệu, tổ chức và hồ sơ đều là dữ liệu tổng
-                hợp phục vụ trình diễn.
+                {isHome
+                  ? 'Nền tảng minh bạch kết nối gói vay giữa khách hàng và các tổ chức cho vay đã được xác minh.'
+                  : 'Nền tảng minh bạch kết nối gói vay giữa khách hàng và tổ chức tài chính. Toàn bộ số liệu, tổ chức và hồ sơ đều là dữ liệu tổng hợp phục vụ trình diễn.'}
               </p>
             </div>
 
@@ -279,10 +282,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             </div>
 
             <div className="ft-stack-sm">
-              <strong>Lưu ý bản trình diễn</strong>
+              <strong>{isHome ? 'Lưu ý tham khảo' : 'Lưu ý bản trình diễn'}</strong>
               <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.875rem' }}>
-                Công cụ ước tính chỉ phục vụ minh họa theo lãi suất cố định trên
-                dư nợ giảm dần, không phải cam kết cấp tín dụng.
+                {isHome
+                  ? 'Công cụ ước tính chỉ phục vụ tham khảo theo lãi suất cố định trên dư nợ giảm dần, không phải cam kết cấp tín dụng.'
+                  : 'Công cụ ước tính chỉ phục vụ minh họa theo lãi suất cố định trên dư nợ giảm dần, không phải cam kết cấp tín dụng.'}
               </p>
             </div>
           </div>

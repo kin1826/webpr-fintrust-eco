@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { CompareProvider } from '../../../context/CompareContext';
 import { SessionProvider } from '../../../context/SessionContext';
 import { ToastProvider } from '../../../context/ToastContext';
-import { HomePage } from '../HomePage';
+import {
+  HomePage,
+  formatDisplayOrgName,
+  formatDisplayPackageName,
+} from '../HomePage';
 
 function renderHomeHtml() {
   return renderToStaticMarkup(
@@ -20,27 +24,30 @@ function renderHomeHtml() {
   );
 }
 
-describe('HomePage — Public Landing Redesign', () => {
-  it('renders light hero with clear search label, single primary CTA, and required top-to-bottom sections', () => {
+describe('HomePage — Loan-Discovery Catalog Sync', () => {
+  it('renders compact opening, featured packages, 3-step process, clean copy, and both reveal blocks', () => {
     const html = renderHomeHtml();
 
-    // 1. Hero
+    // 1. Compact Opening
     expect(html).toContain('Tìm gói vay phù hợp');
     expect(html).toContain('for="home-search-input"');
-    expect(html).toContain('Tìm theo tên gói vay hoặc tổ chức cho vay');
+    expect(html).toContain('Tên gói vay hoặc tổ chức cho vay');
     expect(html).toContain('Tìm gói vay');
-    expect(html).toContain('Môi trường mô phỏng FinTrust');
+    expect(html).toContain('ft-home-btn-emerald');
 
-    // 2. Featured packages section & view-all link
+    // 2. Featured packages section & navigation links
     expect(html).toContain('Gói vay nổi bật');
+    expect(html).toContain('data-reveal-block="featured"');
     expect(html).toContain('Xem tất cả gói vay');
     expect(html).toContain('href="/loans"');
+    expect(html).toContain('href="/loans/compare"');
 
-    // 3. 3-step borrowing process & iOS guide CTA (readable without JS animation)
-    expect(html).toContain('Quy trình vay trên FinTrust');
+    // 3. 3-step borrowing process & iOS guide CTA
+    expect(html).toContain('Quy trình vay');
+    expect(html).toContain('data-reveal-block="process"');
     expect(html).toContain('data-reveal-state="visible"');
-    expect(html).toContain('Hoàn tất xác thực và nộp hồ sơ trên ứng dụng');
-    expect(html).toContain('Theo dõi kết quả xét duyệt');
+    expect(html).toContain('Xem điều kiện vay');
+    expect(html).toContain('Nộp và theo dõi hồ sơ');
     expect(html).toContain('href="/app-guide"');
 
     // 4. Lender organization entry
@@ -48,12 +55,34 @@ describe('HomePage — Public Landing Redesign', () => {
     expect(html).toContain('href="/login"');
     expect(html).toContain('href="/register"');
 
-    // 5. Accessible keyboard FAQ with aria-expanded and aria-controls
+    // 5. Accessible keyboard FAQ
     expect(html).toContain('Câu hỏi thường gặp');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('aria-controls="faq-role-panel"');
 
-    // Must never leak legacy demo routes
+    // 6. Clean display copy — no demo/simulation jargon or legacy routes on Home
     expect(html).not.toContain('href="/demo"');
+    expect(html).not.toContain('Dữ liệu giả lập');
+    expect(html).not.toContain('Môi trường mô phỏng');
+    expect(html).not.toContain('Lưu ý bản trình diễn');
+  });
+
+  it('cleans demo suffixes and technical IDs only for Home display', () => {
+    expect(formatDisplayOrgName('Hải Đăng Demo')).toBe('Hải Đăng');
+    expect(formatDisplayOrgName('Mộc Ánh Demo')).toBe('Mộc Ánh');
+    expect(formatDisplayOrgName('9c0c6aeb-23ce-5189-8530-f87d1ea6485f')).toBeNull();
+    expect(formatDisplayOrgName('org-hai-dang')).toBeNull();
+    expect(formatDisplayOrgName('')).toBeNull();
+    expect(formatDisplayOrgName(undefined)).toBeNull();
+
+    expect(formatDisplayPackageName('Gói vay org-moc-anh', 'Mộc Ánh')).toBe(
+      'Gói vay Mộc Ánh',
+    );
+    expect(formatDisplayPackageName('Gói vay Mua nhà Demo', 'Hải Đăng')).toBe(
+      'Gói vay Mua nhà',
+    );
+    expect(formatDisplayPackageName('Gói vay org-hai-dang', null)).toBe(
+      'Gói vay',
+    );
   });
 });

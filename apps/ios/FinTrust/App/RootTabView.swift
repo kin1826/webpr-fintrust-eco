@@ -17,6 +17,8 @@ struct RootTabView: View {
                             BankLinkView()
                         case .application(let app):
                             ApplicationDetailView(application: app)
+                        case .package(let pkg):
+                            PackageDetailView(package: pkg)
                         }
                     }
             }

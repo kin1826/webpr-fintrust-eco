@@ -1606,4 +1606,44 @@ struct FinTrustTests {
         #expect(state.selectedTab == .packages)
         #expect(state.homeNextAction == .verifyIdentity)
     }
+
+    @MainActor
+    @Test
+    func homeCatalogSearchFeaturedLimitAndDisplaySanitizer() async throws {
+        let state = AppState(isPreview: true, tokenStore: InMemorySessionStore())
+
+        // 1. Featured packages capped at 3 and publicly visible only
+        #expect(state.featuredHomePackages.count <= 3)
+        #expect(!state.featuredHomePackages.isEmpty)
+        let allVisible = state.featuredHomePackages.allSatisfy(\.isPubliclyVisible)
+        #expect(allVisible)
+        let featuredRates = state.featuredHomePackages.map(\.terms.annualInterestPct)
+        #expect(featuredRates == featuredRates.sorted())
+
+        // 2. Search with trimmed Vietnamese keyword routes to Packages tab
+        state.openPackagesFromHome(query: "  Hải Đăng  ")
+        #expect(state.selectedTab == .packages)
+        #expect(state.searchText == "Hải Đăng")
+        let allMatchQuery = state.filteredPackages.allSatisfy {
+            FinTrustFormatters.normalizedVietnameseSearchText("\($0.name) \($0.organization.name)").contains("hai dang")
+        }
+        #expect(allMatchQuery)
+
+        // 3. Blank search clears previous keyword and opens full Packages catalog
+        state.selectedTab = .home
+        state.openPackagesFromHome(query: "   ")
+        #expect(state.selectedTab == .packages)
+        #expect(state.searchText.isEmpty)
+
+        // 4. HomeDisplaySanitizer strips Demo/Mô phỏng/Dữ liệu mẫu/Giả lập and hides raw org IDs
+        #expect(HomeDisplaySanitizer.clean("Minh Anh Demo") == "Minh Anh")
+        #expect(HomeDisplaySanitizer.clean("Ngân hàng Demo Hải Đăng") == "Ngân hàng Hải Đăng")
+        #expect(HomeDisplaySanitizer.clean("Đã giải ngân mô phỏng") == "Đã giải ngân")
+        #expect(HomeDisplaySanitizer.clean("Hồ sơ mẫu sẵn sàng (fixture v0.2)") == "Hồ sơ mẫu sẵn sàng")
+        #expect(HomeDisplaySanitizer.cleanOrganization("org-hai-dang") == nil)
+        #expect(HomeDisplaySanitizer.cleanOrganization("338324da-1140-5df7-90bb-cd6813217676") == nil)
+        #expect(HomeDisplaySanitizer.cleanOrganization("Ngân hàng Demo Hải Đăng") == "Ngân hàng Hải Đăng")
+        #expect(HomeDisplaySanitizer.cleanPackage("Gói vay org-moc-anh", organizationName: "Mộc Ánh") == "Gói vay Mộc Ánh")
+        #expect(HomeDisplaySanitizer.cleanPackage("org-moc-anh") == "Gói vay công khai")
+    }
 }

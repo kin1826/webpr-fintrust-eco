@@ -1,11 +1,116 @@
 import SwiftUI
 
+/// Presentation-only sanitizer for the Home tab: strips internal/demo wording
+/// without mutating underlying records, IDs, or non-Home screens.
+enum HomeDisplaySanitizer {
+    private static let patterns: [String] = [
+        #"\(\s*(?i:fixture|preview|demo|giả lập|mô phỏng|dữ liệu mẫu)[^)]*\)"#,
+        #"(?i)\bdữ\s+liệu\s+mẫu\b"#,
+        #"(?i)\bmô\s+phỏng\b"#,
+        #"(?i)\bgiả\s+lập\b"#,
+        #"(?i)\bdemo\b"#,
+        #"(?i)\bpreview\b"#,
+        #"(?i)\bfixture\b"#
+    ]
+
+    static func clean(_ raw: String) -> String {
+        var result = raw
+        for pattern in patterns {
+            result = result.replacingOccurrences(
+                of: pattern,
+                with: "",
+                options: .regularExpression
+            )
+        }
+        result = result.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"\s+([,.;:!?])"#, with: "$1", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"\s*[—–-]\s*$"#, with: "", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"^\s*[—–-]\s*"#, with: "", options: .regularExpression)
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Returns cleaned organization display name, or `nil` if empty or an internal ID.
+    static func cleanOrganization(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        // Hide raw IDs / UUIDs / technical slugs from the Home surface
+        if trimmed.lowercased().hasPrefix("org-") || UUID(uuidString: trimmed) != nil {
+            return nil
+        }
+        let cleaned = clean(trimmed)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    static func cleanPackage(_ raw: String, organizationName: String? = nil) -> String {
+        let cleaned = clean(raw).replacingOccurrences(
+            of: #"(?i)\borg-[a-z0-9-]+\b"#,
+            with: NSRegularExpression.escapedTemplate(for: organizationName ?? ""),
+            options: .regularExpression
+        )
+        let name = clean(cleaned)
+        return name.isEmpty ? "Gói vay công khai" : name
+    }
+}
+
+/// One-time subtle upward reveal (10 pt, 220 ms) when entering viewport.
+/// Respects Reduce Motion and never re-triggers after first appearance.
+private struct OneTimeScrollRevealModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let offsetY: CGFloat
+    let immediate: Bool
+    @State private var hasRevealed = false
+
+    func body(content: Content) -> some View {
+        let visible = reduceMotion || hasRevealed
+        let styled = content
+            .opacity(visible ? 1 : 0)
+            .offset(y: visible ? 0 : offsetY)
+
+        if #available(iOS 18.0, *) {
+            styled
+                .onScrollVisibilityChange(threshold: 0.08) { isVisible in
+                    if isVisible {
+                        triggerReveal()
+                    }
+                }
+                .onAppear {
+                    if immediate {
+                        triggerReveal()
+                    }
+                }
+        } else {
+            styled
+                .onAppear {
+                    triggerReveal()
+                }
+        }
+    }
+
+    private func triggerReveal() {
+        guard !hasRevealed else { return }
+        if reduceMotion {
+            hasRevealed = true
+        } else {
+            withAnimation(.easeOut(duration: 0.22)) {
+                hasRevealed = true
+            }
+        }
+    }
+}
+
+private extension View {
+    func homeRevealOnce(offsetY: CGFloat = 10, immediate: Bool = false) -> some View {
+        modifier(OneTimeScrollRevealModifier(offsetY: offsetY, immediate: immediate))
+    }
+}
+
 struct BorrowerHomeView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    @State private var hasAppeared = false
+    @State private var searchQuery: String = ""
+    @FocusState private var isSearchFocused: Bool
 
     private var latestApp: BorrowerApplication? {
         appState.latestBorrowerApplication
@@ -13,21 +118,40 @@ struct BorrowerHomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                headerSection
-                nextActionCard
-                fhsOverviewCard
-                latestApplicationCard
+            VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                // 1. Mở đầu: Tiêu đề, ô tìm & nút Tìm gói vay (dùng chung cho khách và người đã đăng nhập)
+                heroSearchSection
+                    .homeRevealOnce(offsetY: 8, immediate: true)
+
+                // 2. Gói vay nổi bật (tối đa 3 gói công khai)
+                featuredPackagesSection
+                    .homeRevealOnce(offsetY: 10, immediate: true)
+
+                // 3. Quy trình vay (3 bước ngắn)
+                loanProcessSection
+                    .homeRevealOnce(offsetY: 10, immediate: false)
+
+                // 4. Nội dung cá nhân: Việc cần làm tiếp, FHS tổng & Hồ sơ gần nhất
+                personalAreaSection
             }
             .padding(.horizontal, BrandSpacing.md)
             .padding(.vertical, BrandSpacing.md)
-            .opacity(reduceMotion || hasAppeared ? 1 : 0)
-            .offset(y: reduceMotion || hasAppeared ? 0 : 8)
         }
         .background(BrandColors.canvas)
         .navigationTitle("Trang chủ")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if appState.currentSession == nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Đăng nhập") {
+                        isSearchFocused = false
+                        appState.openAuthModal(defaultToRegister: false, returnToTab: .home)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.green)
+                    .accessibilityIdentifier("home-guest-signin-cta")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Task {
@@ -39,16 +163,6 @@ struct BorrowerHomeView: View {
                 .accessibilityIdentifier("home-refresh-button")
             }
         }
-        .onAppear {
-            guard !hasAppeared else { return }
-            if reduceMotion {
-                hasAppeared = true
-            } else {
-                withAnimation(.easeOut(duration: 0.28)) {
-                    hasAppeared = true
-                }
-            }
-        }
         .task(id: appState.currentSession?.userId) {
             await appState.refreshHomeData()
         }
@@ -57,61 +171,343 @@ struct BorrowerHomeView: View {
         }
     }
 
-    // MARK: - 1. Compact Header
+    // MARK: - 1. Hero & Search
 
-    @ViewBuilder
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+    private var heroSearchSection: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             if let session = appState.currentSession {
-                Text("Xin chào, \(session.displayName)")
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(BrandColors.textPrimary)
+                let cleanName = HomeDisplaySanitizer.clean(session.displayName)
+                Text("Xin chào, \(cleanName.isEmpty ? "bạn" : cleanName)")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(BrandColors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("home-greeting-title")
+            }
 
-                Text("Theo dõi bước tiếp theo, điểm sức khỏe tài chính và hồ sơ vay của bạn.")
-                    .font(.subheadline)
+            Text("Tìm gói vay phù hợp")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(BrandColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("home-hero-title")
+                .accessibilityAddTraits(.isHeader)
+
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text("Tên gói vay hoặc tổ chức cho vay")
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(BrandColors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("Khám phá gói vay")
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(BrandColors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("home-guest-title")
 
-                Text("So sánh điều kiện công khai từ các tổ chức tài chính hoặc đăng nhập để quản lý hồ sơ.")
-                    .font(.subheadline)
-                    .foregroundStyle(BrandColors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: BrandSpacing.xs) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(isSearchFocused ? BrandColors.green : BrandColors.textMuted)
+                        .accessibilityHidden(true)
 
-                guestHeaderActions
-                    .padding(.top, BrandSpacing.xs)
+                    TextField("Ví dụ: Tiêu dùng, Hải Đăng...", text: $searchQuery)
+                        .font(.body)
+                        .foregroundStyle(BrandColors.textPrimary)
+                        .submitLabel(.search)
+                        .focused($isSearchFocused)
+                        .onSubmit {
+                            submitHomeSearch()
+                        }
+                        .accessibilityLabel("Tên gói vay hoặc tổ chức cho vay")
+                        .accessibilityIdentifier("home-search-field")
+
+                    if !searchQuery.isEmpty {
+                        Button {
+                            searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textMuted)
+                        }
+                        .frame(minWidth: 32, minHeight: 32)
+                        .accessibilityLabel("Xóa từ khóa tìm kiếm")
+                        .accessibilityIdentifier("home-search-clear")
+                    }
+                }
+                .padding(.horizontal, BrandSpacing.sm)
+                .frame(minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                        .fill(isSearchFocused ? BrandColors.surface : BrandColors.surfaceMuted)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                        .stroke(isSearchFocused ? BrandColors.green : Color.clear, lineWidth: 1.5)
+                )
+
+                homeCtaButton("Tìm gói vay", systemImage: "magnifyingglass") {
+                    submitHomeSearch()
+                }
+                .accessibilityIdentifier("home-search-submit")
+                .accessibilityHint("Mở danh mục gói vay theo từ khóa đã nhập")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
-    private var guestHeaderActions: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
-            : AnyLayout(HStackLayout(spacing: BrandSpacing.sm))
+    private func submitHomeSearch() {
+        isSearchFocused = false
+        appState.openPackagesFromHome(query: searchQuery)
+    }
 
-        layout {
-            homeCtaButton("Khám phá gói vay", systemImage: "banknote") {
-                appState.selectedTab = .packages
-            }
-            .accessibilityIdentifier("home-guest-explore-cta")
+    // MARK: - 2. Featured Packages ("Gói vay nổi bật")
 
-            homeSecondaryButton("Đăng nhập", systemImage: "person.crop.circle") {
-                appState.openAuthModal(defaultToRegister: false, returnToTab: .home)
+    private var featuredPackagesSection: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            let headerLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xxs))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+
+            headerLayout {
+                Text("Gói vay nổi bật")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(BrandColors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Spacer(minLength: BrandSpacing.xs)
+                }
+
+                Button("Xem tất cả gói vay") {
+                    isSearchFocused = false
+                    appState.openPackagesFromHome(query: "")
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColors.green)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("home-view-all-packages")
             }
-            .accessibilityIdentifier("home-guest-signin-cta")
+
+            switch appState.packagesPhase {
+            case .loading where appState.featuredHomePackages.isEmpty:
+                flatCard {
+                    HStack(spacing: BrandSpacing.sm) {
+                        ProgressView()
+                            .accessibilityHidden(true)
+                        Text("Đang tải danh sách gói vay...")
+                            .font(.subheadline)
+                            .foregroundStyle(BrandColors.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, BrandSpacing.xs)
+                }
+                .accessibilityIdentifier("home-packages-loading")
+
+            case .failed where appState.featuredHomePackages.isEmpty:
+                flatCard {
+                    VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                        Text("Không thể tải gói vay nổi bật")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BrandColors.textPrimary)
+                        Text("Kết nối tạm gián đoạn. Vui lòng thử lại để xem các gói vay đang mở.")
+                            .font(.subheadline)
+                            .foregroundStyle(BrandColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        homeSecondaryButton("Thử lại", systemImage: "arrow.clockwise") {
+                            Task {
+                                await appState.refreshPackages()
+                            }
+                        }
+                        .accessibilityIdentifier("home-packages-retry-button")
+                    }
+                }
+                .accessibilityIdentifier("home-packages-error")
+
+            default:
+                let featured = appState.featuredHomePackages
+                if featured.isEmpty {
+                    flatCard {
+                        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                            Text("Hiện chưa có gói vay nổi bật")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BrandColors.textPrimary)
+                            Text("Bạn vẫn có thể mở danh mục gói vay hoặc thử tải lại sau ít phút.")
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            homeSecondaryButton("Thử lại", systemImage: "arrow.clockwise") {
+                                Task {
+                                    await appState.refreshPackages()
+                                }
+                            }
+                            .accessibilityIdentifier("home-packages-retry-button")
+                        }
+                    }
+                    .accessibilityIdentifier("home-packages-empty")
+                } else {
+                    VStack(spacing: BrandSpacing.sm) {
+                        ForEach(featured) { pkg in
+                            featuredPackageCard(pkg)
+                        }
+                    }
+                }
+            }
         }
     }
 
-    // MARK: - 2. Next Action Card ("Việc cần làm tiếp")
+    private func featuredPackageCard(_ pkg: PublicPackage) -> some View {
+        let cleanOrg = HomeDisplaySanitizer.cleanOrganization(pkg.organization.name)
+        let displayTitle = HomeDisplaySanitizer.cleanPackage(pkg.name, organizationName: cleanOrg)
+        let rateText = FinTrustFormatters.annualRatePercent(pkg.terms.annualInterestPct)
+        let amountRangeText = "\(FinTrustFormatters.compactMillionVnd(pkg.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(pkg.terms.maxAmountVnd))"
+        let termRangeText = "\(pkg.terms.minTermMonths) – \(pkg.terms.maxTermMonths) tháng"
+
+        return Button {
+            isSearchFocused = false
+            appState.homePath.append(HomeRoute.package(pkg))
+        } label: {
+            flatCard {
+                VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                        Text(displayTitle)
+                            .font(.headline)
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
+
+                        if let cleanOrg {
+                            Text(cleanOrg)
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+
+                    packageMetricsGrid(
+                        rateText: rateText,
+                        amountRangeText: amountRangeText,
+                        termRangeText: termRangeText
+                    )
+
+                    Divider()
+
+                    HStack(spacing: BrandSpacing.xs) {
+                        Text("Xem điều kiện vay")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BrandColors.green)
+                        Spacer(minLength: BrandSpacing.xs)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BrandColors.green)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 28)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home-featured-package-\(pkg.id)")
+        .accessibilityLabel(
+            "\(displayTitle)\(cleanOrg.map { ", \($0)" } ?? ""), lãi suất \(rateText), hạn mức \(amountRangeText), kỳ hạn \(termRangeText)"
+        )
+        .accessibilityHint("Chạm để xem điều kiện vay của gói này")
+    }
+
+    @ViewBuilder
+    private func packageMetricsGrid(
+        rateText: String,
+        amountRangeText: String,
+        termRangeText: String
+    ) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: BrandSpacing.sm))
+
+        layout {
+            metricCell(label: "Lãi suất", value: rateText, emphasize: true)
+            metricCell(label: "Hạn mức", value: amountRangeText, emphasize: false)
+            metricCell(label: "Kỳ hạn", value: termRangeText, emphasize: false)
+        }
+    }
+
+    private func metricCell(label: String, value: String, emphasize: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(BrandColors.textMuted)
+            Text(value)
+                .font(emphasize ? .subheadline.weight(.bold) : .subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(emphasize ? BrandColors.green : BrandColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - 3. Loan Process ("Quy trình vay")
+
+    private var loanProcessSection: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            Text("Quy trình vay")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(BrandColors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("home-process-heading")
+
+            flatCard {
+                VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                    processStepRow(
+                        stepNumber: "1",
+                        title: "Tìm gói vay",
+                        detail: "Tìm theo tên gói hoặc tổ chức cho vay để đối chiếu lãi suất và hạn mức."
+                    )
+                    Divider()
+                    processStepRow(
+                        stepNumber: "2",
+                        title: "Xem điều kiện vay",
+                        detail: "Kiểm tra điều kiện áp dụng, kỳ hạn và ước tính khoản trả hằng tháng."
+                    )
+                    Divider()
+                    processStepRow(
+                        stepNumber: "3",
+                        title: "Nộp và theo dõi hồ sơ",
+                        detail: "Hoàn tất xác minh, gửi hồ sơ và theo dõi kết quả ngay trên ứng dụng."
+                    )
+                }
+            }
+        }
+    }
+
+    private func processStepRow(stepNumber: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: BrandSpacing.sm) {
+            Text(stepNumber)
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(BrandColors.green)
+                .frame(width: 24, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: BrandRadius.xs, style: .continuous)
+                        .fill(BrandColors.mintSoft)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Bước \(stepNumber): \(title). \(detail)")
+    }
+
+    // MARK: - 4. Personal Area (Next Action, FHS Total, Latest Application)
+
+    private var personalAreaSection: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            nextActionCard
+            fhsOverviewCard
+            latestApplicationCard
+        }
+    }
 
     private var nextActionCard: some View {
         let model = nextActionPresentation(for: appState.homeNextAction)
@@ -174,7 +570,6 @@ struct BorrowerHomeView: View {
         let ctaSymbol: String
         let accessibilityHint: String
         let accentColor: Color
-        let surfaceTint: Color
         let borderColor: Color
     }
 
@@ -184,36 +579,34 @@ struct BorrowerHomeView: View {
             return NextActionPresentation(
                 symbolName: "person.badge.key.fill",
                 title: "Đăng nhập để kiểm tra hồ sơ vay",
-                message: "Đăng nhập tài khoản Người vay để xác minh căn cước, liên kết ngân hàng và nhận điểm sức khỏe tài chính.",
+                message: "Đăng nhập tài khoản để xác minh căn cước, liên kết ngân hàng và xem điểm sức khỏe tài chính.",
                 ctaTitle: "Đăng nhập ngay",
                 ctaSymbol: "arrow.right.circle.fill",
-                accessibilityHint: "Mở màn hình đăng nhập hoặc đăng ký người vay",
+                accessibilityHint: "Mở màn hình đăng nhập hoặc đăng ký",
                 accentColor: BrandColors.green,
-                surfaceTint: BrandColors.mintSoft,
                 borderColor: BrandColors.successBorder
             )
         case .acceptLoanTerms(let app):
+            let cleanPkg = HomeDisplaySanitizer.cleanPackage(app.packageName)
             return NextActionPresentation(
                 symbolName: "signature",
                 title: "Điều khoản khoản vay đã sẵn sàng",
-                message: "Ngân hàng đã đồng ý hồ sơ \(app.packageName) (\(FinTrustFormatters.vnd(app.requestedAmountVnd))). Mở chi tiết để xem và chấp nhận điều khoản.",
+                message: "Ngân hàng đã đồng ý hồ sơ \(cleanPkg) (\(FinTrustFormatters.vnd(app.requestedAmountVnd))). Mở chi tiết để xem và chấp nhận điều khoản.",
                 ctaTitle: "Xem và chấp nhận điều khoản",
                 ctaSymbol: "checkmark.seal.fill",
                 accessibilityHint: "Mở chi tiết hồ sơ đang chờ chấp nhận điều khoản",
                 accentColor: BrandColors.warning,
-                surfaceTint: BrandColors.warningSoft.opacity(0.45),
                 borderColor: BrandColors.warningBorder
             )
         case .verifyIdentity:
             return NextActionPresentation(
                 symbolName: "person.text.rectangle.fill",
-                title: "Xác minh căn cước giả lập",
-                message: "Hoàn tất xác minh CCCD mẫu để mở bước liên kết ngân hàng và nộp hồ sơ vay.",
+                title: "Xác minh căn cước",
+                message: "Hoàn tất xác minh CCCD để mở bước liên kết ngân hàng và nộp hồ sơ vay.",
                 ctaTitle: "Xác minh CCCD",
                 ctaSymbol: "checkmark.shield.fill",
-                accessibilityHint: "Mở màn hình xác minh căn cước giả lập",
+                accessibilityHint: "Mở màn hình xác minh căn cước",
                 accentColor: BrandColors.green,
-                surfaceTint: BrandColors.mintSoft,
                 borderColor: BrandColors.successBorder
             )
         case .linkBankAccount:
@@ -225,37 +618,37 @@ struct BorrowerHomeView: View {
                 ctaSymbol: "link.circle.fill",
                 accessibilityHint: "Mở màn hình đồng ý dữ liệu và liên kết ngân hàng",
                 accentColor: BrandColors.green,
-                surfaceTint: BrandColors.mintSoft,
                 borderColor: BrandColors.successBorder
             )
         case .trackApplication(let app):
+            let cleanPkg = HomeDisplaySanitizer.cleanPackage(app.packageName)
+            let cleanStatus = HomeDisplaySanitizer.clean(app.status.labelVi)
             return NextActionPresentation(
                 symbolName: "doc.text.magnifyingglass",
                 title: "Hồ sơ đang được xử lý",
-                message: "\(app.packageName) hiện ở trạng thái \(app.status.labelVi). Kiểm tra chi tiết hoặc làm mới để xem cập nhật.",
+                message: "\(cleanPkg) hiện ở trạng thái \(cleanStatus). Mở chi tiết để theo dõi tiến độ mới nhất.",
                 ctaTitle: "Theo dõi hồ sơ",
                 ctaSymbol: "arrow.right.circle.fill",
                 accessibilityHint: "Mở chi tiết hồ sơ đang xử lý",
                 accentColor: BrandColors.info,
-                surfaceTint: BrandColors.infoSoft.opacity(0.55),
                 borderColor: BrandColors.infoBorder
             )
         case .explorePackages:
             return NextActionPresentation(
-                symbolName: "sparkles",
+                symbolName: "banknote.fill",
                 title: "Bạn đã sẵn sàng chọn gói vay",
-                message: "Các bước chuẩn bị đã hoàn tất. Xem danh sách gói vay công bố để chọn hạn mức và kỳ hạn phù hợp.",
+                message: "Các bước chuẩn bị đã hoàn tất. Mở danh mục gói vay để chọn hạn mức và kỳ hạn phù hợp.",
                 ctaTitle: "Khám phá gói vay",
                 ctaSymbol: "banknote.fill",
                 accessibilityHint: "Chuyển sang tab Gói vay",
                 accentColor: BrandColors.green,
-                surfaceTint: BrandColors.mintSoft,
                 borderColor: BrandColors.successBorder
             )
         }
     }
 
     private func performNextAction(_ action: HomeNextAction) {
+        isSearchFocused = false
         switch action {
         case .guestExploreAndSignIn:
             appState.openAuthModal(defaultToRegister: false, returnToTab: .home)
@@ -266,11 +659,11 @@ struct BorrowerHomeView: View {
         case .linkBankAccount:
             appState.homePath.append(HomeRoute.bankLink)
         case .explorePackages:
-            appState.selectedTab = .packages
+            appState.openPackagesFromHome(query: "")
         }
     }
 
-    // MARK: - 3. Overall FHS Score Card (No sub-scores on Home)
+    // MARK: - Overall FHS Card (No sub-scores on Home)
 
     private var fhsOverviewCard: some View {
         flatCard {
@@ -281,6 +674,7 @@ struct BorrowerHomeView: View {
                         .foregroundStyle(BrandColors.textPrimary)
                     Spacer(minLength: BrandSpacing.xs)
                     Button("Chi tiết") {
+                        isSearchFocused = false
                         appState.selectedTab = .fhs
                     }
                     .font(.subheadline.weight(.semibold))
@@ -291,7 +685,7 @@ struct BorrowerHomeView: View {
                 }
 
                 if appState.currentSession == nil {
-                    Text("Đăng nhập và liên kết ngân hàng để hệ thống tính điểm tổng FHS từ dữ liệu mô phỏng.")
+                    Text("Đăng nhập và liên kết ngân hàng để hệ thống tính điểm tổng FHS của bạn.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -325,17 +719,18 @@ struct BorrowerHomeView: View {
                     .frame(height: 8)
                     .accessibilityHidden(true)
 
-                    Text(assessment.mockInsight)
+                    Text("Điểm tổng hợp từ dữ liệu tài chính đã liên kết của bạn.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if case .failed(let message) = appState.assessmentPhase {
-                    Text(message)
+                } else if case .failed = appState.assessmentPhase {
+                    Text("Không thể tải điểm tổng FHS lúc này. Mở mục Sức khỏe để thử lại.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Button("Mở màn hình Sức khỏe") {
+                        isSearchFocused = false
                         appState.selectedTab = .fhs
                     }
                     .font(.subheadline.weight(.semibold))
@@ -347,7 +742,7 @@ struct BorrowerHomeView: View {
                         .foregroundStyle(BrandColors.textPrimary)
                         .accessibilityIdentifier("home-fhs-unavailable")
 
-                    Text(appState.assessment?.mockInsight ?? "Hoàn tất xác minh căn cước và liên kết tài khoản ngân hàng để nhận điểm tổng FHS.")
+                    Text("Hoàn tất xác minh căn cước và liên kết tài khoản ngân hàng để nhận điểm tổng FHS.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -382,7 +777,7 @@ struct BorrowerHomeView: View {
 
             if let readiness {
                 StatusBadge(
-                    label: readiness == .ready ? "Đã có điểm" : readiness.labelVi,
+                    label: readiness == .ready ? "Đã có điểm" : HomeDisplaySanitizer.clean(readiness.labelVi),
                     systemImage: readiness == .ready ? "checkmark.circle.fill" : "clock.fill",
                     foreground: readiness == .ready ? BrandColors.success : BrandColors.warning,
                     background: readiness == .ready ? BrandColors.successSoft : BrandColors.warningSoft
@@ -391,7 +786,7 @@ struct BorrowerHomeView: View {
         }
     }
 
-    // MARK: - 4. Latest Application Card
+    // MARK: - Latest Application Card
 
     private var latestApplicationCard: some View {
         flatCard {
@@ -403,6 +798,7 @@ struct BorrowerHomeView: View {
                     Spacer(minLength: BrandSpacing.xs)
                     if appState.currentSession != nil {
                         Button("Xem tất cả") {
+                            isSearchFocused = false
                             appState.selectedTab = .applications
                         }
                         .font(.subheadline.weight(.semibold))
@@ -413,21 +809,24 @@ struct BorrowerHomeView: View {
                 }
 
                 if let app = latestApp {
+                    let cleanPkg = HomeDisplaySanitizer.cleanPackage(app.packageName)
+                    let cleanStatusLabel = HomeDisplaySanitizer.clean(app.status.labelVi)
                     Button {
+                        isSearchFocused = false
                         appState.homePath.append(HomeRoute.application(app))
                     } label: {
-                        latestApplicationRow(app)
+                        latestApplicationRow(app, cleanPackageName: cleanPkg, cleanStatusLabel: cleanStatusLabel)
                     }
                     .buttonStyle(.plain)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("home-latest-application-card")
-                    .accessibilityLabel("Hồ sơ \(app.packageName), số tiền \(FinTrustFormatters.vnd(app.requestedAmountVnd)), trạng thái \(app.status.labelVi)")
+                    .accessibilityLabel("Hồ sơ \(cleanPkg), số tiền \(FinTrustFormatters.vnd(app.requestedAmountVnd)), trạng thái \(cleanStatusLabel)")
                     .accessibilityHint("Chạm để mở chi tiết hồ sơ")
 
                     if let total = appState.homeTotalDisbursedVnd, total > 0 {
                         Divider()
                         KeyValueRow(
-                            "Đã giải ngân mô phỏng",
+                            "Tổng đã giải ngân",
                             value: FinTrustFormatters.vnd(total),
                             emphasize: true
                         )
@@ -454,7 +853,8 @@ struct BorrowerHomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     homeSecondaryButton("Khám phá gói vay", systemImage: "banknote") {
-                        appState.selectedTab = .packages
+                        isSearchFocused = false
+                        appState.openPackagesFromHome(query: "")
                     }
                     .padding(.top, BrandSpacing.xxs)
                     .accessibilityIdentifier("home-empty-explore-packages")
@@ -464,10 +864,14 @@ struct BorrowerHomeView: View {
     }
 
     @ViewBuilder
-    private func latestApplicationRow(_ app: BorrowerApplication) -> some View {
+    private func latestApplicationRow(
+        _ app: BorrowerApplication,
+        cleanPackageName: String,
+        cleanStatusLabel: String
+    ) -> some View {
         HStack(alignment: .center, spacing: BrandSpacing.sm) {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Text(app.packageName)
+                Text(cleanPackageName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(BrandColors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -482,7 +886,12 @@ struct BorrowerHomeView: View {
                         .monospacedDigit()
                         .foregroundStyle(BrandColors.green)
 
-                    StatusBadge.application(app.status)
+                    StatusBadge(
+                        label: cleanStatusLabel,
+                        systemImage: app.status == .disbursed ? "checkmark.seal.fill" : "clock.fill",
+                        foreground: app.status == .disbursed ? BrandColors.success : BrandColors.info,
+                        background: app.status == .disbursed ? BrandColors.successSoft : BrandColors.infoSoft
+                    )
                 }
 
                 Text("Gửi lúc \(FinTrustFormatters.dateTime(app.submittedAt))")

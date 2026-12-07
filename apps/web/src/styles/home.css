@@ -1,4 +1,4 @@
-/* FinTrust Public HomePage Styles — Aligned to docs/FINTRUST-UI-UX.md §2–§5 */
+/* FinTrust Public HomePage Styles — Home Loan-Discovery Catalog Sync */
 
 .ft-home-root {
   display: flex;
@@ -8,59 +8,58 @@
   overflow-x: clip;
 }
 
-/* 1. Light Hero with Navy Primary Emphasis */
+/* Scope hover polish (no underline) to Home layout header & footer */
+.ft-public-layout--home .ft-brand:hover,
+.ft-public-layout--home .ft-nav-link:hover,
+.ft-public-layout--home .ft-public-footer a:hover,
+.ft-public-layout--home .ft-btn:hover {
+  text-decoration: none;
+}
+
+.ft-public-layout--home .ft-public-footer a:hover {
+  color: var(--text-inverse);
+}
+
+.ft-public-layout--home .ft-brand:focus-visible,
+.ft-public-layout--home .ft-nav-link:focus-visible,
+.ft-public-layout--home .ft-public-footer a:focus-visible,
+.ft-public-layout--home .ft-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 1. Compact Light Opening — Navy Heading, Borderless Slate Input, Emerald Primary CTA */
 .ft-home-hero {
   background-color: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding-block: clamp(var(--ft-space-8), 5vw, var(--ft-space-12));
-}
-
-.ft-home-hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ft-space-8);
-  align-items: end;
-}
-
-@media (min-width: 960px) {
-  .ft-home-hero-grid {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
-    gap: var(--ft-space-12);
-  }
+  padding-top: clamp(var(--ft-space-6), 4vw, var(--ft-space-10));
+  padding-bottom: clamp(var(--ft-space-6), 3.5vw, var(--ft-space-8));
 }
 
 .ft-home-hero-content {
   display: flex;
   flex-direction: column;
-  gap: var(--ft-space-4);
-  max-width: 680px;
+  gap: var(--ft-space-3);
+  max-width: 720px;
 }
 
-/* Simulation Badge — bo 4px (--radius-xs) */
-.ft-home-sim-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ft-space-2);
-  align-self: flex-start;
-  padding: var(--ft-space-1) var(--ft-space-3);
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
-  background-color: var(--secondary-light);
-  color: var(--success);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.4;
+@keyframes ft-home-soft-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.ft-home-sim-dot {
-  width: var(--ft-space-2);
-  height: var(--ft-space-2);
-  border-radius: 50%;
-  background-color: var(--secondary);
-  flex-shrink: 0;
+.ft-home-hero-enter {
+  animation: ft-home-soft-enter var(--ft-motion-duration) var(--ft-motion-ease)
+    both;
 }
 
-/* Page Title: 28–32px, weight 700 */
+/* Page Title: 28–32px, weight 700, Navy */
 .ft-home-title {
   margin: 0;
   font-size: clamp(1.75rem, 3.2vw, 2rem);
@@ -71,17 +70,17 @@
   text-wrap: balance;
 }
 
-/* Body copy: 14–16px, weight 400 */
+/* Concise subtitle: 15–16px */
 .ft-home-subtitle {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 400;
-  line-height: 1.6;
-  color: var(--text-body);
+  line-height: 1.55;
+  color: var(--text-secondary);
   max-width: 58ch;
 }
 
-/* Search Form — Input bo 6px, Border Strong, Emerald focus; Single Primary Navy CTA */
+/* Borderless Slate (#F1F5F9) Search Bar + Emerald (#047857) CTA */
 .ft-home-search-form {
   display: flex;
   flex-direction: column;
@@ -100,15 +99,15 @@
   flex-direction: column;
   gap: var(--ft-space-2);
   padding: var(--ft-space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background-color: var(--surface);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .ft-home-search-bar:focus-within {
-  border-color: var(--focus-ring);
-  box-shadow: var(--ft-focus-ring);
+  background-color: var(--surface);
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 @media (min-width: 520px) {
@@ -124,7 +123,7 @@
   gap: var(--ft-space-2);
   flex: 1 1 auto;
   min-width: 0;
-  padding-inline: var(--ft-space-2);
+  padding-inline: var(--ft-space-3);
 }
 
 .ft-home-search-icon {
@@ -149,15 +148,7 @@
   color: var(--text-secondary);
 }
 
-/* Caption: 12–13px, weight 400 */
-.ft-home-search-hint {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--text-secondary);
-}
-
-/* Buttons: 14px, weight 500–600, bo 6px (--radius-sm), focus Emerald */
+/* Buttons: 14px, weight 600, bo 6px (--radius-sm), no underline on hover */
 .ft-home-btn {
   display: inline-flex;
   align-items: center;
@@ -178,6 +169,10 @@
     color 150ms ease;
 }
 
+.ft-home-btn:hover {
+  text-decoration: none;
+}
+
 .ft-home-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -192,10 +187,9 @@
 .ft-home-btn-navy:hover {
   background-color: var(--primary-hover);
   color: var(--text-inverse);
-  text-decoration: none;
 }
 
-/* CTA Emerald Dark (#047857) */
+/* Primary CTA Emerald Dark (#047857) */
 .ft-home-btn-emerald {
   background-color: var(--secondary-hover);
   color: var(--text-inverse);
@@ -204,7 +198,6 @@
 .ft-home-btn-emerald:hover {
   background-color: var(--secondary);
   color: var(--text-inverse);
-  text-decoration: none;
 }
 
 /* Secondary: white surface, Slate border */
@@ -218,55 +211,15 @@
   background-color: var(--surface-muted);
   border-color: var(--primary);
   color: var(--text-primary);
-  text-decoration: none;
 }
 
-/* Hero Summary Card — bo 8px (--radius-md), padding 24px */
-.ft-home-hero-aside {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background-color: var(--background);
-  padding: var(--ft-space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ft-space-4);
-}
-
-.ft-home-hero-aside-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.ft-home-hero-principles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ft-space-3);
-}
-
-.ft-home-hero-principles li {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ft-space-3);
-  font-size: 0.875rem;
-  font-weight: 400;
-  line-height: 1.5;
-  color: var(--text-body);
-}
-
-.ft-home-hero-principles svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--secondary-hover);
-}
-
-/* Shared Home Sections — spacing between blocks: 32–48px */
+/* Shared Home Sections */
 .ft-home-section {
-  padding-block: clamp(var(--ft-space-8), 4.5vw, var(--ft-space-12));
+  padding-block: clamp(var(--ft-space-8), 4vw, var(--ft-space-12));
+}
+
+.ft-home-section-featured {
+  padding-top: clamp(var(--ft-space-6), 3vw, var(--ft-space-8));
 }
 
 .ft-home-section + .ft-home-section {
@@ -284,6 +237,13 @@
   justify-content: space-between;
   gap: var(--ft-space-4);
   margin-bottom: var(--ft-space-6);
+}
+
+.ft-home-section-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ft-space-2);
 }
 
 /* Section Heading: 20–24px, weight 600 */
@@ -305,28 +265,38 @@
   max-width: 60ch;
 }
 
+/* Text Links — NO underline on hover; use color + subtle background + arrow nudge */
 .ft-home-text-link {
   display: inline-flex;
   align-items: center;
   gap: var(--ft-space-2);
-  min-height: 44px;
+  min-height: 40px;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary);
   text-decoration: none;
-  padding-inline: var(--ft-space-1);
+  padding: var(--ft-space-1) var(--ft-space-2);
+  border-radius: var(--radius-sm);
+  transition: color 150ms ease, background-color 150ms ease;
 }
 
 .ft-home-text-link:hover {
   color: var(--secondary-hover);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  background-color: var(--secondary-light);
+  text-decoration: none;
+}
+
+.ft-home-link-arrow {
+  transition: transform 150ms ease;
+}
+
+.ft-home-text-link:hover .ft-home-link-arrow {
+  transform: translateX(3px);
 }
 
 .ft-home-text-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-xs);
 }
 
 /* 2. Featured Loan Packages — Card bo 8px, viền 1px, bóng nhẹ --shadow-sm */
@@ -360,6 +330,12 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   min-width: 0;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ft-home-pkg-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
 }
 
 .ft-home-pkg-top {
@@ -387,6 +363,12 @@
   overflow-wrap: anywhere;
 }
 
+.ft-home-pkg-org-spacer {
+  display: inline-block;
+  width: 1px;
+  height: 1px;
+}
+
 /* Badge: bo 4px (--radius-xs) */
 .ft-home-pkg-method {
   font-size: 0.75rem;
@@ -399,7 +381,7 @@
   white-space: nowrap;
 }
 
-/* Card Heading: 16–18px, weight 600 */
+/* Card Heading: 16–18px, weight 600, no underline on hover */
 .ft-home-pkg-name {
   margin: 0;
   font-size: 1.0625rem;
@@ -411,12 +393,12 @@
 .ft-home-pkg-name a {
   color: inherit;
   text-decoration: none;
+  transition: color 150ms ease;
 }
 
 .ft-home-pkg-name a:hover {
   color: var(--secondary-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 
 .ft-home-pkg-name a:focus-visible {
@@ -486,7 +468,7 @@
   background-color: var(--surface-muted);
 }
 
-/* 3. Borrowing Process — Single Restrained One-Time Reveal Group */
+/* 3. Borrowing Process */
 .ft-home-process-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -535,7 +517,6 @@
   color: var(--secondary-hover);
 }
 
-/* Card Heading: 16–18px, weight 600 */
 .ft-home-step-title {
   margin: 0;
   font-size: 1rem;
@@ -566,12 +547,28 @@
   color: var(--text-secondary);
 }
 
-/* Progressive-enhancement single reveal (10px, 220ms, never blocks clicks) */
+/* One-time subtle scroll reveal for both Featured Packages & Borrowing Process */
+@keyframes ft-home-reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .ft-home-reveal {
   opacity: 1;
   transform: translateY(0);
   transition: opacity var(--ft-motion-duration) var(--ft-motion-ease),
     transform var(--ft-motion-duration) var(--ft-motion-ease);
+}
+
+.ft-home-reveal[data-reveal-state='entered'] {
+  animation: ft-home-reveal-up var(--ft-motion-duration) var(--ft-motion-ease)
+    both;
 }
 
 .ft-home-reveal[data-reveal-state='pending'] {
@@ -580,15 +577,25 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ft-home-hero-enter,
+  .ft-home-reveal[data-reveal-state='entered'] {
+    animation: none !important;
+  }
+
   .ft-home-reveal,
   .ft-home-reveal[data-reveal-state='pending'] {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
   }
+
+  .ft-home-link-arrow {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
-/* 4. Lender Organization Entry Band — bo 8px (--radius-md), padding 24–32px */
+/* 4. Lender Organization Entry Band */
 .ft-home-org-card {
   display: flex;
   flex-direction: column;
@@ -623,7 +630,7 @@
   flex-shrink: 0;
 }
 
-/* 5. FAQ Accordion — bo 8px (--radius-md), padding 16–24px */
+/* 5. FAQ Accordion */
 .ft-home-faq-list {
   display: flex;
   flex-direction: column;
