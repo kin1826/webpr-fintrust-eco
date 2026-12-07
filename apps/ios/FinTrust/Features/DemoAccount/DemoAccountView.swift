@@ -67,11 +67,6 @@ struct DemoAccountView: View {
         .refreshable {
             await appState.refreshAccounts()
         }
-        .sheet(isPresented: $state.showAuthSheet) {
-            NavigationStack {
-                DemoAuthSheet()
-            }
-        }
     }
 
     private func noticeBannerCard(_ message: String) -> some View {

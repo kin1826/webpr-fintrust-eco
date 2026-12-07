@@ -1509,4 +1509,101 @@ struct FinTrustTests {
         await state.refreshApplications()
         #expect(state.currentBorrowerApplications.isEmpty)
     }
+
+    @MainActor
+    @Test
+    func borrowerHomeNextActionStatesAndPostLoginNavigation() async throws {
+        let tokenStore = InMemorySessionStore()
+        let state = AppState(isPreview: true, tokenStore: tokenStore)
+
+        // 1. Guest starts on Home tab with guest next action
+        #expect(state.selectedTab == .home)
+        #expect(state.homeNextAction == .guestExploreAndSignIn)
+        #expect(state.latestBorrowerApplication == nil)
+
+        // 2. Normal registration from Account/Home routes user back to Home with verifyIdentity next action
+        state.openAuthModal(defaultToRegister: true, returnToTab: .home)
+        let regResult = await state.registerDemoBorrower(
+            displayName: "Nguyễn Home Demo",
+            email: "home.new.user@gmail.com",
+            password: "FinTrustHome!2026"
+        )
+        guard case .success = regResult else {
+            Issue.record("Expected registration to succeed")
+            return
+        }
+        #expect(state.selectedTab == .home)
+        #expect(state.homeNextAction == .verifyIdentity)
+        #expect(state.assessment?.fhs == nil)
+
+        // 3. After CCCD verified, next action becomes linkBankAccount
+        state.kycRecord = BorrowerKycRecord(status: .verified, referenceCode: "ID-DEMO-001", verifiedAt: "2026-12-07T00:00:00Z", note: nil)
+        #expect(state.homeNextAction == .linkBankAccount)
+
+        // 4. After bank linked, next action becomes explorePackages (ready & no applications yet)
+        state.consentStatus = .active
+        state.bankLinkState = BankLinkState(
+            status: .linked,
+            consentAccepted: true,
+            consentedAt: "2026-12-07T00:01:00Z",
+            accounts: [
+                DemoBankAccount(
+                    id: "acc-home-1",
+                    bankName: "Ngân hàng Demo",
+                    maskedAccountNumber: "****0001",
+                    accountPurpose: "Tài khoản nhận thu nhập chính",
+                    isIncomePrimarySuggested: true,
+                    isPrimary: true,
+                    demoBalanceVnd: 15_000_000,
+                    isLinked: true,
+                    status: "ACTIVE"
+                )
+            ],
+            disconnectReason: nil
+        )
+        #expect(state.homeNextAction == .explorePackages)
+
+        // 5. Switch to Borrower 1 (linked + FHS 82 + existing disbursed app)
+        await state.beginSwitchBorrower(prefillEmail: "fintrust.demo.minhanh@gmail.com")
+        let login1 = await state.signInWithDemoEmail(email: "fintrust.demo.minhanh@gmail.com", password: "FinTrustHome!2026")
+        guard case .success = login1 else {
+            Issue.record("Expected Borrower 1 login to succeed")
+            return
+        }
+        #expect(state.selectedTab == .home)
+        #expect(state.assessment?.fhs == 82)
+        #expect(state.latestBorrowerApplication != nil)
+        #expect((state.homeTotalDisbursedVnd ?? 0) > 0)
+
+        // 6. When an application enters awaitingTermsAcceptance, Home prioritizes acceptLoanTerms
+        let appId = try #require(state.latestBorrowerApplication?.id)
+        state.simulateApplicationLifecycle(id: appId, outcome: .awaitingTermsAcceptance)
+        if case .acceptLoanTerms(let pendingTermsApp) = state.homeNextAction {
+            #expect(pendingTermsApp.id == appId)
+        } else {
+            Issue.record("Expected acceptLoanTerms next action, got \(state.homeNextAction)")
+        }
+
+        // 7. When an application is waitingFinTrustAdmin, Home shows trackApplication
+        state.simulateApplicationLifecycle(id: appId, outcome: .waitingFinTrustAdmin)
+        if case .trackApplication(let trackingApp) = state.homeNextAction {
+            #expect(trackingApp.id == appId)
+        } else {
+            Issue.record("Expected trackApplication next action, got \(state.homeNextAction)")
+        }
+
+        // 8. Specific flow (e.g. Packages tab) returns to Packages after login instead of overriding to Home
+        await state.signOut()
+        #expect(state.homeTotalDisbursedVnd == nil)
+        #expect(state.latestBorrowerApplication == nil)
+        state.selectedTab = .packages
+        state.openAuthModal(defaultToRegister: false)
+        let loginFromPackages = await state.signInWithDemoEmail(email: "fintrust.demo.khanhlinh@gmail.com", password: "FinTrustHome!2026")
+        guard case .success = loginFromPackages else {
+            Issue.record("Expected Borrower 2 login from Packages to succeed")
+            return
+        }
+        #expect(state.selectedTab == .packages)
+        #expect(state.homeNextAction == .verifyIdentity)
+    }
 }

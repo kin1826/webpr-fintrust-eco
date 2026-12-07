@@ -961,6 +961,139 @@ final class FinTrustUITests: XCTestCase {
     }
 
     @MainActor
+    func testBorrowerHomeRedesignStatesCTAsAndSwitchBorrower() throws {
+        let app = makeApp(preview: true, extraArgs: ["--preview-persist"])
+        app.launch()
+
+        // Ensure clean guest state if a previous run left a persisted preview Keychain session
+        if app.navigationBars["Trang chủ"].waitForExistence(timeout: 10),
+           !app.staticTexts["home-guest-title"].waitForExistence(timeout: 2) {
+            app.tabBars.buttons["Tài khoản"].tap()
+            if app.buttons["Đăng xuất"].waitForExistence(timeout: 5) {
+                app.swipeDown()
+                scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+                XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+            }
+            app.tabBars.buttons["Trang chủ"].tap()
+        }
+
+        // 1. Guest state on Trang chủ (first tab)
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["home-guest-title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home-guest-explore-cta"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home-guest-signin-cta"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "home-01-guest")
+
+        // Verify Guest "Khám phá gói vay" CTA switches to Gói vay tab, then return to Trang chủ
+        app.buttons["home-guest-explore-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Gói vay"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Trang chủ"].tap()
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 5))
+
+        // 2. Register brand-new unverified borrower -> returns to Trang chủ -> Next action = Xác minh CCCD
+        app.buttons["home-guest-signin-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+        app.buttons["Đăng ký mới"].tap()
+        XCTAssertTrue(app.navigationBars["Đăng ký Borrower"].waitForExistence(timeout: 5))
+
+        let nameField = app.textFields["Họ và tên hiển thị"]
+        nameField.tap()
+        nameField.typeText("Nguyễn Home Mới")
+        let emailField = app.textFields["Địa chỉ Gmail"]
+        emailField.tap()
+        emailField.typeText("home.new.demo@gmail.com")
+        let pwField = app.secureTextFields["auth-password-field"]
+        pwField.tap()
+        pwField.typeText("FinTrustHome!2026")
+        let confirmField = app.secureTextFields["auth-confirm-password-field"]
+        confirmField.tap()
+        confirmField.typeText("FinTrustHome!2026")
+        scrollToAndTap(app.buttons["Đăng ký Borrower"], in: app)
+        dismissSavePasswordIfPresent(app)
+
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Xin chào, Nguyễn Home Mới"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Chưa có điểm FHS"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Bạn chưa có hồ sơ vay nào."].waitForExistence(timeout: 5))
+        attachScreenshot(named: "home-02-new-unverified")
+
+        // Tap Next Action CTA -> opens Xác minh căn cước directly
+        app.buttons["home-next-action-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Xác minh căn cước"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 5))
+
+        // 3. Switch to Borrower 1 (linked + FHS 82 + Disbursed app) -> returns to Trang chủ
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-1"], in: app)
+        enterPasswordAndSubmit(app: app, password: "FinTrustDemo1234")
+
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Xin chào, Minh Anh Demo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home-latest-application-card"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Đã giải ngân mô phỏng"].firstMatch.waitForExistence(timeout: 5))
+        attachScreenshot(named: "home-03-linked-fhs-disbursed")
+
+        // 4. Open latest application -> simulate awaitingTermsAcceptance -> back to Trang chủ -> verify "chờ ký" CTA
+        scrollToAndTap(app.buttons["home-latest-application-card"], in: app)
+        XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["Chờ chấp nhận điều khoản"], in: app)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Điều khoản khoản vay đã sẵn sàng"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "home-04-awaiting-terms")
+
+        // Tap "Xem và chấp nhận điều khoản" CTA -> opens exact ApplicationDetailView
+        app.buttons["home-next-action-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // 5. Switch to Borrower 2 -> returns to Trang chủ with zero data leakage from Borrower 1
+        app.tabBars.buttons["Tài khoản"].tap()
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-2"], in: app)
+        enterPasswordAndSubmit(app: app, password: "FinTrustDemo1234")
+
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Xin chào, Khánh Linh Demo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Xác minh căn cước giả lập"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Đã giải ngân mô phỏng"].exists)
+        attachScreenshot(named: "home-05-switched-borrower")
+
+        // Tap Next Action CTA -> opens Xác minh căn cước directly
+        app.buttons["home-next-action-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Xác minh căn cước"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // 6. Relaunch preserves session on Trang chủ, then Logout wipes session cleanly
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Xin chào, Khánh Linh Demo"].waitForExistence(timeout: 10))
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        app.swipeDown()
+        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Trang chủ"].tap()
+        XCTAssertTrue(app.staticTexts["home-guest-title"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testBorrowerHomeDynamicTypeAccessibilityLayout() throws {
+        let app = makeApp(preview: true)
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityLarge"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["home-guest-explore-cta"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home-guest-signin-cta"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "home-06-dynamic-type-ax-large")
+    }
+
+    @MainActor
     func testLiveTempDBNewBorrowerOnboardingAndPayout() throws {
         guard ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_P05_TEMP_DB"] == "1" else {
             throw XCTSkip("Run with FINTRUST_UI_LIVE_P05_TEMP_DB=1 against Backend Phase 05 temp DB")
@@ -973,15 +1106,26 @@ final class FinTrustUITests: XCTestCase {
         let app = makeApp(preview: false)
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
-        if app.buttons["Đăng xuất"].waitForExistence(timeout: 2) {
-            app.swipeDown()
-            scrollToAndTap(app.buttons["Đăng xuất"], in: app)
-            XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+        // Start from Trang chủ; if a prior session exists in Keychain, log out cleanly first
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        if !app.staticTexts["home-guest-title"].waitForExistence(timeout: 2) {
+            app.tabBars.buttons["Tài khoản"].tap()
+            if app.buttons["Đăng xuất"].waitForExistence(timeout: 5) {
+                app.swipeDown()
+                scrollToAndTap(app.buttons["Đăng xuất"], in: app)
+                XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+            }
+            app.tabBars.buttons["Trang chủ"].tap()
+            XCTAssertTrue(app.staticTexts["home-guest-title"].waitForExistence(timeout: 10))
         }
 
-        // 1. Register a brand-new Borrower against Backend Phase 05 temp DB
-        app.buttons["Đăng ký Borrower mới"].tap()
+        // 1. Register a brand-new Borrower from Trang chủ -> lands on Trang chủ
+        app.buttons["home-guest-signin-cta"].tap()
+        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
+        app.swipeDown()
+        let registerSegment = app.segmentedControls.buttons["Đăng ký mới"].firstMatch
+        XCTAssertTrue(registerSegment.waitForExistence(timeout: 5))
+        registerSegment.tap()
         XCTAssertTrue(app.navigationBars["Đăng ký Borrower"].waitForExistence(timeout: 5))
 
         let nameField = app.textFields["Họ và tên hiển thị"]
@@ -1003,12 +1147,14 @@ final class FinTrustUITests: XCTestCase {
 
         scrollToAndTap(app.buttons["Đăng ký Borrower"], in: app)
         dismissSavePasswordIfPresent(app)
-        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts[displayName].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Xin chào, \(displayName)"].waitForExistence(timeout: 10))
         attachScreenshot(named: "p05-tempdb-01-new-borrower-registered")
 
-        // 1b. Logout and sign back in with the newly registered borrower (đăng ký -> đăng nhập)
+        // 1b. Verify Keychain in Tài khoản, logout, and sign back in -> lands on Trang chủ
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
         app.swipeDown()
         scrollToAndTap(app.buttons["Đăng xuất"], in: app)
         XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
@@ -1023,14 +1169,12 @@ final class FinTrustUITests: XCTestCase {
         loginPasswordField.typeText(password)
         scrollToAndTap(app.buttons["Đăng nhập Borrower"], in: app)
         dismissSavePasswordIfPresent(app)
-        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts[displayName].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Xin chào, \(displayName)"].waitForExistence(timeout: 10))
         attachScreenshot(named: "p05-tempdb-01b-new-borrower-logged-in")
 
-        // 2. CCCD error (RETRY -> RETRY_REQUIRED) then retry (PASS -> VERIFIED)
-        let kycRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Xác minh căn cước giả lập")).firstMatch
-        scrollToAndTap(kycRow, in: app)
+        // 2. Open CCCD directly from Trang chủ "Việc cần làm tiếp" -> error then retry (PASS -> VERIFIED)
+        scrollToAndTap(app.buttons["home-next-action-cta"], in: app)
         XCTAssertTrue(app.navigationBars["Xác minh căn cước"].waitForExistence(timeout: 5))
 
         app.buttons["Mã lỗi (ID-DEMO-RETRY)"].tap()
@@ -1063,17 +1207,19 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 10))
         attachScreenshot(named: "p05-tempdb-05-fhs-ready")
 
-        // 5. Close & reopen app -> Keychain + PostgreSQL temp DB preserve full 3/3 onboarding state!
+        // 5. Close & reopen app -> opens on Trang chủ with Keychain + PostgreSQL temp DB preserving state!
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts[displayName].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Hoàn tất (3/3)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Xin chào, \(displayName)"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 10))
         attachScreenshot(named: "p05-tempdb-06-relaunch-persisted")
 
-        // Re-check FHS after relaunch.
+        // Also confirm Tài khoản Keychain & 3/3 readiness + Sức khỏe FHS after relaunch
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Hoàn tất (3/3)"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Sức khỏe"].tap()
         XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 10))
 
@@ -1152,8 +1298,13 @@ final class FinTrustUITests: XCTestCase {
 
             app.terminate()
             app.launch()
-            XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 10))
-            XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.navigationBars["Trang chủ"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["Xin chào, \(displayName)"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["Đã giải ngân mô phỏng"].firstMatch.waitForExistence(timeout: 15))
+            XCTAssertTrue(
+                app.staticTexts[expectedAmountText].firstMatch.waitForExistence(timeout: 10),
+                "Expected single-counted total disbursed \(expectedAmountText) on Trang chủ after relaunch"
+            )
             app.tabBars.buttons["Hồ sơ"].tap()
             XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 10))
             XCTAssertTrue(app.staticTexts["Tổng đã giải ngân mô phỏng"].waitForExistence(timeout: 15))

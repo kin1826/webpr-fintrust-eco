@@ -7,6 +7,24 @@ struct RootTabView: View {
         @Bindable var state = appState
 
         TabView(selection: $state.selectedTab) {
+            NavigationStack(path: $state.homePath) {
+                BorrowerHomeView()
+                    .navigationDestination(for: HomeRoute.self) { route in
+                        switch route {
+                        case .kyc:
+                            KycVerificationView()
+                        case .bankLink:
+                            BankLinkView()
+                        case .application(let app):
+                            ApplicationDetailView(application: app)
+                        }
+                    }
+            }
+            .tabItem {
+                Label("Trang chủ", systemImage: "house.fill")
+            }
+            .tag(RootTab.home)
+
             NavigationStack(path: $state.packagesPath) {
                 PackageListView()
                     .navigationDestination(for: PublicPackage.self) { pkg in
@@ -46,6 +64,12 @@ struct RootTabView: View {
             .tag(RootTab.account)
         }
         .tint(BrandColors.green)
+        .sheet(isPresented: $state.showAuthSheet) {
+            NavigationStack {
+                DemoAuthSheet()
+            }
+            .environment(appState)
+        }
         .task {
             await appState.restoreSessionIfNeeded()
         }

@@ -1,54 +1,90 @@
-/* FinTrust Brand & Design System Tokens (synced with Gemini iOS) */
+/* FinTrust Brand & Design System Tokens (docs/FINTRUST-UI-UX.md §2–§3) */
 :root {
-  /* Brand Colors */
-  --ft-navy: #0f172a;
-  --ft-navy-soft: #1e293b;
-  --ft-primary: #047857;
+  /* Canonical Design System Tokens */
+  --primary: #0f172a;
+  --primary-hover: #1e293b;
+  --secondary: #059669;
+  --secondary-hover: #047857;
+  --accent: #34d399;
+  --secondary-light: #ecfdf5;
+
+  --background: #f8fafc;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-primary: #0f172a;
+  --text-body: #334155;
+  --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
+
+  --success: #047857;
+  --success-background: #ecfdf5;
+  --warning: #b45309;
+  --warning-background: #fffbeb;
+  --danger: #dc2626;
+  --danger-background: #fef2f2;
+  --info: #2563eb;
+  --info-background: #eff6ff;
+  --focus-ring: #059669;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+
+  /* Legacy --ft-* Aliases (preserved for screens not yet migrated) */
+  --ft-navy: var(--primary);
+  --ft-navy-soft: var(--primary-hover);
+  --ft-primary: var(--secondary-hover);
   --ft-primary-hover: #065f46;
   --ft-primary-active: #064e3b;
   --ft-mint: #d1fae5;
-  --ft-mint-soft: #ecfdf5;
+  --ft-mint-soft: var(--secondary-light);
 
   /* Surfaces & Neutrals */
-  --ft-bg: #f8fafc;
-  --ft-surface: #ffffff;
-  --ft-surface-muted: #f1f5f9;
-  --ft-border: #e2e8f0;
-  --ft-border-strong: #cbd5e1;
+  --ft-bg: var(--background);
+  --ft-surface: var(--surface);
+  --ft-surface-muted: var(--surface-muted);
+  --ft-border: var(--border);
+  --ft-border-strong: var(--border-strong);
 
   /* Typography Colors */
-  --ft-text: #0f172a;
+  --ft-text: var(--text-primary);
   --ft-text-secondary: #475569;
-  --ft-text-muted: #64748b;
-  --ft-text-on-primary: #ffffff;
-  --ft-text-on-navy: #f8fafc;
+  --ft-text-muted: var(--text-secondary);
+  --ft-text-on-primary: var(--text-inverse);
+  --ft-text-on-navy: var(--background);
 
   /* Semantic Status Colors */
-  --ft-success-text: #047857;
-  --ft-success-bg: #ecfdf5;
+  --ft-success-text: var(--success);
+  --ft-success-bg: var(--success-background);
   --ft-success-border: #a7f3d0;
 
-  --ft-warning-text: #b45309;
-  --ft-warning-bg: #fffbeb;
+  --ft-warning-text: var(--warning);
+  --ft-warning-bg: var(--warning-background);
   --ft-warning-border: #fde68a;
 
   --ft-danger-text: #b91c1c;
-  --ft-danger-bg: #fef2f2;
+  --ft-danger-bg: var(--danger-background);
   --ft-danger-border: #fecaca;
 
   --ft-info-text: #0369a1;
   --ft-info-bg: #f0f9ff;
   --ft-info-border: #bae6fd;
 
-  --ft-neutral-text: #334155;
-  --ft-neutral-bg: #f1f5f9;
-  --ft-neutral-border: #cbd5e1;
+  --ft-neutral-text: var(--text-body);
+  --ft-neutral-bg: var(--surface-muted);
+  --ft-neutral-border: var(--border-strong);
 
   /* Typography */
   --ft-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  /* Spacing Scale (4/8/12/16/24/32/48 px) */
+  /* Canonical Spacing Scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 px */
   --ft-space-1: 4px;
   --ft-space-2: 8px;
   --ft-space-3: 12px;
@@ -56,15 +92,16 @@
   --ft-space-6: 24px;
   --ft-space-8: 32px;
   --ft-space-12: 48px;
+  --ft-space-16: 64px;
 
-  /* Radius */
+  /* Legacy Radius Aliases */
   --ft-radius-sm: 8px;
   --ft-radius-md: 10px;
   --ft-radius-lg: 12px;
   --ft-radius-pill: 9999px;
 
-  /* Shadows */
-  --ft-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  /* Legacy Shadow Aliases */
+  --ft-shadow-xs: var(--shadow-sm);
   --ft-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08),
     0 1px 2px rgba(15, 23, 42, 0.04);
   --ft-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08),
@@ -73,6 +110,10 @@
 
   /* Focus Ring */
   --ft-focus-ring: 0 0 0 3px rgba(4, 120, 87, 0.28);
+
+  /* Motion */
+  --ft-motion-duration: 220ms;
+  --ft-motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Layout */
   --ft-container-max: 1200px;

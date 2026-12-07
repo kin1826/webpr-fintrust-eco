@@ -1,0 +1,700 @@
+/* FinTrust Public HomePage Styles — Aligned to docs/FINTRUST-UI-UX.md §2–§5 */
+
+.ft-home-root {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--background);
+  color: var(--text-body);
+  overflow-x: clip;
+}
+
+/* 1. Light Hero with Navy Primary Emphasis */
+.ft-home-hero {
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding-block: clamp(var(--ft-space-8), 5vw, var(--ft-space-12));
+}
+
+.ft-home-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ft-space-8);
+  align-items: end;
+}
+
+@media (min-width: 960px) {
+  .ft-home-hero-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+    gap: var(--ft-space-12);
+  }
+}
+
+.ft-home-hero-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-4);
+  max-width: 680px;
+}
+
+/* Simulation Badge — bo 4px (--radius-xs) */
+.ft-home-sim-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ft-space-2);
+  align-self: flex-start;
+  padding: var(--ft-space-1) var(--ft-space-3);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background-color: var(--secondary-light);
+  color: var(--success);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.ft-home-sim-dot {
+  width: var(--ft-space-2);
+  height: var(--ft-space-2);
+  border-radius: 50%;
+  background-color: var(--secondary);
+  flex-shrink: 0;
+}
+
+/* Page Title: 28–32px, weight 700 */
+.ft-home-title {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+
+/* Body copy: 14–16px, weight 400 */
+.ft-home-subtitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--text-body);
+  max-width: 58ch;
+}
+
+/* Search Form — Input bo 6px, Border Strong, Emerald focus; Single Primary Navy CTA */
+.ft-home-search-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-2);
+  margin-top: var(--ft-space-2);
+}
+
+.ft-home-search-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ft-home-search-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-2);
+  padding: var(--ft-space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ft-home-search-bar:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: var(--ft-focus-ring);
+}
+
+@media (min-width: 520px) {
+  .ft-home-search-bar {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.ft-home-search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--ft-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: var(--ft-space-2);
+}
+
+.ft-home-search-icon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.ft-home-search-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  outline: none;
+}
+
+.ft-home-search-input::placeholder {
+  color: var(--text-secondary);
+}
+
+/* Caption: 12–13px, weight 400 */
+.ft-home-search-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* Buttons: 14px, weight 500–600, bo 6px (--radius-sm), focus Emerald */
+.ft-home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ft-space-2);
+  min-height: 44px;
+  padding: 0 var(--ft-space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease,
+    color 150ms ease;
+}
+
+.ft-home-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Primary Navy */
+.ft-home-btn-navy {
+  background-color: var(--primary);
+  color: var(--text-inverse);
+}
+
+.ft-home-btn-navy:hover {
+  background-color: var(--primary-hover);
+  color: var(--text-inverse);
+  text-decoration: none;
+}
+
+/* CTA Emerald Dark (#047857) */
+.ft-home-btn-emerald {
+  background-color: var(--secondary-hover);
+  color: var(--text-inverse);
+}
+
+.ft-home-btn-emerald:hover {
+  background-color: var(--secondary);
+  color: var(--text-inverse);
+  text-decoration: none;
+}
+
+/* Secondary: white surface, Slate border */
+.ft-home-btn-outline {
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.ft-home-btn-outline:hover {
+  background-color: var(--surface-muted);
+  border-color: var(--primary);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+/* Hero Summary Card — bo 8px (--radius-md), padding 24px */
+.ft-home-hero-aside {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--background);
+  padding: var(--ft-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-4);
+}
+
+.ft-home-hero-aside-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ft-home-hero-principles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-3);
+}
+
+.ft-home-hero-principles li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ft-space-3);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-body);
+}
+
+.ft-home-hero-principles svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--secondary-hover);
+}
+
+/* Shared Home Sections — spacing between blocks: 32–48px */
+.ft-home-section {
+  padding-block: clamp(var(--ft-space-8), 4.5vw, var(--ft-space-12));
+}
+
+.ft-home-section + .ft-home-section {
+  border-top: 1px solid var(--border);
+}
+
+.ft-home-section-surface {
+  background-color: var(--surface);
+}
+
+.ft-home-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ft-space-4);
+  margin-bottom: var(--ft-space-6);
+}
+
+/* Section Heading: 20–24px, weight 600 */
+.ft-home-section-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.2vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.ft-home-section-desc {
+  margin: var(--ft-space-1) 0 0;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  max-width: 60ch;
+}
+
+.ft-home-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ft-space-2);
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-decoration: none;
+  padding-inline: var(--ft-space-1);
+}
+
+.ft-home-text-link:hover {
+  color: var(--secondary-hover);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.ft-home-text-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* 2. Featured Loan Packages — Card bo 8px, viền 1px, bóng nhẹ --shadow-sm */
+.ft-home-packages-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ft-space-4);
+}
+
+@media (min-width: 680px) {
+  .ft-home-packages-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .ft-home-packages-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ft-space-6);
+  }
+}
+
+.ft-home-pkg-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--ft-space-4);
+  padding: var(--ft-space-6);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+
+.ft-home-pkg-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-3);
+}
+
+.ft-home-pkg-org-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ft-space-2);
+  flex-wrap: wrap;
+}
+
+.ft-home-pkg-org {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ft-space-2);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Badge: bo 4px (--radius-xs) */
+.ft-home-pkg-method {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-body);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: var(--ft-space-1) var(--ft-space-2);
+  white-space: nowrap;
+}
+
+/* Card Heading: 16–18px, weight 600 */
+.ft-home-pkg-name {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.ft-home-pkg-name a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ft-home-pkg-name a:hover {
+  color: var(--secondary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ft-home-pkg-name a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.ft-home-pkg-metrics {
+  margin: 0;
+  padding: var(--ft-space-4);
+  border-radius: var(--radius-sm);
+  background-color: var(--background);
+  border: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ft-space-3);
+}
+
+.ft-home-pkg-metrics dt {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  margin-bottom: var(--ft-space-1);
+}
+
+.ft-home-pkg-metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--text-primary);
+}
+
+.ft-home-pkg-rate {
+  font-size: 1.0625rem !important;
+  font-weight: 600 !important;
+  color: var(--success) !important;
+}
+
+.ft-home-pkg-limit {
+  grid-column: 1 / -1;
+  padding-top: var(--ft-space-2);
+  border-top: 1px solid var(--border);
+}
+
+.ft-home-pkg-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Loading Skeleton */
+.ft-home-skeleton-card {
+  padding: var(--ft-space-6);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-4);
+}
+
+.ft-home-skeleton-line {
+  height: var(--ft-space-4);
+  border-radius: var(--radius-xs);
+  background-color: var(--surface-muted);
+}
+
+/* 3. Borrowing Process — Single Restrained One-Time Reveal Group */
+.ft-home-process-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ft-space-4);
+}
+
+@media (min-width: 820px) {
+  .ft-home-process-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ft-space-6);
+  }
+}
+
+.ft-home-step-card {
+  background-color: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--ft-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-3);
+}
+
+.ft-home-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ft-space-3);
+}
+
+.ft-home-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ft-space-8);
+  height: var(--ft-space-8);
+  border-radius: var(--radius-sm);
+  background-color: var(--primary);
+  color: var(--text-inverse);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ft-home-step-icon {
+  color: var(--secondary-hover);
+}
+
+/* Card Heading: 16–18px, weight 600 */
+.ft-home-step-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ft-home-step-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--text-body);
+}
+
+.ft-home-process-cta {
+  margin-top: var(--ft-space-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ft-space-4);
+}
+
+.ft-home-process-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* Progressive-enhancement single reveal (10px, 220ms, never blocks clicks) */
+.ft-home-reveal {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity var(--ft-motion-duration) var(--ft-motion-ease),
+    transform var(--ft-motion-duration) var(--ft-motion-ease);
+}
+
+.ft-home-reveal[data-reveal-state='pending'] {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-home-reveal,
+  .ft-home-reveal[data-reveal-state='pending'] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* 4. Lender Organization Entry Band — bo 8px (--radius-md), padding 24–32px */
+.ft-home-org-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-6);
+  padding: clamp(var(--ft-space-6), 3vw, var(--ft-space-8));
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-left: var(--ft-space-1) solid var(--primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (min-width: 820px) {
+  .ft-home-org-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.ft-home-org-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-2);
+  max-width: 600px;
+}
+
+.ft-home-org-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ft-space-3);
+  flex-shrink: 0;
+}
+
+/* 5. FAQ Accordion — bo 8px (--radius-md), padding 16–24px */
+.ft-home-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ft-space-3);
+  max-width: 840px;
+}
+
+.ft-home-faq-item {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.ft-home-faq-trigger {
+  width: 100%;
+  min-height: 48px;
+  padding: var(--ft-space-4) var(--ft-space-6);
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ft-space-3);
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ft-home-faq-trigger:hover {
+  background-color: var(--background);
+}
+
+.ft-home-faq-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.ft-home-faq-trigger svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.ft-home-faq-panel {
+  padding: var(--ft-space-4) var(--ft-space-6) var(--ft-space-6);
+  border-top: 1px solid var(--border);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--text-body);
+}
+
+/* Mobile 375px refinements */
+@media (max-width: 519px) {
+  .ft-home-search-bar .ft-home-btn {
+    width: 100%;
+  }
+
+  .ft-home-org-actions .ft-home-btn {
+    flex: 1 1 100%;
+  }
+
+  .ft-home-process-cta .ft-home-btn {
+    width: 100%;
+  }
+
+  .ft-home-faq-trigger,
+  .ft-home-faq-panel {
+    padding-inline: var(--ft-space-4);
+  }
+}

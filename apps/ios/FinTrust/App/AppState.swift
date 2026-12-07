@@ -3,10 +3,26 @@ import Observation
 import SwiftUI
 
 enum RootTab: Hashable {
+    case home
     case packages
     case applications
     case fhs
     case account
+}
+
+enum HomeRoute: Hashable {
+    case kyc
+    case bankLink
+    case application(BorrowerApplication)
+}
+
+enum HomeNextAction: Equatable {
+    case guestExploreAndSignIn
+    case acceptLoanTerms(BorrowerApplication)
+    case verifyIdentity
+    case linkBankAccount
+    case trackApplication(BorrowerApplication)
+    case explorePackages
 }
 
 enum LoadPhase: Equatable {
@@ -22,6 +38,7 @@ enum DemoLifecycleOutcome: String, CaseIterable, Identifiable, Sendable {
     case needsMoreInfo
     case finTrustDeclined
     case pendingBankConfirmation
+    case awaitingTermsAcceptance
     case bankDeclined
     case disbursed
 
@@ -34,6 +51,7 @@ enum DemoLifecycleOutcome: String, CaseIterable, Identifiable, Sendable {
         case .needsMoreInfo: return "Admin yêu cầu bổ sung"
         case .finTrustDeclined: return "Admin FinTrust từ chối"
         case .pendingBankConfirmation: return "Đã duyệt — chờ ngân hàng"
+        case .awaitingTermsAcceptance: return "Chờ chấp nhận điều khoản"
         case .bankDeclined: return "Ngân hàng từ chối giải ngân"
         case .disbursed: return "Đã giải ngân mô phỏng"
         }
@@ -115,9 +133,12 @@ final class AppState {
     }
     #endif
 
-    var selectedTab: RootTab = .account
+    var selectedTab: RootTab = .home
+    var homePath = NavigationPath()
     var packagesPath = NavigationPath()
     var applicationsPath = NavigationPath()
+    var postAuthReturnTab: RootTab? = nil
+    var homeTotalDisbursedVnd: Int? = nil
 
     // Phase 03 v0.2 Auth & Keychain Session State
     var demoConfigStatus: LocalDemoBorrowerConfigStatus
@@ -232,6 +253,44 @@ final class AppState {
             .sorted { $0.submittedAt > $1.submittedAt }
     }
 
+    var latestBorrowerApplication: BorrowerApplication? {
+        guard let session = currentSession else { return nil }
+        return allApplications
+            .filter { $0.borrowerUserId == session.userId }
+            .sorted { $0.submittedAt > $1.submittedAt }
+            .first
+    }
+
+    var homeNextAction: HomeNextAction {
+        guard let session = currentSession else {
+            return .guestExploreAndSignIn
+        }
+        let userApps = allApplications
+            .filter { $0.borrowerUserId == session.userId }
+            .sorted { $0.submittedAt > $1.submittedAt }
+
+        if let awaitingTerms = userApps.first(where: { $0.status == .awaitingTermsAcceptance }) {
+            return .acceptLoanTerms(awaitingTerms)
+        }
+        if kycRecord.status != .verified {
+            return .verifyIdentity
+        }
+        if bankLinkState.status != .linked || linkedBankAccounts.isEmpty || consentStatus == .expired || consentStatus == .revoked {
+            return .linkBankAccount
+        }
+        let inProgressStatuses: Set<ApplicationStatus> = [
+            .submitted, .analyzing, .waitingFinTrustAdmin, .pendingBankConfirmation,
+            .finTrustApproved, .approved, .assessing, .decisionPending,
+            .needsMoreInfo, .payoutPending, .payoutUnknown
+        ]
+        if let activeApp = userApps.first(where: {
+            inProgressStatuses.contains($0.status) && $0.disbursement?.status != .disbursed && $0.disbursement?.status != .bankDeclined
+        }) {
+            return .trackApplication(activeApp)
+        }
+        return .explorePackages
+    }
+
     var availableOrganizations: [PublicOrganization] {
         var seen: Set<String> = []
         return packages.compactMap { pkg in
@@ -336,6 +395,9 @@ final class AppState {
             #endif
             onboardingPhase = .loaded
             assessmentPhase = .loaded
+            homeTotalDisbursedVnd = allApplications
+                .filter { $0.borrowerUserId == resolvedUserId && ($0.status == .disbursed || $0.disbursement?.status == .disbursed) }
+                .reduce(0) { $0 + ($1.disbursement?.receipt?.amountVnd ?? $1.requestedAmountVnd) }
             sessionRestorePhase = .loaded
             return
         }
@@ -412,18 +474,21 @@ final class AppState {
             authNoticeMessage = "Đã điền sẵn Gmail \(normalized). Nhập mật khẩu FinTrust để đăng nhập."
         }
         selectedTab = .account
+        postAuthReturnTab = .home
         showAuthSheet = true
     }
 
     func openAuthModal(
         prefillEmail: String = "",
         prefillPassword: String = "",
-        defaultToRegister: Bool = false
+        defaultToRegister: Bool = false,
+        returnToTab: RootTab? = nil
     ) {
         pendingAuthPrefillEmail = prefillEmail.isEmpty ? "" : V2AuthValidator.normalizedGmail(prefillEmail)
         pendingAuthPrefillPassword = prefillPassword
         pendingAuthPrefillNonce &+= 1
         pendingAuthDefaultToRegister = defaultToRegister
+        postAuthReturnTab = returnToTab ?? (selectedTab == .account ? .home : selectedTab)
         showAuthSheet = true
     }
 
@@ -732,8 +797,21 @@ final class AppState {
             #endif
             onboardingPhase = .loaded
             assessmentPhase = .loaded
+            let disbursedTotal = allApplications
+                .filter { $0.borrowerUserId == session.userId && ($0.status == .disbursed || $0.disbursement?.status == .disbursed) }
+                .reduce(0) { $0 + ($1.disbursement?.receipt?.amountVnd ?? $1.requestedAmountVnd) }
+            homeTotalDisbursedVnd = disbursedTotal
         } else {
             profile = BorrowerProfile(fullName: dto.session.displayName, email: email, phoneNumber: "", occupationSummary: "")
+            homeTotalDisbursedVnd = nil
+        }
+
+        homePath = NavigationPath()
+        if let targetTab = postAuthReturnTab {
+            selectedTab = targetTab
+            postAuthReturnTab = nil
+        } else if selectedTab == .account {
+            selectedTab = .home
         }
 
         return .success(session)
@@ -1365,8 +1443,11 @@ final class AppState {
         pendingAuthPrefillPassword = ""
         selectedPackage = nil
         selectedApplicationStatus = nil
+        homePath = NavigationPath()
         packagesPath = NavigationPath()
         applicationsPath = NavigationPath()
+        postAuthReturnTab = nil
+        homeTotalDisbursedVnd = nil
         allApplications = isPreview ? PreviewFixtures.applications : []
         assessment = nil
         assessmentPhase = .idle
@@ -1564,6 +1645,28 @@ final class AppState {
         )
         guard currentSession?.token == session.token, case .success(let summary) = result else { return nil }
         return summary.totalDisbursedVnd
+    }
+
+    func refreshHomeData() async {
+        guard let session = currentSession else {
+            homeTotalDisbursedVnd = nil
+            if packages.isEmpty {
+                await refreshPackages()
+            }
+            return
+        }
+        if isPreview {
+            homeTotalDisbursedVnd = allApplications
+                .filter { $0.borrowerUserId == session.userId && ($0.status == .disbursed || $0.disbursement?.status == .disbursed) }
+                .reduce(0) { $0 + ($1.disbursement?.receipt?.amountVnd ?? $1.requestedAmountVnd) }
+            return
+        }
+        await refreshOnboarding()
+        await refreshAssessment()
+        await refreshApplications()
+        if currentSession?.token == session.token {
+            homeTotalDisbursedVnd = await fetchDisbursementTotal()
+        }
     }
 
     func refreshApplicationOutcome(id: String) async {
@@ -2048,6 +2151,19 @@ final class AppState {
                     updatedAt: now,
                     receipt: nil
                 )
+            )
+        case .awaitingTermsAcceptance:
+            updated = BorrowerApplication(
+                id: existing.id, orgId: existing.orgId, organizationName: existing.organizationName,
+                packageId: existing.packageId, packageName: existing.packageName,
+                borrowerUserId: existing.borrowerUserId, borrowerLabel: existing.borrowerLabel,
+                requestedAmountVnd: existing.requestedAmountVnd, termMonths: existing.termMonths,
+                termsSnapshot: existing.termsSnapshot, status: .awaitingTermsAcceptance,
+                submittedAt: existing.submittedAt, requestId: existing.requestId,
+                lockedPayoutAccountId: lockedAccountId, lockedPayoutAccountLabel: lockedAccountLabel,
+                aiReportVersion: "v1.0",
+                adminDecision: existing.adminDecision,
+                disbursement: nil
             )
         case .bankDeclined:
             // Bank declined preserves Admin approval, creates NO receipt and does NOT modify demo balance
