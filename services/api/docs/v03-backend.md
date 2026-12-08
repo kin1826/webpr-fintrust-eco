@@ -70,3 +70,25 @@ Migration nâng cấp DB riêng đã seed v0.2. Ba test digest, mock và transac
 | Thời điểm API xác nhận | `2026-12-08T10:38:34.463Z` |
 
 Chạy lệnh smoke Testnet ở trên để tạo hồ sơ thử mới, hoặc dùng các giá trị trong bảng với ba lệnh đối chiếu. Checkpoint Blockchain `805f73e424911c8c821a02a501dd661ac0c6ef96` xác nhận ABI và deployment dùng cho lượt kiểm này.
+
+## Checkpoint BE-04 · Retry và khởi động lại
+
+Worker lưu transaction hash, signed envelope và cửa sổ hiệu lực trong PostgreSQL trước khi gửi. Lease kéo dài 90 giây và được gia hạn lúc chuẩn bị gửi. `attempts` làm điều kiện cập nhật để worker cũ mất lease không ghi đè kết quả. Khi RPC tạm lỗi, backoff tối đa 30 giây với ngân sách 24 lượt. Mỗi lượt khôi phục hỏi `getTransaction` theo hash đã lưu. Nếu Stellar chưa ghi nhận và envelope còn hiệu lực, worker chỉ gửi lại nguyên envelope. Nếu đã hết hiệu lực, worker đọc contract và chỉ cho phép ký mới khi bản ghi thiếu và RPC còn đủ lịch sử cho toàn bộ cửa sổ giao dịch. Khi lịch sử thiếu, worker giữ hash và báo `FAILED` để đối chiếu. Chỉ xác nhận sau `SUCCESS` và digest đọc lại khớp.
+
+```sh
+node --test services/api/test/blockchain-proof-v03.test.mjs
+FINTRUST_BLOCKCHAIN_MODE=testnet FINTRUST_SMOKE_SCENARIO=restart node services/api/test/smoke-blockchain-v03.mjs
+```
+
+Smoke `restart` chặn RPC qua cổng loopback thử, nộp hồ sơ và kiểm DB có hồ sơ với `PENDING` và job `RETRY/PREPARE_UNAVAILABLE`. Sau khi kết nối lại Testnet, tiến trình thử dừng bằng `SIGKILL` ngay sau khi RPC nhận envelope. Test tua nhanh lease của riêng job đó trong DB thử để khởi động Backend mới và đối chiếu cùng hash. PostgreSQL giữ một hồ sơ, một bằng chứng và một outbox job. Ca test lease độc lập chứng minh worker khác phải chờ lease và worker cũ mất lease không thể checkpoint hoặc gửi.
+
+| Bằng chứng BE-04 | Kết quả |
+| --- | --- |
+| Hồ sơ thử | `a404f0c4-5695-4f1e-8e9c-05a6dac04365` |
+| Hash lúc bị dừng và sau phục hồi | `9138f7b8d3c3cbce2ea2f1b95aece6dde790422c8e97d9127c14cf083051f532` |
+| Ledger và số lượt xử lý | `6142106`, 4 lượt gồm lỗi RPC và phục hồi |
+| Proof ref | `d5c92acc913f9e4a334fef8e5f43ad7c0f722919a7c2e98ea385f3af7dcf34ec` |
+| Digest đọc lại | `7d7bd52f040a039dcda03e8d12b708fed04699335253c830cdd4896463fff6af` |
+| Kết quả sau restart | `CONFIRMED`, `idempotencyReplay=true`, `persistedDuringOutage=true` |
+
+Blockchain có thể dùng hash, mã bằng chứng và digest trên với các lệnh đối chiếu Testnet trong tài liệu này. Lượt ghi lặp request và phục hồi chỉ tạo một event nghiệp vụ `proof_recorded` cho hồ sơ mẫu.
