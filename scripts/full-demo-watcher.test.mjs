@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createAdapters, createWatcher, DEFAULT_BASELINE, DEFAULT_CONTRACT_VERSION, DEFAULT_RUN_ID, validateEvent } from './full-demo-watcher.mjs';
+import { createAdapters, createWatcher, dependenciesReady, DEFAULT_BASELINE, DEFAULT_CONTRACT_VERSION, DEFAULT_RUN_ID, validateEvent } from './full-demo-watcher.mjs';
 
 async function writeEvent(eventsDir, fileName, event) {
   await writeFile(path.join(eventsDir, fileName), JSON.stringify(event) + '\n', 'utf8');
@@ -72,6 +72,18 @@ test('rejects malformed phase, recipient, state and unsafe report path', () => {
   assert.equal(validateEvent({ ...base, state: 'RUN_COMMAND' }).ok, false);
   assert.equal(validateEvent({ ...base, reportPath: '../../private.txt' }).ok, false);
   assert.equal(validateEvent({ ...base, phase: 'IOS-06-13' }).ok, true);
+});
+
+test('recognizes Blockchain ownership and accepts a human test gate only from Leader', () => {
+  const version = 'fintrust-proof-v1';
+  const contract = validateEvent(event('bc03', 'blockchain', 'backend', 'BC-03', 'READY', version));
+  const gate = validateEvent(event('gate03', 'leader', 'all', 'PHASE-03', 'READY', version));
+  assert.equal(contract.ok, true);
+  assert.equal(gate.ok, true);
+  const blocked = { from: 'codex', requires: ['BC-03', 'PHASE-03'], contractVersion: version };
+  assert.equal(dependenciesReady(blocked, [contract.event]), false);
+  assert.equal(dependenciesReady(blocked, [contract.event, { ...gate.event, from: 'blockchain' }]), false);
+  assert.equal(dependenciesReady(blocked, [contract.event, gate.event]), true);
 });
 
 test('Codex and Antigravity adapters pass a fixed message to the explicit session without a shell', async () => {

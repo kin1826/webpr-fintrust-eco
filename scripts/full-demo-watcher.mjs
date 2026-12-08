@@ -9,9 +9,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_RUN_ID = 'fintrust-full-demo-01';
 export const DEFAULT_BASELINE = 'c76c815';
 export const DEFAULT_CONTRACT_VERSION = 'full-loan-demo-v1';
-export const PHASE_RE = /^(?:BE-(?:00|0[1-9]|1[0-2])|WEB-(?:00|0[1-9]|1[0-5])(?:-(?:0[1-9]|1[0-5]))?|IOS-(?:00|0[1-9]|1[0-5])(?:-(?:0[1-9]|1[0-5]))?|PHASE-(?:0[1-5]|1[0-5]))$/;
+export const PHASE_RE = /^(?:BE-(?:00|0[1-9]|1[0-2])|BC-0[1-6]|WEB-(?:00|0[1-9]|1[0-5])(?:-(?:0[1-9]|1[0-5]))?|IOS-(?:00|0[1-9]|1[0-5])(?:-(?:0[1-9]|1[0-5]))?|PHASE-(?:0[1-9]|1[0-5]))$/;
 const EVENT_STATES = new Set(['BLOCKED', 'READY', 'ACK', 'WAITING', 'DONE', 'NEEDS_REVIEW']);
-const WORKERS = new Set(['codex', 'backend', 'web', 'ios', 'leader', 'watcher', 'all']);
+const WORKERS = new Set(['codex', 'backend', 'blockchain', 'web', 'ios', 'leader', 'watcher', 'all']);
 const WORKER_ALIASES = { backend: 'codex' };
 const MARKER_START = '<!-- fintrust-full-demo-01:watcher:start -->';
 const MARKER_END = '<!-- fintrust-full-demo-01:watcher:end -->';
@@ -39,6 +39,7 @@ export function validateEvent(raw) {
 
 function ownerOf(phase) {
   if (phase.startsWith('BE-')) return 'codex';
+  if (phase.startsWith('BC-')) return 'blockchain';
   if (phase.startsWith('WEB-')) return 'web';
   if (phase.startsWith('IOS-')) return 'ios';
   return 'leader';

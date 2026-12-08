@@ -1,11 +1,12 @@
 # Git và worktree
 
-Bốn thư mục ngang hàng dưới `fintrust-champ-economy` dùng chung một Git repository. Mỗi worker chỉ mở worktree của mình.
+Các worktree ngang hàng dưới `fintrust-champ-economy` dùng chung một Git repository. Mỗi worker chỉ mở worktree của mình.
 
 | Thư mục | Nhánh | Người sử dụng |
 |---|---|---|
 | `fintrust-pr` | `develop` | Leader, tích hợp và trình diễn |
 | `fintrust-worktree-codex` | `feat/demo-codex` | Codex |
+| `fintrust-worktree-blockchain` | `feat/v03-stellar-contract` | Codex Blockchain từ v0.3 |
 | `fintrust-worktree-gemini` | `feat/demo-gemini` | Gemini Antigravity Web |
 | `fintrust-worktree-gemini-ios` | `feat/demo-gemini-ios` | Gemini Antigravity iOS |
 
@@ -35,4 +36,4 @@ git worktree list
 5. Ba worker đồng bộ khi mốc đã nhập các nhánh liên quan. Tại từng worktree sạch chạy `git merge --ff-only develop`. Nếu đang có commit riêng đã review hoặc được nhập bằng cherry-pick, fast-forward có thể thất bại. Leader kiểm nội dung commit và chọn nhập `develop` thông thường vào nhánh có việc đang tiếp tục hoặc tạo nhánh kế tiếp tại baseline sạch, giữ nguyên nhánh cũ. Không reset để ép đồng bộ.
 6. Sau nghiệm thu tích hợp, ghi commit hash demo, cách chạy đã test và giới hạn đã biết. Mỗi buổi trình diễn chạy tại `fintrust-pr`, với một API, một trình duyệt/tab, một iPhone Simulator và bộ seed được reset.
 
-Nếu worker đang làm trong đúng worktree nhưng sandbox của phiên tương lai chỉ cho ghi `fintrust-pr`, mở phiên mới với worktree tương ứng làm workspace để quyền ghi bám đúng vị trí. Worktree chia sẻ refs và object Git, nhưng từng thư mục có mã nguồn, index và dependencies cục bộ riêng.
+Nếu worker đang làm trong đúng worktree nhưng sandbox của phiên tương lai chỉ cho ghi `fintrust-pr`, mở phiên mới với worktree tương ứng làm workspace để quyền ghi bám đúng vị trí. Worktree chia sẻ refs và object Git, nhưng từng thư mục có mã nguồn, index và dependencies cục bộ riêng. [Quy trình phối hợp Backend và Blockchain v0.3](leader/v03-backend-blockchain.md)
