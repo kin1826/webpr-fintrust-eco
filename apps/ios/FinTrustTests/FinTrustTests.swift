@@ -1660,4 +1660,197 @@ struct FinTrustTests {
         #expect(FTDisplaySanitizer.clean("Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).") == "Hồ sơ sẵn sàng dữ liệu.")
         #expect(FTDisplaySanitizer.clean("Ngân hàng Demo Hải Đăng (•••• 1289)") == "Ngân hàng Hải Đăng (•••• 1289)")
     }
+
+    @Test
+    func stellarProofDecodesAllFiveBE05ExamplesAndExplorerLinkRules() throws {
+        let validHash = "9138f7b8d3c3cbce2ea2f1b95aece6dde790422c8e97d9127c14cf083051f532"
+        let decoder = JSONDecoder()
+
+        func decodeDetail(id: String, status: String = "WAITING_FINTRUST_ADMIN", proofField: String?) throws -> V2ApplicationDetailDTO {
+            let proofFragment = proofField.map { ",\"blockchainProof\":\($0)" } ?? ""
+            let json = """
+            {
+              "application": {
+                "id": "\(id)",
+                "organizationId": "org-hai-dang",
+                "packageId": "pkg-hai-dang-flex",
+                "packageVersionId": "pkg-hai-dang-flex-v1",
+                "amountVnd": 12000000,
+                "termMonths": 12,
+                "status": "\(status)",
+                "submittedAt": "2026-12-08T12:45:00.000Z",
+                "publicReason": null\(proofFragment)
+              },
+              "receipt": null
+            }
+            """
+            return try decoder.decode(V2ApplicationDetailDTO.self, from: Data(json.utf8))
+        }
+
+        // 1. PENDING without txHash
+        let pendingNullHash = try decodeDetail(
+            id: "11111111-1111-4111-8111-111111111111",
+            proofField: #"{"status":"PENDING","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":null,"confirmedAt":null}"#
+        )
+        let pendingProof = try #require(pendingNullHash.application.blockchainProof)
+        #expect(pendingProof.status == .pending)
+        #expect(pendingProof.status.labelVi == "Đang xác thực trên Stellar")
+        #expect(pendingProof.explorerURL == nil)
+        #expect(pendingNullHash.application.status == .waitingFinTrustAdmin)
+
+        // 1b. PENDING with checkpointed txHash must NOT expose Explorer link
+        let pendingWithHash = try decodeDetail(
+            id: "11111111-1111-4111-8111-111111111112",
+            proofField: #"{"status":"PENDING","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":"\#(validHash)","confirmedAt":null}"#
+        )
+        #expect(pendingWithHash.application.blockchainProof?.status == .pending)
+        #expect(pendingWithHash.application.blockchainProof?.explorerURL == nil)
+
+        // 2. CONFIRMED with network=testnet and valid txHash
+        let confirmed = try decodeDetail(
+            id: "a404f0c4-5695-4f1e-8e9c-05a6dac04365",
+            proofField: #"{"status":"CONFIRMED","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":"\#(validHash)","confirmedAt":"2026-12-08T12:49:48.601Z"}"#
+        )
+        let confirmedProof = try #require(confirmed.application.blockchainProof)
+        #expect(confirmedProof.status == .confirmed)
+        #expect(confirmedProof.status.labelVi == "Đã xác thực trên Stellar")
+        #expect(confirmedProof.confirmedAt == "2026-12-08T12:49:48.601Z")
+        #expect(confirmedProof.explorerURL == URL(string: "https://stellar.expert/explorer/testnet/tx/\(validHash)"))
+        #expect(confirmed.application.status == .waitingFinTrustAdmin)
+
+        // 2b. CONFIRMED missing txHash, invalid txHash, or non-testnet network -> no link
+        let confirmedNoHash = try decodeDetail(
+            id: "a404f0c4-5695-4f1e-8e9c-05a6dac04366",
+            proofField: #"{"status":"CONFIRMED","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":null,"confirmedAt":"2026-12-08T12:49:48.601Z"}"#
+        )
+        #expect(confirmedNoHash.application.blockchainProof?.status == .confirmed)
+        #expect(confirmedNoHash.application.blockchainProof?.explorerURL == nil)
+
+        let confirmedBadHash = try decodeDetail(
+            id: "a404f0c4-5695-4f1e-8e9c-05a6dac04367",
+            proofField: #"{"status":"CONFIRMED","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":"invalid-short-hash","confirmedAt":"2026-12-08T12:49:48.601Z"}"#
+        )
+        #expect(confirmedBadHash.application.blockchainProof?.explorerURL == nil)
+
+        let confirmedNonTestnet = try decodeDetail(
+            id: "a404f0c4-5695-4f1e-8e9c-05a6dac04368",
+            proofField: #"{"status":"CONFIRMED","network":"public","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":"\#(validHash)","confirmedAt":"2026-12-08T12:49:48.601Z"}"#
+        )
+        #expect(confirmedNonTestnet.application.blockchainProof?.explorerURL == nil)
+
+        // 3. FAILED (with and without txHash) -> no link, application status stays unchanged
+        let failedNullHash = try decodeDetail(
+            id: "22222222-2222-4222-8222-222222222222",
+            proofField: #"{"status":"FAILED","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":null,"confirmedAt":null}"#
+        )
+        let failedProof = try #require(failedNullHash.application.blockchainProof)
+        #expect(failedProof.status == .failed)
+        #expect(failedProof.status.labelVi == "Chưa thể xác thực trên Stellar")
+        #expect(failedProof.explorerURL == nil)
+        #expect(failedNullHash.application.status == .waitingFinTrustAdmin)
+
+        let failedWithHash = try decodeDetail(
+            id: "22222222-2222-4222-8222-222222222223",
+            proofField: #"{"status":"FAILED","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":"\#(validHash)","confirmedAt":null}"#
+        )
+        #expect(failedWithHash.application.blockchainProof?.status == .failed)
+        #expect(failedWithHash.application.blockchainProof?.explorerURL == nil)
+
+        // 4. Legacy application (blockchainProof: null)
+        let legacy = try decodeDetail(
+            id: "33333333-3333-4333-8333-333333333333",
+            status: "DISBURSED",
+            proofField: "null"
+        )
+        #expect(legacy.application.blockchainProof == nil)
+        #expect(legacy.application.status == .disbursed)
+
+        // 5. Disabled integration (blockchainProof key omitted)
+        let disabled = try decodeDetail(
+            id: "33333333-3333-4333-8333-333333333333",
+            status: "DISBURSED",
+            proofField: nil
+        )
+        #expect(disabled.application.blockchainProof == nil)
+        #expect(disabled.application.status == .disbursed)
+    }
+
+    @MainActor
+    @Test
+    func stellarProofRefreshDetailAndPostSubmissionFlow() async throws {
+        let validHash = "9138f7b8d3c3cbce2ea2f1b95aece6dde790422c8e97d9127c14cf083051f532"
+        var detailFetchCount = 0
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            func respond(_ json: String, status: Int = 200) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if method == "GET", path == "/api/v2/auth/session" {
+                return respond(#"{"ok":true,"data":{"userId":"user-borrower-1","displayName":"Minh Anh","role":"BORROWER","organizationId":null,"emailVerified":true}}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/applications" {
+                return respond(#"{"ok":true,"data":[{"id":"app-v03-new","organizationId":"org-hai-dang","packageId":"pkg-hai-dang-flex","packageVersionId":"pkg-hai-dang-flex-v1","amountVnd":20000000,"termMonths":12,"status":"WAITING_FINTRUST_ADMIN","submittedAt":"2026-12-08T12:45:00.000Z","publicReason":null}]}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/applications/app-v03-new" {
+                detailFetchCount += 1
+                if detailFetchCount == 1 {
+                    return respond(#"{"ok":true,"data":{"application":{"id":"app-v03-new","organizationId":"org-hai-dang","packageId":"pkg-hai-dang-flex","packageVersionId":"pkg-hai-dang-flex-v1","amountVnd":20000000,"termMonths":12,"status":"WAITING_FINTRUST_ADMIN","submittedAt":"2026-12-08T12:45:00.000Z","publicReason":null,"blockchainProof":{"status":"PENDING","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":null,"confirmedAt":null}},"receipt":null}}"#)
+                }
+                if detailFetchCount == 2 {
+                    return respond(#"{"ok":true,"data":{"application":{"id":"app-v03-new","organizationId":"org-hai-dang","packageId":"pkg-hai-dang-flex","packageVersionId":"pkg-hai-dang-flex-v1","amountVnd":20000000,"termMonths":12,"status":"WAITING_FINTRUST_ADMIN","submittedAt":"2026-12-08T12:45:00.000Z","publicReason":null,"blockchainProof":{"status":"CONFIRMED","network":"testnet","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":"\#(validHash)","confirmedAt":"2026-12-08T12:49:48.601Z"}},"receipt":null}}"#)
+                }
+                return respond(#"{"ok":true,"data":{"application":{"id":"app-v03-new","organizationId":"org-hai-dang","packageId":"pkg-hai-dang-flex","packageVersionId":"pkg-hai-dang-flex-v1","amountVnd":20000000,"termMonths":12,"status":"DISBURSED","submittedAt":"2026-12-08T12:45:00.000Z","publicReason":null,"blockchainProof":null},"receipt":null}}"#)
+            }
+
+            return respond(#"{"ok":true,"data":null}"#)
+        }
+
+        let store = InMemorySessionStore()
+        try store.save(StoredAuthSession(
+            token: "tok-v03",
+            expiresAt: "2026-12-09T00:00:00Z",
+            userId: "user-borrower-1",
+            email: "minhanh@gmail.com"
+        ))
+
+        let state = AppState(isPreview: false, api: api, tokenStore: store)
+        await state.restoreSessionIfNeeded()
+
+        // First detail fetch: PENDING
+        let first = await state.refreshApplicationDetail(id: "app-v03-new")
+        guard case .success(let app1) = first else {
+            Issue.record("Expected first detail refresh to succeed")
+            return
+        }
+        #expect(app1.blockchainProof?.status == .pending)
+        #expect(app1.blockchainProof?.explorerURL == nil)
+
+        // Second detail fetch: CONFIRMED with valid Testnet link
+        let second = await state.refreshApplicationDetail(id: "app-v03-new")
+        guard case .success(let app2) = second else {
+            Issue.record("Expected second detail refresh to succeed")
+            return
+        }
+        #expect(app2.blockchainProof?.status == .confirmed)
+        #expect(app2.blockchainProof?.explorerURL == URL(string: "https://stellar.expert/explorer/testnet/tx/\(validHash)"))
+
+        // List refresh without blockchainProof preserves already-hydrated proof
+        await state.refreshApplications()
+        #expect(state.allApplications.first(where: { $0.id == "app-v03-new" })?.blockchainProof?.status == .confirmed)
+
+        // Detail refresh returning explicit null clears blockchainProof
+        let third = await state.refreshApplicationDetail(id: "app-v03-new")
+        guard case .success(let app3) = third else {
+            Issue.record("Expected third detail refresh to succeed")
+            return
+        }
+        #expect(app3.blockchainProof == nil)
+    }
 }

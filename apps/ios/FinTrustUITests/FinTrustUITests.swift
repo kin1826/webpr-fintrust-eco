@@ -1922,6 +1922,173 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
     }
 
+    @MainActor
+    func testStellarProofAllFixtureStatesAndPostSubmissionDetail() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["FINTRUST_UI_STELLAR_FIXTURE"] == "1" else {
+            throw XCTSkip("Set FINTRUST_UI_STELLAR_FIXTURE=1 with local BE-05 fixture server.")
+        }
+        let baseURL = env["FINTRUST_API_BASE_URL"] ?? "http://127.0.0.1:4499/api/v2/"
+        let app = XCUIApplication()
+        app.launchEnvironment["FINTRUST_API_BASE_URL"] = baseURL
+        app.launch()
+
+        // 1. Sign in via Tài khoản -> sample tile 1 (or manual credentials against fixture server)
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        if app.buttons["account-signout-button"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["account-signout-button"], in: app)
+            XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        }
+        let tile1 = app.buttons["sample-tile-user-borrower-1"]
+        XCTAssertTrue(tile1.waitForExistence(timeout: 5))
+        scrollToAndTap(tile1, in: app)
+        XCTAssertTrue(app.buttons["auth-submit-button"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        // 2. Open Hồ sơ tab and verify all 6 fixture cases
+        app.tabBars.buttons["Hồ sơ"].tap()
+        XCTAssertTrue(app.navigationBars["Hồ sơ"].waitForExistence(timeout: 5))
+
+        func openApplication(id: String) {
+            let row = app.buttons["application-row-\(id)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing application row \(id)")
+            scrollToAndTap(row, in: app)
+            XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
+        }
+
+        func goBackToApplications() {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.navigationBars["Hồ sơ"].waitForExistence(timeout: 5))
+        }
+
+        // Case A: CONFIRMED with valid testnet txHash & confirmedAt
+        openApplication(id: "a404f0c4-5695-4f1e-8e9c-05a6dac04365")
+        XCTAssertTrue(app.staticTexts["Bằng chứng Stellar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Đã xác thực trên Stellar"))
+        XCTAssertTrue(app.staticTexts["Thời điểm xác thực"].exists)
+        XCTAssertTrue(app.links["stellar-proof-explorer-link"].exists || app.buttons["stellar-proof-explorer-link"].exists)
+        attachScreenshot(named: "stellar-01-confirmed")
+        goBackToApplications()
+
+        // Case B: CONFIRMED missing txHash -> status shown, NO explorer link
+        openApplication(id: "a404f0c4-5695-4f1e-8e9c-05a6dac04366")
+        XCTAssertTrue(app.staticTexts["Bằng chứng Stellar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Đã xác thực trên Stellar"))
+        XCTAssertTrue(app.staticTexts["Thời điểm xác thực"].exists)
+        XCTAssertFalse(app.links["stellar-proof-explorer-link"].exists)
+        XCTAssertFalse(app.buttons["stellar-proof-explorer-link"].exists)
+        goBackToApplications()
+
+        // Case C: PENDING (even with txHash) -> NO explorer link
+        openApplication(id: "11111111-1111-4111-8111-111111111111")
+        XCTAssertTrue(app.staticTexts["Bằng chứng Stellar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Đang xác thực trên Stellar"))
+        XCTAssertFalse(app.links["stellar-proof-explorer-link"].exists)
+        XCTAssertFalse(app.buttons["stellar-proof-explorer-link"].exists)
+        goBackToApplications()
+
+        // Case D: FAILED (even with txHash) -> NO explorer link, loan status remains WAITING_FINTRUST_ADMIN
+        openApplication(id: "22222222-2222-4222-8222-222222222222")
+        XCTAssertTrue(app.staticTexts["Bằng chứng Stellar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Chưa thể xác thực trên Stellar"))
+        XCTAssertTrue(app.staticTexts["Chờ FinTrust xét duyệt"].exists)
+        XCTAssertFalse(app.links["stellar-proof-explorer-link"].exists)
+        XCTAssertFalse(app.buttons["stellar-proof-explorer-link"].exists)
+        goBackToApplications()
+
+        // Case E: legacy (blockchainProof: null) -> section hidden
+        openApplication(id: "33333333-3333-4333-8333-333333333333")
+        XCTAssertTrue(app.staticTexts["Đã giải ngân"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Bằng chứng Stellar"].exists)
+        goBackToApplications()
+
+        // Case F: disabled (blockchainProof omitted) -> section hidden
+        openApplication(id: "44444444-4444-4444-8444-444444444444")
+        XCTAssertTrue(app.staticTexts["Đã giải ngân"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Bằng chứng Stellar"].exists)
+        goBackToApplications()
+
+        // 3. Post-submission flow -> open newly submitted application detail
+        app.tabBars.buttons["Gói vay"].tap()
+        let pkgCard = app.buttons["package-row-pkg-hai-dang-flex"]
+        XCTAssertTrue(pkgCard.waitForExistence(timeout: 8))
+        scrollToAndTap(pkgCard, in: app)
+        let startApply = app.buttons["apply-package-cta"]
+        XCTAssertTrue(startApply.waitForExistence(timeout: 5))
+        startApply.tap()
+        let nextBtn = app.buttons["application-form-continue-cta"]
+        XCTAssertTrue(nextBtn.waitForExistence(timeout: 5))
+        scrollToAndTap(nextBtn, in: app)
+
+        let consentToggle = app.switches["application-assessment-consent"]
+        XCTAssertTrue(consentToggle.waitForExistence(timeout: 5))
+        let innerSwitch = consentToggle.switches.firstMatch
+        if innerSwitch.exists {
+            innerSwitch.tap()
+        } else {
+            consentToggle.tap()
+        }
+        let submitBtn = app.buttons["application-confirm-submit-cta"]
+        XCTAssertTrue(submitBtn.isEnabled)
+        scrollToAndTap(submitBtn, in: app)
+
+        let viewAppsBtn = app.buttons["submitted-view-applications-cta"]
+        XCTAssertTrue(viewAppsBtn.waitForExistence(timeout: 10))
+        viewAppsBtn.tap()
+        XCTAssertTrue(app.navigationBars["Hồ sơ"].waitForExistence(timeout: 5))
+        app.swipeDown()
+        app.swipeDown()
+
+        openApplication(id: "55555555-5555-4555-8555-555555555555")
+        XCTAssertTrue(app.staticTexts["Bằng chứng Stellar"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Đang xác thực trên Stellar"))
+        // Tap toolbar refresh to verify reload transitions PENDING -> CONFIRMED
+        app.buttons["refresh-application-detail"].tap()
+        let confirmedPredicate = NSPredicate(format: "label CONTAINS 'Đã xác thực trên Stellar'")
+        let statusExpectation = expectation(for: confirmedPredicate, evaluatedWith: app.staticTexts["stellar-proof-status"])
+        wait(for: [statusExpectation], timeout: 8)
+        XCTAssertTrue(app.links["stellar-proof-explorer-link"].exists || app.buttons["stellar-proof-explorer-link"].exists)
+    }
+
+    @MainActor
+    func testStellarProofLiveAPISubmissionAndDetail() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["FINTRUST_UI_LIVE_STELLAR_API"] == "1" else {
+            throw XCTSkip("Set FINTRUST_UI_LIVE_STELLAR_API=1 with real local API.")
+        }
+        let baseURL = env["FINTRUST_API_BASE_URL"] ?? "http://127.0.0.1:4420/api/v2/"
+        let app = XCUIApplication()
+        app.launchEnvironment["FINTRUST_API_BASE_URL"] = baseURL
+        app.launch()
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        if app.buttons["account-signout-button"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["account-signout-button"], in: app)
+            XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        }
+        let tile1 = app.buttons["sample-tile-user-borrower-1"]
+        XCTAssertTrue(tile1.waitForExistence(timeout: 5))
+        scrollToAndTap(tile1, in: app)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        // Open Hồ sơ tab, tap first application if present, and refresh detail against real API
+        app.tabBars.buttons["Hồ sơ"].tap()
+        XCTAssertTrue(app.navigationBars["Hồ sơ"].waitForExistence(timeout: 5))
+        let firstRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'application-row-'")).firstMatch
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 10), "Expected at least one borrower application from live API")
+        scrollToAndTap(firstRow, in: app)
+        XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
+        app.buttons["refresh-application-detail"].tap()
+        XCTAssertTrue(app.staticTexts["Thông tin hồ sơ"].waitForExistence(timeout: 8))
+        attachScreenshot(named: "stellar-live-api-detail")
+    }
+
     private func assertNoDemoWordsVisible(in app: XCUIApplication, context: String) {
         let forbidden = ["Demo", "Dữ liệu mẫu", "Mô phỏng", "Giả lập", "Fixture", "Preview"]
         for word in forbidden {
