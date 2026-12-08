@@ -6,6 +6,8 @@ import { createStaffService } from './staff-v02.mjs';
 import { createCatalogService } from './catalog-v02.mjs';
 import { createOrganizationService } from './organization-v02.mjs';
 import { AuthApiError, SupabaseAuthClient, createAuthService } from './auth-v02.mjs';
+import { blockchainConfig, createMockProofAdapter, createStellarProofAdapter } from './blockchain-adapter-v03.mjs';
+import { startProofWorker } from './blockchain-worker-v03.mjs';
 
 const required = ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
 for (const name of required) {
@@ -27,7 +29,8 @@ const organizations = createOrganizationService(pool);
 const staff = createStaffService(pool, auth, process.env.FINTRUST_INVITATION_SECRET);
 const catalog = createCatalogService(pool);
 const borrowers = createBorrowerService(pool);
-const phase06 = createPhase06Routes(pool, service, readJson);
+const blockchain = blockchainConfig(process.env);
+const phase06 = createPhase06Routes(pool, service, readJson, blockchain);
 
 const errorStatus = {
   VALIDATION: 422,
@@ -210,10 +213,17 @@ async function verifyStartup() {
   }
   if (!role.rolcanlogin || role.inherits_migrator) throw new Error('Runtime role must be a login and cannot inherit migration privileges.');
   if (!role.users_ready || !role.sessions_ready) throw new Error('Apply the reviewed FinTrust v0.2 migrations first.');
+  if (blockchain) {
+    const { rows } = await pool.query("SELECT to_regclass('fintrust.blockchain_proofs') IS NOT NULL AS ready");
+    if (!rows[0].ready) throw new Error('Apply the v0.3 blockchain proof migration first.');
+  }
 }
 
+let adapter;
 try {
   await verifyStartup();
+  if (blockchain?.network === 'testnet') adapter = await createStellarProofAdapter(blockchain, process.env);
+  if (blockchain?.network === 'mock') adapter = createMockProofAdapter();
 } catch (error) {
   await pool.end();
   console.error('FinTrust v0.2 startup blocked:', error?.message || 'configuration error');
@@ -221,7 +231,15 @@ try {
 }
 
 const server = http.createServer((req, res) => { void dispatch(req, res); });
-server.listen(port, '127.0.0.1', () => console.log(`FinTrust API v0.2 listening at http://127.0.0.1:${port}/api/v2`));
+let stopProofWorker;
+server.listen(port, '127.0.0.1', () => {
+  if (adapter) stopProofWorker = startProofWorker(pool, blockchain, adapter);
+  console.log(`FinTrust API v0.2 listening at http://127.0.0.1:${port}/api/v2`);
+});
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => server.close(async () => { await pool.end(); process.exit(0); }));
+  process.on(signal, () => server.close(async () => {
+    await stopProofWorker?.();
+    await pool.end();
+    process.exit(0);
+  }));
 }

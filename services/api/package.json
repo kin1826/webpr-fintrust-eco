@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
     "pg": "8.23.1"
   }
 }
