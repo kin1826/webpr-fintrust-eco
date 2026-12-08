@@ -57,7 +57,10 @@ try {
   const env = { ...process.env, FINTRUST_ENV: 'development', DATABASE_URL: process.env.FINTRUST_SMOKE_RUNTIME_URL,
     PORT: String(port), SUPABASE_URL: `http://127.0.0.1:${auth.address().port}`, SUPABASE_PUBLISHABLE_KEY: 'isolated-fixture',
     FINTRUST_BLOCKCHAIN_MODE: mode };
-  delete env.SUPABASE_SECRET_KEY;
+  for (const name of ['SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'FINTRUST_SMOKE_MIGRATOR_URL', 'MIGRATION_DATABASE_URL']) {
+    delete env[name];
+  }
+  if (mode !== 'testnet') delete env.FINTRUST_STELLAR_SIGNER_SECRET;
   const call = async (route, { body, requestId } = {}) => {
     const response = await fetch(`${base}${route}`, {
       method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`,
@@ -94,7 +97,8 @@ try {
     JOIN fintrust.outbox_jobs j ON j.id=p.job_id WHERE p.application_id=$1`, [submitted.id]);
   if (mode === 'off') {
     assert.equal((await readDetail()).blockchainProof, undefined);
-    assert.equal(await checkpoint(), undefined);
+    const { upgraded } = await first(runtime, "SELECT to_regclass('fintrust.blockchain_proofs') IS NOT NULL AS upgraded");
+    if (upgraded) assert.equal(await checkpoint(), undefined);
     console.log(JSON.stringify({ mode, applicationStatus: submitted.status, idempotencyReplay: true }));
   } else {
     const initial = await readDetail();

@@ -124,3 +124,20 @@ FINTRUST_SMOKE_PORT=4435 bash services/api/test/demo-blockchain-v03.sh
 ```
 
 Lượt `normal` nộp hồ sơ mới và gửi lại cùng `Idempotency-Key`. Script kiểm cùng mã hồ sơ, một hàng hồ sơ, một hàng bằng chứng và `PENDING` chuyển `CONFIRMED`. Lượt `outage` nộp hồ sơ trong lúc RPC từ chối kết nối. Script kiểm hồ sơ và bằng chứng đã ghi PostgreSQL, API trả `PENDING` và outbox đặt retry. Backend khởi động lại với RPC Testnet và xác nhận hồ sơ ban đầu. Mỗi lượt in mã hồ sơ, transaction hash, ledger, mã bằng chứng và digest để đối chiếu với các lệnh Stellar ở trên.
+
+### Kết quả bàn giao BE-06
+
+Đã chạy lại sau khi xác minh `READY BC-06` tại commit `c0dd17906e960a93649ea8bb848304cc2d84ab49`. Hai hồ sơ dùng cùng contract đã duyệt và đều chuyển từ `PENDING` sang `CONFIRMED`. Đối chiếu bằng Stellar CLI cho thấy mỗi giao dịch thành công, có đúng một event `proof_recorded` và `get_proof` trả digest khớp PostgreSQL.
+
+| Ca demo | Hồ sơ, transaction hash và ledger |
+| --- | --- |
+| Nộp mới | `64aa95f4-d7e9-4df1-92cf-cd7294396c57` · `55395fe74fb3d3db88c95209252f5c6a3474c008a7d385ffae3237e7f75d666e` · `6142189` |
+| Gửi lặp | Cùng hồ sơ `64aa95f4-d7e9-4df1-92cf-cd7294396c57`, một hàng hồ sơ và một bằng chứng. API trả lại kết quả của request đầu |
+| RPC gián đoạn rồi phục hồi | `ff11c840-756e-4b6b-9196-15c6484f5b97` · `1657d65c3721891f547eca5f3a2eb3372e16eb45e48781026f936801d8623d34` · `6142191`. Hồ sơ đã lưu trước khi kết nối lại RPC, xác nhận sau ba lượt xử lý |
+
+| Hồ sơ | Proof ref | Digest |
+| --- | --- | --- |
+| Nộp mới và gửi lặp | `4a96a19b7e50d969e6ea49be0d4ace20bea04eaf9d2a9a92037225dcb401ba6a` | `e799da968b9456f9cf42cb80651401d8ec98ebb552d121430800aa81eed3dc17` |
+| RPC gián đoạn rồi phục hồi | `093967eb44b1cdd28b84bc047d5856def90c8b58d4b5ccdaab9fb2471b546113` | `5807ef2826649e25cc7e1e1ecbceb6ea50821c7586508f9f75984e7c40419ffd` |
+
+Bộ test Backend v0.3 đạt 10/10 trên PostgreSQL thử. Kiểm hồi quy v0.2 và kiểm `off` trên DB đã nâng cấp đều đạt. Lỗi RPC trong demo dùng cổng loopback bị từ chối kết nối có kiểm soát. Lượt phục hồi xác nhận bằng RPC thật của Stellar Testnet.
