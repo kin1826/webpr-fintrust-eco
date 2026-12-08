@@ -68,3 +68,15 @@ Lưu kết quả giao dịch, Contract ID, ledger, mã bằng chứng mẫu, ver
 | Writer từ BE-01 | `GCV2TUOHBX774MTL2J7NE3I4D3E7F4QNXXG6F4Y5KNJ7MMFD6IBOLH7S` |
 
 RPC báo deploy `SUCCESS`. Đọc instance xác nhận WASM hash khớp BC-02 và writer khớp BE-01. Đọc mẫu trước khi writer ký trả `null`. Backend nhận cặp `proof_ref` và digest tổng hợp qua event `v03-bc03-waiting-smoke-001`.
+
+### Bằng chứng ghi và đọc BC-03
+
+| Dữ liệu | Giá trị |
+|---|---|
+| Write transaction | `7ac1dd21bbb804fc4241511eac8cfdaff3526011285639dcefb52b2bddb198f5` |
+| Write ledger | `6140423` |
+| Proof ref | `9b5640928914b73c82f529f4fa2622b542729a65e8f882ba24706c72b767f0b0` |
+| Version | `1` |
+| Digest trong event và kết quả đọc | `db558b39c123e4563c46cf580a729d9f37791f7b077f8eb271a744410a8db38b` |
+
+Giao dịch ghi dùng writer BE-01 và có trạng thái RPC `SUCCESS`. Transaction có đúng một event nghiệp vụ `proof_recorded` với Contract ID, proof ref, version và digest như trên. Blockchain mô phỏng `get_proof` với địa chỉ công khai của deployer và `--send=no`. Kết quả trả đủ 32 byte, khớp digest mẫu. Đây là lần gọi contract trực tiếp để kiểm BC-03. Backend dùng hồ sơ mẫu mới qua API cho bằng chứng BE-03.
