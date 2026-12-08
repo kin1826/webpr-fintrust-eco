@@ -3,6 +3,7 @@ import { applicationDto, applicationQuery, hasAdminScope, lenderActor, requireAp
 import { currentPdf, issuePdf, notifyReport, requirePdfView } from './application-reports-v02.mjs';
 
 import { payoutReceipt } from './disbursements-v02.mjs';
+import { blockchainProofDto, enqueueProof } from './blockchain-proof-v03.mjs';
 
 const precondition = message => fail(422,'PRECONDITION_FAILED',message);
 const order = ' ORDER BY a.submitted_at DESC NULLS LAST,a.id';
@@ -64,7 +65,12 @@ async function pinPackage(db,versionId,amountVnd,termMonths) {
   return row;
 }
 
-export function createApplicationsService(pool) {
+export function createApplicationsService(pool, blockchain = null) {
+  async function detailWithProof(db, dto) {
+    if (!blockchain) return dto;
+    return { ...dto, blockchainProof: await blockchainProofDto(db, dto.id) };
+  }
+
   return {
     submit(session,input,key) {
       requireApplicationRole(session,'BORROWER');
@@ -91,6 +97,7 @@ export function createApplicationsService(pool) {
             if (error.code==='23514') precondition('Điều kiện khoản vay đã thay đổi. Kiểm tra lại trước khi nộp.');
             throw error;
           }
+          if (blockchain) await enqueueProof(db, blockchain, inserted.id, offer, amountVnd, termMonths);
           const report = await first(db,`INSERT INTO fintrust.assessment_reports
             (application_id,version,reviewer_summary,staff_summary) VALUES($1,'demo-report-v1',$2,$3) RETURNING id`,
           [inserted.id,'Phân tích mô phỏng, phục vụ xét duyệt thủ công.','Báo cáo mô phỏng đã sẵn sàng.']);
@@ -114,7 +121,8 @@ export function createApplicationsService(pool) {
       if (!uuid(id)) missing();
       const row = await first(pool,applicationQuery+' WHERE a.id=$1 AND a.borrower_id=$2',[id,session.userId]);
       if (!row) missing();
-      return {application:applicationDto(row,{hideAssignment:true}),receipt:await payoutReceipt(pool,id)};
+      const application = await detailWithProof(pool, applicationDto(row,{hideAssignment:true}));
+      return {application,receipt:await payoutReceipt(pool,id)};
     },
 
     async adminQueue(session) {
@@ -132,7 +140,7 @@ export function createApplicationsService(pool) {
         const row = await first(db,applicationQuery+' WHERE a.id=$1 AND a.submitted_at IS NOT NULL',[id]);
         if (!row) missing();
         const dto = applicationDto(row);
-        if (await hasAdminScope(db,session.userId,id)) return dto;
+        if (await hasAdminScope(db,session.userId,id)) return detailWithProof(db,dto);
         const {rows} = await db.query(`SELECT action,created_at FROM fintrust.audit_events
           WHERE target_id=$1 AND action IN ('APPLICATION_SUBMITTED','FINTRUST_APPROVED','FINTRUST_DECLINED')
           ORDER BY created_at,id`,[id]);
@@ -154,7 +162,8 @@ export function createApplicationsService(pool) {
     lenderDetail(session,id) {
       return transaction(pool,async db=>{
         await reviewAccess(db,session,'lender',id);
-        return applicationDto(await first(db,applicationQuery+' WHERE a.id=$1',[id]));
+        const dto = applicationDto(await first(db,applicationQuery+' WHERE a.id=$1',[id]));
+        return detailWithProof(db,dto);
       });
     },
 

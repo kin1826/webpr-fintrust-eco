@@ -6,8 +6,8 @@ import { createDisbursementService } from './disbursements-v02.mjs';
 
 const path = suffix => new RegExp('^'+suffix+'$');
 
-export function createPhase06Routes(pool, auth, readJson) {
-  const apps = createApplicationsService(pool);
+export function createPhase06Routes(pool, auth, readJson, blockchain) {
+  const apps = createApplicationsService(pool, blockchain);
   const reports = createApplicationReports(pool);
   const inbox = createApplicationInbox(pool);
   const payout = createDisbursementService(pool);
