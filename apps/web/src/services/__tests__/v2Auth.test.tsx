@@ -366,8 +366,8 @@ describe('fintrust-v0.2-auth.1 Web client, fixture, and role routing', () => {
       </MemoryRouter>,
     );
     expect(loginHtml).toContain('Đăng nhập FinTrust');
-    expect(loginHtml).toContain('Tài khoản mẫu (chỉ điền Gmail)');
-    expect(loginHtml).toContain('user-admin+demo@gmail.com');
+    expect(loginHtml).toContain('Chọn nhanh tài khoản theo vai trò');
+    expect(loginHtml).toContain('FinTrust Admin');
     expect(loginHtml).not.toContain('user-borrower-1+demo@gmail.com');
     expect(loginHtml).not.toContain('Chọn phiên');
     expect(loginHtml).not.toContain('Reset Demo');

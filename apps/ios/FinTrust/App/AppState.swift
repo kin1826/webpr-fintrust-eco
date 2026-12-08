@@ -230,13 +230,13 @@ final class AppState {
     var submissionBlockReasons: [String] {
         var reasons: [String] = []
         if currentSession == nil {
-            reasons.append("Chưa đăng nhập hoặc chọn tài khoản người vay mẫu.")
+            reasons.append("Bạn cần đăng nhập tài khoản trước khi nộp hồ sơ.")
         }
         if kycRecord.status != .verified {
-            reasons.append("Xác minh căn cước giả lập đang ở trạng thái: \(kycRecord.status.labelVi).")
+            reasons.append("Xác minh CCCD đang ở trạng thái: \(kycRecord.status.labelVi).")
         }
         if bankLinkState.status != .linked || bankLinkState.primaryAccount == nil {
-            reasons.append("Liên kết ngân hàng demo đang ở trạng thái: \(bankLinkState.status.labelVi).")
+            reasons.append("Liên kết ngân hàng đang ở trạng thái: \(bankLinkState.status.labelVi).")
         }
         return reasons
     }
@@ -480,11 +480,11 @@ final class AppState {
         pendingAuthPrefillNonce &+= 1
         pendingAuthDefaultToRegister = false
         if normalized.isEmpty {
-            authNoticeMessage = "Đã xóa phiên cũ. Nhập Gmail và mật khẩu FinTrust để đăng nhập."
+            authNoticeMessage = "Đã đăng xuất tài khoản trước. Nhập Email và mật khẩu để đăng nhập."
         } else if !prefillPassword.isEmpty {
-            authNoticeMessage = "Đã xóa phiên cũ và điền sẵn Gmail \(normalized) cùng mật khẩu demo (đang được che). Bấm Đăng nhập để tiếp tục."
+            authNoticeMessage = "Đã đăng xuất tài khoản trước. Nhấn Đăng nhập để tiếp tục."
         } else {
-            authNoticeMessage = "Đã điền sẵn Gmail \(normalized). Nhập mật khẩu FinTrust để đăng nhập."
+            authNoticeMessage = "Đã điền sẵn Email \(normalized). Nhập mật khẩu để đăng nhập."
         }
         selectedTab = .account
         postAuthReturnTab = .home
@@ -542,7 +542,7 @@ final class AppState {
             sampleTiles = []
             accountsPhase = .loaded
         case .networkError:
-            accountsPhase = .failed("Không thể kết nối máy chủ demo (Preview giả lập). Vui lòng thử lại.")
+            accountsPhase = .failed("Không thể kết nối máy chủ FinTrust. Vui lòng thử lại.")
         }
     }
 
@@ -852,7 +852,7 @@ final class AppState {
         guard updated.isValidPhoneForAPI else {
             return .failure(FinTrustAppError(
                 code: .validation,
-                message: "Số điện thoại demo phải gồm 8–15 chữ số (có thể bắt đầu bằng +), ví dụ: 0900000101 hoặc +84000000001."
+                message: "Số điện thoại phải gồm 8–15 chữ số (có thể bắt đầu bằng +), ví dụ: 0912345678."
             ))
         }
 
@@ -942,7 +942,7 @@ final class AppState {
                 await handleExpiredOrInvalidSession()
                 onboardingPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
             } else if error.code == .notFound {
-                onboardingPhase = .failed("API onboarding Phase 05 chưa mở trên máy chủ hiện tại (404). Chờ Backend bàn giao Phase 05 rồi bấm Thử lại.")
+                onboardingPhase = .failed("Không tìm thấy thông tin xác minh trên máy chủ. Vui lòng thử lại sau.")
             } else {
                 onboardingPhase = .failed(error.message)
             }
@@ -952,9 +952,9 @@ final class AppState {
     private func applyOnboardingDTO(_ dto: V2OnboardingDTO, referenceHint: String? = nil) {
         let note: String? = switch dto.identityStatus {
         case .verified:
-            "Đã xác minh danh tính mô phỏng thành công."
+            "Đã xác minh căn cước thành công."
         case .retryRequired:
-            "Xác minh mẫu chưa đạt. Vui lòng thử lại với kịch bản đạt (PASS / ID-DEMO-001)."
+            "Xác minh chưa đạt. Vui lòng kiểm tra thông tin và thử lại."
         case .unverified:
             nil
         }
@@ -1006,7 +1006,7 @@ final class AppState {
         guard !trimmed.isEmpty else {
             return .failure(FinTrustAppError(
                 code: .validation,
-                message: "Vui lòng nhập mã thẻ demo (ví dụ: ID-DEMO-001)."
+                message: "Vui lòng nhập số CCCD hoặc mã xác minh."
             ))
         }
 
@@ -1032,7 +1032,7 @@ final class AppState {
                 }
                 return .failure(FinTrustAppError(
                     code: .validation,
-                    message: kycRecord.note ?? "Xác minh mẫu chưa đạt. Vui lòng thử lại."
+                    message: kycRecord.note ?? "Xác minh chưa đạt. Vui lòng thử lại."
                 ))
             case .failure(let error):
                 if error.code == .unauthenticated || error.code == .forbidden {
@@ -1048,7 +1048,7 @@ final class AppState {
                 status: .retryRequired,
                 referenceCode: trimmed,
                 verifiedAt: now,
-                note: "Xác minh mẫu chưa đạt (mã \(trimmed)). Vui lòng thử lại với mã hợp lệ như ID-DEMO-001."
+                note: "Thông tin xác minh chưa khớp. Vui lòng kiểm tra lại và thực hiện xác minh lại."
             )
             kycRecord = record
             persistPreviewOnboardingIfEnabled()
@@ -1059,7 +1059,7 @@ final class AppState {
             status: .verified,
             referenceCode: trimmed,
             verifiedAt: now,
-            note: "Đã xác minh danh tính mô phỏng thành công."
+            note: "Đã xác minh căn cước thành công."
         )
         kycRecord = record
         persistPreviewOnboardingIfEnabled()
@@ -1080,7 +1080,7 @@ final class AppState {
         guard consentAccepted else {
             return .failure(FinTrustAppError(
                 code: .validation,
-                message: "Bạn cần đọc phạm vi chia sẻ dữ liệu và xác nhận đồng ý trước khi liên kết ngân hàng demo."
+                message: "Bạn cần đọc phạm vi chia sẻ dữ liệu và xác nhận đồng ý trước khi liên kết ngân hàng."
             ))
         }
 
@@ -1143,7 +1143,7 @@ final class AppState {
                     ?? bankLinkState.accounts.first(where: { $0.status == "ACTIVE" }) else {
                 return .failure(FinTrustAppError(
                     code: .notFound,
-                    message: "Không tìm thấy tài khoản ngân hàng demo khả dụng để liên kết."
+                    message: "Không tìm thấy tài khoản ngân hàng khả dụng để liên kết."
                 ))
             }
 
@@ -1253,14 +1253,14 @@ final class AppState {
             switch result {
             case .success:
                 await refreshOnboarding()
-                bankLinkState.disconnectReason = "Bạn đã hủy liên kết tài khoản ngân hàng demo. Hãy liên kết lại trước khi nộp hồ sơ."
+                bankLinkState.disconnectReason = "Bạn đã hủy liên kết tài khoản ngân hàng. Hãy liên kết lại trước khi nộp hồ sơ."
             case .failure(let error):
                 bankLinkState.disconnectReason = error.message
             }
             return
         }
         bankLinkState.status = .disconnected
-        bankLinkState.disconnectReason = "Kết nối ngân hàng demo đã ngắt. Hãy liên kết lại trước khi nộp hồ sơ."
+        bankLinkState.disconnectReason = "Kết nối ngân hàng đã ngắt. Hãy liên kết lại trước khi nộp hồ sơ."
         persistPreviewOnboardingIfEnabled()
     }
 
@@ -1364,10 +1364,13 @@ final class AppState {
             return
         }
         if !isPreview {
-            let result: Result<[FinTrustNotification], FinTrustAppError> = await api.request(
-                "notifications",
-                token: session.token
-            )
+            let result: Result<[FinTrustNotification], FinTrustAppError>
+            if usesV2Inbox {
+                let inbox: Result<[V2InboxItem], FinTrustAppError> = await api.request("inbox", token: session.token)
+                result = inbox.map { items in items.map { $0.notification(for: session.userId) } }
+            } else {
+                result = await api.request("notifications", token: session.token)
+            }
             guard currentSession?.token == session.token else { return }
             switch result {
             case .success(let list):
@@ -1379,6 +1382,22 @@ final class AppState {
             return
         }
         notificationsPhase = .loaded
+    }
+
+    private var usesV2Inbox: Bool {
+        api.baseURL.path.split(separator: "/").contains("v2")
+    }
+
+    func markNotificationRead(_ id: String) async {
+        guard !isPreview, usesV2Inbox, let session = currentSession,
+              notifications.contains(where: { $0.id == id && $0.readAt == nil })
+        else { return }
+        let result: Result<V2InboxItem, FinTrustAppError> = await api.request(
+            "inbox/\(id)/read", method: "PUT", token: session.token
+        )
+        guard currentSession?.token == session.token, case .success(let item) = result,
+              let index = notifications.firstIndex(where: { $0.id == id }) else { return }
+        notifications[index] = item.notification(for: session.userId)
     }
 
     private func applyOnboardingFixtures(userId: String, displayName: String, email: String) {
@@ -1489,7 +1508,7 @@ final class AppState {
             case .failure(let error):
                 packages = []
                 if error.code == .notFound {
-                    packagesPhase = .failed("Danh mục gói vay công khai v2 chưa được mở trên máy chủ API hiện tại (404). Chờ Backend bàn giao Phase 04 rồi bấm Thử lại.")
+                    packagesPhase = .failed("Danh mục gói vay hiện chưa khả dụng. Vui lòng thử lại sau.")
                 } else {
                     packagesPhase = .failed(error.message)
                 }
@@ -1508,7 +1527,7 @@ final class AppState {
             packages = []
             packagesPhase = .loaded
         case .networkError:
-            packagesPhase = .failed("Không thể tải danh mục gói vay từ dữ liệu mẫu. Vui lòng kiểm tra kết nối và thử lại.")
+            packagesPhase = .failed("Không thể tải danh mục gói vay. Vui lòng kiểm tra kết nối và thử lại.")
         }
     }
 
@@ -1564,7 +1583,7 @@ final class AppState {
                     await handleExpiredOrInvalidSession()
                     applicationsPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
                 } else if error.code == .notFound {
-                    applicationsPhase = .failed("API hồ sơ vay Phase 06 chưa mở trên máy chủ hiện tại (404). Chờ Backend báo READY rồi bấm Thử lại.")
+                    applicationsPhase = .failed("Danh sách hồ sơ hiện chưa khả dụng. Vui lòng thử lại sau.")
                 } else {
                     applicationsPhase = .failed(error.message)
                 }
@@ -1581,7 +1600,7 @@ final class AppState {
         case .empty:
             applicationsPhase = .loaded
         case .networkError:
-            applicationsPhase = .failed("Không thể đồng bộ danh sách hồ sơ của bạn (Preview giả lập).")
+            applicationsPhase = .failed("Không thể tải danh sách hồ sơ của bạn. Vui lòng thử lại.")
         }
     }
 
@@ -1857,9 +1876,9 @@ final class AppState {
                 if let dto {
                     let insight: String
                     if let fhs = dto.fhs {
-                        insight = "Điểm tổng FHS mô phỏng \(fhs)/100 (\(dto.readinessStatus.labelVi)). Chỉ hiển thị điểm tổng cho người vay."
+                        insight = "Điểm tổng FHS \(fhs)/100 (\(dto.readinessStatus.labelVi)). Dữ liệu được tổng hợp từ tài khoản đã liên kết."
                     } else if dto.readinessStatus == .pending {
-                        insight = "Hệ thống đang chờ tính điểm tổng FHS (PENDING). Ứng dụng không tự tính điểm cục bộ."
+                        insight = "Hệ thống đang tính toán điểm sức khỏe tài chính (FHS). Vui lòng kiểm tra lại sau."
                     } else {
                         insight = "Chưa đủ dữ liệu để tính điểm tổng FHS (\(dto.readinessStatus.labelVi)). Hãy hoàn tất xác minh CCCD và liên kết tài khoản nhận thu nhập chính."
                     }
@@ -1900,7 +1919,7 @@ final class AppState {
             assessment = nil
             assessmentPhase = .loaded
         case .networkError:
-            assessmentPhase = .failed("Không thể tải đánh giá FHS (Preview giả lập). Vui lòng thử lại.")
+            assessmentPhase = .failed("Không thể tải đánh giá FHS. Vui lòng thử lại.")
         }
     }
 
@@ -1914,14 +1933,14 @@ final class AppState {
         guard let session = currentSession else {
             return .failure(FinTrustAppError(
                 code: .unauthenticated,
-                message: "Vui lòng chọn hoặc đăng nhập một tài khoản người vay mẫu trước khi gửi hồ sơ."
+                message: "Vui lòng đăng nhập tài khoản trước khi gửi hồ sơ."
             ))
         }
 
         guard kycRecord.status == .verified else {
             return .failure(FinTrustAppError(
                 code: .preconditionFailed,
-                message: "Bạn cần hoàn tất xác minh căn cước giả lập (VERIFIED) trước khi nộp hồ sơ."
+                message: "Bạn cần hoàn tất xác minh CCCD trước khi nộp hồ sơ."
             ))
         }
 
@@ -1938,7 +1957,7 @@ final class AppState {
         guard bankLinkState.status == .linked, let payoutAccount = chosenPayoutAccount else {
             return .failure(FinTrustAppError(
                 code: .preconditionFailed,
-                message: "Bạn cần liên kết ít nhất một tài khoản ngân hàng mô phỏng trước khi nộp hồ sơ."
+                message: "Bạn cần liên kết ít nhất một tài khoản ngân hàng trước khi nộp hồ sơ."
             ))
         }
 
@@ -2056,7 +2075,7 @@ final class AppState {
         case .connectionError:
             let error = FinTrustAppError(
                 code: .networkUnavailable,
-                message: "Mất kết nối khi gửi hồ sơ (Preview giả lập). Dữ liệu đã nhập vẫn được giữ nguyên để bạn thử lại với cùng mã requestId."
+                message: "Mất kết nối khi gửi hồ sơ. Thông tin đã nhập vẫn được giữ nguyên để bạn thử lại."
             )
             lastSubmissionError = error
             return .failure(error)

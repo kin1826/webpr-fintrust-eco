@@ -22,6 +22,7 @@ import type {
   V2Report,
 } from '../../types/v2Phase06';
 import { formatDateTime, formatVnd } from '../../utils/format';
+import { cleanDisplayText } from '../../utils/displayText';
 
 const APP_STATUS_LABEL: Record<
   V2ApplicationStatus,
@@ -36,10 +37,10 @@ const APP_STATUS_LABEL: Record<
   BANK_DECLINED: { label: 'Ngân hàng từ chối', tone: 'danger' },
   AWAITING_TERMS_ACCEPTANCE: { label: 'Chờ ký điều khoản', tone: 'info' },
   TERMS_EXPIRED: { label: 'Điều khoản hết hạn', tone: 'danger' },
-  PAYOUT_PENDING: { label: 'Đang giải ngân mô phỏng', tone: 'info' },
+  PAYOUT_PENDING: { label: 'Đang giải ngân', tone: 'info' },
   PAYOUT_UNKNOWN: { label: 'Chờ đối soát giải ngân', tone: 'warning' },
   PAYOUT_FAILED: { label: 'Giải ngân thất bại', tone: 'danger' },
-  DISBURSED: { label: 'Đã giải ngân mô phỏng', tone: 'success' },
+  DISBURSED: { label: 'Đã giải ngân', tone: 'success' },
 };
 
 export function LenderApplicationsPanel() {
@@ -161,7 +162,7 @@ function LenderApplicationsList() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>
-                        {app.packageName ?? app.packageId}
+                        {cleanDisplayText(app.packageName) || app.packageId}
                       </div>
                       <div
                         style={{
@@ -508,7 +509,7 @@ function LenderApplicationDetailView({
           aria-label="Biên nhận giải ngân"
         >
           <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-            Biên nhận giải ngân mô phỏng
+            Biên nhận giải ngân
           </h2>
           <div className="tabular-nums" style={{ fontWeight: 700, fontSize: '1.0625rem' }}>
             {formatVnd(receipt.amountVnd)} · {receipt.accountMask}

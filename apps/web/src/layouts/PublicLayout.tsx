@@ -1,19 +1,27 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Search, Smartphone, UserCheck, X } from 'lucide-react';
+import { LogOut, Menu, Scale, Search, Smartphone, UserCheck, X } from 'lucide-react';
+import { useCompare } from '../context/CompareContext';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
+import {
+  EditorialBackdrop,
+  resetEditorialPointer,
+  trackEditorialPointer,
+} from '../components/EditorialBackdrop';
 import { homePathForRole } from '../services/v2AuthNavigation';
-import { DemoDataBadge } from '../components/StatusBadge';
+import { formatCleanPersonName } from '../utils/displayText';
 import { labelRole } from '../utils/format';
 
 export function PublicLayout({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { session, signOut } = useSession();
+  const { selectedIds } = useCompare();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const isHome = location.pathname === '/';
+  const isCatalog = location.pathname === '/loans';
 
   const portalPath = session ? homePathForRole(session.role) : '/login';
 
@@ -26,13 +34,19 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className={isHome ? 'ft-public-layout--home' : undefined}
+      className={
+        isHome ? 'ft-public-layout--home' : 'ft-public-layout--editorial'
+      }
+      onPointerMove={isHome ? undefined : trackEditorialPointer}
+      onPointerLeave={isHome ? undefined : resetEditorialPointer}
       style={{
         minHeight: '100vh',
         display: 'flex',
         flexDirection: 'column',
       }}
     >
+      {!isHome && <EditorialBackdrop />}
+
       <a className="skip-link" href="#main-content">
         Chuyển đến nội dung chính
       </a>
@@ -46,7 +60,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               </span>
               <span>FinTrust</span>
             </Link>
-            {!isHome && <DemoDataBadge />}
           </div>
 
           <nav className="ft-nav-links" aria-label="Điều hướng chính">
@@ -68,6 +81,24 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             >
               Gói vay
             </NavLink>
+            {!isHome && (
+              <NavLink
+                to="/loans/compare"
+                className={({ isActive }) =>
+                  `ft-nav-link ${isActive ? 'active' : ''}`
+                }
+              >
+                <span>So sánh</span>
+                {selectedIds.length > 0 && (
+                  <span
+                    className="ft-ed-nav-count"
+                    aria-label={`${selectedIds.length} gói đã chọn`}
+                  >
+                    {selectedIds.length}
+                  </span>
+                )}
+              </NavLink>
+            )}
             <NavLink
               to="/lenders"
               className={({ isActive }) =>
@@ -92,10 +123,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 <Link
                   to={portalPath}
                   className="ft-btn ft-btn-outline ft-btn-sm"
+                  title={formatCleanPersonName(session.displayName)}
                 >
                   <UserCheck size={16} aria-hidden="true" />
                   {session.role === 'PLATFORM_ADMIN'
-                    ? 'Cổng Admin'
+                    ? 'Cổng Quản trị'
                     : session.role === 'BORROWER'
                       ? 'Tài khoản'
                       : 'Cổng Tổ chức'}
@@ -122,10 +154,12 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 </Link>
               </>
             )}
-            <Link to="/loans" className="ft-btn ft-btn-primary ft-btn-sm">
-              <Search size={16} aria-hidden="true" />
-              Tìm gói vay
-            </Link>
+            {!isCatalog && (
+              <Link to="/loans" className="ft-btn ft-btn-primary ft-btn-sm">
+                <Search size={16} aria-hidden="true" />
+                Tìm gói vay
+              </Link>
+            )}
           </div>
 
           <button
@@ -164,7 +198,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               }
               onClick={() => setMobileMenuOpen(false)}
             >
-              Thị trường gói vay
+              Danh mục gói vay
             </NavLink>
             <NavLink
               to="/loans/compare"
@@ -173,7 +207,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               }
               onClick={() => setMobileMenuOpen(false)}
             >
-              So sánh gói vay
+              <Scale size={16} aria-hidden="true" />
+              <span>So sánh gói vay</span>
+              {selectedIds.length > 0 && (
+                <span className="ft-ed-nav-count">{selectedIds.length}</span>
+              )}
             </NavLink>
             <NavLink
               to="/lenders"
@@ -182,7 +220,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               }
               onClick={() => setMobileMenuOpen(false)}
             >
-              Danh bạ tổ chức cho vay
+              Tổ chức cho vay
             </NavLink>
             <NavLink
               to="/app-guide"
@@ -191,7 +229,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               }
               onClick={() => setMobileMenuOpen(false)}
             >
-              Hướng dẫn mở ứng dụng iOS
+              Hướng dẫn ứng dụng iOS
             </NavLink>
             {session ? (
               <>
@@ -224,7 +262,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   className="ft-btn ft-btn-ghost ft-btn-sm"
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  Đăng ký chủ tổ chức
+                  Đăng ký tổ chức
                 </Link>
               </>
             )}
@@ -233,7 +271,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               className="ft-btn ft-btn-primary ft-btn-sm"
               onClick={() => setMobileMenuOpen(false)}
             >
-              Tìm gói vay ngay
+              Tìm gói vay
             </Link>
           </nav>
         )}
@@ -245,7 +283,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
       <footer className="ft-public-footer">
         <div className="ft-container">
-          <div className="ft-grid ft-grid-3" style={{ gap: 24 }}>
+          <div className="ft-grid ft-grid-3" style={{ gap: 28 }}>
             <div className="ft-stack-sm">
               <div className="ft-row" style={{ gap: 10 }}>
                 <span className="ft-brand-mark" aria-hidden="true">
@@ -253,40 +291,38 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 </span>
                 <strong style={{ fontSize: '1.125rem' }}>FinTrust</strong>
               </div>
-              <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.875rem' }}>
-                {isHome
-                  ? 'Nền tảng minh bạch kết nối gói vay giữa khách hàng và các tổ chức cho vay đã được xác minh.'
-                  : 'Nền tảng minh bạch kết nối gói vay giữa khách hàng và tổ chức tài chính. Toàn bộ số liệu, tổ chức và hồ sơ đều là dữ liệu tổng hợp phục vụ trình diễn.'}
+              <p style={{ margin: 0, fontSize: '0.875rem' }}>
+                Nền tảng minh bạch kết nối gói vay giữa khách hàng và các tổ
+                chức cho vay đã được xác minh.
               </p>
             </div>
 
             <div className="ft-stack-sm">
               <strong>Điều hướng nhanh</strong>
-              <Link to="/loans">Thị trường gói vay</Link>
+              <Link to="/loans">Danh mục gói vay</Link>
               <Link to="/loans/compare">So sánh gói vay</Link>
-              <Link to="/lenders">Danh bạ tổ chức cho vay</Link>
+              <Link to="/lenders">Tổ chức cho vay</Link>
               <Link to="/app-guide">
                 <span className="ft-row" style={{ gap: 6 }}>
                   <Smartphone size={15} aria-hidden="true" />
-                  Hướng dẫn mở app iOS
+                  Hướng dẫn ứng dụng iOS
                 </span>
               </Link>
               {session ? (
                 <Link to={portalPath}>Không gian làm việc</Link>
               ) : (
                 <>
-                  <Link to="/login">Đăng nhập tổ chức / Quản trị</Link>
-                  <Link to="/register">Đăng ký chủ tổ chức</Link>
+                  <Link to="/login">Đăng nhập tổ chức &amp; quản trị</Link>
+                  <Link to="/register">Đăng ký tổ chức cho vay</Link>
                 </>
               )}
             </div>
 
             <div className="ft-stack-sm">
-              <strong>{isHome ? 'Lưu ý tham khảo' : 'Lưu ý bản trình diễn'}</strong>
-              <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.875rem' }}>
-                {isHome
-                  ? 'Công cụ ước tính chỉ phục vụ tham khảo theo lãi suất cố định trên dư nợ giảm dần, không phải cam kết cấp tín dụng.'
-                  : 'Công cụ ước tính chỉ phục vụ minh họa theo lãi suất cố định trên dư nợ giảm dần, không phải cam kết cấp tín dụng.'}
+              <strong>Lưu ý tham khảo</strong>
+              <p style={{ margin: 0, fontSize: '0.875rem' }}>
+                Công cụ ước tính chỉ phục vụ tham khảo theo lãi suất cố định
+                trên dư nợ giảm dần, không phải cam kết cấp tín dụng.
               </p>
             </div>
           </div>

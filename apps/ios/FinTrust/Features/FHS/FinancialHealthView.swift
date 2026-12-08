@@ -7,40 +7,24 @@ struct FinancialHealthView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: "Sức khỏe tài chính FHS (Chỉ hiển thị điểm tổng)",
-                    detail: "Người vay chỉ xem điểm tổng FHS (0–100) và trạng thái sẵn sàng dữ liệu. Điểm thành phần chỉ dành cho Admin FinTrust và đơn vị đánh giá."
-                )
-
-                if appState.currentSession != nil, appState.bankLinkState.status != .linked {
-                    bankLinkTipCard
-                }
-
                 if appState.currentSession == nil {
                     unauthenticatedPrompt
                 } else {
+                    if appState.bankLinkState.status != .linked {
+                        bankLinkTipCard
+                    }
                     assessmentContent
                 }
             }
-            .padding(BrandSpacing.md)
+            .frame(maxWidth: 640)
+            .padding(.horizontal, BrandSpacing.md)
+            .padding(.top, BrandSpacing.sm)
+            .padding(.bottom, BrandSpacing.lg)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
+        .background(BrandColors.canvas)
         .navigationTitle("Sức khỏe tài chính")
-        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if let session = appState.currentSession {
-                    Button {
-                        appState.selectedTab = .account
-                    } label: {
-                        Text(session.displayName)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                    }
-                    .accessibilityLabel("Tài khoản hiện tại: \(session.displayName)")
-                }
-            }
-        }
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .task(id: "\(appState.selectedTab.hashValue)-\(appState.currentSession?.userId ?? "none")") {
             if appState.selectedTab == .fhs, appState.currentSession != nil {
                 await appState.refreshAssessment()
@@ -51,32 +35,47 @@ struct FinancialHealthView: View {
         }
     }
 
-    private var bankLinkTipCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Label("Gợi ý liên kết tài khoản thu nhập", systemImage: "building.columns")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BrandColors.navy)
-                Text("Hãy chọn tài khoản chính mà bạn thường nhận thu nhập qua. Nếu lịch sử giao dịch đầy đủ hơn, kết quả đánh giá có thể thuận lợi hơn.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                NavigationLink("Đi tới liên kết ngân hàng demo") {
-                    BankLinkView()
-                }
-                .font(.caption.weight(.semibold))
-                .tint(BrandColors.green)
-            }
+    private var unauthenticatedPrompt: some View {
+        FTEmptyCard(
+            title: "Đăng nhập để xem điểm FHS",
+            message: "Đăng nhập tài khoản FinTrust và liên kết ngân hàng để hệ thống tổng hợp điểm sức khỏe tài chính của bạn.",
+            systemImage: "heart.text.square",
+            actionTitle: "Đăng nhập"
+        ) {
+            appState.openAuthModal(defaultToRegister: false, returnToTab: .fhs)
         }
+        .accessibilityIdentifier("fhs-guest-prompt")
     }
 
-    private var unauthenticatedPrompt: some View {
-        FinTrustEmptyView(
-            title: "Chưa đăng nhập tài khoản Borrower",
-            message: "Đăng nhập bằng Gmail và mật khẩu FinTrust ở tab Tài khoản để xem chỉ số sức khỏe tài chính FHS.",
-            systemImage: "person.crop.circle.badge.exclamationmark",
-            actionTitle: "Đi tới đăng nhập"
-        ) {
-            appState.selectedTab = .account
+    private var bankLinkTipCard: some View {
+        FTCard(accentColor: BrandColors.green) {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Label("Liên kết tài khoản thu nhập chính", systemImage: "building.columns.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.textPrimary)
+
+                Text("Chọn tài khoản bạn thường nhận thu nhập để hệ thống có đầy đủ dữ liệu đánh giá điểm FHS.")
+                    .font(.subheadline)
+                    .foregroundStyle(BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                NavigationLink {
+                    BankLinkView()
+                } label: {
+                    HStack(spacing: BrandSpacing.xs) {
+                        Text("Liên kết ngân hàng")
+                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(BrandColors.green)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("fhs-link-bank-cta")
+            }
         }
     }
 
@@ -84,12 +83,12 @@ struct FinancialHealthView: View {
     private var assessmentContent: some View {
         switch appState.assessmentPhase {
         case .idle, .loading:
-            FinTrustLoadingView("Đang tải chỉ số sức khỏe tài chính...")
+            FTLoadingCard("Đang tải chỉ số sức khỏe tài chính...")
 
         case .failed(let message):
-            FinTrustErrorView(
+            FTErrorCard(
                 title: "Không tải được chỉ số FHS",
-                message: message,
+                message: FTDisplaySanitizer.clean(message),
                 retryTitle: "Thử lại"
             ) {
                 Task {
@@ -114,205 +113,169 @@ struct FinancialHealthView: View {
         let scaleMax = score > 100 ? 1000 : 100
         let clampedScore = min(max(score, 0), scaleMax)
         let tier = FhsTier(score: clampedScore, scaleMax: scaleMax)
-        let tierBadge = badge(for: tier)
-
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                scoreHeader(clampedScore: clampedScore, scaleMax: scaleMax, badge: tierBadge)
-
-                ProgressView(value: Double(clampedScore), total: Double(scaleMax))
-                    .tint(tierColor(tier))
-                    .scaleEffect(x: 1, y: 1.6, anchor: .center)
-                    .accessibilityLabel("Thang điểm FHS \(clampedScore) trên \(scaleMax)")
-
-                HStack {
-                    Text("0")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(scaleMax == 100 ? "50" : "550")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(scaleMax == 100 ? "100" : "1.000")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityHidden(true)
-
-                Divider()
-
-                KeyValueRow("Tài khoản", value: appState.currentSession?.displayName ?? "—")
-                if let readiness = assessment.readinessStatus {
-                    KeyValueRow("Mức sẵn sàng dữ liệu", value: readiness.labelVi)
-                }
-                KeyValueRow("Cập nhật lúc", value: FinTrustFormatters.dateTime(assessment.recordedAt))
-            }
-        }
-
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Label("Nhận xét mô phỏng", systemImage: "text.bubble")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
-                Text(assessment.mockInsight)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                Text("Nguồn: Fixture đánh giá giả lập từ API FinTrust.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-
-        packageGuidanceCard(score: clampedScore)
-    }
-
-    @ViewBuilder
-    private func scoreHeader(clampedScore: Int, scaleMax: Int, badge: StatusBadge) -> some View {
         let maxText = scaleMax == 100 ? "100" : "1.000"
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Text("Điểm FHS giả lập")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text("\(clampedScore) / \(maxText)")
-                    .font(.largeTitle.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(BrandColors.navy)
-                badge
-            }
-            .accessibilityElement(children: .combine)
-        } else {
-            HStack(alignment: .top, spacing: BrandSpacing.sm) {
+        let ratio = min(max(Double(clampedScore) / Double(scaleMax), 0), 1)
+
+        // Emerald Score Hero Card
+        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            HStack(alignment: .top, spacing: BrandSpacing.xs) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Điểm FHS giả lập")
+                    Text("Điểm sức khỏe tài chính")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.88))
+
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("\(clampedScore)")
                             .font(.system(.largeTitle, design: .rounded).weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(BrandColors.navy)
+                            .foregroundStyle(Color.white)
+                            .accessibilityIdentifier("fhs-score-value")
                         Text("/ \(maxText)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .font(.headline.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.82))
                     }
                 }
                 Spacer(minLength: BrandSpacing.xs)
-                badge
+
+                Text(tier.labelVi)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandColors.greenDeep)
+                    .padding(.horizontal, BrandSpacing.sm)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(BrandColors.mint))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Điểm sức khỏe tài chính \(clampedScore) trên \(maxText), xếp loại \(tier.labelVi)")
+
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.22))
+                            .frame(height: 8)
+                        Capsule()
+                            .fill(BrandColors.mint)
+                            .frame(width: max(8, geo.size.width * ratio), height: 8)
+                    }
+                }
+                .frame(height: 8)
+                .accessibilityHidden(true)
+
+                HStack {
+                    Text("0")
+                    Spacer()
+                    Text(scaleMax == 100 ? "50" : "550")
+                    Spacer()
+                    Text(maxText)
+                }
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.75))
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(BrandSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
+                .fill(BrandColors.greenDeep)
+        )
+
+        // Assessment Details
+        FTCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader("Đánh giá tổng quan")
+
+                let cleanInsight = FTDisplaySanitizer.clean(assessment.mockInsight)
+                if !cleanInsight.isEmpty {
+                    Text(cleanInsight)
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Divider()
+
+                if let session = appState.currentSession {
+                    FTKeyValueRow("Chủ tài khoản", value: FTDisplaySanitizer.cleanPersonName(session.displayName))
+                }
+                if let readiness = assessment.readinessStatus {
+                    FTKeyValueRow("Trạng thái dữ liệu", value: FTDisplaySanitizer.clean(readiness.labelVi))
+                }
+                FTKeyValueRow("Cập nhật lúc", value: FinTrustFormatters.dateTime(assessment.recordedAt))
+            }
+        }
+
+        // Package Guidance
+        FTCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader("Gợi ý theo điều kiện gói vay")
+                Text("Bạn có thể tham khảo các gói vay có ngưỡng FHS từ \(clampedScore) trở xuống hoặc không yêu cầu điểm FHS tối thiểu.")
+                    .font(.subheadline)
+                    .foregroundStyle(BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                FTPrimaryButton("Chọn gói vay phù hợp", systemImage: "arrow.right.circle.fill") {
+                    appState.selectedTab = .packages
+                }
+                .accessibilityIdentifier("fhs-explore-packages-cta")
             }
         }
     }
 
     private func missingAssessmentView(assessment: BorrowerAssessment?) -> some View {
         let isPending = assessment?.readinessStatus == .pending
+
         return VStack(alignment: .leading, spacing: BrandSpacing.md) {
-            FinTrustCard {
+            FTCard(accentColor: isPending ? BrandColors.info : BrandColors.warning) {
                 VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                     HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                        Image(systemName: isPending ? "clock.badge.checkmark" : "questionmark.circle.fill")
+                        Image(systemName: isPending ? "clock.badge.checkmark" : "heart.text.square")
                             .font(.title2)
                             .foregroundStyle(isPending ? BrandColors.info : BrandColors.warning)
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(isPending ? "Đang chờ tính điểm FHS" : "Thiếu thông tin điểm FHS")
+                            Text(isPending ? "Đang tính điểm FHS" : "Chưa có điểm FHS")
                                 .font(.headline)
-                                .foregroundStyle(BrandColors.navy)
-                            Text(
-                                assessment?.mockInsight
-                                    ?? (isPending
-                                        ? "Hệ thống đang chờ tính điểm tổng FHS theo bảng quy đổi đã duyệt. Ứng dụng không tự tính điểm cục bộ."
-                                        : "Tài khoản mẫu này chưa có điểm đánh giá sức khỏe tài chính.")
-                            )
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        }
+                                .foregroundStyle(BrandColors.textPrimary)
+                                .accessibilityIdentifier("fhs-missing-title")
 
-                        Spacer(minLength: 0)
+                            let fallbackText = isPending
+                                ? "Hệ thống đang tổng hợp dữ liệu để tính điểm sức khỏe tài chính của bạn."
+                                : "Tài khoản chưa đủ dữ liệu tài chính để tính điểm FHS. Hãy hoàn tất xác minh CCCD và liên kết tài khoản ngân hàng."
+                            let cleanInsight = assessment.map { FTDisplaySanitizer.clean($0.mockInsight) } ?? ""
+                            Text(cleanInsight.isEmpty ? fallbackText : cleanInsight)
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     Divider()
 
-                    KeyValueRow("Điểm FHS", value: isPending ? "Chờ API trả kết quả" : "Chưa có dữ liệu")
+                    FTKeyValueRow("Điểm FHS", value: isPending ? "Đang xử lý" : "Chưa có dữ liệu")
                     if let readiness = assessment?.readinessStatus {
-                        KeyValueRow("Mức sẵn sàng dữ liệu", value: readiness.labelVi)
+                        FTKeyValueRow("Trạng thái dữ liệu", value: FTDisplaySanitizer.clean(readiness.labelVi))
                     }
                     if let recordedAt = assessment?.recordedAt {
-                        KeyValueRow("Thời điểm kiểm tra", value: FinTrustFormatters.dateTime(recordedAt))
+                        FTKeyValueRow("Cập nhật lúc", value: FinTrustFormatters.dateTime(recordedAt))
                     }
-                    KeyValueRow("Trạng thái nhãn", value: "Dữ liệu giả lập")
                 }
             }
 
-            FinTrustCard {
+            FTCard {
                 VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                    Text("Hướng tiếp theo")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.navy)
-                    Text("Bạn vẫn có thể xem toàn bộ gói vay công khai, đặc biệt các gói không yêu cầu điểm FHS tối thiểu, và nộp hồ sơ mẫu để tổ chức xem xét.")
+                    FTSectionHeader("Bước tiếp theo")
+                    Text("Bạn vẫn có thể xem toàn bộ gói vay hiện có, đặc biệt các gói không yêu cầu điểm FHS tối thiểu.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                    FinTrustPrimaryButton("Xem gói vay công khai", systemImage: "banknote") {
+                    FTPrimaryButton("Xem danh mục gói vay", systemImage: "banknote") {
                         appState.selectedTab = .packages
                     }
                 }
             }
-        }
-    }
-
-    private func packageGuidanceCard(score: Int) -> some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                Text("Gợi ý theo điều kiện gói vay")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
-                Text("Các gói vay công khai có ngưỡng FHS tối thiểu từ \(score) trở xuống (hoặc không yêu cầu FHS) đều phù hợp để bạn tham khảo và gửi hồ sơ mẫu.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                FinTrustPrimaryButton("Chọn gói vay phù hợp", systemImage: "arrow.right.circle.fill") {
-                    appState.selectedTab = .packages
-                }
-            }
-        }
-    }
-
-    private func badge(for tier: FhsTier) -> StatusBadge {
-        switch tier {
-        case .good:
-            return StatusBadge(
-                label: tier.labelVi,
-                systemImage: "checkmark.seal.fill",
-                foreground: BrandColors.success,
-                background: BrandColors.successSoft
-            )
-        case .fair:
-            return StatusBadge(
-                label: tier.labelVi,
-                systemImage: "chart.bar.fill",
-                foreground: BrandColors.info,
-                background: BrandColors.infoSoft
-            )
-        case .needsAttention:
-            return StatusBadge(
-                label: tier.labelVi,
-                systemImage: "exclamationmark.circle.fill",
-                foreground: BrandColors.warning,
-                background: BrandColors.warningSoft
-            )
-        }
-    }
-
-    private func tierColor(_ tier: FhsTier) -> Color {
-        switch tier {
-        case .good: return BrandColors.success
-        case .fair: return BrandColors.info
-        case .needsAttention: return BrandColors.warning
         }
     }
 }

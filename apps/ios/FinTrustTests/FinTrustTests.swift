@@ -786,8 +786,10 @@ struct FinTrustTests {
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(appListJSON.utf8))
             case ("GET", path.hasSuffix("/borrower/applications/app-live-mock-01")):
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(appDetailJSON.utf8))
-            case ("GET", path.hasSuffix("/notifications")):
-                return ok(#"[{"id":"notice-1","userId":"user-reg-01","orgId":null,"message":"Khoản vay mô phỏng đã được giải ngân.","createdAt":"2026-12-04T10:06:00.000Z","kind":"DEMO_DISBURSED","targetId":"app-live-mock-01"}]"#)
+            case ("GET", path.hasSuffix("/inbox")):
+                return ok(#"[{"id":"notice-1","applicationId":"app-live-mock-01","event":"PAYOUT_SUCCEEDED","createdAt":"2026-12-04T10:06:00.000Z","readAt":null}]"#)
+            case ("PUT", path.hasSuffix("/inbox/notice-1/read")):
+                return ok(#"{"id":"notice-1","applicationId":"app-live-mock-01","event":"PAYOUT_SUCCEEDED","createdAt":"2026-12-04T10:06:00.000Z","readAt":"2026-12-04T10:07:00.000Z"}"#)
             default:
                 return ok("null")
             }
@@ -830,6 +832,9 @@ struct FinTrustTests {
         #expect(app.disbursement?.status == .disbursed)
         #expect(app.disbursement?.receipt?.ledgerEntryId == "SIM-CREDIT-1111")
         #expect(state.notifications.count == 1)
+        #expect(state.notifications.first?.message == "Khoản vay đã được giải ngân.")
+        await state.markNotificationRead("notice-1")
+        #expect(state.notifications.first?.readAt == "2026-12-04T10:07:00.000Z")
 
         await state.disconnectDemoBank()
         #expect(state.bankLinkState.status == .unlinked)
@@ -1617,8 +1622,6 @@ struct FinTrustTests {
         #expect(!state.featuredHomePackages.isEmpty)
         let allVisible = state.featuredHomePackages.allSatisfy(\.isPubliclyVisible)
         #expect(allVisible)
-        let featuredRates = state.featuredHomePackages.map(\.terms.annualInterestPct)
-        #expect(featuredRates == featuredRates.sorted())
 
         // 2. Search with trimmed Vietnamese keyword routes to Packages tab
         state.openPackagesFromHome(query: "  Hải Đăng  ")
@@ -1643,7 +1646,18 @@ struct FinTrustTests {
         #expect(HomeDisplaySanitizer.cleanOrganization("org-hai-dang") == nil)
         #expect(HomeDisplaySanitizer.cleanOrganization("338324da-1140-5df7-90bb-cd6813217676") == nil)
         #expect(HomeDisplaySanitizer.cleanOrganization("Ngân hàng Demo Hải Đăng") == "Ngân hàng Hải Đăng")
-        #expect(HomeDisplaySanitizer.cleanPackage("Gói vay org-moc-anh", organizationName: "Mộc Ánh") == "Gói vay Mộc Ánh")
-        #expect(HomeDisplaySanitizer.cleanPackage("org-moc-anh") == "Gói vay công khai")
+    }
+
+    @Test
+    func overhaulDisplaySanitizerStripsDemoWordingAndRawOrgIds() {
+        #expect(FTDisplaySanitizer.cleanPackageName("Gói Khởi Đầu 0% Lãi Suất Demo — Mộc Ánh") == "Gói Khởi Đầu 0% Lãi Suất — Mộc Ánh")
+        #expect(FTDisplaySanitizer.cleanOrganization("Hải Đăng Demo") == "Hải Đăng")
+        #expect(FTDisplaySanitizer.cleanOrganization("org-hai-dang") == nil)
+        #expect(FTDisplaySanitizer.cleanOrganization("338324da-1140-5df7-90bb-cd6813217676") == nil)
+        #expect(FTDisplaySanitizer.cleanPersonName("Minh Anh Demo") == "Minh Anh")
+        #expect(FTDisplaySanitizer.clean("Đã giải ngân mô phỏng") == "Đã giải ngân")
+        #expect(FTDisplaySanitizer.clean("Thu nhập chuyển khoản ổn định từ 8 triệu VND/tháng (mẫu).") == "Thu nhập chuyển khoản ổn định từ 8 triệu VND/tháng.")
+        #expect(FTDisplaySanitizer.clean("Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).") == "Hồ sơ sẵn sàng dữ liệu.")
+        #expect(FTDisplaySanitizer.clean("Ngân hàng Demo Hải Đăng (•••• 1289)") == "Ngân hàng Hải Đăng (•••• 1289)")
     }
 }

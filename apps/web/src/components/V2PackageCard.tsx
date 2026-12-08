@@ -1,146 +1,97 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Building2, Check, Scale } from 'lucide-react';
+import { ArrowUpRight, Check, Scale } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
-import type { V2PublicPackage, V2RepaymentMethod } from '../types/v2Phase04';
+import type { V2PublicPackage } from '../types/v2Phase04';
 import { formatCompactVnd } from '../utils/format';
-import { Badge } from './StatusBadge';
-
-const REPAYMENT_SHORT: Record<V2RepaymentMethod, string> = {
-  AMORTIZED_FIXED: 'Trả góp đều',
-  EQUAL_PRINCIPAL: 'Trả gốc đều',
-};
+import {
+  REPAYMENT_SHORT_LABEL,
+  formatCleanOrgName,
+  formatCleanPackageName,
+  formatRateValue,
+} from '../utils/displayText';
 
 export function V2PackageCard({ pkg }: { pkg: V2PublicPackage }) {
   const { isSelected, togglePackage } = useCompare();
   const selected = isSelected(pkg.id);
+  const organization = formatCleanOrgName(pkg.organizationName);
+  const title = formatCleanPackageName(pkg.name, organization);
 
   return (
     <article
-      className="ft-card ft-card-pad ft-stack-md"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        height: '100%',
-      }}
+      className={`ft-ed-pkg-card ft-ed-scroll-item ${
+        selected ? 'ft-ed-pkg-card--selected' : ''
+      }`}
     >
-      <div className="ft-stack-sm">
-        <div className="ft-row-between" style={{ gap: 8 }}>
-          <span
-            className="ft-row"
-            style={{
-              fontSize: '0.8125rem',
-              color: 'var(--ft-text-secondary)',
-              fontWeight: 600,
-            }}
-          >
-            <Building2 size={15} aria-hidden="true" />
-            {pkg.organizationName ?? pkg.organizationId}
+      <header>
+        <div className="ft-ed-pkg-head">
+          {organization ? (
+            <p className="ft-ed-pkg-org">{organization}</p>
+          ) : (
+            <span />
+          )}
+          <span className="ft-ed-method-pill">
+            {REPAYMENT_SHORT_LABEL[pkg.repaymentMethod]}
           </span>
-          <Badge tone="neutral">{REPAYMENT_SHORT[pkg.repaymentMethod]}</Badge>
+        </div>
+        <h3 className="ft-ed-pkg-title">{title}</h3>
+      </header>
+
+      <dl className="ft-ed-pkg-metrics">
+        <div className="ft-ed-pkg-rate">
+          <dt>Lãi suất năm</dt>
+          <dd>
+            {formatRateValue(pkg.annualInterestPct)}
+            <small>%/năm</small>
+          </dd>
         </div>
 
-        <h3 style={{ margin: 0, fontSize: '1.125rem', lineHeight: 1.35 }}>
-          <Link
-            to={`/loans/${encodeURIComponent(pkg.id)}`}
-            style={{ color: 'var(--ft-navy)' }}
-          >
-            {pkg.name}
-          </Link>
-        </h3>
+        <div>
+          <dt>Hạn mức vay</dt>
+          <dd>
+            {formatCompactVnd(pkg.minAmountVnd)} –{' '}
+            {formatCompactVnd(pkg.maxAmountVnd)}
+          </dd>
+        </div>
 
-        <div
-          style={{
-            fontSize: '0.75rem',
-            color: 'var(--ft-text-muted)',
-            overflowWrap: 'anywhere',
+        <div>
+          <dt>Kỳ hạn</dt>
+          <dd>
+            {pkg.minTermMonths}–{pkg.maxTermMonths} tháng
+          </dd>
+        </div>
+      </dl>
+
+      <div className="ft-ed-pkg-actions">
+        <Link
+          to={`/loans/${encodeURIComponent(pkg.id)}`}
+          className="ft-ed-pkg-open-link"
+          aria-label={`Xem điều kiện vay: ${title}`}
+        >
+          Xem điều kiện vay
+          <ArrowUpRight size={18} aria-hidden="true" />
+        </Link>
+
+        <button
+          type="button"
+          className="ft-ed-compare-btn"
+          aria-pressed={selected}
+          aria-label={
+            selected
+              ? `Bỏ ${title} khỏi danh sách so sánh`
+              : `Chọn ${title} để so sánh`
+          }
+          onClick={(event) => {
+            event.stopPropagation();
+            togglePackage(pkg.id);
           }}
         >
-          Mã gói: <code>{pkg.id}</code> · Phiên bản:{' '}
-          <code>{pkg.packageVersionId}</code>
-        </div>
-      </div>
-
-      <div className="ft-stack-md">
-        <dl
-          style={{
-            margin: 0,
-            padding: '12px',
-            borderRadius: 'var(--ft-radius-sm)',
-            backgroundColor: 'var(--ft-bg)',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            gap: '10px 12px',
-          }}
-        >
-          <div>
-            <dt style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Lãi suất năm
-            </dt>
-            <dd
-              className="tabular-nums"
-              style={{
-                margin: 0,
-                fontWeight: 700,
-                fontSize: '1.0625rem',
-                color: 'var(--ft-primary)',
-              }}
-            >
-              {pkg.annualInterestPct}%/năm
-            </dd>
-          </div>
-
-          <div>
-            <dt style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Kỳ hạn
-            </dt>
-            <dd
-              className="tabular-nums"
-              style={{ margin: 0, fontWeight: 600 }}
-            >
-              {pkg.minTermMonths}–{pkg.maxTermMonths} tháng
-            </dd>
-          </div>
-
-          <div style={{ gridColumn: '1 / -1' }}>
-            <dt style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Hạn mức hỗ trợ
-            </dt>
-            <dd
-              className="tabular-nums"
-              style={{ margin: 0, fontWeight: 600 }}
-            >
-              {formatCompactVnd(pkg.minAmountVnd)} –{' '}
-              {formatCompactVnd(pkg.maxAmountVnd)}
-            </dd>
-          </div>
-        </dl>
-
-        <div className="ft-row-between">
-          <button
-            type="button"
-            onClick={() => togglePackage(pkg.id)}
-            aria-pressed={selected}
-            className={`ft-btn ft-btn-sm ${
-              selected ? 'ft-btn-secondary' : 'ft-btn-outline'
-            }`}
-          >
-            {selected ? (
-              <Check size={15} aria-hidden="true" />
-            ) : (
-              <Scale size={15} aria-hidden="true" />
-            )}
-            {selected ? 'Đã chọn so sánh' : 'So sánh'}
-          </button>
-
-          <Link
-            to={`/loans/${encodeURIComponent(pkg.id)}`}
-            className="ft-btn ft-btn-primary ft-btn-sm"
-          >
-            Chi tiết
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        </div>
+          {selected ? (
+            <Check size={15} aria-hidden="true" />
+          ) : (
+            <Scale size={15} aria-hidden="true" />
+          )}
+          {selected ? 'Đã chọn' : 'So sánh'}
+        </button>
       </div>
     </article>
   );

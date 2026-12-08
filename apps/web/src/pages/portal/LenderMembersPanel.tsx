@@ -221,10 +221,8 @@ export function LenderMembersPanel() {
                       )
                     }
                   >
-                    <option value="LENDER_STAFF">Nhân viên (LENDER_STAFF)</option>
-                    <option value="LENDER_MANAGER">
-                      Quản lý (LENDER_MANAGER)
-                    </option>
+                    <option value="LENDER_STAFF">Chuyên viên</option>
+                    <option value="LENDER_MANAGER">Quản lý tổ chức</option>
                   </select>
                 )}
               </FormField>

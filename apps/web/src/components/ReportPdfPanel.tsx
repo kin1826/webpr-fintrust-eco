@@ -260,7 +260,7 @@ export function ReportPdfPanel({
           <FileText size={20} color="var(--ft-primary)" aria-hidden="true" />
           <div>
             <h2 id={titleId} style={{ margin: 0, fontSize: '1.125rem' }}>
-              Báo cáo thẩm định PDF (mô phỏng)
+              Báo cáo thẩm định PDF
             </h2>
             {report && (
               <div
@@ -353,7 +353,7 @@ export function ReportPdfPanel({
               </div>
               <div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-                  Điểm tổng hợp (0–100 · mô phỏng)
+                  Điểm tổng hợp (0–100)
                 </div>
                 <strong>
                   {report.score !== null
@@ -388,7 +388,7 @@ export function ReportPdfPanel({
                 color: 'var(--ft-text-secondary)',
               }}
             >
-              <strong>Tóm tắt mô phỏng:</strong> {report.summary}
+              <strong>Tóm tắt đánh giá:</strong> {report.summary}
             </p>
 
             {/* PDF Preview Container */}

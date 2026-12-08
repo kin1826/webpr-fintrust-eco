@@ -2,13 +2,19 @@ import SwiftUI
 
 struct RootTabView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var heroUnderStatusBar = true
+
+    private var isShowingHome: Bool {
+        appState.selectedTab == .home && appState.homePath.isEmpty && !appState.showAuthSheet
+    }
 
     var body: some View {
         @Bindable var state = appState
 
         TabView(selection: $state.selectedTab) {
             NavigationStack(path: $state.homePath) {
-                BorrowerHomeView()
+                BorrowerHomeView(heroUnderStatusBar: $heroUnderStatusBar)
                     .navigationDestination(for: HomeRoute.self) { route in
                         switch route {
                         case .kyc:
@@ -66,6 +72,9 @@ struct RootTabView: View {
             .tag(RootTab.account)
         }
         .tint(BrandColors.green)
+        // Style the system status bar for the surface behind it while keeping Home and the tab bar light.
+        .environment(\.colorScheme, isShowingHome ? .light : colorScheme)
+        .preferredColorScheme(isShowingHome ? (heroUnderStatusBar ? .dark : .light) : nil)
         .sheet(isPresented: $state.showAuthSheet) {
             NavigationStack {
                 DemoAuthSheet()

@@ -117,15 +117,15 @@ export function labelPackageStatus(status: EffectivePackageStatus): string {
 export function labelRole(role: SessionRole): string {
   switch (role) {
     case 'LENDER_OWNER':
-      return 'Chủ tổ chức (Owner)';
+      return 'Chủ tổ chức';
     case 'LENDER_MANAGER':
-      return 'Quản lý (Manager)';
+      return 'Quản lý tổ chức';
     case 'LENDER_STAFF':
-      return 'Nhân viên (Staff)';
+      return 'Chuyên viên';
     case 'PLATFORM_ADMIN':
-      return 'Quản trị nền tảng (Admin)';
+      return 'Quản trị FinTrust';
     case 'BORROWER':
-      return 'Người vay (iOS)';
+      return 'Khách hàng cá nhân';
   }
 }
 
@@ -181,10 +181,10 @@ export function labelCheckOutcome(outcome: CheckOutcome): string {
 export function labelTransactionStatus(status: MockTransactionStatus): string {
   switch (status) {
     case 'PENDING':
-      return 'Đang chờ (Mô phỏng)';
+      return 'Đang chờ xử lý';
     case 'CONFIRMED':
-      return 'Đã xác nhận (Mô phỏng)';
+      return 'Đã xác nhận';
     case 'FAILED':
-      return 'Thất bại (Mô phỏng)';
+      return 'Chưa thành công';
   }
 }

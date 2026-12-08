@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, Inbox, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Inbox, RotateCcw, ShieldAlert } from 'lucide-react';
 import { Button } from './Button';
+import { formatCleanErrorMessage } from '../utils/displayText';
 
 export function LoadingState({
   label = 'Đang tải dữ liệu...',
@@ -55,10 +56,10 @@ export function EmptyState({
           width: 48,
           height: 48,
           borderRadius: '50%',
-          backgroundColor: 'var(--ft-surface-muted)',
+          backgroundColor: 'var(--ft-mint-soft)',
           display: 'grid',
           placeItems: 'center',
-          color: 'var(--ft-text-muted)',
+          color: 'var(--ft-primary)',
         }}
       >
         <Inbox size={24} aria-hidden="true" />
@@ -79,7 +80,7 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = 'Không thể tải dữ liệu',
+  title = 'Chưa thể tải dữ liệu',
   description,
   onRetry,
 }: {
@@ -87,13 +88,15 @@ export function ErrorState({
   description: string;
   onRetry?: () => void;
 }) {
+  const cleanDescription = formatCleanErrorMessage(description);
   return (
     <div
       className="ft-card ft-card-pad"
       role="alert"
       style={{
         borderColor: 'var(--ft-danger-border)',
-        backgroundColor: 'var(--ft-danger-bg)',
+        backgroundColor: '#ffffff',
+        borderTop: '3px solid var(--ft-danger-text)',
       }}
     >
       <div className="ft-stack-sm">
@@ -107,16 +110,19 @@ export function ErrorState({
             style={{
               margin: 0,
               fontSize: '1.0625rem',
-              color: 'var(--ft-danger-text)',
+              color: 'var(--ft-text)',
             }}
           >
             {title}
           </h3>
         </div>
-        <p style={{ margin: 0, color: '#7f1d1d' }}>{description}</p>
+        <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
+          {cleanDescription}
+        </p>
         {onRetry && (
-          <div>
-            <Button variant="outline" size="sm" onClick={onRetry}>
+          <div style={{ marginTop: 4 }}>
+            <Button variant="primary" size="sm" onClick={onRetry}>
+              <RotateCcw size={14} aria-hidden="true" />
               Thử lại
             </Button>
           </div>
@@ -141,7 +147,8 @@ export function ForbiddenState({
       role="alert"
       style={{
         borderColor: 'var(--ft-warning-border)',
-        backgroundColor: 'var(--ft-warning-bg)',
+        backgroundColor: '#ffffff',
+        borderTop: '3px solid var(--ft-warning-text)',
       }}
     >
       <div className="ft-stack-sm">
@@ -155,13 +162,15 @@ export function ForbiddenState({
             style={{
               margin: 0,
               fontSize: '1.0625rem',
-              color: 'var(--ft-warning-text)',
+              color: 'var(--ft-text)',
             }}
           >
             {title}
           </h3>
         </div>
-        <p style={{ margin: 0, color: '#78350f' }}>{description}</p>
+        <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
+          {description}
+        </p>
         {action && <div style={{ marginTop: 4 }}>{action}</div>}
       </div>
     </div>

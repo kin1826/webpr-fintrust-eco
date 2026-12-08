@@ -4,43 +4,41 @@ struct MyApplicationsView: View {
     @Environment(AppState.self) private var appState
     @State private var totalDisbursedVnd: Int?
 
+    private var actionRequiredApp: BorrowerApplication? {
+        guard let session = appState.currentSession else { return nil }
+        return appState.allApplications
+            .filter { $0.borrowerUserId == session.userId }
+            .first { $0.status == .awaitingTermsAcceptance || $0.status == .needsMoreInfo }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: "Hồ sơ của tôi",
-                    detail: "Theo dõi trạng thái và snapshot điều khoản tại thời điểm gửi. Kéo xuống để làm mới."
-                )
-
                 if appState.currentSession == nil {
                     unauthenticatedPrompt
                 } else {
-                    if let totalDisbursedVnd {
-                        FinTrustCard {
-                            KeyValueRow("Tổng đã giải ngân mô phỏng", value: FinTrustFormatters.vnd(totalDisbursedVnd), emphasize: true)
-                        }
+                    if let actionApp = actionRequiredApp {
+                        actionRequiredBanner(actionApp)
                     }
+
+                    if let totalDisbursedVnd, totalDisbursedVnd > 0 {
+                        disbursedSummaryCard(totalDisbursedVnd)
+                    }
+
                     statusFilterBar
+
                     applicationsContent
                 }
             }
-            .padding(BrandSpacing.md)
+            .frame(maxWidth: 640)
+            .padding(.horizontal, BrandSpacing.md)
+            .padding(.top, BrandSpacing.sm)
+            .padding(.bottom, BrandSpacing.lg)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
-        .navigationTitle("Hồ sơ của tôi")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if let session = appState.currentSession {
-                    Button {
-                        appState.selectedTab = .account
-                    } label: {
-                        Text(session.displayName)
-                            .font(.caption.weight(.semibold))
-                    }
-                    .accessibilityLabel("Tài khoản hiện tại: \(session.displayName)")
-                }
-            }
-        }
+        .background(BrandColors.canvas)
+        .navigationTitle("Hồ sơ")
+        .navigationBarTitleDisplayMode(.large)
         .task(id: appState.currentSession?.userId) {
             totalDisbursedVnd = nil
             totalDisbursedVnd = await appState.fetchDisbursementTotal()
@@ -60,58 +58,109 @@ struct MyApplicationsView: View {
     }
 
     private var unauthenticatedPrompt: some View {
-        FinTrustEmptyView(
-            title: "Chưa đăng nhập tài khoản Borrower",
-            message: "Đăng nhập bằng Gmail và mật khẩu FinTrust ở tab Tài khoản để xem danh sách đơn vay đã gửi.",
-            systemImage: "person.crop.circle.badge.exclamationmark",
-            actionTitle: "Đi tới đăng nhập"
+        FTEmptyCard(
+            title: "Đăng nhập để theo dõi hồ sơ",
+            message: "Đăng nhập tài khoản FinTrust để xem tiến độ xét duyệt, xác nhận điều khoản và quản lý các hồ sơ vay của bạn.",
+            systemImage: "doc.text.magnifyingglass",
+            actionTitle: "Đăng nhập"
         ) {
-            appState.selectedTab = .account
+            appState.openAuthModal(defaultToRegister: false, returnToTab: .applications)
         }
+        .accessibilityIdentifier("applications-guest-prompt")
+    }
+
+    private func actionRequiredBanner(_ application: BorrowerApplication) -> some View {
+        let isTerms = application.status == .awaitingTermsAcceptance
+        let cleanPkg = FTDisplaySanitizer.cleanPackageName(application.packageName)
+
+        return NavigationLink(value: application) {
+            FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder) {
+                HStack(alignment: .center, spacing: BrandSpacing.sm) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(
+                            isTerms ? "Cần xác nhận điều khoản" : "Cần bổ sung thông tin",
+                            systemImage: isTerms ? "signature" : "exclamationmark.bubble.fill"
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandColors.warning)
+
+                        Text(cleanPkg)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(
+                            isTerms
+                                ? "Ngân hàng đã gửi điều khoản khoản vay. Mở hồ sơ để xem và xác nhận."
+                                : "Mở chi tiết hồ sơ để xem yêu cầu bổ sung mới nhất."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: BrandSpacing.xs)
+
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(BrandColors.warning)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func disbursedSummaryCard(_ amount: Int) -> some View {
+        FTCard(accentColor: BrandColors.green) {
+            FTKeyValueRow(
+                "Tổng đã giải ngân",
+                value: FinTrustFormatters.vnd(amount),
+                emphasize: true,
+                valueColor: BrandColors.greenDeep
+            )
+        }
+        .accessibilityIdentifier("applications-total-disbursed")
     }
 
     private var statusFilterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            FinTrustGlassChipGroup(spacing: BrandSpacing.xs) {
-                FinTrustFilterChip("Tất cả", isSelected: appState.selectedApplicationStatus == nil) {
+            HStack(spacing: BrandSpacing.xs) {
+                FTFilterChip("Tất cả", isSelected: appState.selectedApplicationStatus == nil) {
                     appState.selectedApplicationStatus = nil
                 }
 
                 ForEach([
-                    ApplicationStatus.submitted,
-                    .analyzing,
+                    ApplicationStatus.awaitingTermsAcceptance,
                     .waitingFinTrustAdmin,
-                    .finTrustDeclined,
                     .pendingBankConfirmation,
-                    .bankDeclined,
-                    .disbursed
+                    .disbursed,
+                    .submitted,
+                    .analyzing,
+                    .finTrustDeclined,
+                    .bankDeclined
                 ], id: \.self) { status in
-                    FinTrustFilterChip(
-                        status.labelVi,
+                    FTFilterChip(
+                        FTDisplaySanitizer.clean(status.labelVi),
                         isSelected: appState.selectedApplicationStatus == status
                     ) {
-                        if appState.selectedApplicationStatus == status {
-                            appState.selectedApplicationStatus = nil
-                        } else {
-                            appState.selectedApplicationStatus = status
-                        }
+                        appState.selectedApplicationStatus = (appState.selectedApplicationStatus == status) ? nil : status
                     }
                 }
             }
-            .padding(.vertical, 2)
         }
     }
 
     @ViewBuilder
     private var applicationsContent: some View {
         switch appState.applicationsPhase {
-        case .loading:
-            FinTrustLoadingView("Đang tải danh sách hồ sơ...")
+        case .loading where appState.currentBorrowerApplications.isEmpty:
+            FTLoadingCard("Đang tải danh sách hồ sơ...")
 
-        case .failed(let message):
-            FinTrustErrorView(
-                title: "Không tải được hồ sơ",
-                message: message,
+        case .failed(let message) where appState.currentBorrowerApplications.isEmpty:
+            FTErrorCard(
+                title: "Không tải được danh sách hồ sơ",
+                message: FTDisplaySanitizer.clean(message),
                 retryTitle: "Thử lại"
             ) {
                 Task {
@@ -122,17 +171,17 @@ struct MyApplicationsView: View {
                 }
             }
 
-        case .idle, .loaded:
+        default:
             let items = appState.previewApplicationsMode == .empty ? [] : appState.currentBorrowerApplications
             if items.isEmpty {
                 let isFiltered = appState.selectedApplicationStatus != nil
-                FinTrustEmptyView(
+                FTEmptyCard(
                     title: isFiltered ? "Không có hồ sơ theo trạng thái này" : "Bạn chưa có hồ sơ vay nào",
                     message: isFiltered
                         ? "Thử bỏ bộ lọc trạng thái để xem toàn bộ hồ sơ của bạn."
-                        : "Tìm gói vay phù hợp ở tab Gói vay để gửi hồ sơ mẫu đầu tiên.",
-                    systemImage: "doc.text.magnifyingglass",
-                    actionTitle: isFiltered ? "Xem tất cả" : "Tìm gói vay"
+                        : "Khám phá danh mục gói vay để ước tính khoản trả và nộp hồ sơ đầu tiên.",
+                    systemImage: "doc.text",
+                    actionTitle: isFiltered ? "Xem tất cả" : "Khám phá gói vay"
                 ) {
                     if isFiltered {
                         appState.selectedApplicationStatus = nil
@@ -163,88 +212,90 @@ private struct ApplicationRowCard: View {
 
     let application: BorrowerApplication
 
+    private var cleanPackageName: String {
+        FTDisplaySanitizer.cleanPackageName(application.packageName)
+    }
+
+    private var cleanOrgName: String? {
+        FTDisplaySanitizer.cleanOrganization(application.organizationName)
+    }
+
+    private var effectiveStatusBadge: StatusBadge {
+        if let disbursement = application.disbursement {
+            return StatusBadge.disbursement(disbursement.status)
+        }
+        return StatusBadge.application(application.status)
+    }
+
     var body: some View {
-        FinTrustCard {
+        FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 HStack(alignment: .top, spacing: BrandSpacing.xs) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(application.id)
-                            .font(.caption.weight(.bold))
-                            .monospaced()
-                            .foregroundStyle(BrandColors.green)
-                        Text(application.packageName)
+                        Text(cleanPackageName)
                             .font(.headline)
-                            .foregroundStyle(BrandColors.navy)
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
-                        Text(application.organizationName ?? "Tổ chức demo")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+
+                        if let cleanOrgName {
+                            Text(cleanOrgName)
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textSecondary)
+                        }
                     }
 
                     Spacer(minLength: BrandSpacing.xs)
 
-                    VStack(alignment: .trailing, spacing: 4) {
-                        StatusBadge.application(application.status)
-                        if let disbursement = application.disbursement {
-                            StatusBadge.disbursement(disbursement.status)
-                        }
-                    }
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(BrandColors.green)
+                        .padding(.top, 4)
+                        .accessibilityHidden(true)
+                }
+
+                HStack(spacing: BrandSpacing.xs) {
+                    effectiveStatusBadge
+                    Spacer(minLength: 0)
                 }
 
                 Divider()
 
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        KeyValueRow("Số tiền đề nghị", value: FinTrustFormatters.vnd(application.requestedAmountVnd), emphasize: true)
-                        KeyValueRow(
-                            "Kỳ hạn • Lãi snapshot",
-                            value: "\(application.termMonths) tháng • \(FinTrustFormatters.annualRatePercent(fromBps: application.termsSnapshot.annualRateBps))"
-                        )
-                    }
-                } else {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Số tiền đề nghị")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(FinTrustFormatters.vnd(application.requestedAmountVnd))
-                                .font(.subheadline.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(BrandColors.navy)
-                        }
+                let metricsLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: BrandSpacing.sm))
 
-                        Spacer()
-
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("Kỳ hạn • Lãi snapshot")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text("\(application.termMonths) tháng • \(FinTrustFormatters.annualRatePercent(fromBps: application.termsSnapshot.annualRateBps))")
-                                .font(.subheadline.weight(.medium))
-                                .monospacedDigit()
-                        }
-                    }
-                }
-
-                if let versionId = application.packageVersionId {
-                    Text("Phiên bản gói: \(versionId)")
-                        .font(.caption2)
-                        .monospaced()
-                        .foregroundStyle(.secondary)
+                metricsLayout {
+                    FTMetricCell(
+                        label: "Số tiền đề nghị",
+                        value: FinTrustFormatters.vnd(application.requestedAmountVnd),
+                        accent: BrandColors.greenDeep
+                    )
+                    FTMetricCell(
+                        label: "Kỳ hạn · Lãi suất",
+                        value: "\(application.termMonths) tháng · \(FinTrustFormatters.annualRatePercent(fromBps: application.termsSnapshot.annualRateBps))"
+                    )
                 }
 
                 if let publicReason = application.publicReason, !publicReason.isEmpty {
-                    Text(publicReason)
-                        .font(.caption)
-                        .foregroundStyle(application.status == .finTrustDeclined || application.status == .bankDeclined ? BrandColors.danger : .secondary)
-                        .lineLimit(2)
+                    let cleanReason = FTDisplaySanitizer.clean(publicReason)
+                    if !cleanReason.isEmpty {
+                        Text(cleanReason)
+                            .font(.caption)
+                            .foregroundStyle(
+                                application.status == .finTrustDeclined || application.status == .bankDeclined
+                                    ? BrandColors.danger
+                                    : BrandColors.textSecondary
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
-                Text("Ngày gửi: \(FinTrustFormatters.dateTime(application.submittedAt))")
+                Text("Nộp lúc \(FinTrustFormatters.dateTime(application.submittedAt))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(BrandColors.textMuted)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
-

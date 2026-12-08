@@ -18,7 +18,7 @@ export function validateV2Credentials(
   const errors: Record<string, string> = {};
   const email = normalizeGmail(emailRaw);
   if (!V2_GMAIL_REGEX.test(email)) {
-    errors.email = 'Chỉ hỗ trợ địa chỉ @gmail.com hợp lệ trong bản demo.';
+    errors.email = 'Vui lòng nhập địa chỉ @gmail.com hợp lệ.';
   }
   if (
     typeof password !== 'string' ||
@@ -116,7 +116,7 @@ export function validateV2RegisterPayload(input: unknown): Record<string, string
       lender.organizationKind !== 'BANK' &&
       lender.organizationKind !== 'FINANCE_COMPANY'
     ) {
-      errors.organizationKind = 'Chọn BANK hoặc FINANCE_COMPANY.';
+      errors.organizationKind = 'Vui lòng chọn Ngân hàng hoặc Công ty tài chính.';
     }
   }
   return errors;

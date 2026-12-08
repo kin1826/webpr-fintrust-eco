@@ -21,6 +21,7 @@ import {
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { formatDateTime } from '../../utils/format';
+import { cleanDisplayText, formatCleanPersonName } from '../../utils/displayText';
 import { OrganizationReview } from './OrganizationReview';
 import { LenderMembersPanel } from './LenderMembersPanel';
 import { LenderPackagesPanel } from './LenderPackagesPanel';
@@ -128,7 +129,7 @@ const ADMIN_SECTION_META: Record<
     breadcrumb: 'Giám sát & Nhật ký',
     title: 'Giám sát hệ thống & Nhật ký kiểm toán',
     subtitle:
-      'Theo dõi nhật ký sự kiện bảo mật, nhân sự, gói vay và giao dịch mô phỏng theo quyền Quản trị.',
+      'Theo dõi nhật ký sự kiện bảo mật, nhân sự, gói vay và giao dịch theo quyền Quản trị.',
   },
 };
 
@@ -137,7 +138,7 @@ export function LenderWorkspacePage({
 }: {
   section?: LenderSection;
 }) {
-  const { session, expiresAt, cachedOrganization, authMode } = useSession();
+  const { session, expiresAt, cachedOrganization } = useSession();
   const meta = LENDER_SECTION_META[section];
 
   return (
@@ -159,11 +160,6 @@ export function LenderWorkspacePage({
               {meta.subtitle}
             </p>
           </div>
-          <Badge tone={authMode === 'api' ? 'info' : 'demo'}>
-            {authMode === 'api'
-              ? 'API Auth PostgreSQL'
-              : 'Chế độ Fixture hợp đồng'}
-          </Badge>
         </div>
 
         {/* Active Verified Session Identity */}
@@ -198,7 +194,7 @@ export function LenderWorkspacePage({
                 <div style={{ fontSize: '0.8125rem', color: 'var(--ft-text-muted)' }}>
                   Họ và tên hiển thị
                 </div>
-                <strong>{session.displayName}</strong>
+                <strong>{formatCleanPersonName(session.displayName)}</strong>
               </div>
               <div>
                 <div style={{ fontSize: '0.8125rem', color: 'var(--ft-text-muted)' }}>
@@ -242,7 +238,7 @@ export function LenderWorkspacePage({
                   color="var(--ft-primary)"
                   aria-hidden="true"
                 />
-                <strong>{cachedOrganization.name}</strong>
+                <strong>{cleanDisplayText(cachedOrganization.name) || cachedOrganization.name}</strong>
               </div>
               <OrgStatusBadge status={cachedOrganization.status} />
             </div>
@@ -253,10 +249,9 @@ export function LenderWorkspacePage({
                 color: 'var(--ft-text-secondary)',
               }}
             >
-              Mã tổ chức: <code>{cachedOrganization.id}</code>. Khi chuyển sang
-              trạng thái <code>DRAFT</code> hoặc <code>PENDING_VERIFICATION</code>
-              , các thao tác mở rộng như thêm nhân sự và công bố gói vay sẽ chỉ
-              kích hoạt sau khi Quản trị FinTrust xác minh.
+              Khi tổ chức ở trạng thái Bản nháp hoặc Chờ xác minh, các thao tác
+              mở rộng như mời nhân sự và công bố gói vay sẽ kích hoạt ngay sau
+              khi Quản trị FinTrust xác minh.
             </p>
           </section>
         )}
@@ -343,7 +338,7 @@ export function LenderWorkspacePage({
                 <strong>Khoản vay &amp; Thông báo</strong>
               </div>
               <span style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
-                Hộp thư thông báo công việc và lịch sử khoản vay mô phỏng.
+                Hộp thư thông báo công việc và lịch sử khoản vay của tổ chức.
               </span>
             </Link>
           </div>
@@ -368,7 +363,7 @@ export function AdminWorkspacePage({
 }: {
   section?: AdminSection;
 }) {
-  const { session, expiresAt, authMode } = useSession();
+  const { session, expiresAt } = useSession();
   const meta = ADMIN_SECTION_META[section];
 
   return (
@@ -389,11 +384,6 @@ export function AdminWorkspacePage({
               {meta.subtitle}
             </p>
           </div>
-          <Badge tone={authMode === 'api' ? 'info' : 'demo'}>
-            {authMode === 'api'
-              ? 'API Auth PostgreSQL'
-              : 'Chế độ Fixture hợp đồng'}
-          </Badge>
         </div>
 
         {session && (
@@ -427,7 +417,7 @@ export function AdminWorkspacePage({
                 <div style={{ fontSize: '0.8125rem', color: 'var(--ft-text-muted)' }}>
                   Tên hiển thị
                 </div>
-                <strong>{session.displayName}</strong>
+                <strong>{formatCleanPersonName(session.displayName)}</strong>
               </div>
               <div>
                 <div style={{ fontSize: '0.8125rem', color: 'var(--ft-text-muted)' }}>
@@ -517,9 +507,8 @@ export function AdminWorkspacePage({
         {section === 'monitoring' && (
           <div className="ft-alert ft-alert-info">
             <span>
-              Mục <strong>{meta.breadcrumb}</strong> đã được bảo vệ theo quyền{' '}
-              <code>PLATFORM_ADMIN</code>; nhật ký kiểm toán đầy đủ sẽ hiển thị
-              khi API giám sát được mở ở giai đoạn tiếp theo.
+              Mục <strong>{meta.breadcrumb}</strong> chỉ mở cho Quản trị viên
+              FinTrust; nhật ký kiểm toán chi tiết sẽ được đồng bộ tại đây.
             </span>
           </div>
         )}
@@ -564,7 +553,7 @@ export function BorrowerAccountPage() {
                   color="var(--ft-primary)"
                   aria-hidden="true"
                 />
-                <strong>{session.displayName}</strong>
+                <strong>{formatCleanPersonName(session.displayName)}</strong>
               </div>
               <RoleBadge role={session.role} />
             </div>

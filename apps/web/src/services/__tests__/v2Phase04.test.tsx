@@ -657,11 +657,9 @@ describe('FinTrust v0.2 Phase 04 — SSR Smoke Checks', () => {
 
     expect(wrap(<LenderMembersPanel />)).toContain('Thành viên hiện có');
     expect(wrap(<LenderPackagesPanel />)).toContain('Tạo bản nháp gói vay mới');
-    expect(wrap(<MarketplacePage />, '/loans')).toContain(
-      'Thị trường gói vay công khai',
-    );
+    expect(wrap(<MarketplacePage />, '/loans')).toContain('Danh mục gói vay');
     expect(wrap(<ComparePackagesPage />, '/loans/compare')).toContain(
-      'So sánh gói vay công khai',
+      'So sánh gói vay',
     );
     expect(
       wrap(

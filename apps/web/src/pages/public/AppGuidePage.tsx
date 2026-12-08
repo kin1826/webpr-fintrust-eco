@@ -2,39 +2,74 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
-  Laptop,
+  ClipboardCheck,
+  FileSearch,
+  ShieldCheck,
   Smartphone,
-  Terminal,
 } from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { apiClient } from '../../services/apiClient';
-import type { PublicPackage } from '../../types/contracts';
-import { formatAnnualRate, formatCompactVnd } from '../../utils/format';
+import { useEditorialReveal } from '../../hooks/useEditorialReveal';
+import { v2Phase04Client } from '../../services/v2Phase04Client';
+import type { V2PublicPackage } from '../../types/v2Phase04';
+import { formatCompactVnd } from '../../utils/format';
+import {
+  REPAYMENT_SHORT_LABEL,
+  formatCleanOrgName,
+  formatCleanPackageName,
+  formatRateValue,
+} from '../../utils/displayText';
 import { LoadingState } from '../../components/StateBlocks';
+
+const IOS_STEPS = [
+  {
+    title: 'Đăng nhập và xác thực thông tin cá nhân',
+    description:
+      'Mở ứng dụng FinTrust trên iPhone, đăng nhập tài khoản khách hàng cá nhân và hoàn tất xác thực danh tính cùng thông tin tài chính cơ bản.',
+    icon: ShieldCheck,
+  },
+  {
+    title: 'Chọn gói vay và kiểm tra điều khoản',
+    description:
+      'Mở đúng gói vay bạn đã cân nhắc trên Web, nhập số tiền cùng kỳ hạn dự kiến và xem lại lịch trả nợ ước tính trước khi xác nhận gửi.',
+    icon: FileSearch,
+  },
+  {
+    title: 'Nộp hồ sơ và theo dõi tiến độ xét duyệt',
+    description:
+      'Gửi hồ sơ trực tiếp từ ứng dụng để tổ chức cung cấp gói vay thẩm định. Mọi cập nhật trạng thái và điều khoản phê duyệt đều hiển thị ngay trên điện thoại.',
+    icon: ClipboardCheck,
+  },
+];
 
 export function AppGuidePage() {
   const [searchParams] = useSearchParams();
   const packageId = searchParams.get('packageId');
-  const [pkg, setPkg] = useState<PublicPackage | null>(null);
+  const [pkg, setPkg] = useState<V2PublicPackage | null>(null);
   const [loading, setLoading] = useState(Boolean(packageId));
-  const [unavailableMsg, setUnavailableMsg] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+
+  const stepsReveal = useEditorialReveal(!loading);
 
   useEffect(() => {
     if (!packageId) {
+      setPkg(null);
       setLoading(false);
+      setUnavailable(false);
       return;
     }
+
     let cancelled = false;
     setLoading(true);
-    setUnavailableMsg(null);
-    void apiClient.public.getPackage(packageId).then((res) => {
+    setUnavailable(false);
+    void v2Phase04Client.public.getPackage(packageId).then((res) => {
       if (cancelled) return;
       if (res.ok) {
         setPkg(res.data);
       } else {
         setPkg(null);
-        setUnavailableMsg(res.error.message);
+        setUnavailable(true);
       }
       setLoading(false);
     });
@@ -43,165 +78,280 @@ export function AppGuidePage() {
     };
   }, [packageId]);
 
+  const orgName = pkg ? formatCleanOrgName(pkg.organizationName) : null;
+  const packageTitle = pkg
+    ? formatCleanPackageName(pkg.name, orgName)
+    : null;
+
   return (
     <PublicLayout>
-      <div className="ft-container" style={{ paddingTop: 32 }}>
-        <div className="ft-stack-lg" style={{ maxWidth: 840 }}>
-          <div>
+      <div className="ft-ed-page">
+        <section className="ft-ed-hero" aria-labelledby="ios-guide-title">
+          <div className="ft-container">
             <Link
-              to={pkg ? `/loans/${pkg.id}` : '/loans'}
-              className="ft-btn ft-btn-ghost ft-btn-sm"
+              to={pkg ? `/loans/${encodeURIComponent(pkg.id)}` : '/loans'}
+              className="ft-ed-back-link"
             >
               <ArrowLeft size={16} aria-hidden="true" />
-              {pkg ? 'Quay lại chi tiết gói vay' : 'Quay lại Marketplace'}
+              {pkg ? 'Quay lại chi tiết gói vay' : 'Quay lại danh mục gói vay'}
             </Link>
-          </div>
 
-          <div className="ft-stack-sm">
-            <h1 style={{ margin: 0, fontSize: 'clamp(1.5rem, 3vw, 2rem)' }}>
-              Hướng dẫn gửi hồ sơ trên ứng dụng iOS demo
-            </h1>
-            <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-              Trong phiên bản FinTrust v0.1, khách hàng tìm và ước tính gói vay
-              trên Web, sau đó mở ứng dụng iOS (SwiftUI) qua Xcode Simulator để
-              chọn hồ sơ người vay giả lập và nộp đơn.
-            </p>
-          </div>
+            <div className="ft-ed-ios-layout">
+              <div className="ft-stack-lg">
+                <div className="ft-ed-hero-animate">
+                  <h1 id="ios-guide-title" className="ft-ed-h1">
+                    Nộp và theo dõi hồ sơ trên ứng dụng FinTrust iOS
+                  </h1>
+                  <p className="ft-ed-lead">
+                    Bạn tìm kiếm, ước tính và so sánh gói vay trên Web, sau đó
+                    xác thực danh tính và gửi hồ sơ trực tiếp trên ứng dụng
+                    FinTrust iOS để đảm bảo an toàn thông tin cá nhân.
+                  </p>
+                </div>
 
-          {loading ? (
-            <LoadingState label="Đang kiểm tra thông tin gói vay đã chọn..." />
-          ) : pkg ? (
-            <section
-              className="ft-card ft-card-pad ft-stack-sm"
-              style={{
-                borderColor: 'var(--ft-success-border)',
-                backgroundColor: 'var(--ft-mint-soft)',
-              }}
-              aria-label="Ngữ cảnh gói vay đang chọn"
-            >
-              <div className="ft-row">
-                <CheckCircle2
-                  size={18}
-                  color="var(--ft-primary)"
-                  aria-hidden="true"
-                />
-                <strong>Gói vay đang giữ ngữ cảnh</strong>
-              </div>
-              <div className="ft-row-between">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '1.125rem' }}>
-                    {pkg.name}
+                {/* Hành động chính đưa lên sớm cho cả desktop lẫn mobile */}
+                <div className="ft-row ft-ed-hero-animate ft-ed-hero-animate--delay-1" style={{ gap: 10 }}>
+                  <Link
+                    to={pkg ? `/loans/${encodeURIComponent(pkg.id)}` : '/loans'}
+                    className="ft-ed-btn ft-ed-btn-emerald"
+                  >
+                    {pkg ? 'Xem lại điều kiện gói đã chọn' : 'Khám phá danh mục gói vay'}
+                    <ArrowRight
+                      size={16}
+                      className="ft-ed-icon-shift"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                  <Link
+                    to="/loans/compare"
+                    className="ft-ed-btn ft-ed-btn-surface"
+                  >
+                    So sánh gói vay
+                  </Link>
+                </div>
+
+                {loading ? (
+                  <LoadingState label="Đang tải thông tin gói vay bạn vừa chọn..." />
+                ) : pkg && packageTitle ? (
+                  <section
+                    className="ft-ed-surface-card ft-ed-surface-card--accent ft-stack-sm ft-ed-hero-animate ft-ed-hero-animate--delay-1"
+                    aria-label="Gói vay bạn đang chọn"
+                  >
+                    <div className="ft-row" style={{ gap: 8 }}>
+                      <CheckCircle2
+                        size={18}
+                        color="var(--ed-emerald)"
+                        aria-hidden="true"
+                      />
+                      <strong>Gói vay bạn đang cân nhắc</strong>
+                    </div>
+                    <div className="ft-row-between" style={{ gap: 14 }}>
+                      <div>
+                        {orgName && (
+                          <p className="ft-ed-pkg-org" style={{ marginBottom: 3 }}>
+                            {orgName}
+                          </p>
+                        )}
+                        <h2 className="ft-ed-h3">{packageTitle}</h2>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div
+                          className="tabular-nums"
+                          style={{
+                            fontSize: '1.5rem',
+                            fontWeight: 700,
+                            color: 'var(--ed-emerald)',
+                            lineHeight: 1.1,
+                          }}
+                        >
+                          {formatRateValue(pkg.annualInterestPct)}%/năm
+                        </div>
+                        <div
+                          className="tabular-nums"
+                          style={{
+                            fontSize: '0.8125rem',
+                            color: 'var(--ed-muted)',
+                            marginTop: 4,
+                          }}
+                        >
+                          {formatCompactVnd(pkg.minAmountVnd)} –{' '}
+                          {formatCompactVnd(pkg.maxAmountVnd)} ·{' '}
+                          {pkg.minTermMonths}–{pkg.maxTermMonths} tháng
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                ) : unavailable ? (
+                  <div className="ft-alert ft-alert-warning" role="status">
+                    <span>
+                      Gói vay bạn vừa mở hiện không còn mở đăng ký. Bạn có thể
+                      chọn gói vay phù hợp khác trong Danh mục trước khi nộp hồ
+                      sơ trên FinTrust iOS.
+                    </span>
                   </div>
-                  <div
+                ) : null}
+              </div>
+
+              {/* Minh họa giao diện FinTrust iOS */}
+              <aside
+                className="ft-ed-phone-stage ft-ed-hero-animate ft-ed-hero-animate--delay-2"
+                aria-label="Minh họa màn hình nộp hồ sơ trên FinTrust iOS"
+              >
+                <div className="ft-ed-phone-frame">
+                  <div className="ft-ed-phone-notch" aria-hidden="true" />
+                  <div className="ft-stack-md">
+                    <div className="ft-row-between">
+                      <span
+                        className="ft-row"
+                        style={{ gap: 7, fontWeight: 700, fontSize: '0.95rem' }}
+                      >
+                        <span
+                          className="ft-brand-mark"
+                          style={{ width: 26, height: 26, fontSize: '0.8rem' }}
+                          aria-hidden="true"
+                        >
+                          F
+                        </span>
+                        FinTrust iOS
+                      </span>
+                      <Smartphone
+                        size={16}
+                        color="var(--ed-emerald)"
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div
+                      className="ft-ed-surface-card ft-ed-surface-card--accent"
+                      style={{ padding: 16 }}
+                    >
+                      <p className="ft-ed-pkg-org" style={{ marginBottom: 4 }}>
+                        {orgName ?? 'Tổ chức đã xác minh'}
+                      </p>
+                      <strong
+                        style={{
+                          display: 'block',
+                          fontSize: '1rem',
+                          color: 'var(--ed-ink)',
+                        }}
+                      >
+                        {packageTitle ?? 'Gói vay bạn chọn từ danh mục'}
+                      </strong>
+                      {pkg ? (
+                        <div style={{ marginTop: 10 }}>
+                          <div
+                            className="tabular-nums"
+                            style={{
+                              fontSize: '1.75rem',
+                              fontWeight: 700,
+                              color: 'var(--ed-emerald)',
+                              lineHeight: 1.1,
+                            }}
+                          >
+                            {formatRateValue(pkg.annualInterestPct)}%/năm
+                          </div>
+                          <div
+                            style={{
+                              fontSize: '0.8125rem',
+                              color: 'var(--ed-muted)',
+                              marginTop: 6,
+                            }}
+                          >
+                            {REPAYMENT_SHORT_LABEL[pkg.repaymentMethod]} ·{' '}
+                            {pkg.minTermMonths}–{pkg.maxTermMonths} tháng
+                          </div>
+                        </div>
+                      ) : (
+                        <p
+                          style={{
+                            margin: '8px 0 0',
+                            fontSize: '0.8125rem',
+                            color: 'var(--ed-muted)',
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          Lãi suất năm, hạn mức và kỳ hạn đồng bộ trực tiếp từ
+                          danh mục công khai.
+                        </p>
+                      )}
+                    </div>
+
+                    <div
+                      className="ft-ed-surface-card"
+                      style={{ padding: 14, background: '#ffffff' }}
+                    >
+                      <strong style={{ fontSize: '0.875rem', display: 'block' }}>
+                        Theo dõi tiến độ hồ sơ
+                      </strong>
+                      <p
+                        style={{
+                          margin: '5px 0 0',
+                          fontSize: '0.8125rem',
+                          color: 'var(--ed-muted)',
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        Nhận thông báo khi tổ chức tiếp nhận, thẩm định và gửi
+                        điều khoản xác nhận khoản vay.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2 xen kẽ: Phủ xanh nhạt mờ dần 2 mép — Ba bước thực hiện trên iOS */}
+        <section
+          className="ft-ed-navy-band"
+          aria-labelledby="ios-steps-heading"
+        >
+          <div
+            ref={stepsReveal.ref}
+            className="ft-container"
+            data-reveal-block="ios-steps"
+            data-reveal-state={stepsReveal.state}
+          >
+            <div className="ft-ed-navy-band-head ft-ed-scroll-item">
+              <h2 id="ios-steps-heading" className="ft-ed-h2">
+                Ba bước thực hiện trên iOS
+              </h2>
+              <Link to="/loans" className="ft-ed-text-link">
+                Chọn gói vay từ danh mục
+                <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            </div>
+            <ol className="ft-ed-cards-grid ft-ed-stagger-grid" style={{ margin: 0, padding: 0, listStyle: 'none', counterReset: 'ios-step' }}>
+              {IOS_STEPS.map(({ title, description, icon: Icon }) => (
+                <li
+                  key={title}
+                  className="ft-ed-ios-step ft-ed-scroll-item"
+                >
+                  <Icon
+                    size={22}
+                    color="var(--ed-emerald)"
+                    aria-hidden="true"
+                    style={{ marginBottom: 10 }}
+                  />
+                  <h3 className="ft-ed-h3" style={{ paddingRight: 44 }}>
+                    {title}
+                  </h3>
+                  <p
                     style={{
+                      margin: '8px 0 0',
+                      color: 'var(--ed-muted)',
                       fontSize: '0.9375rem',
-                      color: 'var(--ft-text-secondary)',
+                      lineHeight: 1.6,
                     }}
                   >
-                    Tổ chức: {pkg.organization.name} • Mã gói:{' '}
-                    <code>{pkg.id}</code>
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div
-                    className="tabular-nums"
-                    style={{ fontWeight: 700, color: 'var(--ft-primary)' }}
-                  >
-                    {formatAnnualRate(pkg.terms.annualRateBps)}
-                  </div>
-                  <div
-                    className="tabular-nums"
-                    style={{ fontSize: '0.875rem' }}
-                  >
-                    {formatCompactVnd(pkg.terms.minAmountVnd)} –{' '}
-                    {formatCompactVnd(pkg.terms.maxAmountVnd)}
-                  </div>
-                </div>
-              </div>
-            </section>
-          ) : packageId && unavailableMsg ? (
-            <div className="ft-alert ft-alert-warning" role="status">
-              <span>
-                Gói vay <code>{packageId}</code> hiện không còn công khai (
-                {unavailableMsg}). Bạn vẫn có thể mở ứng dụng iOS để chọn gói
-                khả dụng khác.
-              </span>
-            </div>
-          ) : null}
-
-          <section className="ft-card ft-card-pad ft-stack-md">
-            <div className="ft-row">
-              <Laptop size={20} color="var(--ft-primary)" aria-hidden="true" />
-              <h2 style={{ margin: 0, fontSize: '1.25rem' }}>
-                Các bước chạy bản iOS demo bằng Xcode Simulator
-              </h2>
-            </div>
-
-            <ol
-              style={{
-                margin: 0,
-                paddingLeft: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 14,
-              }}
-            >
-              <li>
-                <strong>Khởi động API dùng chung (cổng 4010):</strong> Đảm bảo
-                backend demo chạy tại <code>http://127.0.0.1:4010/api/v1</code>{' '}
-                để Web và iOS đọc cùng nguồn dữ liệu.
-              </li>
-              <li>
-                <strong>Mở project Xcode:</strong> Mở tệp{' '}
-                <code>apps/ios/FinTrust.xcodeproj</code> bằng Xcode (khuyến nghị
-                Xcode 26+ cho Liquid Glass hoặc runtime iOS 17–18 cho giao diện
-                chuẩn).
-              </li>
-              <li>
-                <strong>Chọn scheme và Simulator:</strong> Chọn scheme{' '}
-                <code>FinTrust</code>, chọn thiết bị iPhone Simulator và nhấn{' '}
-                <strong>Run (⌘R)</strong>.
-              </li>
-              <li>
-                <strong>Chọn tài khoản Người vay giả lập &amp; gửi hồ sơ:</strong>{' '}
-                Chọn hồ sơ Borrower mẫu, tìm gói{' '}
-                {pkg ? (
-                  <strong>“{pkg.name}”</strong>
-                ) : (
-                  'bạn đã chọn trên Web'
-                )}
-                , nhập số tiền và kỳ hạn rồi bấm gửi để nhận mã hồ sơ.
-              </li>
-              <li>
-                <strong>Theo dõi trên Web Portal:</strong> Quay lại trang{' '}
-                <Link to="/login">Đăng nhập FinTrust</Link>, đăng nhập bằng Gmail
-                và mật khẩu của Owner/Manager tổ chức tương ứng để mở{' '}
-                <strong>Hồ sơ vay</strong>.
-              </li>
+                    {description}
+                  </p>
+                </li>
+              ))}
             </ol>
-
-            <div
-              className="ft-alert ft-alert-info"
-              style={{ alignItems: 'center' }}
-            >
-              <Terminal size={18} aria-hidden="true" />
-              <span style={{ fontSize: '0.875rem' }}>
-                Mẹo trình diễn: Đặt cửa sổ trình duyệt Web bên cạnh iPhone
-                Simulator để đối chiếu gói công khai và mã hồ sơ trên hai màn hình.
-              </span>
-            </div>
-
-            <div className="ft-row">
-              <Link to="/loans" className="ft-btn ft-btn-outline">
-                <Smartphone size={17} aria-hidden="true" />
-                Xem thêm gói vay khác
-              </Link>
-              <Link to="/login" className="ft-btn ft-btn-primary">
-                Đăng nhập Tổ chức / Quản trị
-              </Link>
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
     </PublicLayout>
   );

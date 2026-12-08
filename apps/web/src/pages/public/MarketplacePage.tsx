@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { RotateCcw, Scale, Search, SlidersHorizontal, X } from 'lucide-react';
+import {
+  ArrowRight,
+  RotateCcw,
+  Scale,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
 import { useCompare } from '../../context/CompareContext';
+import { useEditorialReveal } from '../../hooks/useEditorialReveal';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
 import type {
   V2PublicCatalogQuery,
@@ -12,11 +20,8 @@ import type {
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { V2PackageCard } from '../../components/V2PackageCard';
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from '../../components/StateBlocks';
+import { EmptyState, ErrorState } from '../../components/StateBlocks';
+import { formatCleanOrgName } from '../../utils/displayText';
 
 export function MarketplacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -43,12 +48,39 @@ export function MarketplacePage() {
     if (s === 'AMOUNT_DESC' || s === 'NAME_ASC') return s;
     return 'RATE_ASC';
   });
+  const [showAdvanced, setShowAdvanced] = useState(() =>
+    Boolean(
+      searchParams.get('amountVnd') ||
+        searchParams.get('termMonths') ||
+        searchParams.get('maxAnnualInterestPct') ||
+        searchParams.get('repaymentMethod'),
+    ),
+  );
 
   const [packages, setPackages] = useState<V2PublicPackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const { selectedIds, clearCompare } = useCompare();
+  const resultsReveal = useEditorialReveal(!loading && packages.length);
+
+  // Đồng bộ ô tìm kiếm khi URL đổi (ví dụ điều hướng từ Trang chủ hoặc Back/Forward)
+  useEffect(() => {
+    setQInput(searchParams.get('q') ?? '');
+    setAmountInput(searchParams.get('amountVnd') ?? '');
+    setTermInput(searchParams.get('termMonths') ?? '');
+    setMaxRatePctInput(searchParams.get('maxAnnualInterestPct') ?? '');
+    const rep = searchParams.get('repaymentMethod');
+    setRepaymentInput(
+      rep === 'AMORTIZED_FIXED' || rep === 'EQUAL_PRINCIPAL' ? rep : '',
+    );
+    const sort = searchParams.get('sort');
+    setSortInput(
+      sort === 'AMOUNT_DESC' || sort === 'NAME_ASC' ? sort : 'RATE_ASC',
+    );
+  }, [searchParams]);
+
+  const activeOrgId = searchParams.get('organizationId') ?? undefined;
 
   const buildQueryFromParams = useCallback((): V2PublicCatalogQuery => {
     const q = searchParams.get('q') ?? undefined;
@@ -120,6 +152,7 @@ export function MarketplacePage() {
       next.set('maxAnnualInterestPct', String(Number(maxRatePctInput)));
     }
     if (repaymentInput) next.set('repaymentMethod', repaymentInput);
+    if (activeOrgId) next.set('organizationId', activeOrgId);
     if (sortInput !== 'RATE_ASC') next.set('sort', sortInput);
     setSearchParams(next);
   };
@@ -134,242 +167,338 @@ export function MarketplacePage() {
     setSearchParams(new URLSearchParams());
   };
 
+  const clearOrgFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('organizationId');
+    setSearchParams(next);
+  };
+
+  const activeOrgName = useMemo(() => {
+    if (!activeOrgId) return null;
+    const match = packages.find((p) => p.organizationId === activeOrgId);
+    return formatCleanOrgName(match?.organizationName) ?? 'Tổ chức đã chọn';
+  }, [activeOrgId, packages]);
+
   const hasActiveFilters = Array.from(searchParams.keys()).length > 0;
+  const activeAdvancedCount = [
+    searchParams.get('amountVnd'),
+    searchParams.get('termMonths'),
+    searchParams.get('maxAnnualInterestPct'),
+    searchParams.get('repaymentMethod'),
+  ].filter(Boolean).length;
 
   return (
     <PublicLayout>
-      <div className="ft-container" style={{ paddingTop: 32 }}>
-        <div className="ft-stack-lg">
-          <div className="ft-stack-sm">
-            <h1 style={{ margin: 0, fontSize: 'clamp(1.5rem, 3vw, 2rem)' }}>
-              Thị trường gói vay công khai
-            </h1>
-            <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-              Chỉ hiển thị các phiên bản gói vay đã công bố từ những tổ chức cho
-              vay đang hoạt động (<code>ACTIVE</code>). Bản nháp (<code>DRAFT</code>
-              ) và tổ chức chưa duyệt không bao giờ xuất hiện tại đây.
-            </p>
-          </div>
-
-          {/* Filter Form */}
-          <form
-            onSubmit={applyFilters}
-            className="ft-card ft-card-pad ft-stack-md"
-            aria-label="Bộ lọc tìm kiếm gói vay"
-          >
-            <div className="ft-row-between">
-              <div className="ft-row">
-                <SlidersHorizontal
-                  size={18}
-                  color="var(--ft-primary)"
-                  aria-hidden="true"
-                />
-                <strong>Tìm kiếm và lọc điều kiện</strong>
-              </div>
-              {hasActiveFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={resetFilters}
-                >
-                  <RotateCcw size={15} aria-hidden="true" />
-                  Xóa bộ lọc
-                </Button>
-              )}
+      <div className="ft-ed-page">
+        <section className="ft-ed-hero" aria-labelledby="catalog-title">
+          <div className="ft-container">
+            <div className="ft-ed-hero-animate">
+              <h1 id="catalog-title" className="ft-ed-h1">
+                Danh mục gói vay
+              </h1>
+              <p className="ft-ed-lead">
+                Tìm theo tên gói vay hoặc tổ chức cho vay, đối chiếu lãi suất
+                năm, hạn mức và kỳ hạn trước khi xem chi tiết điều kiện vay.
+              </p>
             </div>
 
-            <div className="ft-grid ft-grid-3">
-              <FormField label="Từ khóa (tên gói / tổ chức)">
-                {(props) => (
-                  <input
-                    {...props}
-                    type="search"
-                    className="ft-input"
-                    placeholder="Vd: kinh doanh, Minh An..."
-                    value={qInput}
-                    onChange={(e) => setQInput(e.target.value)}
+            <form
+              onSubmit={applyFilters}
+              className="ft-ed-filter-shell ft-ed-hero-animate ft-ed-hero-animate--delay-1"
+              style={{ marginTop: 22 }}
+              role="search"
+              aria-label="Tìm kiếm và lọc gói vay"
+            >
+              <label htmlFor="catalog-search-input" className="ft-ed-search-label">
+                Tên gói vay hoặc tổ chức cho vay
+              </label>
+              <div className="ft-ed-search-bar">
+                <Search size={20} aria-hidden="true" />
+                <input
+                  id="catalog-search-input"
+                  type="search"
+                  placeholder="Ví dụ: tiêu dùng, mua nhà, Hải Đăng..."
+                  value={qInput}
+                  onChange={(e) => setQInput(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="ft-ed-btn ft-ed-btn-emerald"
+                >
+                  Tìm gói vay
+                  <ArrowRight
+                    size={16}
+                    className="ft-ed-icon-shift"
+                    aria-hidden="true"
                   />
-                )}
-              </FormField>
+                </button>
+              </div>
 
-              <FormField label="Số tiền cần vay (VND)">
-                {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min={0}
-                    step={1_000_000}
-                    className="ft-input tabular-nums"
-                    placeholder="Vd: 50000000"
-                    value={amountInput}
-                    onChange={(e) => setAmountInput(e.target.value)}
-                  />
-                )}
-              </FormField>
-
-              <FormField label="Kỳ hạn mong muốn (tháng)">
-                {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min={1}
-                    max={360}
-                    className="ft-input tabular-nums"
-                    placeholder="Vd: 12"
-                    value={termInput}
-                    onChange={(e) => setTermInput(e.target.value)}
-                  />
-                )}
-              </FormField>
-
-              <FormField label="Lãi suất tối đa (%/năm)">
-                {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={0.5}
-                    className="ft-input tabular-nums"
-                    placeholder="Vd: 13"
-                    value={maxRatePctInput}
-                    onChange={(e) => setMaxRatePctInput(e.target.value)}
-                  />
-                )}
-              </FormField>
-
-              <FormField label="Phương thức trả nợ">
-                {(props) => (
-                  <select
-                    {...props}
-                    className="ft-select"
-                    value={repaymentInput}
-                    onChange={(e) =>
-                      setRepaymentInput(
-                        e.target.value as V2RepaymentMethod | '',
-                      )
-                    }
+              <div className="ft-ed-filter-foot">
+                <div className="ft-ed-chip-row">
+                  <button
+                    type="button"
+                    className="ft-ed-chip"
+                    aria-expanded={showAdvanced}
+                    aria-controls="catalog-advanced-filters"
+                    aria-pressed={showAdvanced || activeAdvancedCount > 0}
+                    onClick={() => setShowAdvanced((prev) => !prev)}
                   >
-                    <option value="">Tất cả phương thức</option>
-                    <option value="AMORTIZED_FIXED">
-                      Trả góp đều (AMORTIZED_FIXED)
-                    </option>
-                    <option value="EQUAL_PRINCIPAL">
-                      Trả gốc đều (EQUAL_PRINCIPAL)
-                    </option>
-                  </select>
-                )}
-              </FormField>
+                    <SlidersHorizontal size={15} aria-hidden="true" />
+                    Bộ lọc chi tiết
+                    {activeAdvancedCount > 0 ? ` (${activeAdvancedCount})` : ''}
+                  </button>
 
-              <FormField label="Sắp xếp theo">
-                {(props) => (
+                  {activeOrgName && (
+                    <button
+                      type="button"
+                      className="ft-ed-chip"
+                      aria-pressed="true"
+                      onClick={clearOrgFilter}
+                    >
+                      Tổ chức: {activeOrgName}
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  )}
+
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="ft-ed-btn ft-ed-btn-ghost ft-ed-btn-sm"
+                      onClick={resetFilters}
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                      Xóa bộ lọc
+                    </button>
+                  )}
+                </div>
+
+                <div className="ft-row" style={{ gap: 8 }}>
+                  <label
+                    htmlFor="catalog-sort-select"
+                    style={{
+                      fontSize: '0.875rem',
+                      fontWeight: 600,
+                      color: 'var(--ed-muted)',
+                    }}
+                  >
+                    Sắp xếp
+                  </label>
                   <select
-                    {...props}
+                    id="catalog-sort-select"
                     className="ft-select"
+                    style={{ width: 'auto', minWidth: 190 }}
                     value={sortInput}
-                    onChange={(e) =>
-                      setSortInput(
-                        e.target.value as
-                          | 'RATE_ASC'
-                          | 'AMOUNT_DESC'
-                          | 'NAME_ASC',
-                      )
-                    }
+                    onChange={(e) => {
+                      const nextSort = e.target.value as
+                        | 'RATE_ASC'
+                        | 'AMOUNT_DESC'
+                        | 'NAME_ASC';
+                      setSortInput(nextSort);
+                      const next = new URLSearchParams(searchParams);
+                      if (nextSort === 'RATE_ASC') next.delete('sort');
+                      else next.set('sort', nextSort);
+                      setSearchParams(next);
+                    }}
                   >
                     <option value="RATE_ASC">Lãi suất thấp đến cao</option>
                     <option value="AMOUNT_DESC">Hạn mức cao đến thấp</option>
-                    <option value="NAME_ASC">Tên gói A → Z</option>
+                    <option value="NAME_ASC">Tên gói A đến Z</option>
                   </select>
-                )}
-              </FormField>
+                </div>
+              </div>
+
+              {showAdvanced && (
+                <div
+                  id="catalog-advanced-filters"
+                  className="ft-ed-filter-grid"
+                >
+                  <FormField label="Số tiền cần vay (VND)">
+                    {(props) => (
+                      <input
+                        {...props}
+                        type="number"
+                        min={0}
+                        step={1_000_000}
+                        className="ft-input tabular-nums"
+                        placeholder="Ví dụ: 50000000"
+                        value={amountInput}
+                        onChange={(e) => setAmountInput(e.target.value)}
+                      />
+                    )}
+                  </FormField>
+
+                  <FormField label="Kỳ hạn mong muốn (tháng)">
+                    {(props) => (
+                      <input
+                        {...props}
+                        type="number"
+                        min={1}
+                        max={360}
+                        className="ft-input tabular-nums"
+                        placeholder="Ví dụ: 12"
+                        value={termInput}
+                        onChange={(e) => setTermInput(e.target.value)}
+                      />
+                    )}
+                  </FormField>
+
+                  <FormField label="Lãi suất tối đa (%/năm)">
+                    {(props) => (
+                      <input
+                        {...props}
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        className="ft-input tabular-nums"
+                        placeholder="Ví dụ: 13"
+                        value={maxRatePctInput}
+                        onChange={(e) => setMaxRatePctInput(e.target.value)}
+                      />
+                    )}
+                  </FormField>
+
+                  <FormField label="Phương thức trả nợ">
+                    {(props) => (
+                      <select
+                        {...props}
+                        className="ft-select"
+                        value={repaymentInput}
+                        onChange={(e) =>
+                          setRepaymentInput(
+                            e.target.value as V2RepaymentMethod | '',
+                          )
+                        }
+                      >
+                        <option value="">Tất cả phương thức</option>
+                        <option value="AMORTIZED_FIXED">
+                          Trả góp đều hàng tháng
+                        </option>
+                        <option value="EQUAL_PRINCIPAL">
+                          Trả gốc đều, lãi giảm dần
+                        </option>
+                      </select>
+                    )}
+                  </FormField>
+                </div>
+              )}
+            </form>
+          </div>
+        </section>
+
+        <section
+          className="ft-ed-navy-band"
+          aria-labelledby="catalog-results-heading"
+        >
+          <div
+            ref={resultsReveal.ref}
+            className="ft-container"
+            data-reveal-block="catalog-results"
+            data-reveal-state={resultsReveal.state}
+          >
+            <div className="ft-ed-navy-band-head">
+              <h2 id="catalog-results-heading" className="ft-ed-h2">
+                {loading
+                  ? 'Đang tải danh sách gói vay'
+                  : error
+                    ? 'Danh sách gói vay'
+                    : `${packages.length} gói vay phù hợp`}
+              </h2>
+              <Link to="/loans/compare" className="ft-ed-text-link">
+                So sánh gói vay
+                {selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+                <ArrowRight size={17} aria-hidden="true" />
+              </Link>
             </div>
 
-            <div className="ft-row" style={{ justifyContent: 'flex-end' }}>
-              <Button type="submit">
-                <Search size={17} aria-hidden="true" />
-                Áp dụng bộ lọc
-              </Button>
+            <div aria-busy={loading}>
+              {loading ? (
+                <div
+                  className="ft-ed-cards-grid"
+                  role="status"
+                  aria-label="Đang tải danh mục gói vay"
+                >
+                  {[1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="ft-ed-skeleton-card"
+                      aria-hidden="true"
+                    >
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  ))}
+                </div>
+              ) : error ? (
+                <ErrorState
+                  title="Chưa thể tải danh mục gói vay"
+                  description={error}
+                  onRetry={fetchMarketplace}
+                />
+              ) : packages.length === 0 ? (
+                <EmptyState
+                  title="Chưa tìm thấy gói vay phù hợp"
+                  description="Hãy thử từ khóa ngắn hơn, mở rộng hạn mức vay hoặc xem toàn bộ danh mục đang mở."
+                  action={
+                    <Button variant="primary" onClick={resetFilters}>
+                      Xem toàn bộ gói vay
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="ft-ed-cards-grid ft-ed-stagger-grid">
+                  {packages.map((pkg) => (
+                    <V2PackageCard key={pkg.id} pkg={pkg} />
+                  ))}
+                </div>
+              )}
             </div>
-          </form>
 
-          {/* Results Summary */}
-          {!loading && !error && (
-            <div className="ft-row-between">
-              <p
-                style={{
-                  margin: 0,
-                  color: 'var(--ft-text-secondary)',
-                  fontSize: '0.9375rem',
-                }}
+            {selectedIds.length > 0 && (
+              <aside
+                className="ft-ed-compare-dock"
+                aria-label="Danh sách gói vay đang chọn so sánh"
               >
-                Tìm thấy <strong>{packages.length}</strong> gói vay công khai phù
-                hợp
-              </p>
-            </div>
-          )}
-
-          {/* Results List */}
-          {loading ? (
-            <LoadingState label="Đang tải danh sách gói vay công khai..." />
-          ) : error ? (
-            <ErrorState description={error} onRetry={fetchMarketplace} />
-          ) : packages.length === 0 ? (
-            <EmptyState
-              title="Không có gói vay phù hợp bộ lọc"
-              description="Thử mở rộng số tiền, kỳ hạn, hoặc xóa bộ lọc để xem toàn bộ gói đang công khai."
-              action={
-                <Button variant="primary" onClick={resetFilters}>
-                  Xóa toàn bộ bộ lọc
-                </Button>
-              }
-            />
-          ) : (
-            <div className="ft-grid ft-grid-3">
-              {packages.map((pkg) => (
-                <V2PackageCard key={pkg.id} pkg={pkg} />
-              ))}
-            </div>
-          )}
-
-          {/* Compare Tray */}
-          {selectedIds.length > 0 && (
-            <aside
-              className="ft-compare-tray"
-              aria-label="Khay chọn gói so sánh"
-            >
-              <div className="ft-row">
-                <Scale size={18} aria-hidden="true" />
-                <span>
-                  Đã chọn <strong>{selectedIds.length}/3</strong> gói để so
-                  sánh
-                </span>
-                <span style={{ fontSize: '0.8125rem', color: '#cbd5e1' }}>
-                  {selectedIds.length < 2
-                    ? '(Chọn thêm ít nhất 1 gói nữa để so sánh đối chiếu)'
-                    : '(Sẵn sàng đối chiếu theo cột lãi suất & hạn mức)'}
-                </span>
-              </div>
-              <div className="ft-row">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  style={{ color: '#e2e8f0' }}
-                  onClick={clearCompare}
-                >
-                  <X size={15} aria-hidden="true" />
-                  Bỏ chọn
-                </Button>
-                <Link
-                  to="/loans/compare"
-                  className="ft-btn ft-btn-primary ft-btn-sm"
-                >
-                  Xem so sánh ({selectedIds.length})
-                </Link>
-              </div>
-            </aside>
-          )}
-        </div>
+                <div className="ft-row" style={{ gap: 10 }}>
+                  <Scale size={18} aria-hidden="true" />
+                  <p>
+                    Đã chọn <strong>{selectedIds.length}/3</strong> gói vay.{' '}
+                    <span className="ft-ed-compare-dock-hint">
+                      {selectedIds.length < 2
+                        ? 'Chọn thêm ít nhất 1 gói để đối chiếu trực tiếp.'
+                        : 'Sẵn sàng đối chiếu lãi suất, hạn mức và kỳ hạn.'}
+                    </span>
+                  </p>
+                </div>
+                <div className="ft-row" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="ft-ed-btn ft-ed-btn-ghost ft-ed-btn-sm"
+                    style={{ color: '#e2e8f0' }}
+                    onClick={clearCompare}
+                  >
+                    <X size={15} aria-hidden="true" />
+                    Bỏ chọn
+                  </button>
+                  <Link
+                    to="/loans/compare"
+                    className="ft-ed-btn ft-ed-btn-emerald ft-ed-btn-sm"
+                  >
+                    So sánh gói vay ({selectedIds.length})
+                    <ArrowRight
+                      size={15}
+                      className="ft-ed-icon-shift"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
+              </aside>
+            )}
+          </div>
+        </section>
       </div>
     </PublicLayout>
   );

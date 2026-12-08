@@ -23,26 +23,40 @@ struct ApplicationDetailView: View {
         )
     }
 
+    private var cleanPackageName: String {
+        FTDisplaySanitizer.cleanPackageName(liveApplication.packageName)
+    }
+
+    private var cleanOrgName: String? {
+        FTDisplaySanitizer.cleanOrganization(liveApplication.organizationName)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                overviewCard
-                lifecycleAndDecisionCard
+                statusAndProgressCard
+
                 if !appState.isPreview && liveApplication.status == .awaitingTermsAcceptance {
                     offeredTermsCard
                 }
+
                 if let disbursement = liveApplication.disbursement {
                     disbursementCard(disbursement)
                 }
-                if appState.isPreview {
-                    previewLifecycleSimulatorCard
-                }
+
+                overviewCard
+
                 termsSnapshotCard
+
                 fhsSummaryCard
             }
-            .padding(BrandSpacing.md)
+            .frame(maxWidth: 640)
+            .padding(.horizontal, BrandSpacing.md)
+            .padding(.top, BrandSpacing.sm)
+            .padding(.bottom, BrandSpacing.lg)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
+        .background(BrandColors.canvas)
         .navigationTitle("Chi tiết hồ sơ")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -67,22 +81,218 @@ struct ApplicationDetailView: View {
         }
     }
 
-    private var offeredTermsCard: some View {
-        FinTrustCard {
+    // MARK: - 1. Status & Progress Stepper
+
+    private var progressStepIndex: Int {
+        if liveApplication.status == .disbursed || liveApplication.disbursement?.status == .disbursed {
+            return 4
+        }
+        if liveApplication.status == .pendingBankConfirmation
+            || liveApplication.status == .awaitingTermsAcceptance
+            || liveApplication.status == .payoutPending
+            || liveApplication.status == .payoutUnknown
+            || liveApplication.status == .payoutFailed
+            || liveApplication.status == .bankDeclined
+            || liveApplication.disbursement != nil {
+            return 3
+        }
+        if liveApplication.status == .analyzing
+            || liveApplication.status == .waitingFinTrustAdmin
+            || liveApplication.status == .finTrustApproved
+            || liveApplication.status == .finTrustDeclined
+            || liveApplication.status == .needsMoreInfo
+            || liveApplication.status == .assessing
+            || liveApplication.status == .decisionPending
+            || liveApplication.status == .approved
+            || liveApplication.status == .rejected {
+            return 2
+        }
+        return 1
+    }
+
+    private var isTerminalDeclined: Bool {
+        switch liveApplication.status {
+        case .finTrustDeclined, .bankDeclined, .rejected, .termsExpired, .payoutFailed, .cancelled:
+            return true
+        default:
+            return liveApplication.disbursement?.status == .bankDeclined
+        }
+    }
+
+    private var statusAndProgressCard: some View {
+        let accent: Color = isTerminalDeclined
+            ? BrandColors.danger
+            : (progressStepIndex == 4 ? BrandColors.success : BrandColors.greenDeep)
+        let border: Color = isTerminalDeclined ? BrandColors.dangerBorder : BrandColors.borderSubtle
+
+        return FTCard(accentColor: accent, borderColor: border) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                Text("Điều khoản vay mô phỏng").font(.headline)
+                HStack(alignment: .top, spacing: BrandSpacing.xs) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(cleanPackageName)
+                            .font(.headline)
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if let cleanOrgName {
+                            Text(cleanOrgName)
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textSecondary)
+                        }
+                    }
+                    Spacer(minLength: BrandSpacing.xs)
+                    if let disbursement = liveApplication.disbursement {
+                        StatusBadge.disbursement(disbursement.status)
+                    } else {
+                        StatusBadge.application(liveApplication.status)
+                    }
+                }
+
+                // Compact 4-step progress bar
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    HStack(spacing: 6) {
+                        ForEach(1...4, id: \.self) { step in
+                            Capsule()
+                                .fill(stepBarColor(step))
+                                .frame(height: 6)
+                        }
+                    }
+                    .accessibilityHidden(true)
+
+                    Text("Bước \(progressStepIndex)/4 · \(stepLabel(for: progressStepIndex))")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isTerminalDeclined ? BrandColors.danger : BrandColors.greenDeep)
+                }
+
+                Text(statusDescription)
+                    .font(.subheadline)
+                    .foregroundStyle(isTerminalDeclined ? BrandColors.danger : BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let publicReason = liveApplication.publicReason, !publicReason.isEmpty {
+                    let cleanReason = FTDisplaySanitizer.clean(publicReason)
+                    if !cleanReason.isEmpty {
+                        Divider()
+                        Text("Thông báo: \(cleanReason)")
+                            .font(.subheadline)
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("application-public-reason")
+                    }
+                } else if let decision = liveApplication.adminDecision {
+                    let cleanReason = FTDisplaySanitizer.clean(decision.reason)
+                    if !cleanReason.isEmpty {
+                        Divider()
+                        FTKeyValueRow("Thời điểm cập nhật", value: FinTrustFormatters.dateTime(decision.decidedAt))
+                        Text("Nội dung: \(cleanReason)")
+                            .font(.subheadline)
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func stepBarColor(_ step: Int) -> Color {
+        if step < progressStepIndex {
+            return BrandColors.green
+        }
+        if step == progressStepIndex {
+            return isTerminalDeclined ? BrandColors.danger : BrandColors.greenDeep
+        }
+        return BrandColors.borderSubtle
+    }
+
+    private func stepLabel(for step: Int) -> String {
+        switch step {
+        case 1: return "Tiếp nhận hồ sơ"
+        case 2: return "Xét duyệt hồ sơ"
+        case 3: return "Ngân hàng xác nhận"
+        default: return "Hoàn tất giải ngân"
+        }
+    }
+
+    private var statusDescription: String {
+        if let disbursement = liveApplication.disbursement {
+            switch disbursement.status {
+            case .disbursed:
+                return "Khoản vay đã được giải ngân thành công vào tài khoản nhận của bạn."
+            case .bankDeclined:
+                return "Ngân hàng đã từ chối giải ngân cho hồ sơ này."
+            case .pendingBankConfirmation:
+                return "Hồ sơ đã được FinTrust phê duyệt và đang chờ ngân hàng xác nhận giải ngân."
+            }
+        }
+
+        switch liveApplication.status {
+        case .draft:
+            return "Hồ sơ đang ở trạng thái bản nháp."
+        case .submitted:
+            return "Hồ sơ đã nộp thành công và đang chờ hệ thống tiếp nhận xử lý."
+        case .analyzing:
+            return "Hồ sơ đang được phân tích trước khi chuyển tới bộ phận xét duyệt."
+        case .waitingFinTrustAdmin:
+            return "Hồ sơ đang chờ FinTrust xét duyệt. Kéo xuống để cập nhật trạng thái mới nhất."
+        case .pendingBankConfirmation, .finTrustApproved, .approved:
+            return "FinTrust đã phê duyệt hồ sơ và chuyển tới ngân hàng xác nhận giải ngân."
+        case .finTrustDeclined, .rejected:
+            return "Hồ sơ chưa đáp ứng điều kiện xét duyệt của FinTrust."
+        case .bankDeclined:
+            return "Ngân hàng đã từ chối giải ngân cho hồ sơ này."
+        case .awaitingTermsAcceptance:
+            return "Ngân hàng đã đồng ý đề nghị vay. Vui lòng xem và xác nhận điều khoản bên dưới."
+        case .termsExpired:
+            return "Điều khoản đề nghị cho hồ sơ này đã hết hiệu lực."
+        case .payoutPending:
+            return "Lệnh giải ngân đang được xử lý tới tài khoản ngân hàng đã liên kết."
+        case .payoutUnknown:
+            return "Lệnh giải ngân đang chờ đối soát kết quả từ ngân hàng."
+        case .payoutFailed:
+            return "Lệnh giải ngân chưa thành công. Vui lòng kiểm tra thông báo từ FinTrust."
+        case .disbursed:
+            return "Khoản vay đã được giải ngân thành công vào tài khoản nhận của bạn."
+        case .needsMoreInfo:
+            return "FinTrust yêu cầu bổ sung thêm thông tin trước khi tiếp tục xét duyệt."
+        case .assessing, .decisionPending:
+            return "Hồ sơ đang trong quá trình thẩm định và chờ quyết định."
+        case .cancelled:
+            return "Hồ sơ đã được hủy."
+        }
+    }
+
+    // MARK: - 2. Offered Terms (Action Required)
+
+    private var offeredTermsCard: some View {
+        FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder) {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader("Điều khoản khoản vay", subtitle: "Xem kỹ thông số và xác nhận để tiếp tục giải ngân.")
+
                 if let terms {
-                    KeyValueRow("Phiên bản", value: "v\(terms.version)")
-                    KeyValueRow("Số tiền", value: FinTrustFormatters.vnd(terms.amountVnd))
-                    KeyValueRow("Kỳ hạn", value: "\(terms.termMonths) tháng")
-                    KeyValueRow("Lãi suất năm", value: FinTrustFormatters.annualRatePercent(terms.annualInterestPct))
-                    KeyValueRow("Tài khoản nhận", value: terms.accountMask)
-                    KeyValueRow("Hiệu lực đến", value: FinTrustFormatters.dateTime(terms.expiresAt))
-                    FinTrustPrimaryButton("Chấp nhận điều khoản", systemImage: "checkmark.seal",
-                                          isLoading: accepting, isDisabled: accepting) {
+                    FTKeyValueRow("Số tiền duyệt", value: FinTrustFormatters.vnd(terms.amountVnd), emphasize: true, valueColor: BrandColors.greenDeep)
+                    Divider()
+                    FTKeyValueRow("Kỳ hạn", value: "\(terms.termMonths) tháng")
+                    Divider()
+                    FTKeyValueRow("Lãi suất năm", value: FinTrustFormatters.annualRatePercent(terms.annualInterestPct))
+                    Divider()
+                    FTKeyValueRow("Tài khoản nhận", value: terms.accountMask)
+                    Divider()
+                    FTKeyValueRow("Hiệu lực đến", value: FinTrustFormatters.dateTime(terms.expiresAt))
+
+                    FTPrimaryButton(
+                        "Chấp nhận điều khoản",
+                        systemImage: "checkmark.seal.fill",
+                        isLoading: accepting,
+                        isDisabled: accepting
+                    ) {
                         confirmTerms = true
                     }
-                    .confirmationDialog("Chấp nhận điều khoản vay mô phỏng?", isPresented: $confirmTerms, titleVisibility: .visible) {
+                    .padding(.top, BrandSpacing.xs)
+                    .confirmationDialog(
+                        "Xác nhận chấp nhận điều khoản khoản vay?",
+                        isPresented: $confirmTerms,
+                        titleVisibility: .visible
+                    ) {
                         Button("Xác nhận") {
                             Task {
                                 accepting = true
@@ -96,11 +306,22 @@ struct ApplicationDetailView: View {
                         }
                     }
                 } else if loadingTerms {
-                    ProgressView("Đang tải điều khoản")
+                    HStack(spacing: BrandSpacing.xs) {
+                        ProgressView()
+                            .tint(BrandColors.green)
+                        Text("Đang tải điều khoản...")
+                            .font(.subheadline)
+                            .foregroundStyle(BrandColors.textSecondary)
+                    }
                 } else {
-                    Button("Tải điều khoản") { Task { await loadTerms() } }
+                    FTSecondaryButton("Tải điều khoản", systemImage: "arrow.clockwise") {
+                        Task { await loadTerms() }
+                    }
                 }
-                if let termsError { Text(termsError).foregroundStyle(.red) }
+
+                if let termsError {
+                    FTInlineBanner(tone: .danger, message: FTDisplaySanitizer.clean(termsError))
+                }
             }
         }
         .task { await loadTerms() }
@@ -116,192 +337,64 @@ struct ApplicationDetailView: View {
         }
     }
 
-    private var overviewCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(liveApplication.id)
-                            .font(.caption.weight(.bold))
-                            .monospaced()
-                            .foregroundStyle(BrandColors.green)
-                        Text(liveApplication.packageName)
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(BrandColors.navy)
-                        Text(liveApplication.organizationName ?? "Tổ chức demo")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    StatusBadge.application(liveApplication.status)
-                }
-
-                Divider()
-
-                KeyValueRow("Người vay", value: liveApplication.borrowerLabel)
-                if let versionId = liveApplication.packageVersionId {
-                    KeyValueRow("Phiên bản gói", value: versionId)
-                }
-                KeyValueRow("Số tiền đề nghị", value: FinTrustFormatters.vnd(liveApplication.requestedAmountVnd), emphasize: true)
-                KeyValueRow("Kỳ hạn đề nghị", value: "\(liveApplication.termMonths) tháng")
-                KeyValueRow("Thời điểm gửi", value: FinTrustFormatters.dateTime(liveApplication.submittedAt))
-                if let lockedPayout = liveApplication.lockedPayoutAccountLabel {
-                    KeyValueRow("Tài khoản nhận đã khóa", value: lockedPayout)
-                }
-                if let estimatedSnapshotPayment {
-                    Divider()
-                    KeyValueRow("Ước tính trả/tháng", value: FinTrustFormatters.vnd(estimatedSnapshotPayment.monthlyVnd), emphasize: true)
-                }
-            }
-        }
-    }
-
-    private var lifecycleAndDecisionCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                HStack {
-                    Text("Trạng thái xét duyệt FinTrust")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.navy)
-                    Spacer()
-                    StatusBadge.application(liveApplication.status)
-                }
-
-                switch liveApplication.status {
-                case .draft:
-                    Text("Hồ sơ đang ở trạng thái bản nháp.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .submitted:
-                    Text("Hồ sơ đã nộp thành công và khóa phiên bản gói vay. Hệ thống đang chuẩn bị phân tích.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .analyzing:
-                    Text("Hồ sơ đang được phân tích từ dữ liệu mô phỏng để chuyển tới đội ngũ xét duyệt.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .waitingFinTrustAdmin:
-                    Text("Hồ sơ đang chờ FinTrust xét duyệt thủ công. Kéo xuống để làm mới trạng thái.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .pendingBankConfirmation:
-                    Text("FinTrust đã phê duyệt hồ sơ. Hồ sơ đang chờ ngân hàng xác nhận giải ngân.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .finTrustApproved, .approved:
-                    Text("Admin FinTrust đã phê duyệt hồ sơ và chuyển bước xác nhận ngân hàng.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .finTrustDeclined, .rejected:
-                    Text("FinTrust đã từ chối hồ sơ. Hồ sơ từ chối không chuyển sang bước giải ngân.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.danger)
-                case .bankDeclined:
-                    Text("Ngân hàng đã từ chối giải ngân mô phỏng cho hồ sơ này.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.danger)
-                case .awaitingTermsAcceptance:
-                    Text("Ngân hàng đã đồng ý. Đang chờ người vay xác nhận điều khoản khoản vay.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .termsExpired:
-                    Text("Điều khoản đề nghị cho hồ sơ này đã hết hiệu lực.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.danger)
-                case .payoutPending:
-                    Text("Đang xử lý lệnh giải ngân mô phỏng vào tài khoản đã liên kết.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .payoutUnknown:
-                    Text("Lệnh giải ngân mô phỏng đang chờ đối soát kết quả.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.warning)
-                case .payoutFailed:
-                    Text("Lệnh giải ngân mô phỏng chưa thành công.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.danger)
-                case .disbursed:
-                    Text("Khoản vay mô phỏng đã được giải ngân thành công.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.success)
-                case .needsMoreInfo:
-                    Text("Admin FinTrust yêu cầu bổ sung thông tin trước khi xét duyệt tiếp.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.warning)
-                case .assessing, .decisionPending:
-                    Text("Hồ sơ đang trong quá trình thẩm định và chờ quyết định.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                case .cancelled:
-                    Text("Hồ sơ đã được hủy.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let publicReason = liveApplication.publicReason, !publicReason.isEmpty {
-                    Divider()
-                    Text("Thông báo từ FinTrust: \(publicReason)")
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .accessibilityIdentifier("application-public-reason")
-                } else if let decision = liveApplication.adminDecision {
-                    Divider()
-                    KeyValueRow("Người quyết định", value: decision.actorLabel)
-                    KeyValueRow("Thời điểm quyết định", value: FinTrustFormatters.dateTime(decision.decidedAt))
-                    Text("Lý do: \(decision.reason)")
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                }
-            }
-        }
-    }
+    // MARK: - 3. Disbursement & Receipt
 
     @ViewBuilder
     private func disbursementCard(_ disbursement: DisbursementOrder) -> some View {
-        FinTrustCard {
+        let accent: Color = disbursement.status == .disbursed
+            ? BrandColors.success
+            : (disbursement.status == .bankDeclined ? BrandColors.danger : BrandColors.warning)
+
+        FTCard(accentColor: accent) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 HStack {
-                    Text("Giải ngân mô phỏng (Ngân hàng)")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.navy)
+                    FTSectionHeader("Thông tin giải ngân")
                     Spacer()
                     StatusBadge.disbursement(disbursement.status)
                 }
 
-                KeyValueRow("Tài khoản nhận đã khóa", value: disbursement.lockedPayoutAccountLabel)
-                KeyValueRow("Cập nhật lúc", value: FinTrustFormatters.dateTime(disbursement.updatedAt))
+                FTKeyValueRow("Tài khoản nhận", value: FTDisplaySanitizer.clean(disbursement.lockedPayoutAccountLabel))
+                FTKeyValueRow("Cập nhật lúc", value: FinTrustFormatters.dateTime(disbursement.updatedAt))
 
                 switch disbursement.status {
                 case .pendingBankConfirmation:
-                    Text("Admin FinTrust đã duyệt. Hồ sơ đang chờ ngân hàng xác nhận đồng ý hoặc từ chối giải ngân mô phỏng.")
+                    Text("Hồ sơ đang chờ ngân hàng xác nhận lệnh giải ngân.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                 case .bankDeclined:
                     if let reason = disbursement.reason {
-                        Label("Lý do ngân hàng từ chối: \(reason)", systemImage: "xmark.octagon.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(BrandColors.danger)
+                        let cleanReason = FTDisplaySanitizer.clean(reason)
+                        if !cleanReason.isEmpty {
+                            FTInlineBanner(tone: .danger, message: "Lý do từ chối: \(cleanReason)")
+                        }
                     }
-                    Text("Quyết định duyệt của Admin FinTrust vẫn được giữ trong lịch sử. Ngân hàng từ chối giải ngân nên không tạo biên nhận, không phát sinh bút toán và không thay đổi số dư demo.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
 
                 case .disbursed:
                     if let receipt = disbursement.receipt {
                         Divider()
-                        Text("Biên nhận giải ngân mô phỏng")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(BrandColors.green)
-                        KeyValueRow("Mã biên nhận", value: receipt.id, emphasize: true)
-                        KeyValueRow("Mã bút toán", value: receipt.ledgerEntryId, emphasize: true)
-                        KeyValueRow("Số tiền đã giải ngân", value: FinTrustFormatters.vnd(receipt.amountVnd), emphasize: true)
-                        KeyValueRow("Thời điểm giải ngân", value: FinTrustFormatters.dateTime(receipt.disbursedAt))
+                        Text("Biên nhận giải ngân")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BrandColors.greenDeep)
+                        FTKeyValueRow("Mã biên nhận", value: receipt.id, emphasize: true)
+                        FTKeyValueRow("Mã giao dịch", value: receipt.ledgerEntryId)
+                        FTKeyValueRow(
+                            "Số tiền đã giải ngân",
+                            value: FinTrustFormatters.vnd(receipt.amountVnd),
+                            emphasize: true,
+                            valueColor: BrandColors.greenDeep
+                        )
+                        FTKeyValueRow("Thời điểm giải ngân", value: FinTrustFormatters.dateTime(receipt.disbursedAt))
 
                         if let linkedAcc = appState.bankLinkState.accounts.first(where: { $0.id == receipt.payoutAccountId }),
                            linkedAcc.hasKnownBalance {
                             Divider()
-                            KeyValueRow("Số dư demo mới (\(linkedAcc.maskedAccountNumber))", value: FinTrustFormatters.vnd(linkedAcc.demoBalanceVnd), emphasize: true)
+                            FTKeyValueRow(
+                                "Số dư cập nhật (\(linkedAcc.maskedAccountNumber))",
+                                value: FinTrustFormatters.vnd(linkedAcc.demoBalanceVnd),
+                                emphasize: true
+                            )
                         }
                     }
                 }
@@ -309,75 +402,92 @@ struct ApplicationDetailView: View {
         }
     }
 
-    private var previewLifecycleSimulatorCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Text("Mô phỏng trạng thái vòng đời (Preview)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BrandColors.navy)
-                Text("Chuyển nhanh trạng thái trong chế độ Preview để kiểm giao diện xét duyệt Admin FinTrust & Ngân hàng giải ngân.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    // MARK: - 4. Application Overview
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: BrandSpacing.xs) {
-                    ForEach(DemoLifecycleOutcome.allCases) { outcome in
-                        Button(outcome.labelVi) {
-                            appState.simulateApplicationLifecycle(id: liveApplication.id, outcome: outcome)
-                        }
-                        .buttonStyle(.bordered)
-                        .font(.caption.weight(.medium))
-                    }
+    private var overviewCard: some View {
+        FTCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader("Thông tin hồ sơ")
+
+                FTKeyValueRow("Mã hồ sơ", value: liveApplication.id, emphasize: true)
+                Divider()
+                FTKeyValueRow("Người vay", value: FTDisplaySanitizer.cleanPersonName(liveApplication.borrowerLabel))
+                Divider()
+                FTKeyValueRow(
+                    "Số tiền đề nghị",
+                    value: FinTrustFormatters.vnd(liveApplication.requestedAmountVnd),
+                    emphasize: true,
+                    valueColor: BrandColors.greenDeep
+                )
+                Divider()
+                FTKeyValueRow("Kỳ hạn đề nghị", value: "\(liveApplication.termMonths) tháng")
+                Divider()
+                FTKeyValueRow("Thời điểm nộp", value: FinTrustFormatters.dateTime(liveApplication.submittedAt))
+                if let lockedPayout = liveApplication.lockedPayoutAccountLabel {
+                    Divider()
+                    FTKeyValueRow("Tài khoản nhận", value: FTDisplaySanitizer.clean(lockedPayout))
+                }
+                if let estimatedSnapshotPayment {
+                    Divider()
+                    FTKeyValueRow("Ước tính trả/tháng", value: FinTrustFormatters.vnd(estimatedSnapshotPayment.monthlyVnd), emphasize: true)
                 }
             }
         }
     }
+
+    // MARK: - 5. Locked Terms at Submission
 
     private var termsSnapshotCard: some View {
-        FinTrustCard {
+        let cleanConditions = liveApplication.termsSnapshot.conditions
+            .map { FTDisplaySanitizer.clean($0) }
+            .filter { !$0.isEmpty }
+
+        return FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                HStack {
-                    Text("Snapshot điều khoản khi nộp")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.navy)
-                    Spacer()
-                    Text("Bất biến")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(BrandColors.info)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(BrandColors.infoSoft))
-                }
+                FTSectionHeader(
+                    "Điều khoản gói khi nộp",
+                    subtitle: "Thông số áp dụng cố định theo thời điểm bạn gửi hồ sơ."
+                )
 
-                Text("Điều khoản được sao chép tại thời điểm nộp hồ sơ và không thay đổi nếu tổ chức chỉnh sửa gói sau đó.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
+                FTKeyValueRow(
+                    "Lãi suất năm",
+                    value: FinTrustFormatters.annualRatePercent(fromBps: liveApplication.termsSnapshot.annualRateBps),
+                    emphasize: true
+                )
                 Divider()
-
-                KeyValueRow("Lãi suất năm", value: FinTrustFormatters.annualRatePercent(fromBps: liveApplication.termsSnapshot.annualRateBps), emphasize: true)
-                KeyValueRow("Hạn mức gói", value: "\(FinTrustFormatters.compactMillionVnd(liveApplication.termsSnapshot.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(liveApplication.termsSnapshot.maxAmountVnd))")
-                KeyValueRow("Kỳ hạn gói", value: "\(liveApplication.termsSnapshot.minTermMonths) – \(liveApplication.termsSnapshot.maxTermMonths) tháng")
-                KeyValueRow("Phương thức trả", value: liveApplication.termsSnapshot.repaymentMethod.labelVi)
-                KeyValueRow(
+                FTKeyValueRow(
+                    "Hạn mức gói",
+                    value: "\(FinTrustFormatters.compactMillionVnd(liveApplication.termsSnapshot.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(liveApplication.termsSnapshot.maxAmountVnd))"
+                )
+                Divider()
+                FTKeyValueRow(
+                    "Kỳ hạn gói",
+                    value: "\(liveApplication.termsSnapshot.minTermMonths) – \(liveApplication.termsSnapshot.maxTermMonths) tháng"
+                )
+                Divider()
+                FTKeyValueRow("Phương thức trả", value: liveApplication.termsSnapshot.repaymentMethod.labelVi)
+                Divider()
+                FTKeyValueRow(
                     "FHS tối thiểu",
                     value: liveApplication.termsSnapshot.minFhs.map { "\($0) điểm" } ?? "Không yêu cầu"
                 )
 
-                if !liveApplication.termsSnapshot.conditions.isEmpty {
+                if !cleanConditions.isEmpty {
                     Divider()
-                    Text("Điều kiện tại thời điểm nộp")
+                    Text("Điều kiện áp dụng")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandColors.navy)
-                    ForEach(liveApplication.termsSnapshot.conditions, id: \.self) { condition in
+                        .foregroundStyle(BrandColors.textPrimary)
+                    ForEach(cleanConditions, id: \.self) { condition in
                         HStack(alignment: .top, spacing: BrandSpacing.xs) {
-                            Image(systemName: "circle.fill")
-                                .font(.system(size: 5))
-                                .padding(.top, 6)
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
                                 .foregroundStyle(BrandColors.green)
+                                .padding(.top, 3)
                                 .accessibilityHidden(true)
                             Text(condition)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(BrandColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -385,30 +495,34 @@ struct ApplicationDetailView: View {
         }
     }
 
+    // MARK: - 6. FHS Summary Link
+
     private var fhsSummaryCard: some View {
-        FinTrustCard {
+        FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                Label("Sức khỏe tài chính FHS (Giả lập)", systemImage: "heart.text.square")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
+                FTSectionHeader("Sức khỏe tài chính (FHS)")
 
                 if let assessment = appState.assessment {
                     if let fhs = assessment.fhs {
                         let scaleText = fhs > 100 ? "1.000" : "100"
-                        KeyValueRow("Điểm tổng FHS tài khoản", value: "\(fhs) / \(scaleText)", emphasize: true)
+                        FTKeyValueRow("Điểm tổng FHS", value: "\(fhs) / \(scaleText)", emphasize: true, valueColor: BrandColors.greenDeep)
                     } else {
-                        KeyValueRow("Điểm tổng FHS tài khoản", value: "Chưa có dữ liệu")
+                        FTKeyValueRow("Điểm tổng FHS", value: "Chưa có dữ liệu")
                     }
-                    Text(assessment.mockInsight)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    let cleanInsight = FTDisplaySanitizer.clean(assessment.mockInsight)
+                    if !cleanInsight.isEmpty {
+                        Text(cleanInsight)
+                            .font(.subheadline)
+                            .foregroundStyle(BrandColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
-                    Text("Xem điểm tổng FHS giả lập của tài khoản Borrower tại tab Sức khỏe.")
+                    Text("Mở mục Sức khỏe để theo dõi điểm tổng FHS của tài khoản.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BrandColors.textSecondary)
                 }
 
-                FinTrustSecondaryButton("Mở màn hình Sức khỏe tài chính", systemImage: "heart.text.square") {
+                FTSecondaryButton("Xem Sức khỏe tài chính", systemImage: "heart.text.square") {
                     appState.selectedTab = .fhs
                     dismiss()
                 }

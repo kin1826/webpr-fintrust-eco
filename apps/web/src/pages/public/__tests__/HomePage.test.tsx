@@ -29,7 +29,7 @@ describe('HomePage — Loan-Discovery Catalog Sync', () => {
     const html = renderHomeHtml();
 
     // 1. Compact Opening
-    expect(html).toContain('Tìm gói vay phù hợp');
+    expect(html).toContain('Tìm gói vay <span>phù hợp với bạn.</span>');
     expect(html).toContain('for="home-search-input"');
     expect(html).toContain('Tên gói vay hoặc tổ chức cho vay');
     expect(html).toContain('Tìm gói vay');
@@ -57,8 +57,8 @@ describe('HomePage — Loan-Discovery Catalog Sync', () => {
 
     // 5. Accessible keyboard FAQ
     expect(html).toContain('Câu hỏi thường gặp');
-    expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain('aria-controls="faq-role-panel"');
+    expect(html).toContain('name="fintrust-home-faq" open');
+    expect(html).toContain('<summary>Ai quyết định hồ sơ vay của tôi?');
 
     // 6. Clean display copy — no demo/simulation jargon or legacy routes on Home
     expect(html).not.toContain('href="/demo"');

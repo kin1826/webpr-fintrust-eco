@@ -14,6 +14,7 @@ import {
   normalizeGmail,
 } from '../../services/v2AuthValidation';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
+import { formatCleanErrorMessage } from '../../utils/displayText';
 
 export function AcceptInvitationPage() {
   const [searchParams] = useSearchParams();
@@ -46,13 +47,13 @@ export function AcceptInvitationPage() {
     const cleanEmail = normalizeGmail(email);
 
     if (!cleanToken) {
-      errors.invitationToken = 'Vui lòng nhập mã lời mời (invitation token).';
+      errors.invitationToken = 'Vui lòng nhập mã lời mời do Chủ tổ chức cung cấp.';
     }
     if (cleanName.length < 2) {
       errors.displayName = 'Vui lòng nhập họ và tên tối thiểu 2 ký tự.';
     }
     if (!V2_GMAIL_REGEX.test(cleanEmail)) {
-      errors.email = 'Vui lòng nhập đúng email Gmail đã được mời (@gmail.com).';
+      errors.email = 'Vui lòng nhập đúng địa chỉ Gmail đã được mời (@gmail.com).';
     }
     if (password.length < V2_PASSWORD_MIN_LEN) {
       errors.password = `Mật khẩu cần tối thiểu ${V2_PASSWORD_MIN_LEN} ký tự.`;
@@ -86,13 +87,12 @@ export function AcceptInvitationPage() {
 
     if (!acceptResult.ok) {
       setSubmitting(false);
-      setSubmitError(acceptResult.error.message);
+      setSubmitError(formatCleanErrorMessage(acceptResult.error.message));
       return;
     }
 
     idemRef.current = null;
 
-    // Auto-login to enter the role-scoped lender workspace immediately
     const loginResult = await login({ email: cleanEmail, password });
     setSubmitting(false);
 
@@ -113,172 +113,172 @@ export function AcceptInvitationPage() {
       state: {
         prefillEmail: cleanEmail,
         notice:
-          'Lời mời đã được kích hoạt thành công. Hãy đăng nhập bằng email và mật khẩu vừa thiết lập.',
+          'Lời mời đã được kích hoạt thành công. Hãy đăng nhập bằng Gmail và mật khẩu vừa thiết lập.',
       },
     });
   };
 
   return (
     <PublicLayout>
-      <div
-        className="ft-container"
-        style={{ paddingBlock: 'clamp(24px, 4vw, 48px)', maxWidth: 560 }}
-      >
-        <div className="ft-stack-lg">
-          <Link
-            to="/login"
-            className="ft-row"
-            style={{
-              gap: 6,
-              fontSize: '0.875rem',
-              color: 'var(--ft-text-secondary)',
-            }}
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-            Quay lại đăng nhập
-          </Link>
+      <div className="ft-ed-page">
+        <section className="ft-ed-hero" style={{ paddingBottom: 12 }}>
+          <div className="ft-container" style={{ maxWidth: 640 }}>
+            <Link to="/login" className="ft-ed-back-link" style={{ marginBottom: 0 }}>
+              <ArrowLeft size={16} aria-hidden="true" />
+              Quay lại đăng nhập
+            </Link>
+          </div>
+        </section>
 
-          <section className="ft-card ft-card-pad ft-stack-md">
-            <div className="ft-stack-sm" style={{ gap: 6 }}>
-              <div className="ft-row" style={{ gap: 8 }}>
-                <KeyRound
-                  size={20}
-                  color="var(--ft-primary)"
-                  aria-hidden="true"
-                />
-                <h1 style={{ margin: 0, fontSize: '1.5rem' }}>
-                  Nhận lời mời tham gia tổ chức
-                </h1>
-              </div>
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: '0.9375rem',
-                  color: 'var(--ft-text-secondary)',
-                }}
-              >
-                Nhập mã lời mời do Chủ tổ chức cấp cùng địa chỉ Gmail được mời để
-                kích hoạt tài khoản Quản lý hoặc Nhân viên trên FinTrust.
-              </p>
-            </div>
-
-            <form onSubmit={handleSubmit} className="ft-stack-md" noValidate>
-              <FormField
-                label="Mã lời mời (Invitation Token)"
-                required
-                error={fieldErrors.invitationToken}
-              >
-                {(props) => (
-                  <input
-                    {...props}
-                    type="text"
-                    className="ft-input"
-                    value={invitationToken}
-                    onChange={(e) => setInvitationToken(e.target.value)}
-                    placeholder="Dán mã lời mời nhận từ Chủ tổ chức"
-                    autoComplete="off"
+        <section className="ft-ed-navy-band" aria-labelledby="accept-invite-title">
+          <div className="ft-container" style={{ maxWidth: 640 }}>
+            <section className="ft-ed-surface-card ft-ed-surface-card--accent ft-stack-md ft-ed-hero-animate">
+              <div className="ft-stack-sm" style={{ gap: 6 }}>
+                <div className="ft-row" style={{ gap: 9 }}>
+                  <KeyRound
+                    size={20}
+                    color="var(--ed-emerald)"
+                    aria-hidden="true"
                   />
-                )}
-              </FormField>
-
-              <FormField
-                label="Họ và tên hiển thị"
-                required
-                error={fieldErrors.displayName}
-              >
-                {(props) => (
-                  <input
-                    {...props}
-                    type="text"
-                    className="ft-input"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Ví dụ: Nguyễn Minh Quân"
-                    autoComplete="name"
-                  />
-                )}
-              </FormField>
-
-              <FormField
-                label="Email Gmail được mời"
-                required
-                error={fieldErrors.email}
-              >
-                {(props) => (
-                  <input
-                    {...props}
-                    type="email"
-                    className="ft-input"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nhanvien@gmail.com"
-                    autoComplete="email"
-                  />
-                )}
-              </FormField>
-
-              <FormField
-                label="Mật khẩu mới"
-                required
-                error={fieldErrors.password}
-                helpText={`Tối thiểu ${V2_PASSWORD_MIN_LEN} ký tự.`}
-              >
-                {(props) => (
-                  <PasswordInput
-                    {...props}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    visible={showPassword}
-                    onVisibleChange={setShowPassword}
-                    showLabel="Hiện mật khẩu mới"
-                    hideLabel="Ẩn mật khẩu mới"
-                    placeholder={`Nhập mật khẩu tối thiểu ${V2_PASSWORD_MIN_LEN} ký tự`}
-                    autoComplete="new-password"
-                    hasError={Boolean(fieldErrors.password)}
-                  />
-                )}
-              </FormField>
-
-              <FormField
-                label="Xác nhận mật khẩu mới"
-                required
-                error={fieldErrors.confirmPassword}
-              >
-                {(props) => (
-                  <PasswordInput
-                    {...props}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    visible={showConfirmPassword}
-                    onVisibleChange={setShowConfirmPassword}
-                    showLabel="Hiện mật khẩu xác nhận"
-                    hideLabel="Ẩn mật khẩu xác nhận"
-                    placeholder="Nhập lại mật khẩu mới"
-                    autoComplete="new-password"
-                    hasError={Boolean(fieldErrors.confirmPassword)}
-                  />
-                )}
-              </FormField>
-
-              {submitError && (
-                <div className="ft-alert ft-alert-danger" role="alert">
-                  {submitError}
+                  <h1
+                    id="accept-invite-title"
+                    className="ft-ed-h2"
+                    style={{ fontSize: 'clamp(24px, 3vw, 32px)' }}
+                  >
+                    Nhận lời mời tham gia tổ chức
+                  </h1>
                 </div>
-              )}
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: '0.9375rem',
+                    color: 'var(--ed-muted)',
+                    lineHeight: 1.6,
+                  }}
+                >
+                  Nhập mã lời mời do Chủ tổ chức cấp cùng địa chỉ Gmail được mời
+                  để kích hoạt tài khoản Quản lý hoặc Chuyên viên trên FinTrust.
+                </p>
+              </div>
 
-              <Button
-                type="submit"
-                disabled={submitting}
-                style={{ width: '100%' }}
-              >
-                <UserCheck size={16} aria-hidden="true" />
-                {submitting
-                  ? 'Đang kích hoạt tài khoản...'
-                  : 'Chấp nhận lời mời & Kích hoạt'}
-              </Button>
-            </form>
-          </section>
-        </div>
+              <form onSubmit={handleSubmit} className="ft-stack-md" noValidate>
+                <FormField
+                  label="Mã lời mời"
+                  required
+                  error={fieldErrors.invitationToken}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="text"
+                      className="ft-input"
+                      value={invitationToken}
+                      onChange={(e) => setInvitationToken(e.target.value)}
+                      placeholder="Dán mã lời mời nhận từ Chủ tổ chức"
+                      autoComplete="off"
+                    />
+                  )}
+                </FormField>
+
+                <FormField
+                  label="Họ và tên"
+                  required
+                  error={fieldErrors.displayName}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="text"
+                      className="ft-input"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Ví dụ: Nguyễn Minh Quân"
+                      autoComplete="name"
+                    />
+                  )}
+                </FormField>
+
+                <FormField
+                  label="Địa chỉ Gmail được mời"
+                  required
+                  error={fieldErrors.email}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="email"
+                      className="ft-input"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="chuyenvien@gmail.com"
+                      autoComplete="email"
+                    />
+                  )}
+                </FormField>
+
+                <FormField
+                  label="Mật khẩu mới"
+                  required
+                  error={fieldErrors.password}
+                  helpText={`Tối thiểu ${V2_PASSWORD_MIN_LEN} ký tự.`}
+                >
+                  {(props) => (
+                    <PasswordInput
+                      {...props}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      visible={showPassword}
+                      onVisibleChange={setShowPassword}
+                      showLabel="Hiện mật khẩu mới"
+                      hideLabel="Ẩn mật khẩu mới"
+                      placeholder={`Nhập mật khẩu tối thiểu ${V2_PASSWORD_MIN_LEN} ký tự`}
+                      autoComplete="new-password"
+                      hasError={Boolean(fieldErrors.password)}
+                    />
+                  )}
+                </FormField>
+
+                <FormField
+                  label="Xác nhận mật khẩu mới"
+                  required
+                  error={fieldErrors.confirmPassword}
+                >
+                  {(props) => (
+                    <PasswordInput
+                      {...props}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      visible={showConfirmPassword}
+                      onVisibleChange={setShowConfirmPassword}
+                      showLabel="Hiện mật khẩu xác nhận"
+                      hideLabel="Ẩn mật khẩu xác nhận"
+                      placeholder="Nhập lại mật khẩu mới"
+                      autoComplete="new-password"
+                      hasError={Boolean(fieldErrors.confirmPassword)}
+                    />
+                  )}
+                </FormField>
+
+                {submitError && (
+                  <div className="ft-alert ft-alert-danger" role="alert">
+                    {submitError}
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  style={{ width: '100%', minHeight: 48 }}
+                >
+                  <UserCheck size={17} aria-hidden="true" />
+                  {submitting
+                    ? 'Đang kích hoạt tài khoản...'
+                    : 'Kích hoạt tài khoản'}
+                </Button>
+              </form>
+            </section>
+          </div>
+        </section>
       </div>
     </PublicLayout>
   );

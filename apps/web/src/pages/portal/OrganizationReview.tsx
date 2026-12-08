@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { OrgStatusBadge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
+import { cleanDisplayText } from '../../utils/displayText';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
 import type { V2OrganizationStatus } from '../../types/v2Auth';
 import type {
@@ -97,7 +98,7 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
       ) : selected ? (
         <div className="ft-stack-md">
           <div className="ft-row-between">
-            <strong>{selected.name}</strong>
+            <strong>{cleanDisplayText(selected.name) || selected.name}</strong>
             <OrgStatusBadge status={selected.status} />
           </div>
           {selected.submissionSummary && (
@@ -133,7 +134,9 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
         >
           {items.map((item) => (
             <li className="ft-row-between" key={item.id}>
-              <Link to={`/admin/organizations/${item.id}`}>{item.name}</Link>
+              <Link to={`/admin/organizations/${item.id}`}>
+                {cleanDisplayText(item.name) || item.name}
+              </Link>
               <OrgStatusBadge status={item.status} />
             </li>
           ))}

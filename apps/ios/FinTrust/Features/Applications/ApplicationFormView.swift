@@ -6,12 +6,18 @@ struct ApplicationFormView: View {
 
     let package: PublicPackage
 
+    enum Field: Hashable {
+        case amount
+        case term
+    }
+
     @State private var amountText: String
     @State private var termText: String
     @State private var selectedPayoutAccountId: String = ""
     @State private var fieldErrors: [String: String] = [:]
     @State private var requestId: String = UUID().uuidString
     @State private var confirmationRequest: DraftApplication? = nil
+    @FocusState private var focusedField: Field?
 
     struct DraftApplication: Identifiable, Hashable {
         let id = UUID()
@@ -60,16 +66,9 @@ struct ApplicationFormView: View {
     }
 
     var body: some View {
-        @Bindable var state = appState
-
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: "Gửi hồ sơ mẫu",
-                    detail: "Hồ sơ mô phỏng sẽ xuất hiện trong Lender Web sau khi gửi."
-                )
-
-                packageSummaryCard
+                packageSummaryStrip
 
                 formInputsCard
 
@@ -77,15 +76,18 @@ struct ApplicationFormView: View {
                     estimatePreviewCard(liveEstimate)
                 }
 
-                if appState.isPreview { previewBehaviorCard(state: state) }
-
-                FinTrustPrimaryButton("Xem lại và xác nhận", systemImage: "arrow.right.circle.fill") {
+                FTPrimaryButton("Xem lại và xác nhận", systemImage: "arrow.right.circle.fill") {
+                    focusedField = nil
                     validateAndContinue()
                 }
+                .accessibilityIdentifier("application-form-continue-cta")
             }
+            .frame(maxWidth: 640)
             .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
+        .scrollDismissesKeyboard(.interactively)
+        .background(BrandColors.canvas)
         .navigationTitle("Đăng ký gói vay")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -93,6 +95,13 @@ struct ApplicationFormView: View {
                 Button("Đóng") {
                     dismiss()
                 }
+            }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Xong") {
+                    focusedField = nil
+                }
+                .fontWeight(.semibold)
             }
         }
         .onAppear {
@@ -102,12 +111,15 @@ struct ApplicationFormView: View {
         }
         .onChange(of: amountText) { _, _ in
             requestId = UUID().uuidString
+            fieldErrors.removeValue(forKey: "amountVnd")
         }
         .onChange(of: termText) { _, _ in
             requestId = UUID().uuidString
+            fieldErrors.removeValue(forKey: "termMonths")
         }
         .onChange(of: selectedPayoutAccountId) { _, _ in
             requestId = UUID().uuidString
+            fieldErrors.removeValue(forKey: "payoutAccountId")
         }
         .navigationDestination(item: $confirmationRequest) { draft in
             ApplicationConfirmationView(
@@ -124,128 +136,117 @@ struct ApplicationFormView: View {
         }
     }
 
-    private var packageSummaryCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Text(package.organization.name)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(BrandColors.green)
-                Text(package.name)
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
-                Text("Mã gói: \(package.id) • Phiên bản: \(package.packageVersionId)")
-                    .font(.caption2)
-                    .monospaced()
-                    .foregroundStyle(.secondary)
-                if let session = appState.currentSession {
-                    Text("Người vay: \(session.displayName)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+    private var packageSummaryStrip: some View {
+        let cleanName = FTDisplaySanitizer.cleanPackageName(package.name)
+        let cleanOrg = FTDisplaySanitizer.cleanOrganization(package.organization.name)
+
+        return FTCard(accentColor: BrandColors.greenDeep) {
+            VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                if let cleanOrg {
+                    Text(cleanOrg)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandColors.green)
                 }
-                Text("Lãi suất gói: \(FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct))")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                Text(cleanName)
+                    .font(.headline)
+                    .foregroundStyle(BrandColors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: BrandSpacing.sm) {
+                    Text("Lãi suất \(FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct))")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(BrandColors.greenDeep)
+
+                    Text("·")
+                        .foregroundStyle(BrandColors.textMuted)
+                        .accessibilityHidden(true)
+
+                    Text(package.terms.repaymentMethod.shortLabelVi)
+                        .font(.caption)
+                        .foregroundStyle(BrandColors.textSecondary)
+                }
             }
         }
     }
 
     private var formInputsCard: some View {
-        FinTrustCard {
+        FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                Text("Thông tin khoản vay đề nghị")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
+                FTSectionHeader("Thông tin khoản vay đề nghị")
 
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Text("Số tiền muốn vay (VND)")
-                        .font(.subheadline.weight(.medium))
+                FTFormField(
+                    label: "Số tiền muốn vay (VND)",
+                    helperText: "Giới hạn: \(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
+                        + (parsedAmount.map { " · Đang nhập: \(FinTrustFormatters.vnd($0))" } ?? ""),
+                    errorText: fieldErrors["amountVnd"],
+                    isFocused: focusedField == .amount
+                ) {
                     TextField("Ví dụ: 20000000", text: $amountText)
                         .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
                         .monospacedDigit()
+                        .focused($focusedField, equals: .amount)
                         .accessibilityLabel("Số tiền muốn vay tính bằng VND")
+                        .accessibilityIdentifier("application-amount-field")
+                }
 
-                    HStack {
-                        Text("Giới hạn: \(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        if let amount = parsedAmount {
-                            Text(FinTrustFormatters.vnd(amount))
-                                .font(.caption.weight(.semibold))
+                Divider()
+
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    FTFormField(
+                        label: "Kỳ hạn vay (tháng)",
+                        helperText: "Kỳ hạn hợp lệ: \(package.terms.minTermMonths) – \(package.terms.maxTermMonths) tháng",
+                        errorText: fieldErrors["termMonths"],
+                        isFocused: focusedField == .term
+                    ) {
+                        HStack(spacing: BrandSpacing.sm) {
+                            TextField("Ví dụ: 12", text: $termText)
+                                .keyboardType(.numberPad)
                                 .monospacedDigit()
-                                .foregroundStyle(BrandColors.navy)
+                                .focused($focusedField, equals: .term)
+                                .accessibilityLabel("Kỳ hạn vay tính bằng tháng")
+                                .accessibilityIdentifier("application-term-field")
+
+                            Stepper(
+                                "",
+                                value: Binding(
+                                    get: { parsedTerm ?? package.terms.minTermMonths },
+                                    set: { newValue in
+                                        let clamped = min(max(newValue, package.terms.minTermMonths), package.terms.maxTermMonths)
+                                        termText = "\(clamped)"
+                                    }
+                                ),
+                                in: package.terms.minTermMonths...package.terms.maxTermMonths
+                            )
+                            .labelsHidden()
                         }
                     }
-
-                    if let error = fieldErrors["amountVnd"] {
-                        Label(error, systemImage: "exclamationmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(BrandColors.danger)
-                    }
                 }
 
                 Divider()
 
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Text("Kỳ hạn vay (tháng)")
+                    Text("Tài khoản nhận giải ngân")
                         .font(.subheadline.weight(.medium))
-
-                    HStack(spacing: BrandSpacing.sm) {
-                        TextField("Ví dụ: 12", text: $termText)
-                            .keyboardType(.numberPad)
-                            .textFieldStyle(.roundedBorder)
-                            .monospacedDigit()
-                            .accessibilityLabel("Kỳ hạn vay tính bằng tháng")
-
-                        Stepper(
-                            "",
-                            value: Binding(
-                                get: { parsedTerm ?? package.terms.minTermMonths },
-                                set: { newValue in
-                                    let clamped = min(max(newValue, package.terms.minTermMonths), package.terms.maxTermMonths)
-                                    termText = "\(clamped)"
-                                    fieldErrors.removeValue(forKey: "termMonths")
-                                }
-                            ),
-                            in: package.terms.minTermMonths...package.terms.maxTermMonths
-                        )
-                        .labelsHidden()
-                    }
-
-                    Text("Kỳ hạn hợp lệ: \(package.terms.minTermMonths) – \(package.terms.maxTermMonths) tháng")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    if let error = fieldErrors["termMonths"] {
-                        Label(error, systemImage: "exclamationmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(BrandColors.danger)
-                    }
-                }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Text("Tài khoản nhận đã liên kết")
-                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(BrandColors.textPrimary)
 
                     if appState.linkedBankAccounts.isEmpty {
-                        Label("Chưa có tài khoản ngân hàng đã liên kết.", systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(BrandColors.danger)
+                        FTInlineBanner(
+                            tone: .danger,
+                            message: "Chưa có tài khoản ngân hàng đã liên kết. Vui lòng liên kết tài khoản trước khi nộp hồ sơ."
+                        )
                     } else if appState.linkedBankAccounts.count == 1, let single = appState.linkedBankAccounts.first {
-                        HStack {
+                        HStack(spacing: BrandSpacing.sm) {
                             Image(systemName: "building.columns.fill")
                                 .foregroundStyle(BrandColors.green)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(single.displayLabel)
+                                Text(FTDisplaySanitizer.clean(single.displayLabel))
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(BrandColors.navy)
-                                Text(single.accountPurpose)
+                                    .foregroundStyle(BrandColors.textPrimary)
+                                Text(FTDisplaySanitizer.clean(single.accountPurpose))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(BrandColors.textSecondary)
                             }
                             Spacer()
                             if single.isPrimary {
@@ -257,19 +258,26 @@ struct ApplicationFormView: View {
                                 )
                             }
                         }
-                        .padding(BrandSpacing.xs)
+                        .padding(BrandSpacing.sm)
                         .background(
-                            RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
-                                .fill(BrandColors.groupedBackground)
+                            RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                                .fill(BrandColors.surfaceMuted)
                         )
                     } else {
                         Picker("Tài khoản nhận giải ngân", selection: $selectedPayoutAccountId) {
                             ForEach(appState.linkedBankAccounts) { account in
-                                Text("\(account.displayLabel)\(account.isPrimary ? " (Chính)" : "")")
+                                let cleanLabel = FTDisplaySanitizer.clean(account.displayLabel)
+                                Text("\(cleanLabel)\(account.isPrimary ? " (Chính)" : "")")
                                     .tag(account.id)
                             }
                         }
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, BrandSpacing.sm)
+                        .background(
+                            RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                                .fill(BrandColors.surfaceMuted)
+                        )
                         .accessibilityIdentifier("payout-account-picker")
                     }
 
@@ -284,35 +292,17 @@ struct ApplicationFormView: View {
     }
 
     private func estimatePreviewCard(_ estimate: Estimate) -> some View {
-        FinTrustCard {
+        FTCard(accentColor: BrandColors.green) {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Text("Ước tính nhanh")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BrandColors.navy)
-                KeyValueRow("Trả hàng tháng", value: FinTrustFormatters.vnd(estimate.monthlyVnd), emphasize: true)
-                KeyValueRow("Tổng lãi dự kiến", value: FinTrustFormatters.vnd(estimate.totalInterestVnd))
-            }
-        }
-    }
-
-    private func previewBehaviorCard(state: AppState) -> some View {
-        @Bindable var bindableState = state
-        return FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Text("Kịch bản gửi Preview")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Picker("Kịch bản gửi", selection: $bindableState.previewSubmitBehavior) {
-                    ForEach(PreviewSubmitBehavior.allCases) { behavior in
-                        Text(behavior.labelVi).tag(behavior)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Text("Request ID hiện tại: \(requestId)")
-                    .font(.caption2)
-                    .monospaced()
-                    .foregroundStyle(.secondary)
+                FTSectionHeader("Ước tính khoản trả")
+                FTKeyValueRow(
+                    package.terms.repaymentMethod == .equalPrincipal ? "Kỳ đầu dự kiến" : "Trả hàng tháng",
+                    value: FinTrustFormatters.vnd(estimate.monthlyVnd),
+                    emphasize: true,
+                    valueColor: BrandColors.greenDeep
+                )
+                FTKeyValueRow("Tổng lãi dự kiến", value: FinTrustFormatters.vnd(estimate.totalInterestVnd))
+                FTKeyValueRow("Tổng phải trả", value: FinTrustFormatters.vnd(estimate.totalPaidVnd))
             }
         }
     }
@@ -338,9 +328,8 @@ struct ApplicationFormView: View {
             amountVnd: amount,
             termMonths: term,
             payoutAccountId: payoutAccount.id,
-            payoutAccountLabel: payoutAccount.displayLabel,
+            payoutAccountLabel: FTDisplaySanitizer.clean(payoutAccount.displayLabel),
             requestId: requestId
         )
     }
 }
-

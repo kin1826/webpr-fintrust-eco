@@ -63,8 +63,6 @@ private struct FinTrustPasswordInputRepresentable: UIViewRepresentable {
             uiView.clearsOnInsertion = false
 
             if wasFirstResponder {
-                // Re-insert existing text inside the active editing session so UIKit does not
-                // clear previously typed characters when resuming input in secure mode.
                 uiView.text = ""
                 if !existingText.isEmpty {
                     uiView.insertText(existingText)
@@ -127,6 +125,7 @@ private struct FinTrustPasswordInputRepresentable: UIViewRepresentable {
 private struct FinTrustPasswordField: View {
     let title: String
     let placeholder: String
+    let leadingIcon: String
     let accessibilityFieldName: String
     let fieldIdentifier: String
     let toggleIdentifier: String
@@ -137,14 +136,19 @@ private struct FinTrustPasswordField: View {
     let helperText: String?
     let errorText: String?
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             Text(title)
-                .font(.subheadline.weight(.medium))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColors.textPrimary)
 
             HStack(spacing: BrandSpacing.xs) {
+                Image(systemName: leadingIcon)
+                    .font(.subheadline)
+                    .foregroundStyle(isFocused ? BrandColors.green : BrandColors.textMuted)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+
                 FinTrustPasswordInputRepresentable(
                     placeholder: placeholder,
                     accessibilityFieldName: accessibilityFieldName,
@@ -154,24 +158,16 @@ private struct FinTrustPasswordField: View {
                     shouldBeFocused: isFocused,
                     onFocusChange: onFocusChange
                 )
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
 
                 Button {
                     isRevealed.toggle()
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: isRevealed ? "eye.slash" : "eye")
-                            .imageScale(.medium)
-                            .accessibilityHidden(true)
-                        if !dynamicTypeSize.isAccessibilitySize {
-                            Text(isRevealed ? "Ẩn" : "Hiện")
-                                .font(.caption.weight(.semibold))
-                        }
-                    }
-                    .foregroundStyle(BrandColors.navy)
-                    .padding(.horizontal, BrandSpacing.xs)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                    Image(systemName: isRevealed ? "eye" : "eye.slash")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(toggleIdentifier)
@@ -180,30 +176,33 @@ private struct FinTrustPasswordField: View {
             }
             .padding(.leading, BrandSpacing.sm)
             .padding(.trailing, 2)
+            .frame(minHeight: 50)
             .background(
-                RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
+                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
                     .fill(BrandColors.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
+                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
                     .stroke(
                         errorText != nil
                             ? BrandColors.danger
-                            : (isFocused ? BrandColors.green : BrandColors.border),
+                            : (isFocused ? BrandColors.green : BrandColors.borderSubtle),
                         lineWidth: (isFocused || errorText != nil) ? 1.5 : 1
                     )
             )
 
-            if let helperText {
+            if let helperText, !helperText.isEmpty {
                 Text(helperText)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            if let errorText {
-                Text(errorText)
+            if let errorText, !errorText.isEmpty {
+                Label(errorText, systemImage: "exclamationmark.circle.fill")
                     .font(.caption)
                     .foregroundStyle(BrandColors.danger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -215,7 +214,7 @@ struct DemoAuthSheet: View {
 
     enum AuthMode: String, CaseIterable, Identifiable {
         case signIn = "Đăng nhập"
-        case register = "Đăng ký mới"
+        case register = "Đăng ký"
         var id: String { rawValue }
     }
 
@@ -244,74 +243,42 @@ struct DemoAuthSheet: View {
     @AccessibilityFocusState private var errorSummaryFocused: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: appState.isPreview
-                        ? "Xác thực Borrower (Fixture cục bộ)"
-                        : "Xác thực Borrower bằng Gmail",
-                    detail: "Dùng địa chỉ Gmail (@gmail.com) và mật khẩu FinTrust (12–128 ký tự). Token phiên lưu trong Keychain; mật khẩu chỉ giữ tạm trong màn đăng nhập."
-                )
+        ZStack(alignment: .bottom) {
+            BrandColors.canvas
+                .ignoresSafeArea()
 
-                Picker("Chế độ xác thực", selection: $mode) {
-                    ForEach(AuthMode.allCases) { item in
-                        Text(item.rawValue).tag(item)
+            AuthBottomWaveAccent()
+                .frame(height: 110)
+                .ignoresSafeArea(edges: .bottom)
+
+            ScrollView {
+                VStack(spacing: 0) {
+                    emeraldHeroHeader
+
+                    VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                        modeSwitcher
+
+                        if let errorMessage {
+                            FTInlineBanner(tone: .danger, message: FTDisplaySanitizer.clean(errorMessage))
+                                .accessibilityFocused($errorSummaryFocused)
+                        }
+
+                        credentialsFields
+
+                        submitButton
+
+                        bottomSwitchPrompt
                     }
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, BrandSpacing.md)
+                    .padding(.top, BrandSpacing.lg)
+                    .padding(.bottom, BrandSpacing.xl)
+                    .frame(maxWidth: .infinity)
                 }
-                .pickerStyle(.segmented)
-                .onChange(of: mode) { _, _ in
-                    errorMessage = nil
-                    fieldErrors = [:]
-                    password = ""
-                    confirmPassword = ""
-                    isPasswordRevealed = false
-                    isConfirmPasswordRevealed = false
-                    activePasswordField = nil
-                }
-
-                if let errorMessage {
-                    FinTrustCard {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(BrandColors.danger)
-                            .accessibilityLabel("Lỗi xác thực: \(errorMessage)")
-                    }
-                    .accessibilityFocused($errorSummaryFocused)
-                }
-
-                #if DEBUG
-                if mode == .signIn {
-                    debugDemoQuickFillSection
-                }
-                #endif
-
-                credentialsFormCard
-
-                otpFutureNoticeCard
-
-                FinTrustPrimaryButton(
-                    mode == .register ? "Đăng ký Borrower" : "Đăng nhập Borrower",
-                    systemImage: mode == .register ? "person.badge.plus" : "person.crop.circle.badge.checkmark",
-                    isLoading: isSubmitting
-                ) {
-                    Task { await submit() }
-                }
-                .disabled(isSubmitting)
             }
-            .padding(BrandSpacing.md)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .background(BrandColors.groupedBackground)
-        .navigationTitle(mode == .register ? "Đăng ký Borrower" : "Đăng nhập Borrower")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Đóng") {
-                    clearSensitiveInputs()
-                    dismiss()
-                }
-                .accessibilityIdentifier("close-auth-sheet")
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             applyInitialState()
         }
@@ -323,188 +290,295 @@ struct DemoAuthSheet: View {
         }
     }
 
-    #if DEBUG
-    @ViewBuilder
-    private var debugDemoQuickFillSection: some View {
-        switch appState.demoConfigStatus {
-        case .loaded:
-            if !appState.sampleTiles.isEmpty {
-                sampleEmailQuickFillCard
-            }
-        case .missing(let message):
-            FinTrustCard {
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Label("Thiếu cấu hình Borrower demo cục bộ", systemImage: "exclamationmark.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandColors.warning)
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityIdentifier("sheet-missing-demo-config-notice")
-        case .disabledInRelease:
-            EmptyView()
-        }
-    }
+    // MARK: - Top Emerald Hero Header (Matches Home Hero)
 
-    private var sampleEmailQuickFillCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Label(
-                    appState.isPreview ? "Ô mẫu (Fixture Preview)" : "Borrower demo (Debug cục bộ)",
-                    systemImage: "person.badge.key"
-                )
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(BrandColors.navy)
+    private var emeraldHeroHeader: some View {
+        VStack(spacing: BrandSpacing.sm) {
+            HStack {
+                Button {
+                    clearSensitiveInputs()
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(Color.white.opacity(0.14), in: Circle())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Đóng")
+                .accessibilityIdentifier("close-auth-sheet")
+
+                Spacer()
+            }
+
+            HStack(spacing: BrandSpacing.xs) {
+                Text("F")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(BrandColors.greenDeep)
+                    .frame(width: 32, height: 32)
+                    .background(.white, in: RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous))
+                    .accessibilityHidden(true)
+
+                Text("FinTrust")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(spacing: BrandSpacing.xxs) {
+                Text(mode == .register ? "Tạo tài khoản mới" : "Chào mừng trở lại")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+
                 Text(
-                    appState.isPreview
-                        ? "Chạm một mẫu bên dưới để điền Gmail fixture."
-                        : "Chạm một ô Borrower demo để điền sẵn Gmail và mật khẩu đã provision (giữ mật khẩu được che), sau đó bấm Đăng nhập."
+                    mode == .register
+                        ? "Đăng ký để bắt đầu khám phá gói vay FinTrust"
+                        : "Đăng nhập để tiếp tục sử dụng FinTrust"
                 )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                ForEach(appState.sampleTiles) { tile in
-                    Button {
-                        email = tile.email
-                        password = tile.password ?? ""
-                        isPasswordRevealed = false
-                        errorMessage = nil
-                        fieldErrors = [:]
-                        focusedField = nil
-                        activePasswordField = (tile.password?.isEmpty == false) ? nil : .password
-                    } label: {
-                        HStack(spacing: BrandSpacing.xs) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tile.displayName)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(BrandColors.navy)
-                                Text(tile.email)
-                                    .font(.caption2)
-                                    .monospaced()
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(tile.password?.isEmpty == false ? "Điền sẵn" : "Điền email")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(BrandColors.green)
-                        }
-                        .padding(BrandSpacing.xs)
-                        .frame(minHeight: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
-                                .fill(BrandColors.groupedBackground)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("sheet-sample-tile-\(tile.id)")
-                    .accessibilityLabel("Điền tài khoản demo \(tile.displayName): \(tile.email)")
-                }
+                .font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.86))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: 520)
+        .padding(.horizontal, BrandSpacing.md)
+        .padding(.top, BrandSpacing.sm)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity)
+        .background {
+            AuthHeroBackground()
+                .fill(BrandColors.greenDeep)
+                .ignoresSafeArea(edges: .top)
         }
     }
-    #endif
 
-    private var credentialsFormCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                if mode == .register {
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        Text("Họ và tên hiển thị (2–100 ký tự)")
-                            .font(.subheadline.weight(.medium))
-                        TextField("Ví dụ: Nguyễn Minh Anh", text: $displayName)
-                            .textFieldStyle(.roundedBorder)
-                            .textContentType(.name)
-                            .focused($focusedField, equals: .displayName)
-                            .accessibilityLabel("Họ và tên hiển thị")
-                        if let err = fieldErrors["displayName"] {
-                            Text(err)
-                                .font(.caption)
-                                .foregroundStyle(BrandColors.danger)
-                        }
-                    }
+    // MARK: - Pill Mode Switcher
+
+    private var modeSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(AuthMode.allCases) { item in
+                let isSelected = (mode == item)
+                Button {
+                    switchMode(to: item)
+                } label: {
+                    Text(item.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isSelected ? Color.white : BrandColors.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                .fill(isSelected ? BrandColors.greenDeep : Color.clear)
+                        )
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+                .accessibilityIdentifier(item == .signIn ? "auth-tab-signin" : "auth-tab-register")
+            }
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: BrandRadius.md + 2, style: .continuous)
+                .fill(BrandColors.surfaceMuted)
+        )
+    }
 
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Text("Địa chỉ Gmail (@gmail.com)")
-                        .font(.subheadline.weight(.medium))
-                    TextField("tenban@gmail.com", text: $email)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .textFieldStyle(.roundedBorder)
-                        .focused($focusedField, equals: .email)
-                        .accessibilityLabel("Địa chỉ Gmail")
-                    if let err = fieldErrors["email"] {
-                        Text(err)
-                            .font(.caption)
-                            .foregroundStyle(BrandColors.danger)
-                    }
+    // MARK: - Form Inputs
+
+    private var credentialsFields: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            if mode == .register {
+                authTextField(
+                    label: "Họ và tên",
+                    icon: "person",
+                    placeholder: "Nhập họ và tên",
+                    text: $displayName,
+                    errorText: fieldErrors["displayName"],
+                    isFocused: focusedField == .displayName
+                ) {
+                    TextField("Nhập họ và tên", text: $displayName)
+                        .textContentType(.name)
+                        .focused($focusedField, equals: .displayName)
+                        .accessibilityLabel("Họ và tên hiển thị")
+                        .accessibilityIdentifier("auth-name-field")
                 }
+            }
 
+            authTextField(
+                label: "Địa chỉ Gmail",
+                icon: "envelope",
+                placeholder: "tenban@gmail.com",
+                text: $email,
+                errorText: fieldErrors["email"],
+                isFocused: focusedField == .email
+            ) {
+                TextField("tenban@gmail.com", text: $email)
+                    .keyboardType(.emailAddress)
+                    .textContentType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($focusedField, equals: .email)
+                    .accessibilityLabel("Địa chỉ Gmail")
+                    .accessibilityIdentifier("auth-email-field")
+            }
+
+            FinTrustPasswordField(
+                title: "Mật khẩu",
+                placeholder: "Nhập mật khẩu (tối thiểu 12 ký tự)",
+                leadingIcon: "lock",
+                accessibilityFieldName: "Mật khẩu FinTrust",
+                fieldIdentifier: "auth-password-field",
+                toggleIdentifier: "toggle-password-visibility",
+                text: $password,
+                isRevealed: $isPasswordRevealed,
+                isFocused: activePasswordField == .password,
+                onFocusChange: { focused in
+                    if focused {
+                        activePasswordField = .password
+                    } else if activePasswordField == .password {
+                        activePasswordField = nil
+                    }
+                },
+                helperText: mode == .register ? "Mật khẩu từ 12 đến 128 ký tự." : nil,
+                errorText: fieldErrors["password"]
+            )
+
+            if mode == .register {
                 FinTrustPasswordField(
-                    title: "Mật khẩu FinTrust (12–128 ký tự)",
-                    placeholder: "Tối thiểu 12 ký tự",
-                    accessibilityFieldName: "Mật khẩu FinTrust",
-                    fieldIdentifier: "auth-password-field",
-                    toggleIdentifier: "toggle-password-visibility",
-                    text: $password,
-                    isRevealed: $isPasswordRevealed,
-                    isFocused: activePasswordField == .password,
+                    title: "Xác nhận mật khẩu",
+                    placeholder: "Nhập lại mật khẩu",
+                    leadingIcon: "lock.shield",
+                    accessibilityFieldName: "Xác nhận mật khẩu FinTrust",
+                    fieldIdentifier: "auth-confirm-password-field",
+                    toggleIdentifier: "toggle-confirm-password-visibility",
+                    text: $confirmPassword,
+                    isRevealed: $isConfirmPasswordRevealed,
+                    isFocused: activePasswordField == .confirmPassword,
                     onFocusChange: { focused in
                         if focused {
-                            activePasswordField = .password
-                        } else if activePasswordField == .password {
+                            activePasswordField = .confirmPassword
+                        } else if activePasswordField == .confirmPassword {
                             activePasswordField = nil
                         }
                     },
-                    helperText: "Hỗ trợ dán mật khẩu; không sử dụng mật khẩu ngân hàng thật.",
-                    errorText: fieldErrors["password"]
+                    helperText: nil,
+                    errorText: fieldErrors["confirmPassword"]
                 )
-
-                if mode == .register {
-                    FinTrustPasswordField(
-                        title: "Xác nhận mật khẩu FinTrust",
-                        placeholder: "Nhập lại mật khẩu FinTrust",
-                        accessibilityFieldName: "Xác nhận mật khẩu FinTrust",
-                        fieldIdentifier: "auth-confirm-password-field",
-                        toggleIdentifier: "toggle-confirm-password-visibility",
-                        text: $confirmPassword,
-                        isRevealed: $isConfirmPasswordRevealed,
-                        isFocused: activePasswordField == .confirmPassword,
-                        onFocusChange: { focused in
-                            if focused {
-                                activePasswordField = .confirmPassword
-                            } else if activePasswordField == .confirmPassword {
-                                activePasswordField = nil
-                            }
-                        },
-                        helperText: nil,
-                        errorText: fieldErrors["confirmPassword"]
-                    )
-                }
             }
         }
     }
 
-    private var otpFutureNoticeCard: some View {
-        FinTrustCard {
-            HStack(alignment: .top, spacing: BrandSpacing.xs) {
-                Image(systemName: "envelope.badge.shield.half.filled")
-                    .foregroundStyle(BrandColors.info)
+    private func authTextField<Input: View>(
+        label: String,
+        icon: String,
+        placeholder: String,
+        text: Binding<String>,
+        errorText: String?,
+        isFocused: Bool,
+        @ViewBuilder input: () -> Input
+    ) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            Text(label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColors.textPrimary)
+
+            HStack(spacing: BrandSpacing.xs) {
+                Image(systemName: icon)
+                    .font(.subheadline)
+                    .foregroundStyle(isFocused ? BrandColors.green : BrandColors.textMuted)
+                    .frame(width: 22)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Xác minh Email / OTP")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(BrandColors.navy)
-                    Text("Chưa bật OTP ở bản demo hiện tại; trạng thái emailVerified giữ false cho tới đợt xác minh OTP.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+
+                input()
+                    .font(.body)
+                    .foregroundStyle(BrandColors.textPrimary)
+            }
+            .padding(.horizontal, BrandSpacing.sm)
+            .frame(minHeight: 50)
+            .background(
+                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                    .fill(BrandColors.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                    .stroke(
+                        errorText != nil
+                            ? BrandColors.danger
+                            : (isFocused ? BrandColors.green : BrandColors.borderSubtle),
+                        lineWidth: (isFocused || errorText != nil) ? 1.5 : 1
+                    )
+            )
+
+            if let errorText, !errorText.isEmpty {
+                Label(errorText, systemImage: "exclamationmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.danger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    // MARK: - Primary Button & Footer Prompt
+
+    private var submitButton: some View {
+        Button {
+            Task { await submit() }
+        } label: {
+            HStack(spacing: BrandSpacing.xs) {
+                if isSubmitting {
+                    ProgressView()
+                        .tint(.white)
+                        .accessibilityHidden(true)
+                }
+                Text(mode == .register ? "Đăng ký" : "Đăng nhập")
+                    .font(.headline)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(
+                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                    .fill(isSubmitting ? BrandColors.greenDeep.opacity(0.55) : BrandColors.greenDeep)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(isSubmitting)
+        .accessibilityIdentifier("auth-submit-button")
+    }
+
+    private var bottomSwitchPrompt: some View {
+        HStack(spacing: 4) {
+            Spacer()
+            Text(mode == .register ? "Đã có tài khoản?" : "Bạn chưa có tài khoản?")
+                .font(.subheadline)
+                .foregroundStyle(BrandColors.textSecondary)
+
+            Button(mode == .register ? "Đăng nhập ngay" : "Đăng ký ngay") {
+                switchMode(to: mode == .register ? .signIn : .register)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(BrandColors.greenDeep)
+            .frame(minHeight: 44)
+            Spacer()
+        }
+        .padding(.top, BrandSpacing.xs)
+    }
+
+    private func switchMode(to next: AuthMode) {
+        guard mode != next else { return }
+        mode = next
+        errorMessage = nil
+        fieldErrors = [:]
+        password = ""
+        confirmPassword = ""
+        isPasswordRevealed = false
+        isConfirmPasswordRevealed = false
+        activePasswordField = nil
     }
 
     private func applyInitialState() {
@@ -582,7 +656,12 @@ struct DemoAuthSheet: View {
 
 struct PersonalProfileView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
+
+    enum Field: Hashable {
+        case fullName
+        case phone
+        case occupation
+    }
 
     @State private var fullName: String = ""
     @State private var email: String = ""
@@ -591,94 +670,175 @@ struct PersonalProfileView: View {
     @State private var isSaving: Bool = false
     @State private var feedbackMessage: String? = nil
     @State private var isError: Bool = false
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: "Hồ sơ cá nhân mẫu",
-                    detail: "Thông tin định danh dùng tên và số điện thoại giả lập cho bản demo, không thu thập dữ liệu thật."
-                )
-
                 if let feedbackMessage {
-                    FinTrustCard {
-                        Label(
-                            feedbackMessage,
-                            systemImage: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(isError ? BrandColors.danger : BrandColors.success)
-                    }
+                    FTInlineBanner(
+                        tone: isError ? .danger : .success,
+                        message: FTDisplaySanitizer.clean(feedbackMessage)
+                    )
                 }
 
-                FinTrustCard {
+                FTCard {
                     VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                        fieldRow("Họ và tên", text: $fullName, placeholder: "Nguyễn Văn Mẫu")
-                        Divider()
-                        fieldRow("Email đăng nhập (Gmail)", text: $email, placeholder: "tenban@gmail.com", keyboard: .emailAddress)
-                            .disabled(true)
-                        Divider()
-                        fieldRow("Số điện thoại mẫu (8–15 chữ số)", text: $phoneNumber, placeholder: "0900000101", keyboard: .phonePad)
-                        Divider()
-                        fieldRow("Nghề nghiệp / ghi chú mẫu", text: $occupationSummary, placeholder: "Nhân viên văn phòng (mẫu)")
+                        FTSectionHeader("Thông tin cá nhân", subtitle: "Cập nhật họ tên và số điện thoại liên hệ cho hồ sơ vay.")
+
+                        FTFormField(
+                            label: "Họ và tên",
+                            isFocused: focusedField == .fullName
+                        ) {
+                            TextField("Nguyễn Minh Anh", text: $fullName)
+                                .textContentType(.name)
+                                .focused($focusedField, equals: .fullName)
+                                .accessibilityLabel("Họ và tên")
+                        }
+
+                        FTFormField(
+                            label: "Email đăng nhập",
+                            helperText: "Email gắn với tài khoản hiện tại và không thể thay đổi."
+                        ) {
+                            TextField("tenban@gmail.com", text: $email)
+                                .disabled(true)
+                                .foregroundStyle(BrandColors.textSecondary)
+                                .accessibilityLabel("Email đăng nhập")
+                        }
+
+                        FTFormField(
+                            label: "Số điện thoại",
+                            helperText: "Gồm 8–15 chữ số, ví dụ: 0912345678.",
+                            isFocused: focusedField == .phone
+                        ) {
+                            TextField("0912345678", text: $phoneNumber)
+                                .keyboardType(.phonePad)
+                                .textContentType(.telephoneNumber)
+                                .focused($focusedField, equals: .phone)
+                                .accessibilityLabel("Số điện thoại")
+                        }
+
+                        FTFormField(
+                            label: "Nghề nghiệp",
+                            isFocused: focusedField == .occupation
+                        ) {
+                            TextField("Nhân viên văn phòng", text: $occupationSummary)
+                                .focused($focusedField, equals: .occupation)
+                                .accessibilityLabel("Nghề nghiệp")
+                        }
                     }
                 }
 
-                FinTrustPrimaryButton(
+                FTPrimaryButton(
                     "Lưu hồ sơ cá nhân",
                     systemImage: "checkmark.circle.fill",
                     isLoading: isSaving
                 ) {
-                    Task {
-                        isSaving = true
-                        defer { isSaving = false }
-                        let result = await appState.updateProfile(
-                            BorrowerProfile(
-                                fullName: fullName,
-                                email: email,
-                                phoneNumber: phoneNumber,
-                                occupationSummary: occupationSummary
-                            )
-                        )
-                        switch result {
-                        case .success(let saved):
-                            isError = false
-                            phoneNumber = saved.phoneNumber
-                            feedbackMessage = "Đã cập nhật hồ sơ cá nhân giả lập."
-                        case .failure(let error):
-                            isError = true
-                            feedbackMessage = error.message
-                        }
-                    }
+                    focusedField = nil
+                    Task { await saveProfile() }
                 }
                 .disabled(isSaving)
+                .accessibilityIdentifier("profile-save-button")
             }
+            .frame(maxWidth: 640)
             .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
+        .scrollDismissesKeyboard(.interactively)
+        .background(BrandColors.canvas)
         .navigationTitle("Hồ sơ cá nhân")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            fullName = appState.profile.fullName
+            fullName = FTDisplaySanitizer.clean(appState.profile.fullName)
             email = appState.currentSession?.email ?? appState.profile.email
             phoneNumber = appState.profile.phoneNumber
-            occupationSummary = appState.profile.occupationSummary
+            occupationSummary = FTDisplaySanitizer.clean(appState.profile.occupationSummary)
         }
     }
 
-    private func fieldRow(
-        _ title: String,
-        text: Binding<String>,
-        placeholder: String,
-        keyboard: UIKeyboardType = .default
-    ) -> some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            Text(title)
-                .font(.subheadline.weight(.medium))
-            TextField(placeholder, text: text)
-                .keyboardType(keyboard)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(title)
+    private func saveProfile() async {
+        isSaving = true
+        defer { isSaving = false }
+        let result = await appState.updateProfile(
+            BorrowerProfile(
+                fullName: fullName,
+                email: email,
+                phoneNumber: phoneNumber,
+                occupationSummary: occupationSummary
+            )
+        )
+        switch result {
+        case .success(let saved):
+            isError = false
+            phoneNumber = saved.phoneNumber
+            feedbackMessage = "Đã cập nhật hồ sơ cá nhân."
+        case .failure(let error):
+            isError = true
+            feedbackMessage = error.message
         }
+    }
+}
+
+private struct AuthHeroBackground: Shape {
+    func path(in rect: CGRect) -> Path {
+        let shoulder = min(20, rect.height * 0.15)
+        let edge = rect.maxY - shoulder
+
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: edge))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX - shoulder, y: rect.maxY),
+            control: CGPoint(x: rect.maxX, y: rect.maxY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX + shoulder, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: edge),
+            control: CGPoint(x: rect.minX, y: rect.maxY)
+        )
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct AuthBottomWaveAccent: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h * 0.30))
+                    path.addCurve(
+                        to: CGPoint(x: w, y: h * 0.35),
+                        control1: CGPoint(x: w * 0.32, y: h * 0.92),
+                        control2: CGPoint(x: w * 0.68, y: h * 0.08)
+                    )
+                    path.addLine(to: CGPoint(x: w, y: h))
+                    path.addLine(to: CGPoint(x: 0, y: h))
+                    path.closeSubpath()
+                }
+                .fill(BrandColors.mint.opacity(colorScheme == .dark ? 0.10 : 0.45))
+
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h * 0.58))
+                    path.addCurve(
+                        to: CGPoint(x: w, y: h * 0.50),
+                        control1: CGPoint(x: w * 0.35, y: h * 0.25),
+                        control2: CGPoint(x: w * 0.68, y: h * 0.92)
+                    )
+                    path.addLine(to: CGPoint(x: w, y: h))
+                    path.addLine(to: CGPoint(x: 0, y: h))
+                    path.closeSubpath()
+                }
+                .fill(BrandColors.mint.opacity(colorScheme == .dark ? 0.16 : 0.72))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

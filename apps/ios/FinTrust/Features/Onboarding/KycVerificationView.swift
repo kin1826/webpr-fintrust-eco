@@ -3,27 +3,30 @@ import SwiftUI
 struct KycVerificationView: View {
     @Environment(AppState.self) private var appState
 
-    @State private var referenceCode: String = "ID-DEMO-001"
+    @State private var referenceCode: String = ""
     @State private var isVerifying: Bool = false
     @State private var statusMessage: String? = nil
     @State private var isError: Bool = false
+    @FocusState private var isCodeFocused: Bool
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: "Xác minh căn cước giả lập (Mô phỏng)",
-                    detail: "Chỉ lưu kết quả xác minh, mã tham chiếu mẫu và mốc thời gian. Không dùng giấy tờ thật hoặc sinh trắc học."
-                )
-
                 currentStatusCard
 
                 verificationFormCard
+
+                if appState.kycRecord.status == .verified {
+                    nextStepCard
+                }
             }
+            .frame(maxWidth: 640)
             .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
-        .navigationTitle("Xác minh căn cước")
+        .scrollDismissesKeyboard(.interactively)
+        .background(BrandColors.canvas)
+        .navigationTitle("Xác minh CCCD")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if let existing = appState.kycRecord.referenceCode, !existing.isEmpty {
@@ -38,125 +41,127 @@ struct KycVerificationView: View {
     }
 
     private var currentStatusCard: some View {
-        FinTrustCard {
+        let accent: Color = switch appState.kycRecord.status {
+        case .verified: BrandColors.success
+        case .retryRequired: BrandColors.warning
+        case .unverified: BrandColors.borderStrong
+        }
+
+        return FTCard(accentColor: accent) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 HStack {
-                    Text("Trạng thái xác minh")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.navy)
+                    FTSectionHeader("Trạng thái xác minh")
                     Spacer()
                     StatusBadge.kyc(appState.kycRecord.status)
                 }
 
                 Divider()
 
-                KeyValueRow("Mã tham chiếu mẫu", value: appState.kycRecord.referenceCode ?? "Chưa có")
-                KeyValueRow("Thời điểm", value: FinTrustFormatters.dateTime(appState.kycRecord.verifiedAt))
+                FTKeyValueRow("Mã định danh", value: appState.kycRecord.referenceCode ?? "Chưa xác minh")
+                FTKeyValueRow("Thời điểm xác minh", value: FinTrustFormatters.dateTime(appState.kycRecord.verifiedAt))
 
                 if let note = appState.kycRecord.note {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(appState.kycRecord.status == .retryRequired ? BrandColors.warning : .secondary)
+                    let cleanNote = FTDisplaySanitizer.clean(note)
+                    if !cleanNote.isEmpty {
+                        Text(cleanNote)
+                            .font(.caption)
+                            .foregroundStyle(appState.kycRecord.status == .retryRequired ? BrandColors.warning : BrandColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
     }
 
     private var verificationFormCard: some View {
-        FinTrustCard {
+        FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                Text("Thẻ xác minh demo")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
+                FTSectionHeader(
+                    "Thông tin căn cước công dân",
+                    subtitle: "Nhập số CCCD hoặc mã định danh để xác minh tài khoản người vay."
+                )
 
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Text("Mã tham chiếu thẻ demo")
-                        .font(.subheadline.weight(.medium))
-                    TextField("ID-DEMO-001", text: $referenceCode)
+                FTFormField(
+                    label: "Số CCCD / Mã xác minh",
+                    helperText: "Thông tin được dùng để đối chiếu danh tính trước khi nộp hồ sơ vay.",
+                    isFocused: isCodeFocused
+                ) {
+                    TextField("Nhập số CCCD hoặc mã xác minh", text: $referenceCode)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Mã tham chiếu thẻ demo")
-                    Text("Dùng ID-DEMO-001 để đạt xác minh, hoặc ID-DEMO-RETRY để thử nhánh cần xác minh lại.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                HStack(spacing: BrandSpacing.xs) {
-                    Button("Mã đạt (ID-DEMO-001)") {
-                        referenceCode = "ID-DEMO-001"
-                    }
-                    .buttonStyle(.bordered)
-                    .font(.caption.weight(.medium))
-
-                    Button("Mã lỗi (ID-DEMO-RETRY)") {
-                        referenceCode = "ID-DEMO-RETRY"
-                    }
-                    .buttonStyle(.bordered)
-                    .font(.caption.weight(.medium))
+                        .submitLabel(.done)
+                        .focused($isCodeFocused)
+                        .onSubmit { isCodeFocused = false }
+                        .accessibilityLabel("Số CCCD hoặc mã xác minh")
+                        .accessibilityIdentifier("kyc-reference-field")
                 }
 
                 if let statusMessage {
-                    Label(
-                        statusMessage,
-                        systemImage: isError ? "exclamationmark.triangle.fill" : "checkmark.shield.fill"
+                    FTInlineBanner(
+                        tone: isError ? .danger : .success,
+                        message: FTDisplaySanitizer.clean(statusMessage)
                     )
-                    .font(.subheadline)
-                    .foregroundStyle(isError ? BrandColors.danger : BrandColors.success)
                 }
 
-                FinTrustPrimaryButton(
-                    appState.kycRecord.status == .retryRequired ? "Thử xác minh lại" : "Xác minh thẻ demo",
+                FTPrimaryButton(
+                    appState.kycRecord.status == .retryRequired ? "Thử xác minh lại" : "Xác minh CCCD",
                     systemImage: "checkmark.shield.fill",
                     isLoading: isVerifying
                 ) {
-                    Task {
-                        isVerifying = true
-                        defer { isVerifying = false }
-                        let result = await appState.submitDemoKyc(referenceCode: referenceCode)
-                        switch result {
-                        case .success(let record):
-                            isError = false
-                            statusMessage = "Xác minh thành công với mã \(record.referenceCode ?? "ID-DEMO-001")."
-                        case .failure(let error):
-                            isError = true
-                            statusMessage = error.message
-                        }
-                    }
+                    isCodeFocused = false
+                    Task { await verifyIdentity() }
                 }
                 .disabled(isVerifying)
                 .accessibilityIdentifier("kyc-verify-submit-button")
-
-                if appState.kycRecord.status == .verified {
-                    NavigationLink {
-                        BankLinkView()
-                    } label: {
-                        HStack {
-                            Label("Tiếp tục: Đồng ý dữ liệu & Liên kết ngân hàng", systemImage: "building.columns")
-                                .font(.subheadline.weight(.semibold))
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .padding(BrandSpacing.sm)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                                .fill(BrandColors.successSoft)
-                        )
-                        .foregroundStyle(BrandColors.green)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("kyc-next-bank-link")
-                }
-
-                if appState.isPreview && appState.kycRecord.status != .unverified {
-                    FinTrustSecondaryButton("Đặt lại trạng thái Chưa xác minh", systemImage: "arrow.counterclockwise") {
-                        appState.resetKycToUnverified()
-                        statusMessage = nil
-                    }
-                }
             }
+        }
+    }
+
+    private var nextStepCard: some View {
+        NavigationLink {
+            BankLinkView()
+        } label: {
+            FTCard(accentColor: BrandColors.green, borderColor: BrandColors.successBorder) {
+                HStack(spacing: BrandSpacing.sm) {
+                    Image(systemName: "building.columns.fill")
+                        .font(.headline)
+                        .foregroundStyle(BrandColors.green)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Bước tiếp theo: Liên kết ngân hàng")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BrandColors.textPrimary)
+                        Text("Đồng ý chia sẻ dữ liệu và chọn tài khoản nhận giải ngân.")
+                            .font(.caption)
+                            .foregroundStyle(BrandColors.textSecondary)
+                    }
+
+                    Spacer(minLength: BrandSpacing.xs)
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandColors.green)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("kyc-next-bank-link")
+    }
+
+    private func verifyIdentity() async {
+        isVerifying = true
+        defer { isVerifying = false }
+        let result = await appState.submitDemoKyc(referenceCode: referenceCode)
+        switch result {
+        case .success:
+            isError = false
+            statusMessage = "Xác minh CCCD thành công."
+        case .failure(let error):
+            isError = true
+            statusMessage = error.message
         }
     }
 }

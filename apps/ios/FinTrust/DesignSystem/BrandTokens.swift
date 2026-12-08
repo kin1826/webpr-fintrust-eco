@@ -74,6 +74,23 @@ enum BrandColors {
     static let neutralSoft = Color(uiColor: .tertiarySystemFill)
 }
 
+enum HomeColors {
+    static let canvas = BrandColors.canvas
+    static let searchSurface = Color(red: 241 / 255, green: 245 / 255, blue: 249 / 255)
+    static let searchPlaceholder = Color(red: 100 / 255, green: 116 / 255, blue: 139 / 255)
+    static let navy = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? .label
+            : UIColor(red: 20 / 255, green: 38 / 255, blue: 58 / 255, alpha: 1)
+    })
+    static let emerald = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 114 / 255, green: 218 / 255, blue: 182 / 255, alpha: 1)
+            : UIColor(red: 0, green: 102 / 255, blue: 76 / 255, alpha: 1)
+    })
+    static let emeraldFill = Color(red: 0, green: 102 / 255, blue: 76 / 255)
+}
+
 enum BrandSpacing {
     static let xxs: CGFloat = 4
     static let xs: CGFloat = 8
@@ -93,4 +110,3 @@ enum BrandRadius {
     static let lg: CGFloat = 16
     static let pill: CGFloat = 999
 }
-

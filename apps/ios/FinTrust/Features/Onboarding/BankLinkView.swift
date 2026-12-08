@@ -8,28 +8,30 @@ struct BankLinkView: View {
     @State private var isBusy: Bool = false
     @State private var actionFeedback: String? = nil
     @State private var isError: Bool = false
+    @State private var confirmUnlink: Bool = false
+
+    private var isActiveLinked: Bool {
+        appState.bankLinkState.status == .linked
+            && appState.consentStatus != .expired
+            && appState.consentStatus != .revoked
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: "Liên kết ngân hàng demo (Dữ liệu mô phỏng)",
-                    detail: "Không sử dụng tài khoản ngân hàng thật hay mật khẩu đăng nhập ngân hàng. Chỉ dùng tài khoản sandbox giả lập."
-                )
-
                 statusHeaderCard
 
-                if appState.bankLinkState.status == .linked
-                    && appState.consentStatus != .expired
-                    && appState.consentStatus != .revoked {
+                if isActiveLinked {
                     linkedAccountsSection
                 } else {
                     consentAndLinkSection
                 }
             }
+            .frame(maxWidth: 640)
             .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
+        .background(BrandColors.canvas)
         .navigationTitle("Liên kết ngân hàng")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -52,105 +54,119 @@ struct BankLinkView: View {
     }
 
     private var statusHeaderCard: some View {
-        FinTrustCard {
+        let accent: Color = switch appState.bankLinkState.status {
+        case .linked: BrandColors.success
+        case .disconnected: BrandColors.danger
+        case .unlinked: BrandColors.borderStrong
+        }
+
+        return FTCard(accentColor: accent) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 HStack {
-                    Text("Trạng thái liên kết")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.navy)
+                    FTSectionHeader("Trạng thái liên kết")
                     Spacer()
                     StatusBadge.bankLink(appState.bankLinkState.status)
                 }
 
                 if let reason = appState.bankLinkState.disconnectReason {
-                    Label(reason, systemImage: "exclamationmark.triangle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.danger)
+                    let cleanReason = FTDisplaySanitizer.clean(reason)
+                    if !cleanReason.isEmpty {
+                        FTInlineBanner(tone: .danger, message: cleanReason)
+                    }
                 }
 
-                KeyValueRow("Trạng thái đồng ý dữ liệu", value: appState.consentStatus.labelVi)
-                KeyValueRow("Trạng thái đồng bộ", value: appState.onboardingSyncStatus.labelVi)
+                Divider()
+
+                FTKeyValueRow("Đồng ý chia sẻ dữ liệu", value: appState.consentStatus.labelVi)
+                FTKeyValueRow("Đồng bộ giao dịch", value: FTDisplaySanitizer.clean(appState.onboardingSyncStatus.labelVi))
 
                 if let consentedAt = appState.bankLinkState.consentedAt {
-                    KeyValueRow("Thời điểm đồng ý", value: FinTrustFormatters.dateTime(consentedAt))
+                    FTKeyValueRow("Thời điểm đồng ý", value: FinTrustFormatters.dateTime(consentedAt))
                 }
             }
         }
     }
 
     private var consentAndLinkSection: some View {
-        FinTrustCard {
+        FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                Text("Phạm vi & mục đích chia sẻ dữ liệu")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
+                FTSectionHeader(
+                    "Phạm vi chia sẻ dữ liệu",
+                    subtitle: "FinTrust chỉ đọc dữ liệu tài chính để đánh giá điểm FHS và xác nhận tài khoản nhận giải ngân."
+                )
 
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    scopeBullet("Đọc số dư demo và lịch sử giao dịch mô phỏng ở chế độ chỉ đọc.")
-                    scopeBullet("Dùng để tính điểm tổng sức khỏe tài chính FHS và khóa tài khoản nhận giải ngân mô phỏng.")
-                    scopeBullet("Hãy chọn tài khoản chính mà bạn thường nhận thu nhập qua. Nếu lịch sử giao dịch đầy đủ hơn, kết quả đánh giá có thể thuận lợi hơn.")
+                    scopeBullet("Đọc số dư và lịch sử giao dịch ở chế độ chỉ đọc.")
+                    scopeBullet("Dùng để tính điểm sức khỏe tài chính (FHS) và nhận giải ngân khoản vay.")
+                    scopeBullet("Ưu tiên chọn tài khoản chính nơi bạn thường xuyên nhận thu nhập.")
                 }
 
+                Divider()
+
                 Toggle(isOn: $consentChecked) {
-                    Text("Tôi đồng ý phạm vi chia sẻ dữ liệu demo để liên kết ngân hàng giả lập")
+                    Text("Tôi đồng ý phạm vi chia sẻ dữ liệu để liên kết tài khoản ngân hàng")
                         .font(.subheadline)
+                        .foregroundStyle(BrandColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .tint(BrandColors.green)
+                .accessibilityIdentifier("bank-link-consent-toggle")
 
                 if appState.bankLinkState.accounts.count > 1 {
                     VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        Text("Chọn tài khoản demo để liên kết")
+                        Text("Chọn tài khoản liên kết")
                             .font(.subheadline.weight(.medium))
-                        Picker("Tài khoản demo", selection: $selectedAccountId) {
+                            .foregroundStyle(BrandColors.textPrimary)
+
+                        Picker("Tài khoản ngân hàng", selection: $selectedAccountId) {
                             ForEach(appState.bankLinkState.accounts.filter { $0.status == "ACTIVE" }) { account in
-                                Text("\(account.displayLabel) — \(account.accountPurpose)")
+                                let cleanLabel = FTDisplaySanitizer.clean(account.displayLabel)
+                                let cleanPurpose = FTDisplaySanitizer.clean(account.accountPurpose)
+                                Text("\(cleanLabel) — \(cleanPurpose)")
                                     .tag(Optional(account.id))
                             }
                         }
                         .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, BrandSpacing.sm)
+                        .background(
+                            RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                                .fill(BrandColors.surfaceMuted)
+                        )
                     }
                 }
 
                 if let actionFeedback {
-                    Label(
-                        actionFeedback,
-                        systemImage: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
+                    FTInlineBanner(
+                        tone: isError ? .danger : .success,
+                        message: FTDisplaySanitizer.clean(actionFeedback)
                     )
-                    .font(.subheadline)
-                    .foregroundStyle(isError ? BrandColors.danger : BrandColors.success)
                 }
 
-                FinTrustPrimaryButton(
-                    "Liên kết ngân hàng demo",
+                FTPrimaryButton(
+                    "Liên kết ngân hàng",
                     systemImage: "link.badge.plus",
                     isLoading: isBusy
                 ) {
-                    Task { await performLink(simulateFailure: false) }
+                    Task { await performLink() }
                 }
                 .disabled(isBusy)
-
-                if appState.isPreview {
-                    FinTrustSecondaryButton("Thử mô phỏng lỗi kết nối", systemImage: "wifi.exclamationmark") {
-                        Task { await performLink(simulateFailure: true) }
-                    }
-                }
+                .accessibilityIdentifier("bank-link-submit-button")
             }
         }
     }
 
     private var linkedAccountsSection: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
-            FinTrustCard {
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Label("Chọn tài khoản nhận thu nhập chính", systemImage: "lightbulb.fill")
+            FTCard(accentColor: BrandColors.info) {
+                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                    Label("Tài khoản nhận thu nhập chính", systemImage: "info.circle.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandColors.navy)
-                    Text("Hãy chọn tài khoản chính mà bạn thường nhận thu nhập qua. Nếu lịch sử giao dịch đầy đủ hơn, kết quả đánh giá có thể thuận lợi hơn.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text("Lưu ý: Tài khoản được đánh dấu chính không tự cộng điểm FHS.")
+                        .foregroundStyle(BrandColors.textPrimary)
+                    Text("Chọn tài khoản thường xuyên nhận thu nhập để hồ sơ có lịch sử giao dịch đầy đủ. Việc đánh dấu tài khoản chính không tự động cộng điểm FHS.")
                         .font(.caption)
-                        .foregroundStyle(BrandColors.info)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -158,37 +174,52 @@ struct BankLinkView: View {
                 bankAccountCard(account)
             }
 
-            FinTrustPrimaryButton("Xem sức khỏe tài chính FHS", systemImage: "heart.text.square") {
+            FTPrimaryButton("Xem sức khỏe tài chính (FHS)", systemImage: "heart.text.square") {
                 appState.selectedTab = .fhs
             }
             .accessibilityIdentifier("bank-link-open-fhs")
 
-            FinTrustSecondaryButton("Ngắt kết nối ngân hàng demo (Kiểm trạng thái lỗi)", systemImage: "wifi.slash") {
-                Task {
-                    isBusy = true
-                    await appState.disconnectDemoBank()
-                    isBusy = false
-                    actionFeedback = nil
-                }
+            FTDestructiveButton("Hủy liên kết ngân hàng", systemImage: "wifi.slash", isDisabled: isBusy) {
+                confirmUnlink = true
             }
-            .disabled(isBusy)
+            .accessibilityIdentifier("bank-unlink-button")
+            .confirmationDialog(
+                "Hủy liên kết tài khoản ngân hàng?",
+                isPresented: $confirmUnlink,
+                titleVisibility: .visible
+            ) {
+                Button("Hủy liên kết", role: .destructive) {
+                    Task {
+                        isBusy = true
+                        await appState.disconnectDemoBank()
+                        isBusy = false
+                        actionFeedback = nil
+                    }
+                }
+                Button("Giữ nguyên", role: .cancel) {}
+            } message: {
+                Text("Bạn sẽ cần liên kết lại tài khoản ngân hàng trước khi nộp hồ sơ vay mới.")
+            }
         }
     }
 
     private func bankAccountCard(_ account: DemoBankAccount) -> some View {
-        FinTrustCard {
+        let cleanBankName = FTDisplaySanitizer.clean(account.bankName)
+        let cleanPurpose = FTDisplaySanitizer.clean(account.accountPurpose)
+
+        return FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: BrandSpacing.xs) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(account.bankName)
+                        Text(cleanBankName.isEmpty ? "Tài khoản ngân hàng" : cleanBankName)
                             .font(.headline)
-                            .foregroundStyle(BrandColors.navy)
+                            .foregroundStyle(BrandColors.textPrimary)
                         Text(account.maskedAccountNumber)
                             .font(.caption.weight(.semibold))
                             .monospaced()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(BrandColors.textSecondary)
                     }
-                    Spacer()
+                    Spacer(minLength: BrandSpacing.xs)
                     if account.isPrimary {
                         StatusBadge(
                             label: "Tài khoản chính",
@@ -199,27 +230,28 @@ struct BankLinkView: View {
                     }
                 }
 
-                Text(account.accountPurpose)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                if !cleanPurpose.isEmpty {
+                    Text(cleanPurpose)
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.textSecondary)
+                }
 
                 Divider()
 
-                KeyValueRow(
-                    "Số dư demo",
-                    value: account.hasKnownBalance ? FinTrustFormatters.vnd(account.demoBalanceVnd) : "Chưa có giao dịch giải ngân",
+                FTKeyValueRow(
+                    "Số dư khả dụng",
+                    value: account.hasKnownBalance ? FinTrustFormatters.vnd(account.demoBalanceVnd) : "Chưa có dữ liệu",
                     emphasize: account.hasKnownBalance
                 )
 
                 if !account.isPrimary && account.status == "ACTIVE" {
-                    FinTrustSecondaryButton("Chọn làm tài khoản chính", systemImage: "star") {
+                    FTSecondaryButton("Chọn làm tài khoản chính", systemImage: "star", isDisabled: isBusy) {
                         Task {
                             isBusy = true
                             await appState.selectPrimaryBankAccount(id: account.id)
                             isBusy = false
                         }
                     }
-                    .disabled(isBusy)
                 }
             }
         }
@@ -234,22 +266,23 @@ struct BankLinkView: View {
                 .accessibilityHidden(true)
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(BrandColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func performLink(simulateFailure: Bool) async {
+    private func performLink() async {
         isBusy = true
         defer { isBusy = false }
         let result = await appState.linkDemoBankAccounts(
             consentAccepted: consentChecked,
             targetAccountId: selectedAccountId,
-            simulateFailure: simulateFailure
+            simulateFailure: false
         )
         switch result {
         case .success:
             isError = false
-            actionFeedback = "Đã liên kết tài khoản ngân hàng demo thành công."
+            actionFeedback = "Đã liên kết tài khoản ngân hàng thành công."
         case .failure(let error):
             isError = true
             actionFeedback = error.message

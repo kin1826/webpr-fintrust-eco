@@ -25,6 +25,10 @@ struct ApplicationConfirmationView: View {
         )
     }
 
+    private var cleanOrgName: String {
+        FTDisplaySanitizer.cleanOrganization(package.organization.name) ?? package.organization.kind.labelVi
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
@@ -34,26 +38,23 @@ struct ApplicationConfirmationView: View {
                     reviewStateView
                 }
             }
+            .frame(maxWidth: 640)
             .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity)
         }
-        .background(BrandColors.groupedBackground)
-        .navigationTitle(submittedApplication == nil ? "Xác nhận gửi hồ sơ" : "Đã gửi hồ sơ mẫu")
+        .background(BrandColors.canvas)
+        .navigationTitle(submittedApplication == nil ? "Xác nhận gửi hồ sơ" : "Đã gửi hồ sơ")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(appState.isSubmittingApplication || submittedApplication != nil)
     }
 
     @ViewBuilder
     private var reviewStateView: some View {
-        DemoDataBanner(
-            modeTitle: "Xác nhận trước khi gửi",
-            detail: "Khi nhấn gửi, nút thao tác được khóa để tránh gửi lặp và giữ nguyên requestId nếu cần thử lại."
-        )
-
         if let submissionError {
-            FinTrustErrorView(
+            FTErrorCard(
                 title: "Gửi hồ sơ chưa thành công",
-                message: submissionError.message,
-                retryTitle: submissionError.code == .unauthenticated ? "Chọn lại tài khoản mẫu" : "Thử gửi lại (giữ requestId)"
+                message: FTDisplaySanitizer.clean(submissionError.message),
+                retryTitle: submissionError.code == .unauthenticated ? "Đăng nhập lại" : "Thử gửi lại"
             ) {
                 if submissionError.code == .unauthenticated {
                     appState.selectedTab = .account
@@ -64,44 +65,54 @@ struct ApplicationConfirmationView: View {
             }
         }
 
-        FinTrustCard {
+        FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                Text("Tóm tắt hồ sơ vay")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
+                FTSectionHeader("Tóm tắt hồ sơ vay", subtitle: "Kiểm tra lại thông tin trước khi xác nhận gửi.")
 
-                KeyValueRow("Người vay", value: appState.currentSession?.displayName ?? "—", emphasize: true)
+                if let session = appState.currentSession {
+                    FTKeyValueRow("Người vay", value: FTDisplaySanitizer.cleanPersonName(session.displayName), emphasize: true)
+                    Divider()
+                }
+                FTKeyValueRow("Tổ chức cho vay", value: cleanOrgName)
                 Divider()
-                KeyValueRow("Tổ chức cho vay", value: package.organization.name)
+                FTKeyValueRow("Gói vay", value: FTDisplaySanitizer.cleanPackageName(package.name))
                 Divider()
-                KeyValueRow("Gói vay", value: package.name)
+                FTKeyValueRow("Số tiền đề nghị", value: FinTrustFormatters.vnd(amountVnd), emphasize: true, valueColor: BrandColors.greenDeep)
                 Divider()
-                KeyValueRow("Phiên bản gói (cố định)", value: package.packageVersionId)
+                FTKeyValueRow("Kỳ hạn", value: "\(termMonths) tháng", emphasize: true)
                 Divider()
-                KeyValueRow("Số tiền đề nghị", value: FinTrustFormatters.vnd(amountVnd), emphasize: true)
+                FTKeyValueRow("Lãi suất năm", value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct))
                 Divider()
-                KeyValueRow("Kỳ hạn", value: "\(termMonths) tháng", emphasize: true)
+                FTKeyValueRow("Phương thức trả", value: package.terms.repaymentMethod.labelVi)
                 Divider()
-                KeyValueRow("Lãi suất snapshot", value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct))
-                Divider()
-                KeyValueRow("Tài khoản nhận đã chọn", value: payoutAccountLabel)
-                Divider()
-                KeyValueRow("Phương thức trả", value: package.terms.repaymentMethod.labelVi)
+                FTKeyValueRow("Tài khoản nhận", value: FTDisplaySanitizer.clean(payoutAccountLabel))
                 if let estimate {
                     Divider()
-                    KeyValueRow("Ước tính/tháng", value: FinTrustFormatters.vnd(estimate.monthlyVnd), emphasize: true)
+                    FTKeyValueRow(
+                        package.terms.repaymentMethod == .equalPrincipal ? "Kỳ đầu ước tính" : "Ước tính/tháng",
+                        value: FinTrustFormatters.vnd(estimate.monthlyVnd),
+                        emphasize: true,
+                        valueColor: BrandColors.greenDeep
+                    )
                 }
-                Divider()
-                KeyValueRow("Khóa chống trùng", value: String(requestId.prefix(14)) + "…")
             }
         }
 
         if !appState.isPreview {
-            Toggle("Tôi đồng ý để FinTrust đánh giá dữ liệu mô phỏng và chia sẻ kết quả với \(package.organization.name) trong 30 ngày.", isOn: $allowsAssessment)
+            FTCard {
+                Toggle(isOn: $allowsAssessment) {
+                    Text("Tôi đồng ý để FinTrust đánh giá dữ liệu tài chính và chia sẻ kết quả với \(cleanOrgName) trong 30 ngày.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .tint(BrandColors.green)
                 .accessibilityIdentifier("application-assessment-consent")
+            }
         }
+
         VStack(spacing: BrandSpacing.sm) {
-            FinTrustPrimaryButton(
+            FTPrimaryButton(
                 appState.isSubmittingApplication ? "Đang gửi hồ sơ..." : "Xác nhận gửi hồ sơ",
                 systemImage: "paperplane.fill",
                 isLoading: appState.isSubmittingApplication,
@@ -109,9 +120,10 @@ struct ApplicationConfirmationView: View {
             ) {
                 performSubmit()
             }
+            .accessibilityIdentifier("application-confirm-submit-cta")
 
             if !appState.isSubmittingApplication {
-                FinTrustSecondaryButton("Quay lại chỉnh sửa", systemImage: "chevron.left") {
+                FTSecondaryButton("Quay lại chỉnh sửa", systemImage: "chevron.left") {
                     dismiss()
                 }
             }
@@ -120,7 +132,7 @@ struct ApplicationConfirmationView: View {
 
     private func successStateView(_ application: BorrowerApplication) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
-            FinTrustCard {
+            FTCard(accentColor: BrandColors.success, borderColor: BrandColors.successBorder) {
                 VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                     HStack(spacing: BrandSpacing.sm) {
                         Image(systemName: "checkmark.seal.fill")
@@ -129,44 +141,38 @@ struct ApplicationConfirmationView: View {
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Gửi hồ sơ mẫu thành công")
+                            Text("Gửi hồ sơ thành công")
                                 .font(.title3.weight(.bold))
-                                .foregroundStyle(BrandColors.navy)
-                            Text("Mã hồ sơ của bạn đã được ghi nhận.")
+                                .foregroundStyle(BrandColors.textPrimary)
+                            Text("Hồ sơ của bạn đã được tiếp nhận và đang chờ xét duyệt.")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(BrandColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
                     Divider()
 
-                    KeyValueRow("Mã hồ sơ", value: application.id, emphasize: true)
+                    FTKeyValueRow("Mã hồ sơ", value: application.id, emphasize: true)
                         .accessibilityIdentifier("submitted-application-id")
-                    KeyValueRow("Trạng thái", value: application.status.labelVi)
-                    if let versionId = application.packageVersionId {
-                        KeyValueRow("Phiên bản gói", value: versionId)
-                    }
+                    FTKeyValueRow("Trạng thái", value: FTDisplaySanitizer.clean(application.status.labelVi))
+                    FTKeyValueRow("Gói vay", value: FTDisplaySanitizer.cleanPackageName(application.packageName))
+                    FTKeyValueRow("Số tiền", value: FinTrustFormatters.vnd(application.requestedAmountVnd), emphasize: true, valueColor: BrandColors.greenDeep)
+                    FTKeyValueRow("Kỳ hạn", value: "\(application.termMonths) tháng")
                     if let lockedAccount = application.lockedPayoutAccountLabel {
-                        KeyValueRow("Tài khoản nhận đã khóa", value: lockedAccount)
+                        FTKeyValueRow("Tài khoản nhận", value: FTDisplaySanitizer.clean(lockedAccount))
                     }
-                    KeyValueRow("Gói vay", value: application.packageName)
-                    KeyValueRow("Số tiền", value: FinTrustFormatters.vnd(application.requestedAmountVnd), emphasize: true)
-                    KeyValueRow("Kỳ hạn", value: "\(application.termMonths) tháng")
-                    KeyValueRow("Ngày gửi", value: FinTrustFormatters.dateTime(application.submittedAt))
+                    FTKeyValueRow("Thời điểm gửi", value: FinTrustFormatters.dateTime(application.submittedAt))
                 }
             }
 
-            DemoDataBanner(
-                modeTitle: "Tra cứu trên Lender Web",
-                detail: "Mã hồ sơ \(application.id) có thể được tra cứu trên Lender Web của tổ chức cho vay."
-            )
-
-            FinTrustPrimaryButton("Xem trong Hồ sơ của tôi", systemImage: "doc.text.fill") {
+            FTPrimaryButton("Xem trong Hồ sơ của tôi", systemImage: "doc.text.fill") {
                 appState.selectedTab = .applications
                 onFinishDismiss()
             }
+            .accessibilityIdentifier("submitted-view-applications-cta")
 
-            FinTrustSecondaryButton("Đóng") {
+            FTSecondaryButton("Đóng") {
                 onFinishDismiss()
             }
         }
@@ -192,4 +198,3 @@ struct ApplicationConfirmationView: View {
         }
     }
 }
-

@@ -332,7 +332,7 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
         case .payoutFailed:
             return "Giải ngân thất bại"
         case .disbursed:
-            return "Đã giải ngân mô phỏng"
+            return "Đã giải ngân"
         case .needsMoreInfo:
             return "Cần bổ sung"
         case .assessing:
@@ -359,7 +359,7 @@ enum DisbursementStatus: String, Codable, Sendable, Equatable, Hashable {
         case .pendingBankConfirmation:
             return "Chờ ngân hàng giải ngân"
         case .disbursed:
-            return "Đã giải ngân mô phỏng"
+            return "Đã giải ngân"
         case .bankDeclined:
             return "Ngân hàng từ chối giải ngân"
         }
@@ -534,7 +534,7 @@ enum ScoreReadinessStatus: String, Codable, Sendable, Equatable {
         case .incomplete:
             return "Chưa đủ bước sẵn sàng"
         case .insufficientData:
-            return "Chưa đủ dữ liệu mô phỏng"
+            return "Chưa đủ dữ liệu"
         }
     }
 }
@@ -568,7 +568,7 @@ enum OnboardingSyncStatus: String, Codable, Sendable, Equatable {
         case .notSynced:
             return "Chưa đồng bộ dữ liệu"
         case .synced:
-            return "Đã đồng bộ dữ liệu mô phỏng"
+            return "Đã đồng bộ dữ liệu"
         }
     }
 }
@@ -752,6 +752,30 @@ struct FinTrustNotification: Codable, Sendable, Equatable, Identifiable, Hashabl
     let createdAt: String
     let kind: String?
     let targetId: String?
+    var readAt: String? = nil
+}
+
+struct V2InboxItem: Decodable, Sendable {
+    let id: String
+    let applicationId: String
+    let event: String
+    let createdAt: String
+    let readAt: String?
+
+    func notification(for userID: String) -> FinTrustNotification {
+        let message = switch event {
+        case "APPLICATION_SUBMITTED": "Hồ sơ vay đã được tiếp nhận."
+        case "FINTRUST_DECLINED", "BANK_DECLINED": "Hồ sơ vay đã có kết quả xét duyệt."
+        case "AWAITING_TERMS_ACCEPTANCE": "Điều khoản khoản vay đã sẵn sàng để xem."
+        case "TERMS_ACCEPTED": "Điều khoản khoản vay đã được xác nhận."
+        case "PAYOUT_SUCCEEDED": "Khoản vay đã được giải ngân."
+        default: "Hồ sơ vay của bạn có cập nhật mới."
+        }
+        return FinTrustNotification(
+            id: id, userId: userID, orgId: nil, message: message, createdAt: createdAt,
+            kind: event, targetId: applicationId, readAt: readAt
+        )
+    }
 }
 
 enum FhsTier: Sendable, Equatable {
@@ -778,11 +802,11 @@ enum FhsTier: Sendable, Equatable {
     var labelVi: String {
         switch self {
         case .good:
-            return "Mức tốt (mẫu)"
+            return "Tốt"
         case .fair:
-            return "Trung bình (mẫu)"
+            return "Trung bình"
         case .needsAttention:
-            return "Cần cải thiện (mẫu)"
+            return "Cần cải thiện"
         }
     }
 }

@@ -22,6 +22,7 @@ import type {
   V2Report,
 } from '../../types/v2Phase06';
 import { formatDateTime, formatVnd } from '../../utils/format';
+import { cleanDisplayText } from '../../utils/displayText';
 
 const APP_STATUS_META: Record<
   V2ApplicationStatus,
@@ -36,10 +37,10 @@ const APP_STATUS_META: Record<
   BANK_DECLINED: { label: 'Ngân hàng từ chối', tone: 'danger' },
   AWAITING_TERMS_ACCEPTANCE: { label: 'Chờ ký điều khoản', tone: 'info' },
   TERMS_EXPIRED: { label: 'Điều khoản hết hạn', tone: 'danger' },
-  PAYOUT_PENDING: { label: 'Đang giải ngân mô phỏng', tone: 'info' },
+  PAYOUT_PENDING: { label: 'Đang giải ngân', tone: 'info' },
   PAYOUT_UNKNOWN: { label: 'Chờ đối soát giải ngân', tone: 'warning' },
   PAYOUT_FAILED: { label: 'Giải ngân thất bại', tone: 'danger' },
-  DISBURSED: { label: 'Đã giải ngân mô phỏng', tone: 'success' },
+  DISBURSED: { label: 'Đã giải ngân', tone: 'success' },
 };
 
 export function AdminApplicationsPanel() {
@@ -170,7 +171,8 @@ function AdminReviewQueueList() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>
-                        {app.organizationName ?? app.organizationId}
+                        {cleanDisplayText(app.organizationName) ||
+                          app.organizationId}
                       </div>
                       <div
                         style={{
@@ -178,7 +180,7 @@ function AdminReviewQueueList() {
                           color: 'var(--ft-text-secondary)',
                         }}
                       >
-                        {app.packageName ?? app.packageId}
+                        {cleanDisplayText(app.packageName) || app.packageId}
                       </div>
                     </td>
                     <td className="tabular-nums">
@@ -526,7 +528,7 @@ function AdminApplicationDetailView({
                   <CheckCircle2 size={16} aria-hidden="true" />
                   {submittingAction === 'APPROVE'
                     ? 'Đang duyệt...'
-                    : 'Duyệt hồ sơ (APPROVE)'}
+                    : 'Duyệt hồ sơ'}
                 </Button>
                 <Button
                   type="button"
@@ -537,7 +539,7 @@ function AdminApplicationDetailView({
                   <XCircle size={16} aria-hidden="true" />
                   {submittingAction === 'DECLINE'
                     ? 'Đang từ chối...'
-                    : 'Từ chối hồ sơ (DECLINE)'}
+                    : 'Từ chối hồ sơ'}
                 </Button>
               </div>
             </form>

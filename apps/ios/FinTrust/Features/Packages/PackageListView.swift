@@ -2,171 +2,314 @@ import SwiftUI
 
 struct PackageListView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @FocusState private var isSearchFocused: Bool
+    @State private var heroStatusBarOpacity: Double = 1.0
+    @State private var heroVisibleBottomY: CGFloat = 240
+
+    private var hasActiveFilters: Bool {
+        !appState.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || appState.selectedOrgId != nil
+            || appState.selectedRepaymentMethod != nil
+    }
 
     var body: some View {
         @Bindable var state = appState
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                DemoDataBanner(
-                    modeTitle: appState.isPreview
-                        ? "Sàn gói vay công khai (Fixture v0.2)"
-                        : "Sàn gói vay công khai (Catalog v2)",
-                    detail: appState.isPreview
-                        ? "Hiển thị dữ liệu giả lập theo hợp đồng gói vay v0.2. Khách và Người vay đều có thể tìm, lọc, xem chi tiết và chọn gói."
-                        : "Chỉ hiển thị phiên bản gói vay đã công bố từ tổ chức đang hoạt động. Khách và Người vay đều có thể tìm, lọc và chọn gói."
-                )
-
-                if let selected = appState.selectedPackage {
-                    selectedPackageBanner(selected)
-                }
-
-                filterAndSortBar
-
-                contentSection
-            }
-            .padding(BrandSpacing.md)
-        }
-        .background(BrandColors.groupedBackground)
-        .navigationTitle("Gói vay")
-        .searchable(text: $state.searchText, prompt: "Tìm tên gói, mã gói, phiên bản hoặc tổ chức...")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                accountStatusPill
-            }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Sắp xếp", selection: $state.sortOption) {
-                        ForEach(PackageSortOption.allCases) { option in
-                            Text(option.labelVi).tag(option)
+        GeometryReader { viewport in
+            ScrollView {
+                VStack(spacing: 0) {
+                    emeraldHeroSection(state: state)
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.frame(in: .named("packages-scroll")).maxY
+                        } action: { maxY in
+                            heroVisibleBottomY = max(0, maxY)
+                            heroStatusBarOpacity = min(max(Double(maxY / 44.0), 0.0), 1.0)
                         }
+
+                    VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                        resultsHeader
+                        contentSection
                     }
-                } label: {
-                    Label("Sắp xếp", systemImage: "arrow.up.arrow.down")
+                    .frame(maxWidth: 640)
+                    .padding(.horizontal, BrandSpacing.md)
+                    .padding(.top, BrandSpacing.md)
+                    .padding(.bottom, BrandSpacing.lg)
+                    .frame(maxWidth: .infinity)
                 }
-                .accessibilityLabel("Sắp xếp danh sách gói vay")
             }
+            .coordinateSpace(name: "packages-scroll")
+            .scrollDismissesKeyboard(.interactively)
+            .background(alignment: .top) {
+                BrandColors.greenDeep
+                    .frame(height: max(0, heroVisibleBottomY - 24))
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .refreshable {
+                await appState.refreshPackages()
+            }
+            .overlay(alignment: .top) {
+                ZStack {
+                    BrandColors.canvas
+                    BrandColors.greenDeep.opacity(heroStatusBarOpacity)
+                }
+                .frame(height: viewport.safeAreaInsets.top)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .background(BrandColors.canvas)
+        .navigationTitle("Gói vay")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: appState.selectedTab) { _, tab in
+            if tab != .packages { isSearchFocused = false }
         }
         .task(id: appState.selectedTab) {
             if !appState.isPreview, appState.selectedTab == .packages {
                 await appState.refreshPackages()
             }
         }
-        .refreshable {
-            await appState.refreshPackages()
-        }
     }
 
-    private func selectedPackageBanner(_ package: PublicPackage) -> some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                HStack {
-                    Label("Gói vay đang chọn", systemImage: "checkmark.seal.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BrandColors.green)
-                    Spacer()
-                    Button("Bỏ chọn") {
-                        appState.clearSelectedPackage()
+    // MARK: - Emerald Hero Header (Title + Search + Filters)
+
+    private func emeraldHeroSection(state: AppState) -> some View {
+        @Bindable var bindableState = state
+
+        return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            HStack(spacing: BrandSpacing.xs) {
+                Text("Gói vay")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("packages-hero-title")
+
+                Spacer(minLength: BrandSpacing.xs)
+
+                Menu {
+                    Picker("Sắp xếp", selection: $bindableState.sortOption) {
+                        ForEach(PackageSortOption.allCases) { option in
+                            Text(option.labelVi).tag(option)
+                        }
                     }
-                    .font(.caption.weight(.semibold))
-                    .accessibilityIdentifier("clear-selected-package-button")
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(
+                            Color.white.opacity(0.14),
+                            in: RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                        )
+                        .contentShape(Rectangle())
                 }
-
-                Text(package.name)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(BrandColors.navy)
-
-                Text("Mã gói: \(package.id) • Phiên bản: \(package.packageVersionId)")
-                    .font(.caption2)
-                    .monospaced()
-                    .foregroundStyle(.secondary)
-
-                Text("Lượt hiện tại dừng ở xem và chọn gói; bước nộp hồ sơ sẽ mở ở Phase 06.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .accessibilityLabel("Sắp xếp danh sách gói vay")
+                .accessibilityIdentifier("packages-sort-menu")
             }
+            .frame(minHeight: 44)
+
+            searchBar(text: $bindableState.searchText)
+
+            filterSection
         }
-        .accessibilityIdentifier("selected-package-banner")
+        .frame(maxWidth: 640)
+        .padding(.horizontal, BrandSpacing.md)
+        .padding(.top, BrandSpacing.xs)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity)
+        .background {
+            PackagesHeroBackground()
+                .fill(BrandColors.greenDeep)
+        }
     }
 
-    private var accountStatusPill: some View {
-        Button {
-            appState.selectedTab = .account
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: appState.currentSession == nil ? "person.crop.circle.badge.questionmark" : "person.crop.circle.fill")
-                Text(appState.currentSession?.displayName ?? "Khách")
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
+    // MARK: - Search Bar
+
+    private func searchBar(text: Binding<String>) -> some View {
+        HStack(spacing: 0) {
+            TextField(
+                "Tìm gói vay",
+                text: text,
+                prompt: Text("Tìm theo tên gói hoặc tổ chức...")
+                    .foregroundStyle(HomeColors.searchPlaceholder)
+            )
+            .font(.body)
+            .foregroundStyle(BrandColors.navy)
+            .submitLabel(.search)
+            .focused($isSearchFocused)
+            .onSubmit { isSearchFocused = false }
+            .frame(minHeight: 48)
+            .padding(.leading, BrandSpacing.sm)
+            .accessibilityLabel("Tìm kiếm gói vay")
+            .accessibilityIdentifier("packages-search-field")
+
+            if !text.wrappedValue.isEmpty {
+                Button {
+                    text.wrappedValue = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(HomeColors.searchPlaceholder)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Xóa từ khóa tìm kiếm")
+                .accessibilityIdentifier("packages-search-clear")
             }
+
+            Button {
+                isSearchFocused = false
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .background(BrandColors.green, in: RoundedRectangle(cornerRadius: BrandRadius.card))
+            }
+            .buttonStyle(.plain)
+            .padding(BrandSpacing.xxs)
+            .accessibilityLabel("Tìm gói vay")
         }
-        .accessibilityLabel(
-            appState.currentSession.map { "Tài khoản đang đăng nhập: \($0.displayName)" } ?? "Đang xem với vai trò Khách. Chạm để mở tab Tài khoản."
-        )
+        .background(HomeColors.searchSurface, in: RoundedRectangle(cornerRadius: BrandRadius.card))
     }
 
-    private var filterAndSortBar: some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                FinTrustGlassChipGroup(spacing: BrandSpacing.xs) {
-                    FinTrustFilterChip("Tất cả tổ chức", isSelected: appState.selectedOrgId == nil) {
-                        appState.selectedOrgId = nil
-                    }
+    // MARK: - Filters (On Emerald Surface)
 
-                    ForEach(appState.availableOrganizations) { org in
-                        FinTrustFilterChip(
-                            org.name,
-                            systemImage: org.kind == .bank ? "building.columns" : "building.2",
-                            isSelected: appState.selectedOrgId == org.id
-                        ) {
-                            if appState.selectedOrgId == org.id {
-                                appState.selectedOrgId = nil
-                            } else {
-                                appState.selectedOrgId = org.id
+    private var filterSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !appState.availableOrganizations.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: BrandSpacing.xs) {
+                        emeraldFilterChip("Tất cả tổ chức", isSelected: appState.selectedOrgId == nil) {
+                            appState.selectedOrgId = nil
+                        }
+                        .accessibilityIdentifier("filter-org-all")
+
+                        ForEach(appState.availableOrganizations) { org in
+                            let cleanName = FTDisplaySanitizer.cleanOrganization(org.name) ?? org.kind.labelVi
+                            emeraldFilterChip(
+                                cleanName,
+                                systemImage: org.kind == .bank ? "building.columns" : "building.2",
+                                isSelected: appState.selectedOrgId == org.id
+                            ) {
+                                appState.selectedOrgId = (appState.selectedOrgId == org.id) ? nil : org.id
                             }
+                            .accessibilityIdentifier("filter-org-\(org.id)")
                         }
                     }
                 }
-                .padding(.vertical, 2)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                FinTrustGlassChipGroup(spacing: BrandSpacing.xs) {
-                    FinTrustFilterChip("Mọi phương thức", isSelected: appState.selectedRepaymentMethod == nil) {
+                HStack(spacing: BrandSpacing.xs) {
+                    emeraldFilterChip("Mọi phương thức", isSelected: appState.selectedRepaymentMethod == nil) {
                         appState.selectedRepaymentMethod = nil
                     }
+                    .accessibilityIdentifier("filter-repayment-all")
 
                     ForEach(RepaymentMethod.allCases) { method in
-                        FinTrustFilterChip(
+                        emeraldFilterChip(
                             method.shortLabelVi,
                             systemImage: method == .amortizedFixed ? "equal.circle" : "chart.line.downtrend.xyaxis",
                             isSelected: appState.selectedRepaymentMethod == method
                         ) {
-                            if appState.selectedRepaymentMethod == method {
-                                appState.selectedRepaymentMethod = nil
-                            } else {
-                                appState.selectedRepaymentMethod = method
-                            }
+                            appState.selectedRepaymentMethod = (appState.selectedRepaymentMethod == method) ? nil : method
                         }
                         .accessibilityIdentifier("filter-repayment-\(method.rawValue)")
                     }
                 }
-                .padding(.vertical, 2)
             }
         }
     }
 
+    private func emeraldFilterChip(
+        _ title: String,
+        systemImage: String? = nil,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: BrandSpacing.xxs) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.footnote.weight(isSelected ? .semibold : .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? BrandColors.greenDeep : Color.white)
+            .padding(.horizontal, BrandSpacing.sm)
+            .padding(.vertical, 7)
+            .background(
+                Capsule()
+                    .fill(isSelected ? BrandColors.mint : Color.white.opacity(0.14))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(isSelected ? BrandColors.mint : Color.white.opacity(0.28), lineWidth: 1)
+            )
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+    }
+
+    // MARK: - Results Header
+
+    private var resultsHeader: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xxs))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+
+        return layout {
+            Text("\(appState.filteredPackages.count) gói vay phù hợp")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColors.textSecondary)
+                .accessibilityIdentifier("packages-result-count")
+
+            if !dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: BrandSpacing.xs)
+            }
+
+            if hasActiveFilters {
+                Button("Xóa bộ lọc") {
+                    isSearchFocused = false
+                    appState.resetFilters()
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColors.green)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("packages-reset-filters")
+            } else {
+                Text("Sắp xếp: \(appState.sortOption.labelVi)")
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.textMuted)
+            }
+        }
+    }
+
+    // MARK: - Content
+
     @ViewBuilder
     private var contentSection: some View {
         switch appState.packagesPhase {
-        case .loading:
-            FinTrustLoadingView("Đang tải danh sách gói vay công khai...")
+        case .loading where appState.packages.isEmpty:
+            FTLoadingCard("Đang tải danh sách gói vay...")
 
-        case .failed(let message):
-            FinTrustErrorView(
-                title: "Không tải được gói vay",
-                message: message,
+        case .failed(let message) where appState.packages.isEmpty:
+            FTErrorCard(
+                title: "Không tải được danh sách gói vay",
+                message: FTDisplaySanitizer.clean(message),
                 retryTitle: "Thử lại"
             ) {
                 Task {
@@ -177,20 +320,15 @@ struct PackageListView: View {
                 }
             }
 
-        case .idle, .loaded:
+        default:
             let results = appState.filteredPackages
             if results.isEmpty {
-                let hasActiveFilters = !appState.searchText.isEmpty
-                    || appState.selectedOrgId != nil
-                    || appState.selectedRepaymentMethod != nil
-                FinTrustEmptyView(
-                    title: hasActiveFilters ? "Không tìm thấy gói vay phù hợp" : "Chưa có gói vay công khai",
+                FTEmptyCard(
+                    title: hasActiveFilters ? "Không tìm thấy gói vay phù hợp" : "Hiện chưa có gói vay đang mở",
                     message: hasActiveFilters
-                        ? "Thử đổi từ khóa hoặc xóa bộ lọc để xem toàn bộ gói vay đang công bố."
-                        : (appState.isPreview
-                            ? "Danh mục gói vay hiện đang trống trong chế độ xem trước."
-                            : "Hiện chưa có phiên bản gói vay nào được công bố công khai từ tổ chức hoạt động."),
-                    systemImage: hasActiveFilters ? "magnifyingglass" : "tray",
+                        ? "Thử đổi từ khóa hoặc xóa bộ lọc để xem toàn bộ gói vay hiện có."
+                        : "Danh mục gói vay sẽ xuất hiện ngay khi tổ chức cho vay công bố sản phẩm mới.",
+                    systemImage: hasActiveFilters ? "magnifyingglass" : "banknote",
                     actionTitle: hasActiveFilters ? "Xóa bộ lọc" : "Tải lại"
                 ) {
                     if hasActiveFilters {
@@ -201,12 +339,10 @@ struct PackageListView: View {
                     }
                 }
             } else {
-                LazyVStack(spacing: BrandSpacing.sm) {
+                VStack(spacing: BrandSpacing.sm) {
                     ForEach(results) { pkg in
-                        let isSelected = appState.selectedPackage?.id == pkg.id
-                            && appState.selectedPackage?.packageVersionId == pkg.packageVersionId
                         NavigationLink(value: pkg) {
-                            PackageRowCard(package: pkg, isSelected: isSelected)
+                            PackageCatalogCard(package: pkg)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("package-row-\(pkg.id)")
@@ -224,130 +360,154 @@ extension PackageListView {
     }
 }
 
-private struct PackageRowCard: View {
+private struct PackagesHeroBackground: Shape {
+    func path(in rect: CGRect) -> Path {
+        let shoulder = min(20, rect.height * 0.15)
+        let edge = rect.maxY - shoulder
+
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: edge))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX - shoulder, y: rect.maxY),
+            control: CGPoint(x: rect.maxX, y: rect.maxY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX + shoulder, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: edge),
+            control: CGPoint(x: rect.minX, y: rect.maxY)
+        )
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct PackageCatalogCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let package: PublicPackage
-    let isSelected: Bool
+
+    private var displayTitle: String {
+        FTDisplaySanitizer.cleanPackageName(package.name, organizationName: displayOrg)
+    }
+
+    private var displayOrg: String? {
+        package.organization.name == package.organization.id
+            ? nil
+            : FTDisplaySanitizer.cleanOrganization(package.organization.name)
+    }
+
+    private var rateText: String {
+        FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct)
+    }
+
+    private var amountRangeText: String {
+        "\(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
+    }
+
+    private var termRangeText: String {
+        "\(package.terms.minTermMonths) – \(package.terms.maxTermMonths) tháng"
+    }
 
     var body: some View {
-        FinTrustCard {
+        ZStack {
+            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
+                .fill(BrandColors.surface)
+
+            PackageCardWaveAccent()
+
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 HStack(alignment: .top, spacing: BrandSpacing.xs) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(package.organization.name)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(BrandColors.green)
-                        Text(package.name)
+                        Text(displayTitle)
                             .font(.headline)
-                            .foregroundStyle(BrandColors.navy)
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
+
+                        if let displayOrg {
+                            Text(displayOrg)
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     Spacer(minLength: BrandSpacing.xs)
 
-                    if isSelected {
-                        StatusBadge(
-                            label: "Đã chọn",
-                            systemImage: "checkmark.seal.fill",
-                            foreground: BrandColors.success,
-                            background: BrandColors.successSoft
-                        )
-                    } else {
-                        StatusBadge.availability(isOpen: true)
-                    }
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(BrandColors.green)
+                        .padding(.top, 4)
+                        .accessibilityHidden(true)
                 }
 
-                if !package.description.isEmpty {
-                    Text(package.description)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        .multilineTextAlignment(.leading)
+                HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.xs) {
+                    Text(rateText)
+                        .font(.title2.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(BrandColors.greenDeep)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                HStack(spacing: BrandSpacing.xs) {
-                    Text("ID: \(package.id)")
-                        .font(.caption2)
-                        .monospaced()
-                        .foregroundStyle(.secondary)
-                    Text("•")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    Text("Ver: \(package.packageVersionId)")
-                        .font(.caption2)
-                        .monospaced()
-                        .foregroundStyle(.secondary)
-                }
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 Divider()
 
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        KeyValueRow(
-                            "Lãi suất",
-                            value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct),
-                            emphasize: true
-                        )
-                        KeyValueRow(
-                            "Hạn mức",
-                            value: "\(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
-                        )
-                        KeyValueRow(
-                            "Kỳ hạn",
-                            value: "\(package.terms.minTermMonths)–\(package.terms.maxTermMonths) tháng"
-                        )
-                        KeyValueRow(
-                            "Phương thức",
-                            value: package.terms.repaymentMethod.shortLabelVi
-                        )
-                    }
-                } else {
-                    HStack(spacing: BrandSpacing.md) {
-                        metricBlock(
-                            title: "Lãi suất",
-                            value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct)
-                        )
-                        metricBlock(
-                            title: "Hạn mức",
-                            value: "\(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
-                        )
-                        metricBlock(
-                            title: "Kỳ hạn",
-                            value: "\(package.terms.minTermMonths)–\(package.terms.maxTermMonths) tháng"
-                        )
-                    }
+                let metricsLayout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: BrandSpacing.sm))
+
+                metricsLayout {
+                    FTMetricCell(label: "Hạn mức", value: amountRangeText)
+                    FTMetricCell(label: "Kỳ hạn", value: termRangeText)
                 }
 
-                HStack(spacing: BrandSpacing.sm) {
-                    Label(package.terms.repaymentMethod.shortLabelVi, systemImage: "calendar.badge.clock")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                HStack(spacing: BrandSpacing.xs) {
+                    metaPill(
+                        package.terms.repaymentMethod.shortLabelVi,
+                        systemImage: "calendar.badge.clock",
+                        foreground: BrandColors.textSecondary,
+                        background: BrandColors.surfaceMuted
+                    )
 
                     if let minFhs = package.terms.minFhs {
-                        Label("FHS ≥ \(minFhs)", systemImage: "shield.lefthalf.filled")
-                            .font(.caption)
-                            .foregroundStyle(BrandColors.info)
+                        metaPill(
+                            "FHS ≥ \(minFhs)",
+                            systemImage: "heart.text.square",
+                            foreground: BrandColors.greenDeep,
+                            background: BrandColors.mintSoft
+                        )
                     }
                 }
             }
+            .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .overlay(
+            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
+                .stroke(BrandColors.borderSubtle, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "\(displayTitle)\(displayOrg.map { ", \($0)" } ?? ""), lãi suất \(rateText), hạn mức \(amountRangeText), kỳ hạn \(termRangeText)"
+        )
+        .accessibilityHint("Chạm để xem điều kiện vay và ước tính khoản trả")
     }
 
-    private func metricBlock(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(BrandColors.navy)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+    private func metaPill(_ text: String, systemImage: String, foreground: Color, background: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .font(.caption2.weight(.semibold))
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.caption.weight(.medium))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(foreground)
+        .padding(.horizontal, BrandSpacing.xs)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: BrandRadius.xs, style: .continuous)
+                .fill(background)
+        )
     }
 }
-

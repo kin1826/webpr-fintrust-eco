@@ -2,7 +2,9 @@ import SwiftUI
 
 struct PackageDetailView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     let initialPackage: PublicPackage
 
@@ -12,9 +14,9 @@ struct PackageDetailView: View {
     @State private var previewAmount: Double
     @State private var previewTerm: Int
     @State private var showApplicationForm: Bool = false
-    @State private var showAccountRequiredAlert: Bool = false
     @State private var showPrerequisiteSheet: Bool = false
-    @State private var showSelectionConfirmation: Bool = false
+    @State private var heroStatusBarOpacity: Double = 1.0
+    @State private var heroVisibleBottomY: CGFloat = 280
 
     init(package: PublicPackage) {
         self.initialPackage = package
@@ -35,9 +37,24 @@ struct PackageDetailView: View {
         currentPackage
     }
 
-    private var isSelectedPackage: Bool {
-        appState.selectedPackage?.id == package.id
-            && appState.selectedPackage?.packageVersionId == package.packageVersionId
+    private var displayTitle: String {
+        FTDisplaySanitizer.cleanPackageName(package.name, organizationName: displayOrg)
+    }
+
+    private var displayOrg: String? {
+        package.organization.name == package.organization.id
+            ? nil
+            : FTDisplaySanitizer.cleanOrganization(package.organization.name)
+    }
+
+    private var cleanDescription: String {
+        FTDisplaySanitizer.clean(package.description)
+    }
+
+    private var cleanConditions: [String] {
+        package.terms.conditions
+            .map { FTDisplaySanitizer.clean($0) }
+            .filter { !$0.isEmpty }
     }
 
     private var estimate: Estimate? {
@@ -50,49 +67,81 @@ struct PackageDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                if isRefreshingDetail {
-                    FinTrustLoadingView("Đang đồng bộ phiên bản mới nhất từ Catalog v2...")
-                }
+        GeometryReader { viewport in
+            ScrollView {
+                VStack(spacing: 0) {
+                    emeraldHeroSection
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.frame(in: .named("package-detail-scroll")).maxY
+                        } action: { maxY in
+                            heroVisibleBottomY = max(0, maxY)
+                            heroStatusBarOpacity = min(max(Double(maxY / 44.0), 0.0), 1.0)
+                        }
 
-                if let detailLoadError {
-                    FinTrustErrorView(
-                        title: "Không thể đồng bộ chi tiết gói vay",
-                        message: detailLoadError,
-                        retryTitle: "Thử tải lại"
-                    ) {
-                        Task { await refreshPackageDetail() }
+                    VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                        if isRefreshingDetail {
+                            FTLoadingCard("Đang cập nhật thông tin gói vay...")
+                        }
+
+                        if let detailLoadError {
+                            FTErrorCard(
+                                title: "Không thể cập nhật chi tiết gói vay",
+                                message: FTDisplaySanitizer.clean(detailLoadError),
+                                retryTitle: "Thử tải lại"
+                            ) {
+                                Task { await refreshPackageDetail() }
+                            }
+                        }
+
+                        estimatorCard
+
+                        if !cleanConditions.isEmpty {
+                            conditionsCard
+                        }
+
+                        termsCard
                     }
-                }
-
-                if isSelectedPackage {
-                    selectedConfirmationBanner
-                }
-
-                headerCard
-                termsCard
-                estimatorCard
-                if !package.terms.conditions.isEmpty {
-                    conditionsCard
+                    .frame(maxWidth: 640)
+                    .padding(.horizontal, BrandSpacing.md)
+                    .padding(.top, BrandSpacing.md)
+                    .padding(.bottom, 108)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .padding(BrandSpacing.md)
-            .padding(.bottom, 96)
+            .coordinateSpace(name: "package-detail-scroll")
+            .background(alignment: .top) {
+                BrandColors.greenDeep
+                    .frame(height: max(0, heroVisibleBottomY - 24))
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .refreshable {
+                await refreshPackageDetail()
+            }
+            .overlay(alignment: .top) {
+                ZStack {
+                    BrandColors.canvas
+                    BrandColors.greenDeep.opacity(heroStatusBarOpacity)
+                }
+                .frame(height: viewport.safeAreaInsets.top)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
-        .background(BrandColors.groupedBackground)
+        .background(BrandColors.canvas)
         .navigationTitle("Chi tiết gói vay")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
-            floatingActionBar
+            bottomActionBar
         }
         .task {
             if !appState.isPreview {
                 await refreshPackageDetail()
             }
-        }
-        .refreshable {
-            await refreshPackageDetail()
         }
         .sheet(isPresented: $showApplicationForm) {
             NavigationStack {
@@ -103,28 +152,18 @@ struct PackageDetailView: View {
                 )
             }
         }
-        .alert("Cần đăng nhập tài khoản Borrower", isPresented: $showAccountRequiredAlert) {
-            Button("Đi tới đăng nhập") {
-                appState.selectedTab = .account
-            }
-            Button("Để sau", role: .cancel) {}
-        } message: {
-            Text("Vui lòng đăng nhập bằng Gmail và mật khẩu FinTrust ở tab Tài khoản trước khi gửi hồ sơ vay.")
-        }
-        .alert("Đã chọn gói vay", isPresented: $showSelectionConfirmation) {
-            if appState.currentSession == nil {
-                Button("Đi tới tab Tài khoản") {
-                    appState.selectedTab = .account
-                }
-            }
-            Button("Đóng", role: .cancel) {}
-        } message: {
-            Text("Đã lưu lựa chọn \(package.name) (Mã \(package.id) • Phiên bản \(package.packageVersionId)). Bước nộp hồ sơ sẽ mở ở Phase 06.")
-        }
         .sheet(isPresented: $showPrerequisiteSheet) {
             NavigationStack {
                 SubmissionPrerequisiteSheet(
-                    onDoneDismiss: { showPrerequisiteSheet = false }
+                    onContinueToApply: {
+                        showPrerequisiteSheet = false
+                        if appState.isEligibleToSubmit {
+                            showApplicationForm = true
+                        }
+                    },
+                    onDismiss: {
+                        showPrerequisiteSheet = false
+                    }
                 )
             }
         }
@@ -151,121 +190,198 @@ struct PackageDetailView: View {
         }
     }
 
-    private var selectedConfirmationBanner: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                Label("Bạn đã chọn phiên bản gói vay này", systemImage: "checkmark.seal.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BrandColors.success)
-                Text("Mã gói: \(package.id) • Phiên bản: \(package.packageVersionId). Bước nộp hồ sơ sẽ mở ở Phase 06.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityIdentifier("detail-selected-banner")
-    }
+    // MARK: - 1. Emerald Hero Section (Top Package Summary)
 
-    private var headerCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(package.organization.name) • \(package.organization.kind.labelVi)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(BrandColors.green)
-                        Text(package.name)
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(BrandColors.navy)
+    private var emeraldHeroSection: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            ZStack {
+                HStack {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(Color.white.opacity(0.14), in: Circle())
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Quay lại")
+                    .accessibilityIdentifier("package-detail-back-button")
+
                     Spacer()
-                    StatusBadge.availability(isOpen: true)
                 }
 
-                if !package.description.isEmpty {
-                    Text(package.description)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                Text("Chi tiết gói vay")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .frame(minHeight: 44)
 
-                if !package.organization.summary.isEmpty {
-                    Text(package.organization.summary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 2)
-                }
-
-                Divider()
-
+            HStack(alignment: .top, spacing: BrandSpacing.xs) {
                 VStack(alignment: .leading, spacing: 4) {
-                    KeyValueRow("Mã gói vay (ID)", value: package.id)
-                        .accessibilityIdentifier("detail-package-id")
-                    KeyValueRow("Phiên bản công bố", value: package.packageVersionId)
-                        .accessibilityIdentifier("detail-package-version-id")
-                    if let versionNumber = package.versionNumber {
-                        KeyValueRow("Số phiên bản", value: "v\(versionNumber)")
+                    if let displayOrg {
+                        Text("\(displayOrg) · \(package.organization.kind.labelVi)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BrandColors.mint)
+                    }
+                    Text(displayTitle)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: BrandSpacing.xs)
+                StatusBadge(
+                    label: "Đang mở",
+                    systemImage: "checkmark.seal.fill",
+                    foreground: BrandColors.greenDeep,
+                    background: BrandColors.mint
+                )
+            }
+
+            Text(FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct))
+                .font(.title.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(BrandColors.mint)
+
+            if !cleanDescription.isEmpty {
+                Text(cleanDescription)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.18))
+                .frame(height: 1)
+                .padding(.vertical, 2)
+
+            let metricsLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: BrandSpacing.sm))
+
+            metricsLayout {
+                emeraldMetricCell(
+                    label: "Hạn mức vay",
+                    value: "\(FinTrustFormatters.compactMillionVnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.compactMillionVnd(package.terms.maxAmountVnd))"
+                )
+                emeraldMetricCell(
+                    label: "Kỳ hạn vay",
+                    value: "\(package.terms.minTermMonths) – \(package.terms.maxTermMonths) tháng"
+                )
+            }
+        }
+        .frame(maxWidth: 640)
+        .padding(.horizontal, BrandSpacing.md)
+        .padding(.top, BrandSpacing.xs)
+        .padding(.bottom, 22)
+        .frame(maxWidth: .infinity)
+        .background {
+            PackageDetailHeroBackground()
+                .fill(BrandColors.greenDeep)
+        }
+    }
+
+    private func emeraldMetricCell(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(Color.white.opacity(0.75))
+            Text(value)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - 2. Eligibility Conditions (Prioritized!)
+
+    private var conditionsCard: some View {
+        FTCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader("Điều kiện vay", subtitle: "Kiểm tra điều kiện áp dụng trước khi nộp hồ sơ.")
+
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    ForEach(cleanConditions, id: \.self) { condition in
+                        HStack(alignment: .top, spacing: BrandSpacing.xs) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.green)
+                                .padding(.top, 2)
+                                .accessibilityHidden(true)
+                            Text(condition)
+                                .font(.subheadline)
+                                .foregroundStyle(BrandColors.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
         }
     }
+
+    // MARK: - 3. Key Loan Parameters
 
     private var termsCard: some View {
-        FinTrustCard {
+        FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                Text("Thông số gói vay")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
+                FTSectionHeader("Thông số chính")
 
-                KeyValueRow("Hạn mức vay", value: "\(FinTrustFormatters.vnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.vnd(package.terms.maxAmountVnd))", emphasize: true)
+                FTKeyValueRow(
+                    "Hạn mức",
+                    value: "\(FinTrustFormatters.vnd(package.terms.minAmountVnd)) – \(FinTrustFormatters.vnd(package.terms.maxAmountVnd))",
+                    emphasize: true
+                )
                 Divider()
-                KeyValueRow("Lãi suất danh nghĩa", value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct), emphasize: true)
+                FTKeyValueRow(
+                    "Lãi suất năm",
+                    value: FinTrustFormatters.annualRatePercent(package.terms.annualInterestPct),
+                    emphasize: true,
+                    valueColor: BrandColors.greenDeep
+                )
                 Divider()
-                KeyValueRow("Kỳ hạn cho phép", value: "\(package.terms.minTermMonths) – \(package.terms.maxTermMonths) tháng")
+                FTKeyValueRow("Kỳ hạn", value: "\(package.terms.minTermMonths) – \(package.terms.maxTermMonths) tháng")
                 Divider()
-                KeyValueRow("Phương thức trả", value: package.terms.repaymentMethod.labelVi)
+                FTKeyValueRow("Phương thức trả", value: package.terms.repaymentMethod.labelVi)
                 Divider()
-                KeyValueRow(
+                FTKeyValueRow(
                     "Điểm FHS tối thiểu",
-                    value: package.terms.minFhs.map { "\($0) điểm (giả lập)" } ?? "Không yêu cầu"
+                    value: package.terms.minFhs.map { "\($0) điểm" } ?? "Không yêu cầu"
                 )
                 if package.publishedAt != nil {
                     Divider()
-                    KeyValueRow("Ngày công bố", value: FinTrustFormatters.date(package.publishedAt))
+                    FTKeyValueRow("Ngày công bố", value: FinTrustFormatters.date(package.publishedAt))
                 }
                 if package.expiresAt != nil {
                     Divider()
-                    KeyValueRow("Ngày hết hạn", value: FinTrustFormatters.date(package.expiresAt))
+                    FTKeyValueRow("Hiệu lực đến", value: FinTrustFormatters.date(package.expiresAt))
                 }
             }
         }
     }
 
-    private var estimatorCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                HStack {
-                    Text("Ước tính khoản trả minh họa")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.navy)
-                    Spacer()
-                    Text("Dữ liệu giả lập")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(BrandColors.info)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(BrandColors.infoSoft))
-                }
+    // MARK: - 4. Loan Estimator
 
-                VStack(alignment: .leading, spacing: 4) {
+    private var estimatorCard: some View {
+        FTCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                FTSectionHeader("Ước tính khoản trả", subtitle: "Điều chỉnh số tiền và kỳ hạn để xem mức trả dự kiến.")
+
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                     HStack {
                         Text("Số tiền dự kiến")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(BrandColors.textSecondary)
                         Spacer()
                         Text(FinTrustFormatters.vnd(Int(previewAmount)))
                             .font(.subheadline.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(BrandColors.navy)
+                            .foregroundStyle(BrandColors.textPrimary)
                     }
 
                     if package.terms.maxAmountVnd > package.terms.minAmountVnd {
@@ -285,222 +401,228 @@ struct PackageDetailView: View {
                         HStack {
                             Text("Kỳ hạn")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(BrandColors.textSecondary)
                             Spacer()
                             Text("\(previewTerm) tháng")
                                 .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
+                                .foregroundStyle(BrandColors.textPrimary)
                         }
                     }
+                    .frame(minHeight: 44)
                 } else {
-                    KeyValueRow("Kỳ hạn cố định", value: "\(previewTerm) tháng")
+                    FTKeyValueRow("Kỳ hạn cố định", value: "\(previewTerm) tháng")
                 }
 
                 if let estimate {
-                    Divider()
-                    KeyValueRow(
-                        package.terms.repaymentMethod == .equalPrincipal
-                            ? "Kỳ đầu (ước tính)"
-                            : "Trả hàng tháng (ước tính)",
-                        value: FinTrustFormatters.vnd(estimate.monthlyVnd),
-                        emphasize: true
-                    )
-                    KeyValueRow("Tổng tiền lãi (ước tính)", value: FinTrustFormatters.vnd(estimate.totalInterestVnd))
-                    KeyValueRow("Tổng phải trả (ước tính)", value: FinTrustFormatters.vnd(estimate.totalPaidVnd))
-                }
-
-                Text("Lưu ý: Công cụ tính \(package.terms.repaymentMethod.labelVi.lowercased()) chỉ phục vụ minh họa, không cấu thành cam kết hạn mức hay quyết định cấp vốn.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var conditionsCard: some View {
-        FinTrustCard {
-            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                Text("Điều kiện tham khảo")
-                    .font(.headline)
-                    .foregroundStyle(BrandColors.navy)
-
-                ForEach(package.terms.conditions, id: \.self) { condition in
-                    HStack(alignment: .top, spacing: BrandSpacing.xs) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(BrandColors.green)
-                            .padding(.top, 2)
-                            .accessibilityHidden(true)
-                        Text(condition)
-                            .font(.subheadline)
-                            .foregroundStyle(.primary)
-                    }
-                }
-            }
-        }
-    }
-
-    private var floatingActionBar: some View {
-        FinTrustFloatingBar {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        KeyValueRow(
-                            package.terms.repaymentMethod == .equalPrincipal ? "Kỳ đầu ước tính" : "Ước tính/tháng",
-                            value: estimate.map { FinTrustFormatters.vnd($0.monthlyVnd) } ?? "—",
-                            emphasize: true
+                        FTKeyValueRow(
+                            package.terms.repaymentMethod == .equalPrincipal
+                                ? "Kỳ đầu ước tính"
+                                : "Trả hàng tháng (ước tính)",
+                            value: FinTrustFormatters.vnd(estimate.monthlyVnd),
+                            emphasize: true,
+                            valueColor: BrandColors.greenDeep
                         )
-                        primaryActionButtons
+                        Divider()
+                        FTKeyValueRow("Tổng lãi dự kiến", value: FinTrustFormatters.vnd(estimate.totalInterestVnd))
+                        FTKeyValueRow("Tổng tiền phải trả", value: FinTrustFormatters.vnd(estimate.totalPaidVnd))
                     }
-                } else {
-                    HStack(spacing: BrandSpacing.sm) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(package.terms.repaymentMethod == .equalPrincipal ? "Kỳ đầu ước tính" : "Ước tính/tháng")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(estimate.map { FinTrustFormatters.vnd($0.monthlyVnd) } ?? "—")
-                                .font(.headline)
-                                .monospacedDigit()
-                                .foregroundStyle(BrandColors.navy)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-
-                        primaryActionButtons
-                    }
+                    .padding(BrandSpacing.sm)
+                    .background(
+                        RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                            .fill(BrandColors.surfaceMuted)
+                    )
                 }
+
+                Text("Số liệu ước tính theo công thức \(package.terms.repaymentMethod.labelVi.lowercased()) để tham khảo, không phải cam kết phê duyệt khoản vay.")
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, BrandSpacing.md)
-        .padding(.bottom, BrandSpacing.xs)
     }
 
-    @ViewBuilder
-    private var primaryActionButtons: some View {
-        VStack(spacing: BrandSpacing.xs) {
-            FinTrustPrimaryButton(
-                appState.isPreview ? "Đăng ký gói vay mẫu" : "Nộp hồ sơ vay",
-                systemImage: "square.and.pencil"
-            ) {
-                if appState.currentSession == nil {
-                    showAccountRequiredAlert = true
-                } else if !appState.isEligibleToSubmit {
-                    showPrerequisiteSheet = true
-                } else {
-                    showApplicationForm = true
-                }
+    // MARK: - Bottom Action Bar
+
+    private var bottomActionBar: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: BrandSpacing.sm))
+
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(package.terms.repaymentMethod == .equalPrincipal ? "Kỳ đầu ước tính" : "Ước tính/tháng")
+                    .font(.caption)
+                    .foregroundStyle(BrandColors.textSecondary)
+                Text(estimate.map { FinTrustFormatters.vnd($0.monthlyVnd) } ?? "—")
+                    .font(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(BrandColors.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+
+            FTPrimaryButton("Nộp hồ sơ vay", systemImage: "square.and.pencil") {
+                handleApplyTap()
             }
             .accessibilityIdentifier("apply-package-cta")
-
-            if appState.isPreview {
-                FinTrustSecondaryButton(
-                    isSelectedPackage ? "Đã chọn gói này" : "Chọn gói vay này",
-                    systemImage: isSelectedPackage ? "checkmark.seal.fill" : "hand.tap"
-                ) {
-                    appState.selectPackage(package)
-                    showSelectionConfirmation = true
-                }
-                .accessibilityIdentifier("select-package-cta")
+        }
+        .padding(.horizontal, BrandSpacing.md)
+        .padding(.vertical, BrandSpacing.sm)
+        .background {
+            if reduceTransparency {
+                BrandColors.surface
+            } else {
+                Rectangle().fill(.regularMaterial)
             }
+        }
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private func handleApplyTap() {
+        if appState.currentSession == nil {
+            appState.openAuthModal(defaultToRegister: false, returnToTab: appState.selectedTab)
+        } else if !appState.isEligibleToSubmit {
+            showPrerequisiteSheet = true
+        } else {
+            showApplicationForm = true
         }
     }
 }
 
+// MARK: - Submission Prerequisites Sheet
+
 private struct SubmissionPrerequisiteSheet: View {
     @Environment(AppState.self) private var appState
-    let onDoneDismiss: () -> Void
+
+    let onContinueToApply: () -> Void
+    let onDismiss: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                FinTrustCard {
-                    VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                        Label("Cần hoàn tất điều kiện trước khi nộp", systemImage: "lock.shield")
+                FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder) {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        Label("Hoàn tất điều kiện để nộp hồ sơ", systemImage: "checkmark.shield")
                             .font(.headline)
-                            .foregroundStyle(BrandColors.navy)
-                        Text("Bạn có thể xem mọi gói vay và ước tính khoản trả trước. Để nộp hồ sơ, tài khoản cần xác minh căn cước giả lập và liên kết một tài khoản ngân hàng demo.")
+                            .foregroundStyle(BrandColors.textPrimary)
+
+                        Text("Để gửi hồ sơ vay, bạn cần xác minh CCCD và liên kết tài khoản ngân hàng nhận giải ngân.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
-
-                        ForEach(appState.submissionBlockReasons, id: \.self) { reason in
-                            HStack(alignment: .top, spacing: BrandSpacing.xs) {
-                                Image(systemName: "exclamationmark.circle.fill")
-                                    .foregroundStyle(BrandColors.warning)
-                                    .font(.caption)
-                                    .padding(.top, 3)
-                                    .accessibilityHidden(true)
-                                Text(reason)
-                                    .font(.subheadline)
-                            }
-                        }
+                            .foregroundStyle(BrandColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
-                if appState.kycRecord.status != .verified {
-                    NavigationLink {
-                        KycVerificationView()
-                    } label: {
-                        FinTrustCard {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Xác minh căn cước giả lập")
-                                        .font(.headline)
-                                        .foregroundStyle(BrandColors.navy)
-                                    Text("Dùng thẻ mẫu ID-DEMO-001")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                StatusBadge.kyc(appState.kycRecord.status)
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(.tertiary)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
+                NavigationLink {
+                    KycVerificationView()
+                } label: {
+                    prerequisiteRow(
+                        stepNumber: "1",
+                        title: "Xác minh CCCD",
+                        subtitle: appState.kycRecord.status == .verified
+                            ? "Đã hoàn tất xác minh danh tính"
+                            : "Xác minh thông tin căn cước công dân",
+                        badge: StatusBadge.kyc(appState.kycRecord.status)
+                    )
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("prereq-kyc-link")
 
-                if appState.bankLinkState.status != .linked || appState.bankLinkState.primaryAccount == nil {
-                    NavigationLink {
-                        BankLinkView()
-                    } label: {
-                        FinTrustCard {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Liên kết ngân hàng demo")
-                                        .font(.headline)
-                                        .foregroundStyle(BrandColors.navy)
-                                    Text("Đồng ý chia sẻ dữ liệu và chọn tài khoản thu nhập chính")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                StatusBadge.bankLink(appState.bankLinkState.status)
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(.tertiary)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
+                NavigationLink {
+                    BankLinkView()
+                } label: {
+                    prerequisiteRow(
+                        stepNumber: "2",
+                        title: "Liên kết tài khoản ngân hàng",
+                        subtitle: appState.bankLinkState.status == .linked
+                            ? (appState.bankLinkState.primaryAccount.map { FTDisplaySanitizer.clean($0.displayLabel) } ?? "Đã liên kết tài khoản")
+                            : "Đồng ý chia sẻ dữ liệu và chọn tài khoản nhận giải ngân",
+                        badge: StatusBadge.bankLink(appState.bankLinkState.status)
+                    )
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("prereq-bank-link")
 
                 if appState.isEligibleToSubmit {
-                    FinTrustPrimaryButton("Đã đủ điều kiện — Tiếp tục", systemImage: "checkmark.circle.fill") {
-                        onDoneDismiss()
+                    FTPrimaryButton("Đã đủ điều kiện — Tiếp tục nộp hồ sơ", systemImage: "arrow.right.circle.fill") {
+                        onContinueToApply()
                     }
+                    .accessibilityIdentifier("prereq-continue-button")
                 }
             }
             .padding(BrandSpacing.md)
         }
-        .background(BrandColors.groupedBackground)
+        .background(BrandColors.canvas)
         .navigationTitle("Điều kiện nộp hồ sơ")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Đóng") { onDoneDismiss() }
+                Button("Đóng") { onDismiss() }
             }
+        }
+    }
+
+    private func prerequisiteRow(stepNumber: String, title: String, subtitle: String, badge: StatusBadge) -> some View {
+        FTCard {
+            HStack(alignment: .center, spacing: BrandSpacing.sm) {
+                Text(stepNumber)
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(BrandColors.greenDeep)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        RoundedRectangle(cornerRadius: BrandRadius.xs, style: .continuous)
+                            .fill(BrandColors.mintSoft)
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(BrandColors.textPrimary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: BrandSpacing.xs)
+
+                badge
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(BrandColors.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
         }
     }
 }
 
+private struct PackageDetailHeroBackground: Shape {
+    func path(in rect: CGRect) -> Path {
+        let shoulder = min(20, rect.height * 0.15)
+        let edge = rect.maxY - shoulder
+
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: edge))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX - shoulder, y: rect.maxY),
+            control: CGPoint(x: rect.maxX, y: rect.maxY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX + shoulder, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: edge),
+            control: CGPoint(x: rect.minX, y: rect.maxY)
+        )
+        path.closeSubpath()
+        return path
+    }
+}

@@ -89,7 +89,7 @@ struct DemoAPI: Sendable {
         body: [String: Any]? = nil
     ) async -> Result<Value?, FinTrustAppError> {
         guard let url = URL(string: path, relativeTo: baseURL) else {
-            return .failure(FinTrustAppError(code: .validation, message: "Địa chỉ API demo không hợp lệ."))
+            return .failure(FinTrustAppError(code: .validation, message: "Địa chỉ máy chủ không hợp lệ."))
         }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -120,7 +120,7 @@ struct DemoAPI: Sendable {
             }
         } catch is URLError {
             return .failure(FinTrustAppError(
-                code: .networkUnavailable, message: "Không kết nối được API FinTrust cục bộ. Kiểm tra máy chủ demo rồi thử lại."
+                code: .networkUnavailable, message: "Không kết nối được máy chủ FinTrust. Vui lòng kiểm tra kết nối và thử lại."
             ))
         } catch {
             if let status = capturedStatusCode {
@@ -130,7 +130,7 @@ struct DemoAPI: Sendable {
                 case 403:
                     return .failure(FinTrustAppError(code: .forbidden, message: "Tài khoản không có quyền truy cập thao tác này."))
                 case 404:
-                    return .failure(FinTrustAppError(code: .notFound, message: "Endpoint chưa được mở ở phase hiện tại."))
+                    return .failure(FinTrustAppError(code: .notFound, message: "Tính năng hiện chưa khả dụng."))
                 case 429:
                     return .failure(FinTrustAppError(code: .rateLimited, message: "Thao tác quá nhanh, vui lòng thử lại sau ít phút."))
                 case 500...:

@@ -18,7 +18,13 @@ import {
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { Button } from '../components/Button';
-import { DemoDataBadge, RoleBadge } from '../components/StatusBadge';
+import {
+  EditorialBackdrop,
+  resetEditorialPointer,
+  trackEditorialPointer,
+} from '../components/EditorialBackdrop';
+import { RoleBadge } from '../components/StatusBadge';
+import { formatCleanPersonName } from '../utils/displayText';
 
 interface NavItem {
   to: string;
@@ -37,7 +43,7 @@ export function PortalLayout({
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { session, authMode, signOut } = useSession();
+  const { session, signOut } = useSession();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -215,7 +221,12 @@ export function PortalLayout({
   );
 
   return (
-    <div className="ft-portal-shell">
+    <div
+      className="ft-portal-shell ft-portal-shell--editorial"
+      onPointerMove={trackEditorialPointer}
+      onPointerLeave={resetEditorialPointer}
+    >
+      <EditorialBackdrop />
       <a className="skip-link" href="#portal-main">
         Chuyển đến nội dung chính
       </a>
@@ -318,17 +329,10 @@ export function PortalLayout({
           </div>
 
           <div className="ft-row">
-            <DemoDataBadge
-              label={
-                authMode === 'api'
-                  ? 'Dữ liệu mô phỏng'
-                  : 'Dữ liệu tổng hợp (Fixture)'
-              }
-            />
             {session && (
               <>
                 <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-                  {session.displayName}
+                  {formatCleanPersonName(session.displayName)}
                 </span>
                 <RoleBadge role={session.role} />
               </>

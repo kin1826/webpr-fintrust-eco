@@ -1,28 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Building2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Scale, X } from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { apiClient } from '../../services/apiClient';
-import type { PublicOrganization, PublicPackage } from '../../types/contracts';
-import { labelOrgKind } from '../../utils/format';
-import { PackageCard } from '../../components/PackageCard';
-import { Badge, DemoDataBadge } from '../../components/StatusBadge';
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from '../../components/StateBlocks';
+import { useCompare } from '../../context/CompareContext';
+import { useEditorialReveal } from '../../hooks/useEditorialReveal';
+import { v2Phase04Client } from '../../services/v2Phase04Client';
+import type { V2PublicPackage } from '../../types/v2Phase04';
+import { formatCompactVnd } from '../../utils/format';
+import { formatCleanOrgName, formatRateValue } from '../../utils/displayText';
+import { V2PackageCard } from '../../components/V2PackageCard';
+import { EmptyState, ErrorState, LoadingState } from '../../components/StateBlocks';
 
 export function LenderPublicDetailPage() {
   const { orgId } = useParams<{ orgId: string }>();
-  const [org, setOrg] = useState<PublicOrganization | null>(null);
-  const [packages, setPackages] = useState<PublicPackage[]>([]);
+  const { selectedIds, clearCompare } = useCompare();
+  const [packages, setPackages] = useState<V2PublicPackage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const listReveal = useEditorialReveal(!loading && packages.length);
+
   const loadOrganization = useCallback(async () => {
     if (!orgId) {
-      setError('Thiếu mã tổ chức.');
+      setError('Không xác định được tổ chức cần xem.');
       setLoading(false);
       return;
     }
@@ -30,21 +30,19 @@ export function LenderPublicDetailPage() {
     setLoading(true);
     setError(null);
 
-    const [orgRes, pkgsRes] = await Promise.all([
-      apiClient.public.getOrganization(orgId),
-      apiClient.public.listPackages({ orgId, sort: 'NEWEST' }),
-    ]);
+    const res = await v2Phase04Client.public.listPackages({
+      organizationId: orgId,
+      sort: 'RATE_ASC',
+    });
 
-    if (!orgRes.ok) {
-      setOrg(null);
+    if (!res.ok) {
       setPackages([]);
-      setError(orgRes.error.message);
+      setError(res.error.message);
       setLoading(false);
       return;
     }
 
-    setOrg(orgRes.data);
-    setPackages(pkgsRes.ok ? pkgsRes.data : []);
+    setPackages(res.data);
     setLoading(false);
   }, [orgId]);
 
@@ -52,96 +50,181 @@ export function LenderPublicDetailPage() {
     void loadOrganization();
   }, [loadOrganization]);
 
+  const orgName = useMemo(() => {
+    if (packages.length === 0) return null;
+    return (
+      formatCleanOrgName(packages[0].organizationName) ?? 'Tổ chức cho vay'
+    );
+  }, [packages]);
+
+  const stats = useMemo(() => {
+    if (packages.length === 0) return null;
+    return {
+      lowestRate: Math.min(...packages.map((p) => p.annualInterestPct)),
+      minAmount: Math.min(...packages.map((p) => p.minAmountVnd)),
+      maxAmount: Math.max(...packages.map((p) => p.maxAmountVnd)),
+      minTerm: Math.min(...packages.map((p) => p.minTermMonths)),
+      maxTerm: Math.max(...packages.map((p) => p.maxTermMonths)),
+    };
+  }, [packages]);
+
   return (
     <PublicLayout>
-      <div className="ft-container" style={{ paddingTop: 28 }}>
-        <div className="ft-stack-lg">
-          <div>
-            <Link to="/lenders" className="ft-btn ft-btn-ghost ft-btn-sm">
+      <div className="ft-ed-page">
+        <section className="ft-ed-hero" aria-label="Thông tin tổ chức cho vay">
+          <div className="ft-container">
+            <Link to="/lenders" className="ft-ed-back-link">
               <ArrowLeft size={16} aria-hidden="true" />
-              Quay lại danh bạ tổ chức
+              Quay lại danh sách tổ chức cho vay
             </Link>
-          </div>
 
-          {loading ? (
-            <LoadingState label="Đang tải hồ sơ công khai của tổ chức..." />
-          ) : error || !org ? (
-            <ErrorState
-              title="Tổ chức không khả dụng công khai"
-              description={
-                error ??
-                'Không tìm thấy tổ chức đang hoạt động (có thể chưa được duyệt hoặc đang tạm khóa).'
-              }
-              onRetry={loadOrganization}
-            />
-          ) : (
-            <>
-              <section className="ft-card ft-card-pad ft-stack-md">
-                <div className="ft-row-between">
-                  <div className="ft-row">
-                    <Building2
-                      size={22}
-                      color="var(--ft-primary)"
+            {loading ? (
+              <LoadingState label="Đang tải thông tin tổ chức và các gói vay..." />
+            ) : error ? (
+              <ErrorState
+                title="Chưa thể tải thông tin tổ chức"
+                description={error}
+                onRetry={loadOrganization}
+              />
+            ) : packages.length === 0 ? (
+              <EmptyState
+                title="Tổ chức hiện chưa có gói vay đang mở"
+                description="Tổ chức này hiện chưa công bố gói vay công khai hoặc đang tạm dừng tiếp nhận hồ sơ mới."
+                action={
+                  <Link to="/loans" className="ft-ed-btn ft-ed-btn-emerald">
+                    Xem danh mục gói vay khác
+                  </Link>
+                }
+              />
+            ) : (
+              <div className="ft-ed-surface-card ft-ed-surface-card--accent ft-stack-md ft-ed-hero-animate">
+                <div className="ft-row-between" style={{ gap: 12 }}>
+                  <span
+                    className="ft-row"
+                    style={{
+                      gap: 7,
+                      fontSize: '0.875rem',
+                      fontWeight: 600,
+                      color: 'var(--ed-emerald)',
+                    }}
+                  >
+                    <Building2 size={16} aria-hidden="true" />
+                    Tổ chức cho vay đã xác minh
+                  </span>
+                  <Link
+                    to={`/loans?organizationId=${encodeURIComponent(orgId ?? '')}`}
+                    className="ft-ed-btn ft-ed-btn-surface ft-ed-btn-sm"
+                  >
+                    Lọc trong danh mục gói vay
+                    <ArrowRight
+                      size={15}
+                      className="ft-ed-icon-shift"
                       aria-hidden="true"
                     />
-                    <h1 style={{ margin: 0, fontSize: '1.625rem' }}>
-                      {org.name}
-                    </h1>
-                  </div>
-                  <div className="ft-row">
-                    <Badge tone="neutral">{labelOrgKind(org.kind)}</Badge>
-                    <DemoDataBadge />
-                  </div>
-                </div>
-
-                <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-                  {org.summary}
-                </p>
-
-                <div
-                  style={{
-                    fontSize: '0.875rem',
-                    color: 'var(--ft-text-muted)',
-                  }}
-                >
-                  Mã tổ chức công khai: <code>{org.id}</code>
-                </div>
-              </section>
-
-              <section className="ft-stack-md">
-                <div className="ft-row-between">
-                  <h2 style={{ margin: 0, fontSize: '1.375rem' }}>
-                    Gói vay đang mở ({packages.length})
-                  </h2>
-                  <Link
-                    to={`/loans?orgId=${encodeURIComponent(org.id)}`}
-                    className="ft-btn ft-btn-outline ft-btn-sm"
-                  >
-                    Lọc trên Marketplace
                   </Link>
                 </div>
 
-                {packages.length === 0 ? (
-                  <EmptyState
-                    title="Tổ chức hiện chưa có gói vay nào đang mở"
-                    description="Tổ chức đang hoạt động nhưng chưa công bố gói vay công khai còn hiệu lực."
-                    action={
-                      <Link to="/loans" className="ft-btn ft-btn-primary ft-btn-sm">
-                        Xem gói từ tổ chức khác
-                      </Link>
-                    }
-                  />
-                ) : (
-                  <div className="ft-grid ft-grid-3">
-                    {packages.map((pkg) => (
-                      <PackageCard key={pkg.id} pkg={pkg} />
-                    ))}
-                  </div>
+                <h1 className="ft-ed-h1">{orgName}</h1>
+
+                {stats && (
+                  <dl className="ft-ed-metric-strip">
+                    <div>
+                      <dt>Lãi suất năm từ</dt>
+                      <dd style={{ color: 'var(--ed-emerald)', fontSize: '1.75rem' }}>
+                        {formatRateValue(stats.lowestRate)}%/năm
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Số gói đang mở</dt>
+                      <dd>{packages.length} gói vay</dd>
+                    </div>
+                    <div>
+                      <dt>Phạm vi hạn mức</dt>
+                      <dd>
+                        {formatCompactVnd(stats.minAmount)} –{' '}
+                        {formatCompactVnd(stats.maxAmount)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Kỳ hạn hỗ trợ</dt>
+                      <dd>
+                        {stats.minTerm} – {stats.maxTerm} tháng
+                      </dd>
+                    </div>
+                  </dl>
                 )}
-              </section>
-            </>
-          )}
-        </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {!loading && !error && packages.length > 0 && (
+          <section
+            className="ft-ed-navy-band"
+            aria-labelledby="org-packages-heading"
+          >
+            <div
+              ref={listReveal.ref}
+              className="ft-container"
+              data-reveal-block="lender-packages"
+              data-reveal-state={listReveal.state}
+            >
+              <div className="ft-ed-navy-band-head">
+                <h2 id="org-packages-heading" className="ft-ed-h2">
+                  Gói vay đang mở của {orgName}
+                </h2>
+                <Link to="/loans/compare" className="ft-ed-text-link">
+                  So sánh gói vay
+                  {selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="ft-ed-cards-grid ft-ed-stagger-grid">
+                {packages.map((pkg) => (
+                  <V2PackageCard key={pkg.id} pkg={pkg} />
+                ))}
+              </div>
+
+              {selectedIds.length > 0 && (
+                <aside
+                  className="ft-ed-compare-dock"
+                  aria-label="Danh sách gói vay đang chọn so sánh"
+                >
+                  <div className="ft-row" style={{ gap: 10 }}>
+                    <Scale size={18} aria-hidden="true" />
+                    <p>
+                      Đã chọn <strong>{selectedIds.length}/3</strong> gói vay để
+                      so sánh.
+                    </p>
+                  </div>
+                  <div className="ft-row" style={{ gap: 8 }}>
+                    <button
+                      type="button"
+                      className="ft-ed-btn ft-ed-btn-ghost ft-ed-btn-sm"
+                      style={{ color: '#e2e8f0' }}
+                      onClick={clearCompare}
+                    >
+                      <X size={15} aria-hidden="true" />
+                      Bỏ chọn
+                    </button>
+                    <Link
+                      to="/loans/compare"
+                      className="ft-ed-btn ft-ed-btn-emerald ft-ed-btn-sm"
+                    >
+                      So sánh gói vay ({selectedIds.length})
+                      <ArrowRight
+                        size={15}
+                        className="ft-ed-icon-shift"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </div>
+                </aside>
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </PublicLayout>
   );

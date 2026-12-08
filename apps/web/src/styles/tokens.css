@@ -81,8 +81,8 @@
   --ft-neutral-border: var(--border-strong);
 
   /* Typography */
-  --ft-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI',
-    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --ft-font-sans: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   /* Canonical Spacing Scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 px */
   --ft-space-1: 4px;
@@ -104,12 +104,11 @@
   --ft-shadow-xs: var(--shadow-sm);
   --ft-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08),
     0 1px 2px rgba(15, 23, 42, 0.04);
-  --ft-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08),
-    0 2px 4px rgba(15, 23, 42, 0.04);
+  --ft-shadow-md: var(--shadow-md);
   --ft-shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
 
   /* Focus Ring */
-  --ft-focus-ring: 0 0 0 3px rgba(4, 120, 87, 0.28);
+  --ft-focus-ring: 0 0 0 3px rgba(5, 150, 105, 0.28);
 
   /* Motion */
   --ft-motion-duration: 220ms;

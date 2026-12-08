@@ -22,8 +22,8 @@ import type {
 import { formatVnd } from '../../utils/format';
 
 const REPAYMENT_LABELS: Record<V2RepaymentMethod, string> = {
-  AMORTIZED_FIXED: 'Trả góp đều (AMORTIZED_FIXED)',
-  EQUAL_PRINCIPAL: 'Trả gốc đều (EQUAL_PRINCIPAL)',
+  AMORTIZED_FIXED: 'Trả góp đều hàng tháng',
+  EQUAL_PRINCIPAL: 'Trả gốc đều, lãi giảm dần',
 };
 
 export function LenderPackagesPanel() {
@@ -382,7 +382,7 @@ export function LenderPackagesPanel() {
           <div className="ft-row">
             <Button type="submit" disabled={submitting}>
               <FilePlus2 size={16} aria-hidden="true" />
-              {submitting ? 'Đang lưu bản nháp...' : 'Lưu bản nháp (DRAFT)'}
+              {submitting ? 'Đang lưu bản nháp...' : 'Lưu bản nháp'}
             </Button>
           </div>
         </form>
