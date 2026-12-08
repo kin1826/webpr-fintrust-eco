@@ -37,6 +37,23 @@ export function isBlockedCredentialFileRequest(
 export function parseDemoAccountsMarkdown(
   markdown: string,
 ): Record<string, ParsedDevDemoCredential>;
+export function parseDemoAccountsJson(
+  rawJson: string,
+): Record<string, ParsedDevDemoCredential>;
+export function parseDemoAccountsContent(
+  raw: string,
+  filePath?: string,
+): Record<string, ParsedDevDemoCredential>;
+export function getCandidateAccountPaths(
+  options?: Pick<DevDemoAccountsPluginOptions, 'accountsFile' | 'webDir'>,
+): string[];
+export function resolveLocalDevDemoAccounts(
+  options?: DevDemoAccountsPluginOptions,
+): {
+  configured: boolean;
+  source: string;
+  accounts: Record<string, ParsedDevDemoCredential>;
+};
 
 export function devDemoAccountsPlugin(
   options?: DevDemoAccountsPluginOptions,

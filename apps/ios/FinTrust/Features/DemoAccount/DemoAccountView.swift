@@ -34,6 +34,10 @@ struct DemoAccountView: View {
                     notificationsCard
                     accountActionsCard
                 }
+
+                #if DEBUG
+                sampleAccountsSection
+                #endif
             }
             .frame(maxWidth: 640)
             .padding(.horizontal, BrandSpacing.md)
@@ -378,4 +382,123 @@ struct DemoAccountView: View {
         await appState.beginSwitchBorrower(prefillEmail: "")
         isBusyAction = false
     }
+
+    #if DEBUG
+    @ViewBuilder
+    private var sampleAccountsSection: some View {
+        switch appState.demoConfigStatus {
+        case .disabledInRelease:
+            EmptyView()
+
+        case .missing(let message):
+            FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder) {
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    FTSectionHeader("Tài khoản mẫu")
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityIdentifier("missing-demo-config-notice")
+
+        case .loaded:
+            if !appState.sampleTiles.isEmpty {
+                FTCard {
+                    VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                        FTSectionHeader(
+                            "Tài khoản mẫu",
+                            subtitle: appState.currentSession != nil
+                                ? "Chạm để đăng xuất phiên hiện tại và điền sẵn thông tin vào màn Đăng nhập."
+                                : "Chạm để mở màn Đăng nhập với thông tin đã điền sẵn."
+                        )
+
+                        ForEach(Array(appState.sampleTiles.enumerated()), id: \.element.id) { index, tile in
+                            if index > 0 {
+                                Divider()
+                            }
+                            sampleAccountRow(tile)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func sampleAccountRow(_ tile: SampleBorrowerTile) -> some View {
+        let isCurrentEmail = appState.currentSession?.email?.lowercased() == tile.email.lowercased()
+        let isSignedInOther = appState.currentSession != nil && !isCurrentEmail
+        let cleanName = FTDisplaySanitizer.cleanPersonName(tile.displayName)
+        let initial = String(cleanName.prefix(1)).uppercased()
+
+        return Button {
+            Task {
+                if isSignedInOther {
+                    isBusyAction = true
+                    await appState.beginSwitchBorrower(
+                        prefillEmail: tile.email,
+                        prefillPassword: tile.password ?? ""
+                    )
+                    isBusyAction = false
+                } else {
+                    appState.openAuthModal(
+                        prefillEmail: tile.email,
+                        prefillPassword: tile.password ?? "",
+                        defaultToRegister: false
+                    )
+                }
+            }
+        } label: {
+            HStack(alignment: .center, spacing: BrandSpacing.sm) {
+                Text(initial)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(isCurrentEmail ? Color.white : BrandColors.greenDeep)
+                    .frame(width: 34, height: 34)
+                    .background(
+                        Circle().fill(isCurrentEmail ? BrandColors.green : BrandColors.mintSoft)
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(cleanName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(BrandColors.textPrimary)
+                        .lineLimit(1)
+                    Text(tile.email)
+                        .font(.caption)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Spacer(minLength: BrandSpacing.xs)
+
+                if isCurrentEmail {
+                    StatusBadge(
+                        label: "Đang dùng",
+                        systemImage: "checkmark.circle.fill",
+                        foreground: BrandColors.success,
+                        background: BrandColors.successSoft
+                    )
+                } else {
+                    HStack(spacing: 4) {
+                        Text(isSignedInOther ? "Đổi" : "Chọn")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BrandColors.greenDeep)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(BrandColors.green)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isCurrentEmail || isBusyAction)
+        .accessibilityIdentifier("sample-tile-\(tile.id)")
+        .accessibilityLabel("Tài khoản mẫu \(cleanName), \(tile.email)")
+    }
+    #endif
 }

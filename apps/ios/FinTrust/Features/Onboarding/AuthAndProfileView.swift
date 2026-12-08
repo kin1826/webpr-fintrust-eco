@@ -263,6 +263,12 @@ struct DemoAuthSheet: View {
                                 .accessibilityFocused($errorSummaryFocused)
                         }
 
+                        #if DEBUG
+                        if mode == .signIn {
+                            sheetSampleAccountsSection
+                        }
+                        #endif
+
                         credentialsFields
 
                         submitButton
@@ -580,6 +586,106 @@ struct DemoAuthSheet: View {
         isConfirmPasswordRevealed = false
         activePasswordField = nil
     }
+
+    #if DEBUG
+    @ViewBuilder
+    private var sheetSampleAccountsSection: some View {
+        switch appState.demoConfigStatus {
+        case .disabledInRelease:
+            EmptyView()
+
+        case .missing(let message):
+            FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder, padding: BrandSpacing.sm) {
+                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                    Text("Tài khoản mẫu")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandColors.textPrimary)
+                    Text(message)
+                        .font(.caption2)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityIdentifier("sheet-missing-demo-config-notice")
+
+        case .loaded:
+            if !appState.sampleTiles.isEmpty {
+                FTCard(padding: BrandSpacing.sm) {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        HStack {
+                            Text("Tài khoản mẫu")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BrandColors.textPrimary)
+                            Spacer()
+                            Text("Chạm để điền nhanh")
+                                .font(.caption2)
+                                .foregroundStyle(BrandColors.textSecondary)
+                        }
+
+                        ForEach(Array(appState.sampleTiles.enumerated()), id: \.element.id) { index, tile in
+                            if index > 0 {
+                                Divider()
+                            }
+                            sheetSampleRow(tile)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func sheetSampleRow(_ tile: SampleBorrowerTile) -> some View {
+        let isSelected = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == tile.email.lowercased()
+        let cleanName = FTDisplaySanitizer.cleanPersonName(tile.displayName)
+        let hasPassword = !(tile.password ?? "").isEmpty
+
+        return Button {
+            let nextPassword = tile.password ?? ""
+            email = tile.email
+            password = nextPassword
+            isPasswordRevealed = false
+            errorMessage = nil
+            fieldErrors = [:]
+            focusedField = nil
+            activePasswordField = nextPassword.isEmpty ? .password : nil
+        } label: {
+            HStack(spacing: BrandSpacing.xs) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "person.crop.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(isSelected ? BrandColors.green : BrandColors.textMuted)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(cleanName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandColors.textPrimary)
+                        .lineLimit(1)
+                    Text(tile.email)
+                        .font(.caption2)
+                        .foregroundStyle(BrandColors.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Spacer(minLength: BrandSpacing.xs)
+
+                Text(hasPassword ? "Điền sẵn" : "Điền email")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(BrandColors.greenDeep)
+                    .padding(.horizontal, BrandSpacing.xs)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(isSelected ? BrandColors.mint : BrandColors.mintSoft)
+                    )
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sheet-sample-tile-\(tile.id)")
+        .accessibilityLabel("Điền tài khoản mẫu \(cleanName): \(tile.email)")
+    }
+    #endif
 
     private func applyInitialState() {
         mode = appState.pendingAuthDefaultToRegister ? .register : .signIn

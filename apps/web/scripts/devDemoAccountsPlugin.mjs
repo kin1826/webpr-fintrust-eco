@@ -204,9 +204,10 @@ export function isBlockedCredentialFileRequest(rawUrl, configuredAccountsPaths =
   const decoded = safeDecode(pathname).replace(/\\/g, '/');
   const normalized = path.posix.normalize(decoded).toLowerCase();
 
-  // Block any direct access to demo-accounts.md, docs/private, .runtime, or .env files
+  // Block any direct access to demo-accounts.md, docs/private, .runtime, .local, or .env files
   if (
     normalized.includes('demo-accounts.md') ||
+    normalized.includes('demo-accounts.v02.json') ||
     normalized.includes('/docs/private/') ||
     normalized.endsWith('/docs/private') ||
     normalized.includes('/.runtime/') ||
@@ -259,23 +260,56 @@ export function parseDemoAccountsMarkdown(markdown) {
   return accounts;
 }
 
-export function parseInlineDemoAccountsJson(rawJson) {
+export function parseDemoAccountsJson(rawJson) {
   const accounts = {};
   if (typeof rawJson !== 'string' || !rawJson.trim()) {
     return accounts;
   }
   try {
     const parsed = JSON.parse(rawJson);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!parsed || typeof parsed !== 'object') {
       return accounts;
     }
-    for (const [fixtureKey, value] of Object.entries(parsed)) {
+
+    // Support array format exported by scripts/demo-login-config-v02.mjs:
+    // [{ id: 'user-admin', email: '...', password: '...' }, ...]
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (!item || typeof item !== 'object') continue;
+        const fixtureKey =
+          typeof item.id === 'string'
+            ? item.id.trim()
+            : typeof item.fixtureKey === 'string'
+              ? item.fixtureKey.trim()
+              : '';
+        if (!WEB_DEMO_FIXTURE_KEYS.has(fixtureKey)) continue;
+        const email =
+          typeof item.email === 'string' ? item.email.trim().toLowerCase() : '';
+        const password = typeof item.password === 'string' ? item.password : '';
+        if (email) {
+          accounts[fixtureKey] = { email, password };
+        }
+      }
+      return accounts;
+    }
+
+    // Support object map format: { 'user-admin': { email, password }, ... }
+    // Also tolerate wrapper { accounts: ... }
+    const entriesSource =
+      'accounts' in parsed && parsed.accounts && typeof parsed.accounts === 'object'
+        ? parsed.accounts
+        : parsed;
+    if (Array.isArray(entriesSource)) {
+      return parseDemoAccountsJson(JSON.stringify(entriesSource));
+    }
+
+    for (const [fixtureKey, value] of Object.entries(entriesSource)) {
       if (!WEB_DEMO_FIXTURE_KEYS.has(fixtureKey)) continue;
       if (!value || typeof value !== 'object') continue;
       const email =
         typeof value.email === 'string' ? value.email.trim().toLowerCase() : '';
       const password = typeof value.password === 'string' ? value.password : '';
-      if (email && password) {
+      if (email) {
         accounts[fixtureKey] = { email, password };
       }
     }
@@ -285,12 +319,37 @@ export function parseInlineDemoAccountsJson(rawJson) {
   return accounts;
 }
 
+export function parseInlineDemoAccountsJson(rawJson) {
+  return parseDemoAccountsJson(rawJson);
+}
+
+export function parseDemoAccountsContent(raw, filePath = '') {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return {};
+  }
+  const trimmed = raw.trimStart();
+  const isJsonLike =
+    filePath.toLowerCase().endsWith('.json') ||
+    trimmed.startsWith('[') ||
+    trimmed.startsWith('{');
+  if (isJsonLike) {
+    const jsonAccounts = parseDemoAccountsJson(raw);
+    if (Object.keys(jsonAccounts).length > 0) {
+      return jsonAccounts;
+    }
+  }
+  return parseDemoAccountsMarkdown(raw);
+}
+
 export function getCandidateAccountPaths({ accountsFile, webDir = defaultWebDir } = {}) {
-  return [
+  const candidates = [
     accountsFile ? path.resolve(webDir, accountsFile) : null,
+    path.resolve(webDir, '.local/demo-accounts.v02.json'),
     path.resolve(webDir, '../../docs/private/demo-accounts.md'),
+    path.resolve(webDir, '../../../fintrust-pr/apps/web/.local/demo-accounts.v02.json'),
     path.resolve(webDir, '../../../fintrust-pr/docs/private/demo-accounts.md'),
   ].filter(Boolean);
+  return Array.from(new Set(candidates));
 }
 
 export function resolveLocalDevDemoAccounts({
@@ -299,7 +358,7 @@ export function resolveLocalDevDemoAccounts({
   webDir = defaultWebDir,
 } = {}) {
   if (inlineJson && inlineJson.trim()) {
-    const inlineAccounts = parseInlineDemoAccountsJson(inlineJson);
+    const inlineAccounts = parseDemoAccountsJson(inlineJson);
     if (Object.keys(inlineAccounts).length > 0) {
       return {
         configured: true,
@@ -315,7 +374,7 @@ export function resolveLocalDevDemoAccounts({
     try {
       if (!fs.existsSync(candidate)) continue;
       const raw = fs.readFileSync(candidate, 'utf8');
-      const accounts = parseDemoAccountsMarkdown(raw);
+      const accounts = parseDemoAccountsContent(raw, candidate);
       if (Object.keys(accounts).length > 0) {
         return {
           configured: true,

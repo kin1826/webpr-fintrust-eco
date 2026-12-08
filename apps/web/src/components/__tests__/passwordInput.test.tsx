@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   devDemoAccountsPlugin,
   evaluateDevDemoAccess,
+  getCandidateAccountPaths,
   isBlockedCredentialFileRequest,
+  parseDemoAccountsContent,
+  parseDemoAccountsJson,
   parseDemoAccountsMarkdown,
 } from '../../../scripts/devDemoAccountsPlugin.mjs';
 import { CompareProvider } from '../../context/CompareContext';
@@ -14,7 +17,10 @@ import { FullDemoHomePage } from '../../full-demo/pages/FullDemoHomePage';
 import { LoginPage } from '../../pages/auth/LoginPage';
 import { RegisterOrganizationPage } from '../../pages/auth/RegisterOrganizationPage';
 import { LegacySessionProvider } from '../../services/LegacySessionContext';
-import { applySampleAccountSelection } from '../../services/v2DevDemoAutofill';
+import {
+  MISSING_LOCAL_PASSWORD_GUIDANCE,
+  applySampleAccountSelection,
+} from '../../services/v2DevDemoAutofill';
 import { PasswordInput } from '../PasswordInput';
 
 describe('PasswordInput accessibility & coverage across all Web password fields', () => {
@@ -155,6 +161,85 @@ describe('PasswordInput accessibility & coverage across all Web password fields'
       password: '',
       hasPassword: false,
     });
+    expect(MISSING_LOCAL_PASSWORD_GUIDANCE).toContain('nhập mật khẩu thủ công');
+
+    // JSON array format (exported by scripts/demo-login-config-v02.mjs to .local/demo-accounts.v02.json)
+    const parsedArrayJson = parseDemoAccountsJson(
+      JSON.stringify([
+        {
+          id: 'user-admin',
+          label: 'FinTrust · Admin',
+          role: 'PLATFORM_ADMIN',
+          email: 'Admin.Json@gmail.com',
+          password: 'JsonAdminPassword!123',
+        },
+        {
+          id: 'user-hd-owner',
+          label: 'Hải Đăng · Owner',
+          role: 'LENDER_OWNER',
+          email: 'owner.json@gmail.com',
+          password: 'JsonOwnerPassword!456',
+        },
+        {
+          id: 'user-borrower-1',
+          label: 'Borrower 1',
+          role: 'BORROWER',
+          email: 'borrower.json@gmail.com',
+          password: 'JsonBorrowerPassword!789',
+        },
+        {
+          id: 'user-vs-owner',
+          label: 'Vườn Sáng · Owner',
+          role: 'LENDER_OWNER',
+          email: 'vs.missing@gmail.com',
+          password: '',
+        },
+      ]),
+    );
+    expect(Object.keys(parsedArrayJson).sort()).toEqual([
+      'user-admin',
+      'user-hd-owner',
+      'user-vs-owner',
+    ]);
+    expect(parsedArrayJson['user-admin']).toEqual({
+      email: 'admin.json@gmail.com',
+      password: 'JsonAdminPassword!123',
+    });
+
+    // Auto-detects JSON vs Markdown content
+    const parsedFromContent = parseDemoAccountsContent(
+      JSON.stringify({
+        'user-ma-owner': {
+          email: 'ma.owner@gmail.com',
+          password: 'MaOwnerPassword!123',
+        },
+      }),
+      '/tmp/demo-accounts.v02.json',
+    );
+    expect(parsedFromContent['user-ma-owner']).toEqual({
+      email: 'ma.owner@gmail.com',
+      password: 'MaOwnerPassword!123',
+    });
+
+    // Switching from an account with password to one missing password clears old password
+    const missingPasswordSwitch = applySampleAccountSelection(
+      { fixtureKey: 'user-vs-owner', email: 'user-vs-owner+demo@gmail.com' },
+      parsedArrayJson,
+    );
+    expect(missingPasswordSwitch).toEqual({
+      email: 'vs.missing@gmail.com',
+      password: '',
+      hasPassword: false,
+    });
+
+    // Candidate paths include .local/demo-accounts.v02.json and docs/private/demo-accounts.md
+    const candidates = getCandidateAccountPaths({ webDir: '/repo/apps/web' });
+    expect(
+      candidates.some((p) => p.endsWith('/apps/web/.local/demo-accounts.v02.json')),
+    ).toBe(true);
+    expect(
+      candidates.some((p) => p.endsWith('/docs/private/demo-accounts.md')),
+    ).toBe(true);
   });
 
   it('locks dev autofill strictly to localhost + matching Host/Origin and blocks direct credential file access', () => {
@@ -268,12 +353,18 @@ describe('PasswordInput accessibility & coverage across all Web password fields'
     expect(isBlockedCredentialFileRequest('/.env.local', [fakeCustomPath])).toBe(
       true,
     );
+    expect(
+      isBlockedCredentialFileRequest('/.local/demo-accounts.v02.json', [
+        fakeCustomPath,
+      ]),
+    ).toBe(true);
+    expect(
+      isBlockedCredentialFileRequest('/demo.local.json', [fakeCustomPath]),
+    ).toBe(true);
     expect(isBlockedCredentialFileRequest('/.env', [fakeCustomPath])).toBe(true);
     expect(isBlockedCredentialFileRequest('/login', [fakeCustomPath])).toBe(
       false,
     );
-    expect(isBlockedCredentialFileRequest('/.local/demo-accounts.v02.json')).toBe(true);
-    expect(isBlockedCredentialFileRequest('/@fs/app/LocalConfig/demo-borrowers.local.json')).toBe(true);
     expect(isBlockedCredentialFileRequest('/src/main.tsx', [fakeCustomPath])).toBe(
       false,
     );

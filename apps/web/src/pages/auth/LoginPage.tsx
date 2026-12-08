@@ -17,6 +17,7 @@ import { OrgStatusBadge, RoleBadge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import {
+  MISSING_LOCAL_PASSWORD_GUIDANCE,
   applySampleAccountSelection,
   loadDevDemoAutofill,
   type V2DevDemoCredential,
@@ -61,13 +62,16 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [passwordGuidance, setPasswordGuidance] = useState<string | null>(null);
   const [devAccounts, setDevAccounts] = useState<
     Record<string, V2DevDemoCredential>
   >({});
+  const [devAutofillLoaded, setDevAutofillLoaded] = useState(false);
 
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
   const submitButtonRef = useRef<HTMLButtonElement | null>(null);
+  const selectionSeqRef = useRef(0);
 
   useEffect(() => {
     if (redirectState?.prefillEmail) {
@@ -80,6 +84,7 @@ export function LoginPage() {
     void loadDevDemoAutofill().then((payload) => {
       if (!active) return;
       setDevAccounts(payload.accounts);
+      setDevAutofillLoaded(true);
     });
     return () => {
       active = false;
@@ -108,12 +113,24 @@ export function LoginPage() {
   const normalizedEmail = normalizeGmail(email);
   const bannerNotice = redirectState?.notice || sessionNotice;
 
-  const handleSelectSampleAccount = (acc: V2SampleAccount) => {
+  const handleSelectSampleAccount = async (acc: V2SampleAccount) => {
+    const seq = ++selectionSeqRef.current;
     clearSessionNotice();
-    const selection = applySampleAccountSelection(acc, devAccounts);
+    let effectiveDevAccounts = devAccounts;
+    if (!devAutofillLoaded) {
+      const payload = await loadDevDemoAutofill();
+      if (seq !== selectionSeqRef.current) return;
+      effectiveDevAccounts = payload.accounts;
+      setDevAccounts(payload.accounts);
+      setDevAutofillLoaded(true);
+    }
+    const selection = applySampleAccountSelection(acc, effectiveDevAccounts);
     setEmail(selection.email);
     setPassword(selection.password);
     setShowPassword(false);
+    setPasswordGuidance(
+      selection.hasPassword ? null : MISSING_LOCAL_PASSWORD_GUIDANCE,
+    );
     setFieldErrors((prev) => {
       if (!prev.email && !prev.password) return prev;
       const next = { ...prev };
@@ -282,10 +299,26 @@ export function LoginPage() {
                         onVisibleChange={setShowPassword}
                         showLabel="Hiện mật khẩu FinTrust"
                         hideLabel="Ẩn mật khẩu FinTrust"
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setPassword(nextVal);
+                          if (nextVal) {
+                            setPasswordGuidance(null);
+                          }
+                        }}
                       />
                     )}
                   </FormField>
+
+                  {passwordGuidance && (
+                    <div
+                      className="ft-alert ft-alert-warning"
+                      role="status"
+                      data-testid="login-manual-password-guidance"
+                    >
+                      <span>{passwordGuidance}</span>
+                    </div>
+                  )}
 
                   <Button
                     ref={submitButtonRef}
@@ -419,7 +452,9 @@ export function LoginPage() {
                             key={acc.fixtureKey}
                             type="button"
                             aria-pressed={isSelected}
-                            onClick={() => handleSelectSampleAccount(acc)}
+                            onClick={() => {
+                              void handleSelectSampleAccount(acc);
+                            }}
                             className="ft-ed-account-tile"
                           >
                             <div

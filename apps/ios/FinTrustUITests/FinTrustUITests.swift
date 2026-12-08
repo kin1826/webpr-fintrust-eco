@@ -1826,6 +1826,102 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "19-ax-large-account")
     }
 
+    @MainActor
+    func testRestoredSampleAccountsLiveBothEntryPointsAndSwitch() throws {
+        guard ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_SAMPLE_ACCOUNTS"] == "1" else {
+            throw XCTSkip("Run with FINTRUST_UI_LIVE_SAMPLE_ACCOUNTS=1 with TEST_RUNNER_FINTRUST_API_BASE_URL set to the local API")
+        }
+
+        let app = makeApp(preview: false)
+        app.launch()
+
+        // 1. Open Tài khoản tab & ensure signed out
+        XCTAssertTrue(app.tabBars.buttons["Tài khoản"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        if app.buttons["account-signout-button"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["account-signout-button"], in: app)
+            XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        }
+
+        let tile1 = app.buttons["sample-tile-user-borrower-1"]
+        let tile2 = app.buttons["sample-tile-user-borrower-2"]
+        XCTAssertTrue(tile1.waitForExistence(timeout: 5))
+        XCTAssertTrue(tile2.exists)
+        attachScreenshot(named: "sample-01-account-list")
+
+        // 2. Entry point 1: Tap Borrower 1 from Tài khoản -> opens Login with masked password, user taps Đăng nhập
+        scrollToAndTap(tile1, in: app)
+        let emailField = app.textFields["auth-email-field"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 5))
+        let b1Email = (emailField.value as? String ?? "").lowercased()
+        XCTAssertTrue(b1Email.hasSuffix("@gmail.com"))
+        let pwSecure = app.secureTextFields["auth-password-field"]
+        XCTAssertTrue(pwSecure.waitForExistence(timeout: 5), "Password must be masked by default")
+        XCTAssertFalse(app.textFields["auth-password-field"].exists, "Password must NOT be revealed by default")
+        attachScreenshot(named: "sample-02-login-prefilled-from-account-masked")
+
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        // Verify Borrower 1 signed in on Tài khoản
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.staticTexts["Minh Anh"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["sample-tile-user-borrower-1"].isEnabled)
+
+        // 3. Switch to Borrower 2 from Tài khoản -> wipes Borrower 1 session & prefills Borrower 2 masked
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-2"], in: app)
+        XCTAssertTrue(emailField.waitForExistence(timeout: 5))
+        let b2Email = (emailField.value as? String ?? "").lowercased()
+        XCTAssertTrue(b2Email.hasSuffix("@gmail.com"))
+        XCTAssertNotEqual(b2Email, b1Email)
+        XCTAssertTrue(pwSecure.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["auth-password-field"].exists)
+        attachScreenshot(named: "sample-03-switch-to-borrower2-masked")
+
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        let userName = app.staticTexts["account-user-name"]
+        XCTAssertTrue(userName.waitForExistence(timeout: 5))
+        XCTAssertEqual(userName.label, "Khánh Linh")
+        XCTAssertTrue(app.buttons["sample-tile-user-borrower-1"].isEnabled)
+        XCTAssertFalse(app.buttons["sample-tile-user-borrower-2"].isEnabled)
+        attachScreenshot(named: "sample-04-borrower2-signed-in")
+
+        // 4. Entry point 2: Sign out -> open Login sheet -> switch between samples inside Login sheet
+        scrollToAndTap(app.buttons["account-signout-button"], in: app)
+        XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        app.buttons["account-signin-button"].tap()
+
+        let sheetTile1 = app.buttons["sheet-sample-tile-user-borrower-1"]
+        let sheetTile2 = app.buttons["sheet-sample-tile-user-borrower-2"]
+        XCTAssertTrue(sheetTile1.waitForExistence(timeout: 5))
+        sheetTile1.tap()
+        XCTAssertEqual((emailField.value as? String ?? "").lowercased(), b1Email)
+        XCTAssertTrue(pwSecure.exists)
+        XCTAssertFalse(app.textFields["auth-password-field"].exists)
+
+        sheetTile2.tap()
+        XCTAssertEqual((emailField.value as? String ?? "").lowercased(), b2Email)
+        XCTAssertTrue(pwSecure.exists)
+        XCTAssertFalse(app.textFields["auth-password-field"].exists)
+        attachScreenshot(named: "sample-05-sheet-pick-borrower2-masked")
+
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        // Clean final sign out
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.staticTexts["Khánh Linh"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["account-signout-button"], in: app)
+        XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+    }
+
     private func assertNoDemoWordsVisible(in app: XCUIApplication, context: String) {
         let forbidden = ["Demo", "Dữ liệu mẫu", "Mô phỏng", "Giả lập", "Fixture", "Preview"]
         for word in forbidden {
