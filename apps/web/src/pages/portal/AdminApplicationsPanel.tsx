@@ -12,6 +12,7 @@ import {
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
+import { StellarProofSection } from '../../components/StellarProofSection';
 import { Badge } from '../../components/StatusBadge';
 import { useToast } from '../../context/ToastContext';
 import { v2Phase06Client } from '../../services/v2Phase06Client';
@@ -446,6 +447,9 @@ function AdminApplicationDetailView({
           )}
         </div>
       </section>
+
+      {/* BE-05 Bằng chứng Stellar (tách biệt với trạng thái xét duyệt hồ sơ) */}
+      <StellarProofSection proof={app.blockchainProof} />
 
       {/* Floating PDF Report Dialog */}
       {reportPanelOpen && (

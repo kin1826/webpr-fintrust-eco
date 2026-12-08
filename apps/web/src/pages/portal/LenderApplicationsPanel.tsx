@@ -10,6 +10,7 @@ import {
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
+import { StellarProofSection } from '../../components/StellarProofSection';
 import { Badge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
@@ -445,6 +446,9 @@ function LenderApplicationDetailView({
           )}
         </div>
       </section>
+
+      {/* BE-05 Bằng chứng Stellar (tách biệt với trạng thái xét duyệt hồ sơ) */}
+      <StellarProofSection proof={app.blockchainProof} />
 
       {/* Bank Decision Section (Owner / Manager after FinTrust Admin approval) */}
       {v2Phase06Client.mode === 'api' &&

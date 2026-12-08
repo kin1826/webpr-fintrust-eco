@@ -137,6 +137,11 @@ export function PortalLayout({
       end: true,
       icon: <Smartphone size={18} aria-hidden="true" />,
     },
+    {
+      to: '/account/applications',
+      label: 'Hồ sơ vay của tôi',
+      icon: <FileText size={18} aria-hidden="true" />,
+    },
   ];
 
   const navItems =

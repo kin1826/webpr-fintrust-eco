@@ -19,6 +19,34 @@ export type V2ReviewScope = 'admin' | 'lender';
 
 export type V2AdminDecisionAction = 'APPROVE' | 'DECLINE';
 
+export type V2BlockchainProofStatus = 'PENDING' | 'CONFIRMED' | 'FAILED';
+
+export interface V2BlockchainProof {
+  status: V2BlockchainProofStatus;
+  network: string;
+  contractId?: string | null;
+  txHash?: string | null;
+  confirmedAt?: string | null;
+}
+
+export interface V2PayoutReceipt {
+  reference: string;
+  amountVnd: number;
+  accountMask: string;
+  confirmedAt?: string;
+}
+
+export interface V2BorrowerApplicationDetail {
+  application: V2Application;
+  receipt: V2PayoutReceipt | null;
+}
+
+export interface V2SubmitApplicationInput {
+  packageId: string;
+  amountVnd: number;
+  termMonths: number;
+}
+
 export interface V2Application {
   id: string;
   organizationId: string;
@@ -35,6 +63,8 @@ export interface V2Application {
   packageName?: string;
   organizationName?: string;
   assignedMemberName?: string | null;
+  /** BE-05 Stellar blockchain proof (null for legacy, omitted when integration disabled) */
+  blockchainProof?: V2BlockchainProof | null;
   /** Present when Admin without review scope reads /admin/applications/:id */
   auditEvents?: Array<{
     action: string;

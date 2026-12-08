@@ -105,6 +105,15 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: HD_STAFF_MEMBER_ID,
         assignedMemberName: 'Hải Đăng Demo Staff',
+        blockchainProof: {
+          status: 'CONFIRMED',
+          network: 'testnet',
+          contractId:
+            'CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND',
+          txHash:
+            '9138f7b8d3c3cbce2ea2f1b95aece6dde790422c8e97d9127c14cf083051f532',
+          confirmedAt: '2026-12-08T12:49:48.601Z',
+        },
       },
       {
         id: FIXTURE_P06_APP_IDS.hdWaitingUnassigned,
@@ -121,6 +130,14 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
+        blockchainProof: {
+          status: 'PENDING',
+          network: 'testnet',
+          contractId:
+            'CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND',
+          txHash: null,
+          confirmedAt: null,
+        },
       },
       {
         id: FIXTURE_P06_APP_IDS.maWaitingOtherTenant,
@@ -137,6 +154,14 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
+        blockchainProof: {
+          status: 'FAILED',
+          network: 'testnet',
+          contractId:
+            'CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND',
+          txHash: null,
+          confirmedAt: null,
+        },
       },
     ],
     reports: [
@@ -982,6 +1007,112 @@ export const v2Phase06Fixture = {
         summary: target.summary,
       },
     };
+  },
+
+  async listBorrowerApplications(): Promise<V2Result<V2Application[]>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'BORROWER') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ người vay mới được xem danh sách hồ sơ vay cá nhân.',
+        },
+      };
+    }
+    const state = loadState();
+    return {
+      ok: true,
+      data: state.applications.map((app) => ({ ...app })),
+    };
+  },
+
+  async getBorrowerApplication(
+    applicationId: string,
+  ): Promise<
+    V2Result<{
+      application: V2Application;
+      receipt: null;
+    }>
+  > {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'BORROWER') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ người vay mới được xem chi tiết hồ sơ vay cá nhân.',
+        },
+      };
+    }
+    const state = loadState();
+    const found = state.applications.find((a) => a.id === applicationId);
+    if (!found) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Không tìm thấy hồ sơ vay của bạn.',
+        },
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        application: { ...found },
+        receipt: null,
+      },
+    };
+  },
+
+  async submitBorrowerApplication(input: {
+    packageId: string;
+    amountVnd: number;
+    termMonths: number;
+  }): Promise<V2Result<V2Application>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'BORROWER') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ người vay mới được nộp hồ sơ vay.',
+        },
+      };
+    }
+    const state = loadState();
+    const id =
+      globalThis.crypto?.randomUUID?.() ??
+      `06000000-0000-4000-8000-${String(Date.now()).slice(-12)}`;
+    const created: V2Application = {
+      id,
+      organizationId: HD_ORG_ID,
+      organizationName: 'Hải Đăng Demo',
+      packageId: input.packageId,
+      packageVersionId: '8ff64106-220d-5552-a3fe-007319c0edda',
+      packageName: 'Gói vay Hải Đăng Tiêu Dùng',
+      borrowerName: auth.data.displayName,
+      amountVnd: Math.round(input.amountVnd),
+      termMonths: Math.round(input.termMonths),
+      status: 'WAITING_FINTRUST_ADMIN',
+      submittedAt: new Date().toISOString(),
+      publicReason: null,
+      assignedMemberId: null,
+      assignedMemberName: null,
+      blockchainProof: {
+        status: 'PENDING',
+        network: 'testnet',
+        contractId: 'CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND',
+        txHash: null,
+        confirmedAt: null,
+      },
+    };
+    state.applications.unshift(created);
+    saveState(state);
+    return { ok: true, data: { ...created } };
   },
 };
 
