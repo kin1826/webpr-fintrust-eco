@@ -95,3 +95,25 @@ Giao dịch ghi dùng writer BE-01 và có trạng thái RPC `SUCCESS`. Transact
 | Digest | `7d7bd52f040a039dcda03e8d12b708fed04699335253c830cdd4896463fff6af` |
 
 Transaction có trạng thái `SUCCESS` và đúng một event `proof_recorded` từ contract dùng chung. Proof ref và version của event khớp checkpoint Backend. Digest event khớp cả checkpoint và kết quả `get_proof` đọc bằng địa chỉ công khai. Dùng [lệnh đối chiếu sau gián đoạn](testnet-recovery.md) để tái hiện.
+
+## Bàn giao BC-06 · Hồ sơ tích hợp BE-05
+
+Checkpoint Backend `ad92262c762d3c11502206411fd0a9fb29aa7db8` dùng lại bằng chứng phục hồi trong bảng BC-05. Blockchain kiểm lại trên Testnet và xác nhận `SUCCESS` tại ledger `6142106`, đúng một event nghiệp vụ và digest đọc lại khớp từng byte. Backend ghi nhận API của hồ sơ mẫu ở trạng thái `CONFIRMED` sau khi worker khởi động lại. Contract ID, deploy hash và writer nằm trong bảng deploy. [ABI v1](abi-v1.md) và [hướng dẫn phục hồi](testnet-recovery.md) dùng cùng WASM đã kiểm ở BC-02.
+
+Đối chiếu hồ sơ mẫu đã bàn giao bằng lệnh sau. `READ_SOURCE` là tài khoản Testnet công khai đã được cấp XLM. Ví dụ dùng địa chỉ công khai của deployer.
+
+```sh
+CONTRACT_ID=CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND
+READ_SOURCE=GBZFUZAQXNYG4ELWAWT7POEHLMVZGUVBIHUUVJDYA7WPWCNOY7AB4MAU
+WRITE_TX_HASH=9138f7b8d3c3cbce2ea2f1b95aece6dde790422c8e97d9127c14cf083051f532
+PROOF_REF=d5c92acc913f9e4a334fef8e5f43ad7c0f722919a7c2e98ea385f3af7dcf34ec
+EXPECTED_DIGEST=7d7bd52f040a039dcda03e8d12b708fed04699335253c830cdd4896463fff6af
+stellar --no-cache tx fetch result --network testnet --hash "$WRITE_TX_HASH"
+stellar --no-cache tx fetch events --network testnet --hash "$WRITE_TX_HASH"
+ACTUAL=$(stellar --no-cache contract invoke --network testnet --id "$CONTRACT_ID" \
+  --source-account "$READ_SOURCE" --send=no -- get_proof \
+  --proof_ref "$PROOF_REF" --version 1)
+test "$ACTUAL" = "\"$EXPECTED_DIGEST\""
+```
+
+Tạo lại hồ sơ mẫu từ worktree Backend ở checkpoint trên bằng `FINTRUST_SMOKE_PORT=4435 bash services/api/test/demo-blockchain-v03.sh` sau khi nạp cấu hình Testnet và PostgreSQL thử theo tài liệu Backend. Đối chiếu transaction hash, ledger, proof ref và digest mới do script in ra bằng các lệnh tương ứng ở trên.
