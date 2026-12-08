@@ -80,3 +80,18 @@ RPC báo deploy `SUCCESS`. Đọc instance xác nhận WASM hash khớp BC-02 v�
 | Digest trong event và kết quả đọc | `db558b39c123e4563c46cf580a729d9f37791f7b077f8eb271a744410a8db38b` |
 
 Giao dịch ghi dùng writer BE-01 và có trạng thái RPC `SUCCESS`. Transaction có đúng một event nghiệp vụ `proof_recorded` với Contract ID, proof ref, version và digest như trên. Blockchain mô phỏng `get_proof` với địa chỉ công khai của deployer và `--send=no`. Kết quả trả đủ 32 byte, khớp digest mẫu. Đây là lần gọi contract trực tiếp để kiểm BC-03. Backend dùng hồ sơ mẫu mới qua API cho bằng chứng BE-03.
+
+## Checkpoint BC-05 · Hồi quy và bằng chứng phục hồi BE-04
+
+`cargo test --locked --manifest-path blockchain/Cargo.toml` đạt 5/5. Các ca kiểm yêu cầu chữ ký writer cho lần ghi lặp, ràng buộc chữ ký với digest, cô lập hai biên của `u32`, cùng hash gửi lặp và từ chối hash xung đột. Chạy lại cùng bộ test với release WASM trong Soroban host cũng đạt 5/5. WASM hash vẫn khớp checkpoint BC-02.
+
+| Dữ liệu BE-04 | Giá trị |
+|---|---|
+| Backend checkpoint | `62604879c97762c8dd01d4cf6372f42379c914c8` |
+| Transaction | `9138f7b8d3c3cbce2ea2f1b95aece6dde790422c8e97d9127c14cf083051f532` |
+| Ledger | `6142106` |
+| Proof ref | `d5c92acc913f9e4a334fef8e5f43ad7c0f722919a7c2e98ea385f3af7dcf34ec` |
+| Version | `1` |
+| Digest | `7d7bd52f040a039dcda03e8d12b708fed04699335253c830cdd4896463fff6af` |
+
+Transaction có trạng thái `SUCCESS` và đúng một event `proof_recorded` từ contract dùng chung. Proof ref và version của event khớp checkpoint Backend. Digest event khớp cả checkpoint và kết quả `get_proof` đọc bằng địa chỉ công khai. Dùng [lệnh đối chiếu sau gián đoạn](testnet-recovery.md) để tái hiện.
