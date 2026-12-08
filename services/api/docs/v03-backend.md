@@ -92,3 +92,35 @@ Smoke `restart` chặn RPC qua cổng loopback thử, nộp hồ sơ và kiểm 
 | Kết quả sau restart | `CONFIRMED`, `idempotencyReplay=true`, `persistedDuringOutage=true` |
 
 Blockchain có thể dùng hash, mã bằng chứng và digest trên với các lệnh đối chiếu Testnet trong tài liệu này. Lượt ghi lặp request và phục hồi chỉ tạo một event nghiệp vụ `proof_recorded` cho hồ sơ mẫu.
+
+## Checkpoint BE-05 · DTO và hồi quy
+
+[Mẫu JSON cho Web và iOS](v03-blockchain-proof-examples.json) chứa các trường được trích từ hồ sơ chi tiết cho `PENDING`, `CONFIRMED`, `FAILED`, hồ sơ cũ và chế độ tắt. Vị trí trường tùy endpoint.
+
+| Endpoint | Vị trí và điều kiện |
+| --- | --- |
+| `GET /api/v2/borrower/applications/:id` | `data.application.blockchainProof` cho người nộp hồ sơ |
+| `GET /api/v2/lender/applications/:id` | `data.blockchainProof` cho Owner/Manager đúng tổ chức hoặc Staff đang được phân công |
+| `GET /api/v2/admin/applications/:id` | `data.blockchainProof` khi Admin có review scope. Admin ngoài scope tiếp tục nhận trạng thái hồ sơ và audit rút gọn |
+
+Khi tích hợp bật, hồ sơ cũ chưa có bằng chứng trả `blockchainProof: null`. Khi tắt tích hợp, phản hồi bỏ trường. `txHash` có thể hiện diện khi `PENDING` hoặc `FAILED` nếu worker đã checkpoint envelope. `confirmedAt` chỉ có sau khi xác nhận. Mọi trạng thái nghiệp vụ tiếp tục dùng trường `status` của hồ sơ.
+
+| Kiểm thử | Kết quả |
+| --- | --- |
+| Quyền DTO | Người vay khác, tổ chức khác và Staff chưa được giao nhận `404`. Admin ngoài scope chỉ nhận audit/trạng thái rút gọn. Các vai trò có quyền cùng thấy đúng `PENDING`, `CONFIRMED`, `FAILED` và `null` cho hồ sơ cũ |
+| Idempotency | Hai request cùng khóa và payload trả cùng mã hồ sơ. PostgreSQL có một hồ sơ mới, một bằng chứng và một outbox job |
+| Hồi quy v0.2 khi `off` | `npm run smoke:auth:v02` đạt Auth, tổ chức, thành viên và gói, onboarding/FHS, nộp/PDF/xét duyệt, chi trả và biên nhận |
+| Migration v0.2 trên DB đã seed | `SEED_BEFORE_MIGRATION_008=1 bash scripts/smoke-postgres-v02.sh` đạt. Seed lặp và restart giữ fingerprint `1:1:1:2:10:30000000` |
+| Runbook BC-04 | Kiểm RPC khỏe, WASM hash `2056e6ef1bf823ccd4530ca9525bcfafeb0e228ebd66517f661e09616d77554a`, đúng event và đọc lại đúng digest BE-04. Proof lưu tại ledger `6142106`, live-until `6263065` lúc kiểm ở ledger `6142147` |
+
+Kiểm hồi quy dùng `FINTRUST_BLOCKCHAIN_MODE=off`, `PG_BIN` trỏ thư mục PostgreSQL 17.4 và `PSQL_BIN` trỏ `psql`. Từng script khởi tạo cụm PostgreSQL riêng. Runbook Blockchain ở commit `a53b0f0b22d0a5c757fa917829283f8db41c04b3`. Proof của Backend còn live ở lượt kiểm này, nên đối chiếu dưới dạng đọc công khai và kiểm TTL.
+
+## Demo BE-06 · Cách chạy
+
+Từ worktree Backend, nạp cấu hình runtime Testnet và hai URL PostgreSQL Unix socket thử như mục trên, rồi chạy.
+
+```sh
+FINTRUST_SMOKE_PORT=4435 bash services/api/test/demo-blockchain-v03.sh
+```
+
+Lượt `normal` nộp hồ sơ mới và gửi lại cùng `Idempotency-Key`. Script kiểm cùng mã hồ sơ, một hàng hồ sơ, một hàng bằng chứng và `PENDING` chuyển `CONFIRMED`. Lượt `outage` nộp hồ sơ trong lúc RPC từ chối kết nối. Script kiểm hồ sơ và bằng chứng đã ghi PostgreSQL, API trả `PENDING` và outbox đặt retry. Backend khởi động lại với RPC Testnet và xác nhận hồ sơ ban đầu. Mỗi lượt in mã hồ sơ, transaction hash, ledger, mã bằng chứng và digest để đối chiếu với các lệnh Stellar ở trên.
