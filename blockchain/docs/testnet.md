@@ -13,20 +13,21 @@ stellar contract info hash --wasm "$WASM"
 
 ## Deploy và ghi thử
 
-Dùng tài khoản dự án đã được cấp XLM trên Testnet. `WRITER` là địa chỉ công khai khớp checkpoint BE-01. `WRITER_ALIAS` là tên identity đã cấu hình trong runtime có quyền ký cho địa chỉ đó. Dùng tài khoản này làm nguồn deploy và ký lần ghi mẫu. Nếu Bằng ký trong môi trường riêng, gửi lại Contract ID, deploy hash, write hash, ledger và bằng chứng đọc cùng digest để worker kiểm tra.
+Dùng tài khoản triển khai dự án đã được cấp XLM trên Testnet qua identity `DEPLOYER_ALIAS`. `WRITER` là địa chỉ công khai khớp checkpoint BE-01. `WRITER_ALIAS` là identity trong runtime ký cho địa chỉ này khi ghi mẫu. Hai identity có thể dùng cùng tài khoản. Nếu tổ chức ký ở hai runtime, chuyển Contract ID và dữ liệu mẫu sang runtime của writer, rồi lấy lại write hash để kiểm tra.
 
 ```sh
 : "${WRITER:?Đặt địa chỉ công khai BE-01}"
-: "${WRITER_ALIAS:?Đặt tên identity ký Testnet đã cấu hình}"
-test "$(stellar keys public-key "$WRITER_ALIAS")" = "$WRITER" || exit 1
+: "${DEPLOYER_ALIAS:?Đặt tên identity triển khai Testnet}"
 CONTRACT_ID=$(stellar --no-cache contract deploy --network testnet \
-  --source-account "$WRITER_ALIAS" --optimize=false --wasm "$WASM" \
+  --source-account "$DEPLOYER_ALIAS" --optimize=false --wasm "$WASM" \
   -- --writer "$WRITER")
 ```
 
 Ghi lại hash giao dịch deploy mà CLI in trên stderr và Contract ID trên stdout. Dùng mã bằng chứng mới và digest tạo từ chuỗi demo. Lưu hai giá trị này cùng version cho bước kiểm tra.
 
 ```sh
+: "${WRITER_ALIAS:?Đặt tên identity ghi Testnet đã cấu hình}"
+test "$(stellar keys public-key "$WRITER_ALIAS")" = "$WRITER" || exit 1
 PROOF_REF=$(openssl rand -hex 32)
 DIGEST=$(printf '%s' 'fintrust-testnet-contract-smoke-v1' | shasum -a 256 | cut -d ' ' -f 1)
 stellar --no-cache contract invoke --network testnet --id "$CONTRACT_ID" \
@@ -53,3 +54,17 @@ Lưu kết quả giao dịch, Contract ID, ledger, mã bằng chứng mẫu, ver
 - Release WASM cho `wasm32v1-none` build thành công với Rust 1.100.1. Stellar CLI đọc spec và xác nhận constructor, kết quả và event khớp ABI.
 - SHA-256 của WASM build tại checkpoint này là `2056e6ef1bf823ccd4530ca9525bcfafeb0e228ebd66517f661e09616d77554a`. Build dùng interface protocol 25, RPC Testnet trả về protocol 30 khi kiểm tra.
 - `Cargo.lock` giữ `ed25519-dalek` 2.2.0 cho Soroban host 25.0.1. Bản 3.0.0 mà dependency cho phép có kiểu RNG không tương thích với bộ test của host.
+
+## Deploy đã xác minh cho run `fintrust-v03-stellar-01`
+
+| Dữ liệu | Giá trị |
+|---|---|
+| Network | Stellar Testnet |
+| Contract ID | `CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND` |
+| Deploy transaction | `934069650bc8bb5fa6ef0eef5d82181de3a0f0a1e1867426ae5e23a416271057` |
+| Deploy ledger | `6140407` |
+| WASM upload transaction | `83e813b12260658e6d502f0087bed85f423148d9f4ea2423a9d3426afe969352` |
+| Deployer | `GBZFUZAQXNYG4ELWAWT7POEHLMVZGUVBIHUUVJDYA7WPWCNOY7AB4MAU` |
+| Writer từ BE-01 | `GCV2TUOHBX774MTL2J7NE3I4D3E7F4QNXXG6F4Y5KNJ7MMFD6IBOLH7S` |
+
+RPC báo deploy `SUCCESS`. Đọc instance xác nhận WASM hash khớp BC-02 và writer khớp BE-01. Đọc mẫu trước khi writer ký trả `null`. Backend nhận cặp `proof_ref` và digest tổng hợp qua event `v03-bc03-waiting-smoke-001`.
