@@ -53,3 +53,20 @@ stellar --no-cache contract invoke --network testnet --id "$FINTRUST_STELLAR_CON
 ```
 
 Kiểm trạng thái giao dịch thành công, một event `proof_recorded` có đủ contract, mã bằng chứng, phiên bản và digest, và kết quả đọc trả cùng digest. `blockchainProof` xuất hiện trên phản hồi chi tiết đã qua kiểm quyền. Trạng thái nghiệp vụ tiếp tục trả tại `application.status`.
+
+## Checkpoint BE-03 · Mốc kiểm thử thứ nhất
+
+Migration nâng cấp DB riêng đã seed v0.2. Ba test digest, mock và transaction PostgreSQL đạt. Smoke HTTP mock đạt và giữ cùng hồ sơ khi gửi lại `Idempotency-Key`. Smoke Testnet trên cổng API riêng `4435` quan sát `PENDING` rồi `CONFIRMED`. Hai lần chạy thử ban đầu chỉ tới `PENDING` do khác biệt biểu diễn hash và kiểu XDR trong SDK. Adapter đã cập nhật hai chỗ đó và lần chạy cuối xác nhận thành công.
+
+| Dữ liệu mẫu | Giá trị |
+| --- | --- |
+| Hồ sơ thử | `4876a595-7455-4fa2-bad4-84f8d88845f5` |
+| Contract ID | `CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND` |
+| Transaction hash | `38681c40628ccc2bd8f31ed72c59b20ef6b340229e6c1c1068735fe038cb7440` |
+| Proof ref | `0b4df303f62b77700bf00f371ebab011432e91504c6206e4f9ceaa4251339cd9` |
+| Proof version | `1` |
+| Digest | `8041dff0b47e19a58634bf29c13d50e18e5b56950656d5341587d5a688a8cf5c` |
+| Ledger | `6140532` |
+| Thời điểm API xác nhận | `2026-12-08T10:38:34.463Z` |
+
+Chạy lệnh smoke Testnet ở trên để tạo hồ sơ thử mới, hoặc dùng các giá trị trong bảng với ba lệnh đối chiếu. Checkpoint Blockchain `805f73e424911c8c821a02a501dd661ac0c6ef96` xác nhận ABI và deployment dùng cho lượt kiểm này.

@@ -45,7 +45,7 @@ export function createMockProofAdapter() {
 }
 
 export async function createStellarProofAdapter(config, env) {
-  const { Account, BASE_FEE, Contract, Keypair, Networks, StrKey, TransactionBuilder, rpc, xdr }
+  const { Account, BASE_FEE, Contract, Keypair, Networks, StrKey, TransactionBuilder, rpc, scValToNative, xdr }
     = await import('@stellar/stellar-sdk');
   if (!StrKey.isValidContract(config.contractId)) throw new Error('Invalid Stellar contract checksum.');
   let signer;
@@ -92,8 +92,8 @@ export async function createStellarProofAdapter(config, env) {
     },
     async getTransaction(hash) {
       const result = await server.getTransaction(hash);
-      return { status: result.status, ledger: result.ledger, latestCloseTime: result.latestLedgerCloseTime,
-        oldestCloseTime: result.oldestLedgerCloseTime };
+      return { status: result.status, ledger: result.ledger, latestCloseTime: Number(result.latestLedgerCloseTime),
+        oldestCloseTime: Number(result.oldestLedgerCloseTime) };
     },
     async read(proof) {
       const now = Math.floor(Date.now() / 1000);
@@ -103,9 +103,11 @@ export async function createStellarProofAdapter(config, env) {
         throw new Error('Stellar proof read simulation unavailable.');
       }
       const value = simulation.result.retval;
-      if (value.switch().name === 'scvVoid') return null;
-      if (value.switch().name !== 'scvBytes' || value.bytes().length !== 32) throw new Error('Unrecognized Stellar proof.');
-      return Buffer.from(value.bytes());
+      if (value.type === 'scvVoid') return null;
+      if (value.type !== 'scvBytes') throw new Error('Unrecognized Stellar proof.');
+      const digest = scValToNative(value);
+      if (digest.length !== 32) throw new Error('Unrecognized Stellar proof length.');
+      return Buffer.from(digest);
     }
   };
 }
