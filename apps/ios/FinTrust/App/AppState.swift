@@ -1576,7 +1576,7 @@ final class AppState {
             guard currentSession?.token == session.token else { return }
             switch result {
             case .success(let dtos):
-                allApplications = dtos.map { mapV2Application($0) }
+                allApplications = dtos.map { mapV2Application($0, preserveExistingBlockchainProof: true) }
                 applicationsPhase = .loaded
             case .failure(let error):
                 if error.code == .unauthenticated || error.code == .forbidden {
@@ -1711,7 +1711,8 @@ final class AppState {
         receipt: V2ReceiptDTO? = nil,
         packageHint: PublicPackage? = nil,
         payoutAccountHint: DemoBankAccount? = nil,
-        requestIdHint: String? = nil
+        requestIdHint: String? = nil,
+        preserveExistingBlockchainProof: Bool = false
     ) -> BorrowerApplication {
         let existing = allApplications.first(where: { $0.id == dto.id })
         let matchedPackage = packageHint
@@ -1768,7 +1769,8 @@ final class AppState {
             lockedPayoutAccountLabel: payoutAccountHint?.displayLabel ?? existing?.lockedPayoutAccountLabel,
             aiReportVersion: nil,
             adminDecision: nil,
-            disbursement: mappedDisbursement
+            disbursement: mappedDisbursement,
+            blockchainProof: preserveExistingBlockchainProof ? (dto.blockchainProof ?? existing?.blockchainProof) : dto.blockchainProof
         )
     }
 
@@ -1853,7 +1855,8 @@ final class AppState {
             lockedPayoutAccountLabel: outcome.disbursement != nil ? targetAccountLabel : existing.lockedPayoutAccountLabel,
             aiReportVersion: outcome.decision?.reportId ?? existing.aiReportVersion,
             adminDecision: mappedDecision ?? existing.adminDecision,
-            disbursement: mappedDisbursement ?? existing.disbursement
+            disbursement: mappedDisbursement ?? existing.disbursement,
+            blockchainProof: existing.blockchainProof
         )
         allApplications[index] = updated
     }

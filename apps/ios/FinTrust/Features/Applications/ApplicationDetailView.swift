@@ -44,6 +44,10 @@ struct ApplicationDetailView: View {
                     disbursementCard(disbursement)
                 }
 
+                if let blockchainProof = liveApplication.blockchainProof {
+                    stellarProofCard(blockchainProof)
+                }
+
                 overviewCard
 
                 termsSnapshotCard
@@ -396,6 +400,107 @@ struct ApplicationDetailView: View {
                                 emphasize: true
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 3b. Stellar Blockchain Proof
+
+    private func stellarProofAccentColor(for status: BlockchainProofStatus) -> Color {
+        switch status {
+        case .pending:
+            return BrandColors.info
+        case .confirmed:
+            return BrandColors.success
+        case .failed:
+            return BrandColors.warning
+        }
+    }
+
+    private func stellarProofBorderColor(for status: BlockchainProofStatus) -> Color {
+        switch status {
+        case .failed:
+            return BrandColors.warningBorder
+        case .pending, .confirmed:
+            return BrandColors.borderSubtle
+        }
+    }
+
+    private func stellarProofDescription(for status: BlockchainProofStatus) -> String {
+        switch status {
+        case .pending:
+            return "Bằng chứng nộp hồ sơ đang được ghi nhận lên mạng Stellar. Trạng thái xét duyệt hồ sơ vẫn xử lý bình thường; bạn có thể kéo xuống hoặc bấm làm mới để cập nhật."
+        case .confirmed:
+            return "Bằng chứng nộp hồ sơ đã được ghi nhận trên mạng Stellar và độc lập với kết quả xét duyệt khoản vay."
+        case .failed:
+            return "Hệ thống chưa thể hoàn tất ghi nhận bằng chứng trên Stellar. Điều này không đồng nghĩa hồ sơ vay bị từ chối — hồ sơ của bạn vẫn được xử lý bình thường."
+        }
+    }
+
+    @ViewBuilder
+    private func stellarProofCard(_ proof: BlockchainProof) -> some View {
+        FTCard(
+            accentColor: stellarProofAccentColor(for: proof.status),
+            borderColor: stellarProofBorderColor(for: proof.status)
+        ) {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader("Bằng chứng Stellar")
+                    .accessibilityIdentifier("stellar-proof-section-title")
+
+                StatusBadge.blockchainProof(proof.status)
+                    .accessibilityIdentifier("stellar-proof-status")
+                    .accessibilityLabel("Trạng thái bằng chứng Stellar: \(proof.status.labelVi)")
+
+                Text(stellarProofDescription(for: proof.status))
+                    .font(.subheadline)
+                    .foregroundStyle(BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("stellar-proof-description")
+
+                if proof.status == .confirmed {
+                    if let confirmedAt = proof.confirmedAt,
+                       FinTrustFormatters.parseISO(confirmedAt) != nil {
+                        Divider()
+                        FTKeyValueRow("Thời điểm xác thực", value: FinTrustFormatters.dateTime(confirmedAt))
+                            .accessibilityIdentifier("stellar-proof-confirmed-at")
+                    }
+
+                    if let shortTxHash = proof.shortTxHash {
+                        Divider()
+                        FTKeyValueRow("Mã giao dịch", value: shortTxHash)
+                            .accessibilityLabel("Mã giao dịch Stellar: \(shortTxHash)")
+                            .accessibilityIdentifier("stellar-proof-tx-hash")
+                    }
+
+                    if let explorerURL = proof.explorerURL {
+                        Link(destination: explorerURL) {
+                            HStack(spacing: BrandSpacing.xs) {
+                                Image(systemName: "arrow.up.right.square")
+                                    .font(.subheadline.weight(.semibold))
+                                    .accessibilityHidden(true)
+                                Text("Xem giao dịch")
+                                    .font(.subheadline.weight(.semibold))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, BrandSpacing.sm)
+                            .padding(.vertical, BrandSpacing.xs)
+                            .foregroundStyle(BrandColors.greenDeep)
+                            .background(
+                                RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                                    .fill(BrandColors.successSoft)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                                    .stroke(BrandColors.green.opacity(0.25), lineWidth: 1)
+                            )
+                        }
+                        .accessibilityIdentifier("stellar-proof-explorer-link")
+                        .accessibilityLabel("Xem giao dịch trên Stellar Explorer Testnet")
+                        .accessibilityHint("Mở trình duyệt ngoài để kiểm tra giao dịch xác thực trên Stellar Testnet")
                     }
                 }
             }

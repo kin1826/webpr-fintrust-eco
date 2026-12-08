@@ -392,6 +392,59 @@ struct DisbursementOrder: Codable, Sendable, Equatable, Hashable {
     let receipt: DisbursementReceipt?
 }
 
+enum BlockchainProofStatus: String, Codable, Sendable, Equatable, Hashable {
+    case pending = "PENDING"
+    case confirmed = "CONFIRMED"
+    case failed = "FAILED"
+
+    var labelVi: String {
+        switch self {
+        case .pending:
+            return "Đang xác thực trên Stellar"
+        case .confirmed:
+            return "Đã xác thực trên Stellar"
+        case .failed:
+            return "Chưa thể xác thực trên Stellar"
+        }
+    }
+}
+
+struct BlockchainProof: Codable, Sendable, Equatable, Hashable {
+    let status: BlockchainProofStatus
+    let network: String?
+    let contractId: String?
+    let txHash: String?
+    let confirmedAt: String?
+
+    var normalizedTxHash: String? {
+        guard let raw = txHash?.trimmingCharacters(in: .whitespacesAndNewlines),
+              raw.count == 64,
+              raw.allSatisfy(\.isHexDigit) else {
+            return nil
+        }
+        return raw
+    }
+
+    var isTestnet: Bool {
+        network?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "testnet"
+    }
+
+    /// Only CONFIRMED proofs on Stellar Testnet with a valid 64-character hex txHash expose an Explorer link.
+    var explorerURL: URL? {
+        guard status == .confirmed,
+              isTestnet,
+              let hash = normalizedTxHash else {
+            return nil
+        }
+        return URL(string: "https://stellar.expert/explorer/testnet/tx/\(hash)")
+    }
+
+    var shortTxHash: String? {
+        guard let hash = normalizedTxHash else { return nil }
+        return "\(hash.prefix(8))…\(hash.suffix(8))"
+    }
+}
+
 struct V2ApplicationDTO: Codable, Sendable, Equatable {
     let id: String
     let organizationId: String
@@ -402,6 +455,31 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
     let status: ApplicationStatus
     let submittedAt: String?
     let publicReason: String?
+    let blockchainProof: BlockchainProof?
+
+    init(
+        id: String,
+        organizationId: String,
+        packageId: String,
+        packageVersionId: String,
+        amountVnd: Int,
+        termMonths: Int,
+        status: ApplicationStatus,
+        submittedAt: String?,
+        publicReason: String?,
+        blockchainProof: BlockchainProof? = nil
+    ) {
+        self.id = id
+        self.organizationId = organizationId
+        self.packageId = packageId
+        self.packageVersionId = packageVersionId
+        self.amountVnd = amountVnd
+        self.termMonths = termMonths
+        self.status = status
+        self.submittedAt = submittedAt
+        self.publicReason = publicReason
+        self.blockchainProof = blockchainProof
+    }
 }
 
 struct V2ReceiptDTO: Codable, Sendable, Equatable {
@@ -454,6 +532,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
     let aiReportVersion: String?
     let adminDecision: FinTrustAdminDecision?
     let disbursement: DisbursementOrder?
+    let blockchainProof: BlockchainProof?
 
     init(
         id: String,
@@ -475,7 +554,8 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         lockedPayoutAccountLabel: String? = nil,
         aiReportVersion: String? = nil,
         adminDecision: FinTrustAdminDecision? = nil,
-        disbursement: DisbursementOrder? = nil
+        disbursement: DisbursementOrder? = nil,
+        blockchainProof: BlockchainProof? = nil
     ) {
         self.id = id
         self.orgId = orgId
@@ -497,6 +577,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         self.aiReportVersion = aiReportVersion
         self.adminDecision = adminDecision
         self.disbursement = disbursement
+        self.blockchainProof = blockchainProof
     }
 }
 

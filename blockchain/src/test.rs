@@ -92,6 +92,12 @@ fn same_digest_is_idempotent_and_conflict_preserves_original() {
 
     authorized.record_proof(&proof_ref, &1, &first_digest);
     assert_eq!(env.events().all().events().len(), 1);
+    assert_eq!(
+        client.try_record_proof(&proof_ref, &1, &first_digest),
+        Err(Err(soroban_sdk::InvokeError::Abort))
+    );
+    assert!(env.events().all().events().is_empty());
+
     authorized.record_proof(&proof_ref, &1, &first_digest);
     assert!(env.events().all().events().is_empty());
 
@@ -105,4 +111,48 @@ fn same_digest_is_idempotent_and_conflict_preserves_original() {
     );
     assert!(env.events().all().events().is_empty());
     assert_eq!(client.get_proof(&proof_ref, &1), Some(first_digest));
+}
+
+#[test]
+fn writer_authorization_binds_the_digest() {
+    let (env, writer, id) = setup();
+    let client = FinTrustProofClient::new(&env, &id);
+    let proof_ref = BytesN::from_array(&env, &[42; 32]);
+    let signed_digest = BytesN::from_array(&env, &[8; 32]);
+    let changed_digest = BytesN::from_array(&env, &[9; 32]);
+    let auth = [MockAuth {
+        address: &writer,
+        invoke: &MockAuthInvoke {
+            contract: &id,
+            fn_name: "record_proof",
+            args: (&proof_ref, &1u32, &signed_digest).into_val(&env),
+            sub_invokes: &[],
+        },
+    }];
+
+    assert_eq!(
+        client
+            .mock_auths(&auth)
+            .try_record_proof(&proof_ref, &1, &changed_digest),
+        Err(Err(soroban_sdk::InvokeError::Abort))
+    );
+    assert_eq!(client.get_proof(&proof_ref, &1), None);
+}
+
+#[test]
+fn stores_versions_independently_at_u32_boundaries() {
+    let (env, _, id) = setup();
+    let client = FinTrustProofClient::new(&env, &id);
+    let authorized = client.mock_all_auths();
+    let proof_ref = BytesN::from_array(&env, &[0; 32]);
+    let first_digest = BytesN::from_array(&env, &[0; 32]);
+    let last_digest = BytesN::from_array(&env, &[255; 32]);
+
+    authorized.record_proof(&proof_ref, &u32::MIN, &first_digest);
+    assert_eq!(client.get_proof(&proof_ref, &u32::MAX), None);
+    authorized.record_proof(&proof_ref, &u32::MAX, &last_digest);
+
+    assert_eq!(client.get_proof(&proof_ref, &u32::MIN), Some(first_digest));
+    assert_eq!(client.get_proof(&proof_ref, &1), None);
+    assert_eq!(client.get_proof(&proof_ref, &u32::MAX), Some(last_digest));
 }

@@ -2,6 +2,7 @@ import type { AuthV2TransportMode, V2ErrorCode, V2Result } from '../types/v2Auth
 import type {
   V2AdminDecisionAction,
   V2Application,
+  V2BorrowerApplicationDetail,
   V2InboxItem,
   V2Report,
   V2ReportPdfPayload,
@@ -275,6 +276,24 @@ export const v2HttpPhase06Client = {
       return result;
     },
   },
+  borrower: {
+    async listApplications(): Promise<V2Result<V2Application[]>> {
+      const { result } = await httpRequestV2<V2Application[]>(
+        '/borrower/applications',
+        { method: 'GET', token: tokenOrEmpty() },
+      );
+      return result;
+    },
+    async getApplication(
+      applicationId: string,
+    ): Promise<V2Result<V2BorrowerApplicationDetail>> {
+      const { result } = await httpRequestV2<V2BorrowerApplicationDetail>(
+        `/borrower/applications/${encodeURIComponent(applicationId)}`,
+        { method: 'GET', token: tokenOrEmpty() },
+      );
+      return result;
+    },
+  },
   inbox: {
     async list(): Promise<V2Result<V2InboxItem[]>> {
       const { result } = await httpRequestV2<V2InboxItem[]>('/inbox', {
@@ -375,6 +394,11 @@ export function createV2Phase06Client(
           applicationId,
           versionId,
         ),
+    },
+    borrower: {
+      listApplications: () => v2Phase06Fixture.listBorrowerApplications(),
+      getApplication: (applicationId: string) =>
+        v2Phase06Fixture.getBorrowerApplication(applicationId),
     },
     inbox: {
       list: () => v2Phase06Fixture.listInbox(),

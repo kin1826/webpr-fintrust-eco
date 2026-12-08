@@ -13,6 +13,8 @@ struct StatusBadge: View {
                 .accessibilityHidden(true)
             Text(label)
                 .font(.caption.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, BrandSpacing.xs)
@@ -175,5 +177,31 @@ extension StatusBadge {
             foreground: BrandColors.neutral,
             background: BrandColors.neutralSoft
         )
+    }
+
+    static func blockchainProof(_ status: BlockchainProofStatus) -> StatusBadge {
+        switch status {
+        case .pending:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "clock.fill",
+                foreground: BrandColors.info,
+                background: BrandColors.infoSoft
+            )
+        case .confirmed:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "checkmark.shield.fill",
+                foreground: BrandColors.success,
+                background: BrandColors.successSoft
+            )
+        case .failed:
+            return StatusBadge(
+                label: status.labelVi,
+                systemImage: "exclamationmark.triangle.fill",
+                foreground: BrandColors.warning,
+                background: BrandColors.warningSoft
+            )
+        }
     }
 }

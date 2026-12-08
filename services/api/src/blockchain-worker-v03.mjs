@@ -37,9 +37,17 @@ function withLease(pool, proof, update) {
 }
 
 function checkpoint(pool, proof, signed) {
-  return withLease(pool, proof, db => db.query(`UPDATE fintrust.blockchain_proofs SET
-    tx_hash=$2, tx_envelope=$3, tx_valid_from=$4, tx_valid_until=$5 WHERE job_id=$1`,
-  [proof.job_id, signed.hash, signed.envelope, signed.validFrom, signed.validUntil]));
+  return withLease(pool, proof, async db => {
+    await db.query(`UPDATE fintrust.blockchain_proofs SET
+      tx_hash=$2, tx_envelope=$3, tx_valid_from=$4, tx_valid_until=$5 WHERE job_id=$1`,
+    [proof.job_id, signed.hash, signed.envelope, signed.validFrom, signed.validUntil]);
+    await renewLease(db, proof);
+  });
+}
+
+function renewLease(db, proof) {
+  return db.query(`UPDATE fintrust.outbox_jobs SET lease_until=clock_timestamp()+$2*interval '1 second' WHERE id=$1`,
+    [proof.job_id, leaseSeconds]);
 }
 
 function finish(pool, proof, { ledger, error, retry = false, clearEnvelope = false }) {
@@ -64,22 +72,27 @@ async function reconcile(pool, proof, adapter) {
   const tx = await adapter.getTransaction(proof.tx_hash);
   if (tx.status === 'FAILED') return finish(pool, proof, { error: 'TRANSACTION_FAILED' });
   if (tx.status === 'SUCCESS') {
+    if (!Number.isSafeInteger(tx.ledger) || tx.ledger <= 0) throw new Error('Successful transaction is missing its ledger');
     const digest = await adapter.read(proof);
     if (!digest) return finish(pool, proof, { error: 'READBACK_MISSING', retry: true });
     if (!proof.digest.equals(digest)) return finish(pool, proof, { error: 'DIGEST_MISMATCH' });
     return finish(pool, proof, { ledger: tx.ledger });
   }
-  if (tx.status !== 'NOT_FOUND') throw new Error('Unexpected transaction status');
+  if (tx.status !== 'NOT_FOUND' || !Number.isSafeInteger(tx.latestCloseTime) || tx.latestCloseTime <= 0) {
+    throw new Error('Unexpected transaction status or ledger time');
+  }
 
   if (tx.latestCloseTime > Number(proof.tx_valid_until)) {
     const existing = await adapter.read(proof);
     if (existing) return finish(pool, proof, { error: proof.digest.equals(existing) ? 'TX_HISTORY_UNAVAILABLE' : 'DIGEST_MISMATCH' });
-    if (!tx.oldestCloseTime || tx.oldestCloseTime > Number(proof.tx_valid_from)) {
+    if (!Number.isSafeInteger(tx.oldestCloseTime) || tx.oldestCloseTime <= 0 || tx.oldestCloseTime > Number(proof.tx_valid_from)) {
       return finish(pool, proof, { error: 'TX_HISTORY_UNAVAILABLE' });
     }
     return finish(pool, proof, { error: 'TRANSACTION_EXPIRED', retry: true, clearEnvelope: true });
   }
+  if (proof.attempts > maximumAttempts) return finish(pool, proof, { error: 'RETRY_LIMIT' });
   // Re-submit the exact signed transaction when the RPC has not indexed it yet.
+  if (!await withLease(pool, proof, db => renewLease(db, proof))) return;
   await adapter.send(proof.tx_envelope, proof.tx_hash);
   return finish(pool, proof, { error: 'TRANSACTION_PENDING', retry: true });
 }
@@ -91,6 +104,8 @@ export async function processProof(pool, target, adapter) {
   try {
     if (proof.tx_envelope) {
       await reconcile(pool, proof, adapter);
+    } else if (proof.attempts > maximumAttempts) {
+      await finish(pool, proof, { error: 'RETRY_LIMIT' });
     } else {
       action = 'PREPARE';
       const signed = await adapter.prepare(proof);

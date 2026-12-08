@@ -70,3 +70,74 @@ Migration nâng cấp DB riêng đã seed v0.2. Ba test digest, mock và transac
 | Thời điểm API xác nhận | `2026-12-08T10:38:34.463Z` |
 
 Chạy lệnh smoke Testnet ở trên để tạo hồ sơ thử mới, hoặc dùng các giá trị trong bảng với ba lệnh đối chiếu. Checkpoint Blockchain `805f73e424911c8c821a02a501dd661ac0c6ef96` xác nhận ABI và deployment dùng cho lượt kiểm này.
+
+## Checkpoint BE-04 · Retry và khởi động lại
+
+Worker lưu transaction hash, signed envelope và cửa sổ hiệu lực trong PostgreSQL trước khi gửi. Lease kéo dài 90 giây và được gia hạn lúc chuẩn bị gửi. `attempts` làm điều kiện cập nhật để worker cũ mất lease không ghi đè kết quả. Khi RPC tạm lỗi, backoff tối đa 30 giây với ngân sách 24 lượt. Mỗi lượt khôi phục hỏi `getTransaction` theo hash đã lưu. Nếu Stellar chưa ghi nhận và envelope còn hiệu lực, worker chỉ gửi lại nguyên envelope. Nếu đã hết hiệu lực, worker đọc contract và chỉ cho phép ký mới khi bản ghi thiếu và RPC còn đủ lịch sử cho toàn bộ cửa sổ giao dịch. Khi lịch sử thiếu, worker giữ hash và báo `FAILED` để đối chiếu. Chỉ xác nhận sau `SUCCESS` và digest đọc lại khớp.
+
+```sh
+node --test services/api/test/blockchain-proof-v03.test.mjs
+FINTRUST_BLOCKCHAIN_MODE=testnet FINTRUST_SMOKE_SCENARIO=restart node services/api/test/smoke-blockchain-v03.mjs
+```
+
+Smoke `restart` chặn RPC qua cổng loopback thử, nộp hồ sơ và kiểm DB có hồ sơ với `PENDING` và job `RETRY/PREPARE_UNAVAILABLE`. Sau khi kết nối lại Testnet, tiến trình thử dừng bằng `SIGKILL` ngay sau khi RPC nhận envelope. Test tua nhanh lease của riêng job đó trong DB thử để khởi động Backend mới và đối chiếu cùng hash. PostgreSQL giữ một hồ sơ, một bằng chứng và một outbox job. Ca test lease độc lập chứng minh worker khác phải chờ lease và worker cũ mất lease không thể checkpoint hoặc gửi.
+
+| Bằng chứng BE-04 | Kết quả |
+| --- | --- |
+| Hồ sơ thử | `a404f0c4-5695-4f1e-8e9c-05a6dac04365` |
+| Hash lúc bị dừng và sau phục hồi | `9138f7b8d3c3cbce2ea2f1b95aece6dde790422c8e97d9127c14cf083051f532` |
+| Ledger và số lượt xử lý | `6142106`, 4 lượt gồm lỗi RPC và phục hồi |
+| Proof ref | `d5c92acc913f9e4a334fef8e5f43ad7c0f722919a7c2e98ea385f3af7dcf34ec` |
+| Digest đọc lại | `7d7bd52f040a039dcda03e8d12b708fed04699335253c830cdd4896463fff6af` |
+| Kết quả sau restart | `CONFIRMED`, `idempotencyReplay=true`, `persistedDuringOutage=true` |
+
+Blockchain có thể dùng hash, mã bằng chứng và digest trên với các lệnh đối chiếu Testnet trong tài liệu này. Lượt ghi lặp request và phục hồi chỉ tạo một event nghiệp vụ `proof_recorded` cho hồ sơ mẫu.
+
+## Checkpoint BE-05 · DTO và hồi quy
+
+[Mẫu JSON cho Web và iOS](v03-blockchain-proof-examples.json) chứa các trường được trích từ hồ sơ chi tiết cho `PENDING`, `CONFIRMED`, `FAILED`, hồ sơ cũ và chế độ tắt. Vị trí trường tùy endpoint.
+
+| Endpoint | Vị trí và điều kiện |
+| --- | --- |
+| `GET /api/v2/borrower/applications/:id` | `data.application.blockchainProof` cho người nộp hồ sơ |
+| `GET /api/v2/lender/applications/:id` | `data.blockchainProof` cho Owner/Manager đúng tổ chức hoặc Staff đang được phân công |
+| `GET /api/v2/admin/applications/:id` | `data.blockchainProof` khi Admin có review scope. Admin ngoài scope tiếp tục nhận trạng thái hồ sơ và audit rút gọn |
+
+Khi tích hợp bật, hồ sơ cũ chưa có bằng chứng trả `blockchainProof: null`. Khi tắt tích hợp, phản hồi bỏ trường. `txHash` có thể hiện diện khi `PENDING` hoặc `FAILED` nếu worker đã checkpoint envelope. `confirmedAt` chỉ có sau khi xác nhận. Mọi trạng thái nghiệp vụ tiếp tục dùng trường `status` của hồ sơ.
+
+| Kiểm thử | Kết quả |
+| --- | --- |
+| Quyền DTO | Người vay khác, tổ chức khác và Staff chưa được giao nhận `404`. Admin ngoài scope chỉ nhận audit/trạng thái rút gọn. Các vai trò có quyền cùng thấy đúng `PENDING`, `CONFIRMED`, `FAILED` và `null` cho hồ sơ cũ |
+| Idempotency | Hai request cùng khóa và payload trả cùng mã hồ sơ. PostgreSQL có một hồ sơ mới, một bằng chứng và một outbox job |
+| Hồi quy v0.2 khi `off` | `npm run smoke:auth:v02` đạt Auth, tổ chức, thành viên và gói, onboarding/FHS, nộp/PDF/xét duyệt, chi trả và biên nhận |
+| Migration v0.2 trên DB đã seed | `SEED_BEFORE_MIGRATION_008=1 bash scripts/smoke-postgres-v02.sh` đạt. Seed lặp và restart giữ fingerprint `1:1:1:2:10:30000000` |
+| Runbook BC-04 | Kiểm RPC khỏe, WASM hash `2056e6ef1bf823ccd4530ca9525bcfafeb0e228ebd66517f661e09616d77554a`, đúng event và đọc lại đúng digest BE-04. Proof lưu tại ledger `6142106`, live-until `6263065` lúc kiểm ở ledger `6142147` |
+
+Kiểm hồi quy dùng `FINTRUST_BLOCKCHAIN_MODE=off`, `PG_BIN` trỏ thư mục PostgreSQL 17.4 và `PSQL_BIN` trỏ `psql`. Từng script khởi tạo cụm PostgreSQL riêng. Runbook Blockchain ở commit `a53b0f0b22d0a5c757fa917829283f8db41c04b3`. Proof của Backend còn live ở lượt kiểm này, nên đối chiếu dưới dạng đọc công khai và kiểm TTL.
+
+## Demo BE-06 · Cách chạy
+
+Từ worktree Backend, nạp cấu hình runtime Testnet và hai URL PostgreSQL Unix socket thử như mục trên, rồi chạy.
+
+```sh
+FINTRUST_SMOKE_PORT=4435 bash services/api/test/demo-blockchain-v03.sh
+```
+
+Lượt `normal` nộp hồ sơ mới và gửi lại cùng `Idempotency-Key`. Script kiểm cùng mã hồ sơ, một hàng hồ sơ, một hàng bằng chứng và `PENDING` chuyển `CONFIRMED`. Lượt `outage` nộp hồ sơ trong lúc RPC từ chối kết nối. Script kiểm hồ sơ và bằng chứng đã ghi PostgreSQL, API trả `PENDING` và outbox đặt retry. Backend khởi động lại với RPC Testnet và xác nhận hồ sơ ban đầu. Mỗi lượt in mã hồ sơ, transaction hash, ledger, mã bằng chứng và digest để đối chiếu với các lệnh Stellar ở trên.
+
+### Kết quả bàn giao BE-06
+
+Đã chạy lại sau khi xác minh `READY BC-06` tại commit `c0dd17906e960a93649ea8bb848304cc2d84ab49`. Hai hồ sơ dùng cùng contract đã duyệt và đều chuyển từ `PENDING` sang `CONFIRMED`. Đối chiếu bằng Stellar CLI cho thấy mỗi giao dịch thành công, có đúng một event `proof_recorded` và `get_proof` trả digest khớp PostgreSQL.
+
+| Ca demo | Hồ sơ, transaction hash và ledger |
+| --- | --- |
+| Nộp mới | `64aa95f4-d7e9-4df1-92cf-cd7294396c57` · `55395fe74fb3d3db88c95209252f5c6a3474c008a7d385ffae3237e7f75d666e` · `6142189` |
+| Gửi lặp | Cùng hồ sơ `64aa95f4-d7e9-4df1-92cf-cd7294396c57`, một hàng hồ sơ và một bằng chứng. API trả lại kết quả của request đầu |
+| RPC gián đoạn rồi phục hồi | `ff11c840-756e-4b6b-9196-15c6484f5b97` · `1657d65c3721891f547eca5f3a2eb3372e16eb45e48781026f936801d8623d34` · `6142191`. Hồ sơ đã lưu trước khi kết nối lại RPC, xác nhận sau ba lượt xử lý |
+
+| Hồ sơ | Proof ref | Digest |
+| --- | --- | --- |
+| Nộp mới và gửi lặp | `4a96a19b7e50d969e6ea49be0d4ace20bea04eaf9d2a9a92037225dcb401ba6a` | `e799da968b9456f9cf42cb80651401d8ec98ebb552d121430800aa81eed3dc17` |
+| RPC gián đoạn rồi phục hồi | `093967eb44b1cdd28b84bc047d5856def90c8b58d4b5ccdaab9fb2471b546113` | `5807ef2826649e25cc7e1e1ecbceb6ea50821c7586508f9f75984e7c40419ffd` |
+
+Bộ test Backend v0.3 đạt 10/10 trên PostgreSQL thử. Kiểm hồi quy v0.2 và kiểm `off` trên DB đã nâng cấp đều đạt. Lỗi RPC trong demo dùng cổng loopback bị từ chối kết nối có kiểm soát. Lượt phục hồi xác nhận bằng RPC thật của Stellar Testnet.

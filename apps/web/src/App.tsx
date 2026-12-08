@@ -18,6 +18,7 @@ import {
   BorrowerAccountPage,
   LenderWorkspacePage,
 } from './pages/portal/PortalWorkspaces';
+import { BorrowerApplicationsPage } from './pages/portal/BorrowerApplicationsPage';
 import { DemoPage } from './pages/DemoPage';
 import { FullDemoRoutes } from './full-demo/FullDemoRoutes';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -117,6 +118,14 @@ export function App() {
               />
 
               <Route path="/account" element={<BorrowerAccountPage />} />
+              <Route
+                path="/account/applications"
+                element={<BorrowerApplicationsPage />}
+              />
+              <Route
+                path="/account/applications/:applicationId"
+                element={<BorrowerApplicationsPage />}
+              />
 
               {/* Legacy v1 Regression Routes (unlinked from main v0.2 navigation) */}
               <Route
