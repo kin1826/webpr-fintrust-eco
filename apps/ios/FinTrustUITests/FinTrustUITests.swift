@@ -2089,6 +2089,162 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "stellar-live-api-detail")
     }
 
+    @MainActor
+    func testV04IdentityLiveRegistrationProfileTwoSidedCaptureAndRelogin() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["FINTRUST_UI_LIVE_V04_IDENTITY"] == "1" else {
+            throw XCTSkip("Set FINTRUST_UI_LIVE_V04_IDENTITY=1 with live v0.4 backend at 127.0.0.1:4020.")
+        }
+        let baseURL = env["FINTRUST_API_BASE_URL"] ?? "http://127.0.0.1:4020/api/v2/"
+        let uniqueSuffix = Int(Date().timeIntervalSince1970)
+        let testEmail = "fintrust.v04.\(uniqueSuffix)@gmail.com"
+        let testPassword = "FinTrustV04DemoPass!"
+
+        let app = XCUIApplication()
+        app.launchEnvironment["FINTRUST_API_BASE_URL"] = baseURL
+        app.launch()
+
+        // 1. Ensure signed out on Tài khoản, then register a fresh borrower
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        if app.buttons["account-signout-button"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["account-signout-button"], in: app)
+            XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        }
+
+        let regButton = app.buttons["account-register-button"]
+        XCTAssertTrue(regButton.waitForExistence(timeout: 5))
+        scrollToAndTap(regButton, in: app)
+
+        let nameField = app.textFields["auth-name-field"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText("Nguyễn Minh An")
+
+        let emailField = app.textFields["auth-email-field"]
+        emailField.tap()
+        emailField.typeText(testEmail)
+
+        let pwField = app.secureTextFields["auth-password-field"]
+        pwField.tap()
+        pwField.typeText(testPassword)
+
+        let confirmPwField = app.secureTextFields["auth-confirm-password-field"]
+        confirmPwField.tap()
+        confirmPwField.typeText(testPassword)
+
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        // 2. Open Thông tin cá nhân, save all 4 fields
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["account-profile-link"], in: app)
+        XCTAssertTrue(app.navigationBars["Thông tin cá nhân"].waitForExistence(timeout: 5))
+
+        let dobAddBtn = app.buttons["profile-dob-add-button"]
+        if dobAddBtn.waitForExistence(timeout: 3) {
+            dobAddBtn.tap()
+        }
+        XCTAssertTrue(app.staticTexts["profile-dob-value"].waitForExistence(timeout: 3))
+
+        let phoneField = app.textFields["profile-phone-field"]
+        XCTAssertTrue(phoneField.waitForExistence(timeout: 5))
+        phoneField.tap()
+        phoneField.typeText("0901234567")
+
+        let occField = app.textFields["profile-occupation-field"]
+        occField.tap()
+        occField.typeText("Nhân viên văn phòng")
+
+        scrollToAndTap(app.buttons["profile-save-button"], in: app)
+        XCTAssertTrue(app.staticTexts["Đã lưu thông tin cá nhân."].waitForExistence(timeout: 10))
+
+        // 3. Sign out and sign back in -> verify all 4 profile fields persist from Backend
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["account-signout-button"], in: app)
+        XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+
+        scrollToAndTap(app.buttons["account-signin-button"], in: app)
+        XCTAssertTrue(emailField.waitForExistence(timeout: 5))
+        emailField.tap()
+        emailField.typeText(testEmail)
+        pwField.tap()
+        pwField.typeText(testPassword)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        scrollToAndTap(app.buttons["account-profile-link"], in: app)
+        XCTAssertTrue(app.navigationBars["Thông tin cá nhân"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["profile-dob-value"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.textFields["profile-phone-field"].value as? String, "+84901234567")
+        XCTAssertEqual(app.textFields["profile-occupation-field"].value as? String, "Nhân viên văn phòng")
+
+        // 4. Open Xác minh căn cước -> complete front, retake back, verify preview, confirm
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["account-kyc-link"], in: app)
+        XCTAssertTrue(app.navigationBars["Xác minh căn cước"].waitForExistence(timeout: 5))
+
+        scrollToAndTap(app.buttons["kyc-start-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-camera-shutter-button"].waitForExistence(timeout: 8))
+        app.buttons["kyc-camera-shutter-button"].tap()
+
+        // Review front: cannot confirm yet, must continue to back
+        XCTAssertTrue(app.buttons["kyc-front-continue-button"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["kyc-confirm-button"].exists)
+        scrollToAndTap(app.buttons["kyc-front-continue-button"], in: app)
+
+        // Capture back, retake back once, then proceed to review info
+        XCTAssertTrue(app.buttons["kyc-camera-shutter-button"].waitForExistence(timeout: 8))
+        app.buttons["kyc-camera-shutter-button"].tap()
+        XCTAssertTrue(app.buttons["kyc-back-retake-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["kyc-back-retake-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-camera-shutter-button"].waitForExistence(timeout: 8))
+        app.buttons["kyc-camera-shutter-button"].tap()
+        XCTAssertTrue(app.buttons["kyc-back-continue-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["kyc-back-continue-button"], in: app)
+
+        // Review info screen: verify server preview + Xác minh mô phỏng + 12-digit 04... number
+        XCTAssertTrue(app.buttons["kyc-confirm-button"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Xác minh mô phỏng"].exists)
+        XCTAssertTrue(app.staticTexts["Nguyễn Minh An"].exists)
+        let sampleIdText = app.staticTexts.matching(NSPredicate(format: "label MATCHES '^04[0-9]{10}$'")).firstMatch
+        XCTAssertTrue(sampleIdText.waitForExistence(timeout: 5), "Expected 12-digit sample identity number starting with 04")
+        let capturedSampleId = sampleIdText.label
+        attachScreenshot(named: "v04-01-identity-review-preview")
+
+        scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "v04-02-identity-completed")
+        scrollToAndTap(app.buttons["kyc-done-button"], in: app)
+
+        // 5. Sign out and sign back in -> verify Đã xác minh mô phỏng persists from Backend
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["account-signout-button"], in: app)
+        XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+
+        scrollToAndTap(app.buttons["account-signin-button"], in: app)
+        XCTAssertTrue(emailField.waitForExistence(timeout: 5))
+        emailField.tap()
+        emailField.typeText(testEmail)
+        pwField.tap()
+        pwField.typeText(testPassword)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.staticTexts["Đã xác minh mô phỏng"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["account-kyc-link"], in: app)
+        XCTAssertTrue(app.staticTexts[capturedSampleId].waitForExistence(timeout: 10))
+        attachScreenshot(named: "v04-03-identity-verified-after-relogin")
+    }
+
     private func assertNoDemoWordsVisible(in app: XCUIApplication, context: String) {
         let forbidden = ["Demo", "Dữ liệu mẫu", "Mô phỏng", "Giả lập", "Fixture", "Preview"]
         for word in forbidden {

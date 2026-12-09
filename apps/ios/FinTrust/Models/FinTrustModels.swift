@@ -692,11 +692,83 @@ enum FinTrustDecisionType: String, Codable, Sendable, Equatable {
 }
 
 struct BorrowerProfileDTO: Codable, Sendable, Equatable {
-    let userId: String
-    let fullName: String
+    let userId: String?
+    let fullName: String?
+    let dateOfBirth: String?
     let phone: String?
-    let version: Int
-    let updatedAt: String
+    let occupationSummary: String?
+    let version: Int?
+    let profileVersion: Int?
+    let updatedAt: String?
+
+    var effectiveVersion: Int {
+        profileVersion ?? version ?? 0
+    }
+
+    init(
+        userId: String? = nil,
+        fullName: String? = nil,
+        dateOfBirth: String? = nil,
+        phone: String? = nil,
+        occupationSummary: String? = nil,
+        version: Int? = nil,
+        profileVersion: Int? = nil,
+        updatedAt: String? = nil
+    ) {
+        self.userId = userId
+        self.fullName = fullName
+        self.dateOfBirth = dateOfBirth
+        self.phone = phone
+        self.occupationSummary = occupationSummary
+        self.version = version
+        self.profileVersion = profileVersion
+        self.updatedAt = updatedAt
+    }
+}
+
+enum IdentityCardSide: String, Codable, Sendable, Equatable, CaseIterable {
+    case front = "front"
+    case back = "back"
+
+    var labelVi: String {
+        switch self {
+        case .front: return "Mặt trước"
+        case .back: return "Mặt sau"
+        }
+    }
+}
+
+struct IdentityVerificationPreview: Codable, Sendable, Equatable {
+    let fullName: String
+    let dateOfBirth: String
+    let sampleIdentityNumber: String
+
+    init(
+        fullName: String,
+        dateOfBirth: String,
+        sampleIdentityNumber: String
+    ) {
+        self.fullName = fullName
+        self.dateOfBirth = dateOfBirth
+        self.sampleIdentityNumber = sampleIdentityNumber
+    }
+}
+
+struct IdentityVerificationSession: Codable, Sendable, Equatable {
+    let id: String
+    let profileVersion: Int
+    var status: String
+    var frontCaptured: Bool
+    var backCaptured: Bool
+    var preview: IdentityVerificationPreview?
+    let expiresAt: String?
+    let verifiedAt: String?
+}
+
+struct IdentityStatusDTO: Codable, Sendable, Equatable {
+    let identityStatus: KycStatus
+    let verifiedAt: String?
+    let session: IdentityVerificationSession?
 }
 
 struct IdentityVerificationDTO: Codable, Sendable, Equatable {
@@ -914,11 +986,15 @@ struct BorrowerKycRecord: Codable, Sendable, Equatable {
     var referenceCode: String?
     var verifiedAt: String?
     var note: String?
+    var verifiedFullName: String? = nil
+    var verifiedDateOfBirth: String? = nil
+    var isSimulated: Bool = true
 }
 
 struct BorrowerProfile: Codable, Sendable, Equatable {
     var fullName: String
     var email: String
+    var dateOfBirth: String? = nil
     var phoneNumber: String
     var occupationSummary: String
     var version: Int? = nil
@@ -935,9 +1011,35 @@ struct BorrowerProfile: Codable, Sendable, Equatable {
         normalizedPhoneForAPI.range(of: #"^\+?[0-9]{8,15}$"#, options: .regularExpression) != nil
     }
 
+    var normalizedDateOfBirthForAPI: String? {
+        guard let raw = dateOfBirth?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        return raw
+    }
+
+    var isValidDateOfBirthForAPI: Bool {
+        guard let dob = normalizedDateOfBirthForAPI,
+              dob.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else {
+            return false
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: dob) else { return false }
+        return date <= Date()
+    }
+
     var isComplete: Bool {
         !fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         isValidPhoneForAPI
+    }
+
+    var isIdentityProfileReady: Bool {
+        fullName.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 &&
+        isValidDateOfBirthForAPI
     }
 }
 
@@ -1133,6 +1235,8 @@ enum FinTrustErrorCode: String, Codable, Sendable, Equatable {
     case notFound = "NOT_FOUND"
     case validation = "VALIDATION"
     case conflict = "CONFLICT"
+    case profileVersionStale = "PROFILE_VERSION_STALE"
+    case identitySessionExpired = "IDENTITY_SESSION_EXPIRED"
     case invalidState = "INVALID_STATE"
     case idempotencyConflict = "IDEMPOTENCY_CONFLICT"
     case termsStale = "TERMS_STALE"

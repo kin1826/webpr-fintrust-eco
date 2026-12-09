@@ -12,6 +12,34 @@ struct DemoAccountView: View {
         return appState.notifications.filter { $0.userId == userId }
     }
 
+    private var profileSummarySubtitle: String {
+        var parts: [String] = []
+        if let dob = appState.profile.normalizedDateOfBirthForAPI {
+            parts.append(FinTrustFormatters.dateOnlyDisplay(dob))
+        }
+        if !appState.profile.phoneNumber.isEmpty {
+            parts.append(appState.profile.phoneNumber)
+        }
+        if !appState.profile.occupationSummary.isEmpty {
+            parts.append(FTDisplaySanitizer.clean(appState.profile.occupationSummary))
+        }
+        return parts.isEmpty ? "Bổ sung họ tên, ngày sinh, điện thoại và nghề nghiệp" : parts.joined(separator: " · ")
+    }
+
+    private var kycSummarySubtitle: String {
+        switch appState.kycRecord.status {
+        case .verified:
+            if let ref = appState.kycRecord.referenceCode, !ref.isEmpty {
+                return "Số mẫu \(ref) · Xác minh mô phỏng"
+            }
+            return "Đã hoàn tất xác minh mô phỏng"
+        case .retryRequired:
+            return "Cần xác minh lại căn cước mẫu"
+        case .unverified:
+            return "Chụp 2 mặt thẻ mẫu và xác nhận thông tin"
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
@@ -64,13 +92,18 @@ struct DemoAccountView: View {
         }
         .task(id: appState.currentSession?.userId) {
             if !appState.isPreview, appState.currentSession != nil {
+                await appState.refreshProfile()
                 await appState.refreshOnboarding()
+                await appState.refreshIdentityStatus()
                 await appState.refreshNotifications()
             }
         }
         .refreshable {
             await appState.refreshAccounts()
             if appState.currentSession != nil {
+                await appState.refreshProfile()
+                await appState.refreshOnboarding()
+                await appState.refreshIdentityStatus()
                 await appState.refreshNotifications()
             }
         }
@@ -225,13 +258,13 @@ struct DemoAccountView: View {
                 } label: {
                     onboardingLinkRow(
                         icon: "person.text.rectangle",
-                        title: "Hồ sơ cá nhân",
-                        subtitle: appState.profile.isComplete ? appState.profile.phoneNumber : "Bổ sung số điện thoại và thông tin liên hệ",
+                        title: "Thông tin cá nhân",
+                        subtitle: profileSummarySubtitle,
                         badge: StatusBadge(
-                            label: appState.profile.isComplete ? "Đầy đủ" : "Chưa đủ",
-                            systemImage: appState.profile.isComplete ? "checkmark.circle.fill" : "pencil.circle",
-                            foreground: appState.profile.isComplete ? BrandColors.success : BrandColors.neutral,
-                            background: appState.profile.isComplete ? BrandColors.successSoft : BrandColors.neutralSoft
+                            label: appState.profile.isIdentityProfileReady && appState.profile.isValidPhoneForAPI ? "Đầy đủ" : "Chưa đủ",
+                            systemImage: appState.profile.isIdentityProfileReady && appState.profile.isValidPhoneForAPI ? "checkmark.circle.fill" : "pencil.circle",
+                            foreground: appState.profile.isIdentityProfileReady && appState.profile.isValidPhoneForAPI ? BrandColors.success : BrandColors.neutral,
+                            background: appState.profile.isIdentityProfileReady && appState.profile.isValidPhoneForAPI ? BrandColors.successSoft : BrandColors.neutralSoft
                         )
                     )
                 }
@@ -245,11 +278,16 @@ struct DemoAccountView: View {
                 } label: {
                     onboardingLinkRow(
                         icon: "checkmark.shield",
-                        title: "Xác minh CCCD",
-                        subtitle: appState.kycRecord.status == .verified
-                            ? "Đã hoàn tất xác minh danh tính"
-                            : "Xác minh căn cước công dân để nộp hồ sơ vay",
-                        badge: StatusBadge.kyc(appState.kycRecord.status)
+                        title: "Xác minh căn cước",
+                        subtitle: kycSummarySubtitle,
+                        badge: appState.kycRecord.status == .verified
+                            ? StatusBadge(
+                                label: "Đã xác minh mô phỏng",
+                                systemImage: "checkmark.shield.fill",
+                                foreground: BrandColors.success,
+                                background: BrandColors.successSoft
+                            )
+                            : StatusBadge.kyc(appState.kycRecord.status)
                     )
                 }
                 .buttonStyle(.plain)

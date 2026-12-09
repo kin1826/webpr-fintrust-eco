@@ -260,7 +260,9 @@ struct FinTrustTests {
             "POST /api/v2/auth/register",
             "POST /api/v2/auth/login",
             "GET /api/v2/auth/session",
+            "GET /api/v2/borrower/profile",
             "GET /api/v2/borrower/onboarding",
+            "GET /api/v2/borrower/identity/status",
             "GET /api/v2/borrower/score",
             "POST /api/v2/auth/logout"
         ])
@@ -1852,5 +1854,190 @@ struct FinTrustTests {
             return
         }
         #expect(app3.blockchainProof == nil)
+    }
+
+    @MainActor
+    @Test
+    func identityV1ProfileSaveTwoSidedSessionPreviewCompleteAndReloginRestore() async throws {
+        var savedProfile: [String: Any]? = nil
+        var profileVersion = 0
+        var frontCaptured = false
+        var backCaptured = false
+        var verified = false
+        let sampleId = "040123456789"
+        let sessionId = "b0febd42-f735-45b9-b9c8-f542f8cb62bb"
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            func respond(_ json: String, status: Int = 200) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if method == "GET", path == "/api/v2/auth/session" {
+                return respond(#"{"ok":true,"data":{"userId":"user-new-04","displayName":"Nguyễn Minh An","role":"BORROWER","organizationId":null,"emailVerified":true}}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/profile" {
+                if let savedProfile {
+                    return respond("""
+                    {"ok":true,"data":{"fullName":"\(savedProfile["fullName"] as? String ?? "")","dateOfBirth":"\(savedProfile["dateOfBirth"] as? String ?? "")","phone":"+84901234567","occupationSummary":"\(savedProfile["occupationSummary"] as? String ?? "")","profileVersion":\(profileVersion)}}
+                    """)
+                }
+                return respond(#"{"ok":true,"data":{"fullName":null,"dateOfBirth":null,"phone":null,"occupationSummary":null,"profileVersion":0}}"#)
+            }
+
+            if method == "PUT", path == "/api/v2/borrower/profile" {
+                let body = readBodyJSON(request)
+                #expect(body?["fullName"] as? String == "Nguyễn Minh An")
+                #expect(body?["dateOfBirth"] as? String == "1995-04-21")
+                #expect(body?["occupationSummary"] as? String == "Nhân viên văn phòng")
+                savedProfile = body
+                profileVersion += 1
+                return respond("""
+                {"ok":true,"data":{"fullName":"Nguyễn Minh An","dateOfBirth":"1995-04-21","phone":"+84901234567","occupationSummary":"Nhân viên văn phòng","profileVersion":\(profileVersion)}}
+                """)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/onboarding" {
+                let idStatus = verified ? "VERIFIED" : "UNVERIFIED"
+                return respond(#"{"ok":true,"data":{"identityStatus":"\#(idStatus)","consentStatus":"MISSING","syncStatus":"NOT_SYNCED","accounts":[]}}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/identity/status" {
+                if verified {
+                    return respond("""
+                    {"ok":true,"data":{"identityStatus":"VERIFIED","verifiedAt":"2026-12-09T14:30:00.000Z","session":{"id":"\(sessionId)","profileVersion":\(profileVersion),"status":"VERIFIED","frontCaptured":true,"backCaptured":true,"preview":{"fullName":"Nguyễn Minh An","dateOfBirth":"1995-04-21","sampleIdentityNumber":"\(sampleId)"},"expiresAt":"2026-12-09T15:00:00.000Z","verifiedAt":"2026-12-09T14:30:00.000Z"}}}
+                    """)
+                }
+                return respond(#"{"ok":true,"data":{"identityStatus":"UNVERIFIED","verifiedAt":null,"session":null}}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/identity/sessions" {
+                let body = readBodyJSON(request)
+                #expect(body?["profileVersion"] as? Int == 1)
+                return respond("""
+                {"ok":true,"data":{"id":"\(sessionId)","profileVersion":1,"status":"PENDING","frontCaptured":false,"backCaptured":false,"preview":null,"expiresAt":"2026-12-09T15:00:00.000Z","verifiedAt":null}}
+                """)
+            }
+
+            if method == "PUT", path == "/api/v2/borrower/identity/sessions/\(sessionId)/captures/front" {
+                let body = readBodyJSON(request)
+                #expect(body?["captured"] as? Bool == true)
+                frontCaptured = true
+                return respond("""
+                {"ok":true,"data":{"id":"\(sessionId)","profileVersion":1,"status":"PENDING","frontCaptured":true,"backCaptured":\(backCaptured),"preview":null,"expiresAt":"2026-12-09T15:00:00.000Z","verifiedAt":null}}
+                """)
+            }
+
+            if method == "PUT", path == "/api/v2/borrower/identity/sessions/\(sessionId)/captures/back" {
+                let body = readBodyJSON(request)
+                #expect(body?["captured"] as? Bool == true)
+                backCaptured = true
+                return respond("""
+                {"ok":true,"data":{"id":"\(sessionId)","profileVersion":1,"status":"PENDING","frontCaptured":true,"backCaptured":true,"preview":{"fullName":"Nguyễn Minh An","dateOfBirth":"1995-04-21","sampleIdentityNumber":"\(sampleId)"},"expiresAt":"2026-12-09T15:00:00.000Z","verifiedAt":null}}
+                """)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/identity/sessions/\(sessionId)/complete" {
+                let body = readBodyJSON(request)
+                #expect(body?["confirmed"] as? Bool == true)
+                verified = true
+                return respond("""
+                {"ok":true,"data":{"id":"\(sessionId)","profileVersion":1,"status":"VERIFIED","frontCaptured":true,"backCaptured":true,"preview":{"fullName":"Nguyễn Minh An","dateOfBirth":"1995-04-21","sampleIdentityNumber":"\(sampleId)"},"expiresAt":"2026-12-09T15:00:00.000Z","verifiedAt":"2026-12-09T14:30:00.000Z"}}
+                """)
+            }
+
+            return respond(#"{"ok":true,"data":null}"#)
+        }
+
+        let store = InMemorySessionStore()
+        try store.save(StoredAuthSession(
+            token: "tok-id-v1",
+            expiresAt: "2026-12-10T00:00:00Z",
+            userId: "user-new-04",
+            email: "minhan.v04@gmail.com"
+        ))
+
+        let state = AppState(isPreview: false, api: api, tokenStore: store)
+        await state.restoreSessionIfNeeded()
+        #expect(state.profile.version == 0)
+
+        // 1. Save 4 profile fields
+        let saved = await state.updateProfile(BorrowerProfile(
+            fullName: "Nguyễn Minh An",
+            email: "minhan.v04@gmail.com",
+            dateOfBirth: "1995-04-21",
+            phoneNumber: "090 123 4567",
+            occupationSummary: "Nhân viên văn phòng"
+        ))
+        guard case .success(let p) = saved else {
+            Issue.record("Expected PUT /borrower/profile to succeed")
+            return
+        }
+        #expect(p.version == 1)
+        #expect(p.dateOfBirth == "1995-04-21")
+        #expect(p.phoneNumber == "+84901234567")
+        #expect(p.occupationSummary == "Nhân viên văn phòng")
+
+        // 2. Start identity session
+        guard case .success(let s0) = await state.startIdentityVerificationSession() else {
+            Issue.record("Expected POST /borrower/identity/sessions to succeed")
+            return
+        }
+        #expect(s0.id == sessionId)
+        #expect(!s0.frontCaptured && !s0.backCaptured)
+
+        // 3. Front capture only -> cannot complete yet
+        guard case .success(let s1) = await state.recordIdentityCardCapture(session: s0, side: .front) else {
+            Issue.record("Expected front capture to succeed")
+            return
+        }
+        #expect(s1.frontCaptured && !s1.backCaptured)
+        if case .success = await state.confirmIdentityVerification(session: s1) {
+            Issue.record("Must NOT allow confirming with only 1 side captured")
+        }
+
+        // 4. Back capture -> preview populated with 12-digit 04... sample number
+        guard case .success(let s2) = await state.recordIdentityCardCapture(session: s1, side: .back) else {
+            Issue.record("Expected back capture to succeed")
+            return
+        }
+        #expect(s2.frontCaptured && s2.backCaptured)
+        #expect(s2.preview?.fullName == "Nguyễn Minh An")
+        #expect(s2.preview?.dateOfBirth == "1995-04-21")
+        #expect(s2.preview?.sampleIdentityNumber == sampleId)
+        #expect(s2.preview?.sampleIdentityNumber.hasPrefix("04") == true)
+        #expect(s2.preview?.sampleIdentityNumber.count == 12)
+
+        // 5. Complete -> verified
+        guard case .success(let kyc) = await state.confirmIdentityVerification(session: s2) else {
+            Issue.record("Expected complete to succeed")
+            return
+        }
+        #expect(kyc.status == .verified)
+        #expect(kyc.referenceCode == sampleId)
+
+        // 6. Fresh AppState (simulate logout/re-login) restores all 4 profile fields + verified status
+        let state2 = AppState(isPreview: false, api: api, tokenStore: store)
+        await state2.restoreSessionIfNeeded()
+        #expect(state2.profile.fullName == "Nguyễn Minh An")
+        #expect(state2.profile.dateOfBirth == "1995-04-21")
+        #expect(state2.profile.phoneNumber == "+84901234567")
+        #expect(state2.profile.occupationSummary == "Nhân viên văn phòng")
+        #expect(state2.kycRecord.status == .verified)
+        #expect(state2.kycRecord.referenceCode == sampleId)
+        #expect(state2.kycRecord.verifiedFullName == "Nguyễn Minh An")
+        #expect(state2.kycRecord.verifiedDateOfBirth == "1995-04-21")
+
+        // 7. Temporary capture store writes and cleans up files on device
+        let tempStore = IdentityTempCaptureStore()
+        let sampleFront = DemoIdCardRenderer.renderSampleCard(side: .front, fullName: "Nguyễn Minh An", dateOfBirthDisplay: "21/04/1995")
+        let frontURL = try #require(tempStore.save(sampleFront, for: .front))
+        #expect(FileManager.default.fileExists(atPath: frontURL.path))
+        tempStore.cleanupAll()
+        #expect(!FileManager.default.fileExists(atPath: frontURL.path))
     }
 }

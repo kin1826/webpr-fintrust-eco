@@ -67,6 +67,39 @@ enum FinTrustFormatters {
         return try? Date.ISO8601FormatStyle(includingFractionalSeconds: false).parse(isoString)
     }
 
+    static func parseDateOnly(_ yyyyMmDd: String?) -> Date? {
+        guard let raw = yyyyMmDd?.trimmingCharacters(in: .whitespacesAndNewlines),
+              raw.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else {
+            return nil
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.date(from: raw)
+    }
+
+    static func formatDateOnly(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    static func dateOnlyDisplay(_ yyyyMmDd: String?) -> String {
+        guard let date = parseDateOnly(yyyyMmDd) else {
+            return "Chưa cập nhật"
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = viLocale
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "dd/MM/yyyy"
+        return formatter.string(from: date)
+    }
+
     static func normalizedVietnameseSearchText(_ text: String) -> String {
         text
             .replacingOccurrences(of: "đ", with: "d")
