@@ -6,7 +6,7 @@ Quy tắc này áp dụng cho các phiên worker Web, iOS, Backend và Blockchai
 
 | Tiền tố bắt buộc | Worker nhận việc |
 |---|---|
-| `WEB` | Antigravity Web · `fintrust-worktree-gemini` |
+| `WEB` | Antigravity Web · `fintrust-worktree-gemini` hoặc worktree Web riêng ghi trong prompt của Leader |
 | `IOS` | Antigravity iOS · `fintrust-worktree-gemini-ios` |
 | `CODEX(BACKEND)` | Codex Backend · `fintrust-worktree-codex` |
 | `CODEX(BLOCKCHAIN)` | Codex Blockchain · `fintrust-worktree-blockchain` |

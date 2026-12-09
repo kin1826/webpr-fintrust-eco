@@ -84,7 +84,7 @@ Thiết kế và làm hàm tính điểm mô phỏng Soroban cho FinTrust theo d
 
 ### Web · Gửi khi mở đợt 3
 
-Worktree riêng cho việc này là `../fintrust-worktree-web-lender-floor`, nhánh `feat/v04-web-lender-floor`. Baseline Web có hợp đồng của Backend và bản sửa căn cước. Dùng API demo `http://127.0.0.1:4424/api/v2/` và tài khoản đối tác cục bộ do Backend bàn giao trong `../fintrust-coordination/mes.md`. `DEMO_FALLBACK` hiển thị là **Gợi ý mô phỏng**. Có thể chạy Web với `VITE_FINTRUST_AUTH_MODE=api FINTRUST_V2_API_TARGET=http://127.0.0.1:4424 npm run dev:web -- --port 5174` để không đụng bản demo cổng 5173.
+Worktree riêng cho việc này là `../fintrust-worktree-web-lender-floor`, nhánh `feat/v04-web-lender-floor`. Baseline Web có hợp đồng của Backend và bản sửa căn cước. Dùng API demo `http://127.0.0.1:4424/api/v2/` và tài khoản đối tác cục bộ do Backend bàn giao trong `../fintrust-coordination/mes.md`. `DEMO_FALLBACK` hiển thị là **Gợi ý mô phỏng**. Có thể chạy Web với `VITE_FINTRUST_AUTH_MODE=api FINTRUST_V2_API_TARGET=http://127.0.0.1:4424 npm run dev -w @fintrust/web -- --host 127.0.0.1 --port 5174 --strictPort` để không đụng bản demo cổng 5173.
 
 ```text
 WEB
