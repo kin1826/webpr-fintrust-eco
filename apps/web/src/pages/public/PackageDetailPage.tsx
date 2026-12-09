@@ -17,6 +17,7 @@ import { useEditorialReveal } from '../../hooks/useEditorialReveal';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
 import type { V2PublicPackage } from '../../types/v2Phase04';
 import { formatCompactVnd, formatVnd } from '../../utils/format';
+import { formatMinFhsLabel, getFhsBand } from '../../utils/fhsFloor';
 import {
   REPAYMENT_EXPLANATION,
   REPAYMENT_LONG_LABEL,
@@ -197,10 +198,46 @@ export function PackageDetailPage() {
                       </dd>
                     </div>
 
+                    <div>
+                      <dt>Điểm sàn FHS tối thiểu</dt>
+                      <dd>
+                        {pkg.minFhs != null ? (
+                          <>
+                            {formatMinFhsLabel(pkg.minFhs)}{' '}
+                            <span
+                              style={{
+                                fontSize: '0.8125rem',
+                                fontWeight: 500,
+                                color: 'var(--ed-muted)',
+                              }}
+                            >
+                              ({getFhsBand(pkg.minFhs).label})
+                            </span>
+                          </>
+                        ) : (
+                          formatMinFhsLabel(null)
+                        )}
+                      </dd>
+                    </div>
+
+                    {pkg.productType && (
+                      <div>
+                        <dt>Loại gói vay</dt>
+                        <dd>{pkg.productType}</dd>
+                      </div>
+                    )}
+
                     <div style={{ gridColumn: '1 / -1' }}>
                       <dt>Phương thức trả nợ</dt>
                       <dd>{REPAYMENT_LONG_LABEL[pkg.repaymentMethod]}</dd>
                     </div>
+
+                    {pkg.conditions && (
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <dt>Điều kiện áp dụng</dt>
+                        <dd>{pkg.conditions}</dd>
+                      </div>
+                    )}
                   </dl>
 
                   <div className="ft-row" style={{ gap: 10 }}>

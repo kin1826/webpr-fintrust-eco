@@ -1,6 +1,8 @@
 import type { AuthV2TransportMode, V2Result } from '../types/v2Auth';
 import type {
   V2AcceptInvitationInput,
+  V2FhsFloorSuggestion,
+  V2FhsFloorSuggestionInput,
   V2InvitationCreated,
   V2InviteMemberInput,
   V2ManagedPackageVersion,
@@ -94,6 +96,33 @@ export const v2HttpPhase04Client = {
       );
       return result;
     },
+    async suggestFhsFloor(
+      input: V2FhsFloorSuggestionInput,
+    ): Promise<V2Result<V2FhsFloorSuggestion>> {
+      const { result } = await httpRequestV2<V2FhsFloorSuggestion>(
+        '/lender/fhs-floor/suggestions',
+        {
+          method: 'POST',
+          token: tokenOrEmpty(),
+          body: {
+            name: input.name.trim(),
+            productType: input.productType?.trim()
+              ? input.productType.trim()
+              : null,
+            minAmountVnd: Math.round(input.minAmountVnd),
+            maxAmountVnd: Math.round(input.maxAmountVnd),
+            minTermMonths: Math.round(input.minTermMonths),
+            maxTermMonths: Math.round(input.maxTermMonths),
+            annualInterestPct: Number(input.annualInterestPct),
+            repaymentMethod: input.repaymentMethod,
+            conditions: input.conditions?.trim()
+              ? input.conditions.trim()
+              : null,
+          },
+        },
+      );
+      return result;
+    },
     async listPackageVersions(): Promise<V2Result<V2ManagedPackageVersion[]>> {
       const { result } = await httpRequestV2<V2ManagedPackageVersion[]>(
         '/lender/package-versions',
@@ -105,22 +134,45 @@ export const v2HttpPhase04Client = {
       input: V2PackageVersionInput,
       idempotencyKey = makeIdempotencyKey('pkgver'),
     ): Promise<V2Result<V2ManagedPackageVersion>> {
+      const body: Record<string, unknown> = {
+        packageId: input.packageId,
+        name: input.name.trim(),
+        minAmountVnd: Math.round(input.minAmountVnd),
+        maxAmountVnd: Math.round(input.maxAmountVnd),
+        minTermMonths: Math.round(input.minTermMonths),
+        maxTermMonths: Math.round(input.maxTermMonths),
+        annualInterestPct: Number(input.annualInterestPct),
+        repaymentMethod: input.repaymentMethod,
+      };
+      if (input.productType !== undefined) {
+        body.productType = input.productType?.trim()
+          ? input.productType.trim()
+          : null;
+      }
+      if (input.conditions !== undefined) {
+        body.conditions = input.conditions?.trim()
+          ? input.conditions.trim()
+          : null;
+      }
+      if (input.minFhs !== undefined) {
+        if (input.minFhs === null) {
+          body.minFhs = null;
+        } else {
+          body.minFhs = Math.round(input.minFhs);
+          body.floorConfirmed = Boolean(input.floorConfirmed);
+          if (input.suggestionFingerprint?.trim()) {
+            body.suggestionFingerprint = input.suggestionFingerprint.trim();
+          }
+        }
+      }
+
       const { result } = await httpRequestV2<V2ManagedPackageVersion>(
         '/lender/package-versions',
         {
           method: 'POST',
           token: tokenOrEmpty(),
           idempotencyKey,
-          body: {
-            packageId: input.packageId,
-            name: input.name.trim(),
-            minAmountVnd: Math.round(input.minAmountVnd),
-            maxAmountVnd: Math.round(input.maxAmountVnd),
-            minTermMonths: Math.round(input.minTermMonths),
-            maxTermMonths: Math.round(input.maxTermMonths),
-            annualInterestPct: Number(input.annualInterestPct),
-            repaymentMethod: input.repaymentMethod,
-          },
+          body,
         },
       );
       return result;
@@ -252,6 +304,8 @@ export function createV2Phase04Client(
         patch: V2MemberPatchInput,
         idempotencyKey = makeIdempotencyKey('member'),
       ) => v2Phase04Fixture.updateMember(memberId, patch, idempotencyKey),
+      suggestFhsFloor: (input: V2FhsFloorSuggestionInput) =>
+        v2Phase04Fixture.suggestFhsFloor(input),
       listPackageVersions: () => v2Phase04Fixture.listPackageVersions(),
       createPackageVersion: (
         input: V2PackageVersionInput,

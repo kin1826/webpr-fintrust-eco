@@ -54,15 +54,41 @@ export type V2MemberPatchInput =
   | { role: 'LENDER_MANAGER' | 'LENDER_STAFF' }
   | { status: 'REVOKED' };
 
-export interface V2PackageVersionInput {
-  packageId: string | null;
+export type V2FhsFloorSource = 'AI_PROVIDER' | 'DEMO_FALLBACK';
+
+export interface V2FhsFloorSuggestionInput {
   name: string;
+  productType?: string | null;
   minAmountVnd: number;
   maxAmountVnd: number;
   minTermMonths: number;
   maxTermMonths: number;
   annualInterestPct: number;
   repaymentMethod: V2RepaymentMethod;
+  conditions?: string | null;
+}
+
+export interface V2FhsFloorSuggestion {
+  suggestedMinFhs: number;
+  reason: string;
+  source: V2FhsFloorSource;
+  suggestionFingerprint: string;
+}
+
+export interface V2PackageVersionInput {
+  packageId: string | null;
+  name: string;
+  productType?: string | null;
+  minAmountVnd: number;
+  maxAmountVnd: number;
+  minTermMonths: number;
+  maxTermMonths: number;
+  annualInterestPct: number;
+  repaymentMethod: V2RepaymentMethod;
+  conditions?: string | null;
+  minFhs?: number | null;
+  floorConfirmed?: boolean;
+  suggestionFingerprint?: string | null;
 }
 
 export interface V2ManagedPackageVersion {
@@ -71,12 +97,15 @@ export interface V2ManagedPackageVersion {
   organizationName: string;
   packageVersionId: string;
   name: string;
+  productType?: string | null;
   minAmountVnd: number;
   maxAmountVnd: number;
   minTermMonths: number;
   maxTermMonths: number;
   annualInterestPct: number;
   repaymentMethod: V2RepaymentMethod;
+  conditions?: string | null;
+  minFhs?: number | null;
   versionNumber: number;
   status: V2PackageVersionStatus;
 }
@@ -92,12 +121,15 @@ export interface V2PublicPackage {
   organizationId: string;
   packageVersionId: string;
   name: string;
+  productType?: string | null;
   minAmountVnd: number;
   maxAmountVnd: number;
   minTermMonths: number;
   maxTermMonths: number;
   annualInterestPct: number;
   repaymentMethod: V2RepaymentMethod;
+  conditions?: string | null;
+  minFhs?: number | null;
   organizationName?: string;
 }
 
