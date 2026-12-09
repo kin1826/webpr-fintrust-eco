@@ -95,6 +95,7 @@ struct DemoAccountView: View {
                 await appState.refreshProfile()
                 await appState.refreshOnboarding()
                 await appState.refreshIdentityStatus()
+                await appState.refreshBankLinkStatus()
                 await appState.refreshNotifications()
             }
         }
@@ -104,6 +105,7 @@ struct DemoAccountView: View {
                 await appState.refreshProfile()
                 await appState.refreshOnboarding()
                 await appState.refreshIdentityStatus()
+                await appState.refreshBankLinkStatus()
                 await appState.refreshNotifications()
             }
         }

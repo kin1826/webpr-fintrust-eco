@@ -167,6 +167,9 @@ final class AppState {
     var onboardingSyncStatus: OnboardingSyncStatus = .notSynced
     var onboardingPhase: LoadPhase = .idle
     var bankLinkState: BankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, accounts: [], disconnectReason: nil)
+    var activeBankLinkRecord: BankLinkRecordDTO? = nil
+    var simulatedBanks: [SimulatedBankCatalogItem] = []
+    var isCalculatingScore: Bool = false
     private var consentIdempotencyKey: String? = nil
     private var bankLinkIdempotencyKeys: [String: String] = [:]
     private var creditedApplicationIds: Set<String> = ["APP-DEMO-1001"]
@@ -457,6 +460,7 @@ final class AppState {
             await refreshProfile()
             await refreshOnboarding()
             await refreshIdentityStatus()
+            await refreshBankLinkStatus()
             await refreshAssessment()
 
         case .failure(let error):
@@ -1533,27 +1537,338 @@ final class AppState {
     }
 
     func disconnectDemoBank() async {
-        if !isPreview, let session = currentSession,
-           let target = bankLinkState.accounts.first(where: { $0.isLinked && $0.isPrimary })
-                ?? bankLinkState.accounts.first(where: { $0.isLinked }) {
-            let result: Result<BankAccountUnlinkResultDTO, FinTrustAppError> = await api.request(
-                "borrower/bank-accounts/unlink",
-                method: "POST",
-                token: session.token,
-                body: ["accountId": target.id]
-            )
-            switch result {
-            case .success:
-                await refreshOnboarding()
-                bankLinkState.disconnectReason = "Bạn đã hủy liên kết tài khoản ngân hàng. Hãy liên kết lại trước khi nộp hồ sơ."
-            case .failure(let error):
-                bankLinkState.disconnectReason = error.message
+        if !isPreview, let session = currentSession {
+            if let activeLink = activeBankLinkRecord {
+                let encodedId = activeLink.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? activeLink.id
+                let result: Result<BankLinkRecordDTO, FinTrustAppError> = await api.request(
+                    "borrower/bank-link/links/\(encodedId)/cancel",
+                    method: "POST",
+                    token: session.token,
+                    body: [:]
+                )
+                switch result {
+                case .success:
+                    activeBankLinkRecord = nil
+                    await refreshOnboarding()
+                    await refreshBankLinkStatus()
+                    await refreshAssessment()
+                    bankLinkState.disconnectReason = "Bạn đã hủy liên kết tài khoản ngân hàng. Hãy liên kết lại trước khi tính điểm mới hoặc nộp hồ sơ."
+                case .failure(let error):
+                    bankLinkState.disconnectReason = error.message
+                }
+                return
             }
-            return
+            if let target = bankLinkState.accounts.first(where: { $0.isLinked && $0.isPrimary })
+                ?? bankLinkState.accounts.first(where: { $0.isLinked }) {
+                let result: Result<BankAccountUnlinkResultDTO, FinTrustAppError> = await api.request(
+                    "borrower/bank-accounts/unlink",
+                    method: "POST",
+                    token: session.token,
+                    body: ["accountId": target.id]
+                )
+                switch result {
+                case .success:
+                    await refreshOnboarding()
+                    await refreshAssessment()
+                    bankLinkState.disconnectReason = "Bạn đã hủy liên kết tài khoản ngân hàng. Hãy liên kết lại trước khi nộp hồ sơ."
+                case .failure(let error):
+                    bankLinkState.disconnectReason = error.message
+                }
+                return
+            }
         }
+        activeBankLinkRecord = nil
         bankLinkState.status = .disconnected
         bankLinkState.disconnectReason = "Kết nối ngân hàng đã ngắt. Hãy liên kết lại trước khi nộp hồ sơ."
         persistPreviewOnboardingIfEnabled()
+    }
+
+    // MARK: - v0.4 Simulated Bank Link (fintrust-bank-link-v1) & Score Calculate
+
+    func refreshBankLinkStatus() async {
+        guard !isPreview, let session = currentSession else { return }
+        let result: Result<BankLinkStatusDTO, FinTrustAppError> = await api.request(
+            "borrower/bank-link",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else { return }
+        if case .success(let dto) = result {
+            applyBankLinkStatusDTO(dto)
+        }
+    }
+
+    private func applyBankLinkStatusDTO(_ dto: BankLinkStatusDTO) {
+        if dto.status == "LINKED", let link = dto.link {
+            activeBankLinkRecord = link
+            let mapped = DemoBankAccount(
+                id: link.id,
+                bankName: link.bankName,
+                maskedAccountNumber: link.accountMask,
+                accountPurpose: "Tài khoản liên kết mô phỏng",
+                isIncomePrimarySuggested: true,
+                isPrimary: true,
+                demoBalanceVnd: 0,
+                hasKnownBalance: false,
+                isLinked: true,
+                status: "ACTIVE"
+            )
+            consentStatus = .active
+            onboardingSyncStatus = .synced
+            bankLinkState = BankLinkState(
+                status: .linked,
+                consentAccepted: true,
+                consentedAt: link.linkedAt,
+                consentId: link.id,
+                accounts: [mapped],
+                disconnectReason: nil
+            )
+        } else {
+            activeBankLinkRecord = nil
+            if dto.status == "EXPIRED" {
+                consentStatus = .expired
+                bankLinkState.status = .disconnected
+                bankLinkState.disconnectReason = "Đồng ý chia sẻ dữ liệu đã hết hạn. Vui lòng liên kết lại."
+            } else if dto.status == "CANCELLED" {
+                bankLinkState.status = .disconnected
+            } else if bankLinkState.accounts.isEmpty {
+                bankLinkState.status = .unlinked
+            }
+        }
+    }
+
+    func fetchSimulatedBanks() async -> Result<[SimulatedBankCatalogItem], FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+
+        if isPreview {
+            let catalog = SimulatedBankCatalogItem.previewFallbackCatalog
+            simulatedBanks = catalog
+            return .success(catalog)
+        }
+
+        let result: Result<SimulatedBankCatalogResponseDTO, FinTrustAppError> = await api.request(
+            "borrower/banks",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        switch result {
+        case .success(let response):
+            simulatedBanks = response.banks
+            return .success(response.banks)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
+        }
+    }
+
+    func prepareBankLinkSession(
+        bank: SimulatedBankCatalogItem,
+        sampleAccountNumber: String
+    ) async -> Result<BankLinkPrepareSession, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        guard kycRecord.status == .verified else {
+            return .failure(FinTrustAppError(
+                code: .preconditionFailed,
+                message: "Bạn cần hoàn tất xác minh căn cước trước khi liên kết ngân hàng."
+            ))
+        }
+        let cleanedNumber = sampleAccountNumber
+            .replacingOccurrences(of: " ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedNumber.isEmpty, cleanedNumber.allSatisfy(\.isNumber) else {
+            return .failure(FinTrustAppError(
+                code: .validation,
+                message: "Vui lòng nhập số tài khoản mẫu hợp lệ (chỉ gồm chữ số)."
+            ))
+        }
+
+        if isPreview {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard bank.sampleAccounts.contains(where: { $0.accountNumber == cleanedNumber }) else {
+                return .failure(FinTrustAppError(
+                    code: .sampleAccountNotFound,
+                    message: "Số tài khoản mẫu không khớp với ngân hàng \(bank.displayName)."
+                ))
+            }
+            let last4 = String(cleanedNumber.suffix(4))
+            let prepared = BankLinkPrepareSession(
+                id: UUID().uuidString.lowercased(),
+                status: "PENDING",
+                bankCode: bank.code,
+                bankName: bank.displayName,
+                accountMask: "****\(last4)",
+                expiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(900)),
+                simulation: true,
+                consent: BankLinkConsentDTO(
+                    policyVersion: "FINTRUST-BANK-DEMO-1",
+                    durationDays: 30,
+                    scopes: ["monthlyEssentialExpenseVnd", "hasDebt", "outstandingDebtVnd", "remainingDebtMonths", "monthlyIncomeVnd"],
+                    purpose: "Tính điểm sức khỏe tài chính mô phỏng",
+                    access: "FinTrust xử lý dữ liệu mẫu. Đối tác xem kết quả theo quyền chia sẻ của từng hồ sơ vay.",
+                    revocation: "Hủy liên kết trong Tài khoản để ngừng sử dụng nguồn dữ liệu này."
+                ),
+                link: nil
+            )
+            return .success(prepared)
+        }
+
+        let result: Result<BankLinkPrepareSession, FinTrustAppError> = await api.request(
+            "borrower/bank-link/sessions",
+            method: "POST",
+            token: session.token,
+            body: [
+                "bankCode": bank.code,
+                "accountNumber": cleanedNumber
+            ]
+        )
+        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func confirmBankLinkSession(_ prepared: BankLinkPrepareSession) async -> Result<BankLinkState, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+
+        if isPreview {
+            try? await Task.sleep(for: .milliseconds(450))
+            let now = ISO8601DateFormatter().string(from: Date())
+            let link = BankLinkRecordDTO(
+                id: UUID().uuidString.lowercased(),
+                status: "LINKED",
+                bankCode: prepared.bankCode,
+                bankName: prepared.bankName,
+                accountMask: prepared.accountMask,
+                snapshotId: UUID().uuidString.lowercased(),
+                linkedAt: now,
+                consentExpiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(30 * 86400)),
+                simulation: true
+            )
+            applyBankLinkStatusDTO(BankLinkStatusDTO(status: "LINKED", link: link, pendingSession: nil))
+            assessment = BorrowerAssessment(
+                fhs: nil,
+                readinessStatus: .pending,
+                mockInsight: "Tài khoản ngân hàng mẫu đã liên kết. Bấm Tính điểm sức khỏe tài chính để xem kết quả.",
+                recordedAt: nil
+            )
+            assessmentPhase = .loaded
+            persistPreviewOnboardingIfEnabled()
+            return .success(bankLinkState)
+        }
+
+        let encodedId = prepared.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? prepared.id
+        let result: Result<BankLinkRecordDTO, FinTrustAppError> = await api.request(
+            "borrower/bank-link/sessions/\(encodedId)/confirm",
+            method: "POST",
+            token: session.token,
+            body: [
+                "accepted": true,
+                "consentPolicyVersion": prepared.consent.policyVersion
+            ]
+        )
+        switch result {
+        case .success(let link):
+            applyBankLinkStatusDTO(BankLinkStatusDTO(status: "LINKED", link: link, pendingSession: nil))
+            await refreshOnboarding()
+            await refreshBankLinkStatus()
+            await refreshAssessment()
+            return .success(bankLinkState)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
+        }
+    }
+
+    func cancelBankLinkSession(sessionId: String) async {
+        guard !isPreview, let session = currentSession else { return }
+        let encodedId = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let _: Result<BankLinkPrepareSession, FinTrustAppError> = await api.request(
+            "borrower/bank-link/sessions/\(encodedId)/cancel",
+            method: "POST",
+            token: session.token,
+            body: [:]
+        )
+    }
+
+    func calculateFinancialHealthScore() async -> Result<BorrowerAssessment, FinTrustAppError> {
+        guard !isCalculatingScore else {
+            if let existing = assessment {
+                return .success(existing)
+            }
+            return .failure(FinTrustAppError(code: .conflict, message: "Đang tính điểm sức khỏe tài chính..."))
+        }
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        isCalculatingScore = true
+        defer { isCalculatingScore = false }
+
+        if isPreview {
+            try? await Task.sleep(for: .milliseconds(250))
+            let alreadyScored = assessment?.fhs != nil
+            let computed = BorrowerAssessment(
+                fhs: assessment?.fhs ?? 84,
+                readinessStatus: .ready,
+                mockInsight: "Điểm tổng FHS mô phỏng \(assessment?.fhs ?? 84)/100 dựa trên 5 trường tài chính tổng hợp.",
+                recordedAt: ISO8601DateFormatter().string(from: Date()),
+                engineSource: "DEMO_PREVIEW",
+                modelVersion: "FHS-DEMO-5-V1",
+                alreadyCalculated: alreadyScored
+            )
+            assessment = computed
+            assessmentPhase = .loaded
+            return .success(computed)
+        }
+
+        let hadPreviousScore = assessment?.fhs != nil
+        let result: Result<BorrowerScoreDTO, FinTrustAppError> = await api.request(
+            "borrower/score/calculate",
+            method: "POST",
+            token: session.token,
+            body: [:]
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        switch result {
+        case .success(let dto):
+            let insight: String
+            if let fhs = dto.fhs {
+                insight = "Điểm tổng FHS mô phỏng \(fhs)/100 (\(FhsTier(score: fhs).labelVi)). Dữ liệu tổng hợp từ tài khoản ngân hàng mẫu đã liên kết."
+            } else if dto.readinessStatus == .insufficientData {
+                insight = "Chưa đủ dữ liệu tài chính mẫu để tính điểm FHS (thiếu thông tin thu nhập hoặc chi tiêu thiết yếu)."
+            } else {
+                insight = "Chưa thể tính điểm FHS ở trạng thái hiện tại (\(dto.readinessStatus.labelVi))."
+            }
+            let mapped = BorrowerAssessment(
+                fhs: dto.fhs,
+                readinessStatus: dto.readinessStatus,
+                mockInsight: insight,
+                recordedAt: dto.recordedAt,
+                engineSource: dto.engineSource,
+                modelVersion: dto.modelVersion,
+                alreadyCalculated: hadPreviousScore && dto.fhs != nil
+            )
+            assessment = mapped
+            assessmentPhase = .loaded
+            return .success(mapped)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
+        }
     }
 
     func hydrateBorrowerSessionData(emailHint: String?) async {
@@ -2184,7 +2499,9 @@ final class AppState {
                         fhs: dto.fhs,
                         readinessStatus: dto.readinessStatus,
                         mockInsight: insight,
-                        recordedAt: dto.recordedAt
+                        recordedAt: dto.recordedAt,
+                        engineSource: dto.engineSource,
+                        modelVersion: dto.modelVersion
                     )
                 } else {
                     assessment = nil

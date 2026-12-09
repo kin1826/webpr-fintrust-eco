@@ -586,21 +586,31 @@ struct BorrowerAssessment: Codable, Sendable, Equatable {
     let readinessStatus: ScoreReadinessStatus?
     let mockInsight: String
     let recordedAt: String?
+    let engineSource: String?
+    let modelVersion: String?
+    let alreadyCalculated: Bool?
 
     init(
         fhs: Int?,
         readinessStatus: ScoreReadinessStatus? = nil,
         mockInsight: String,
-        recordedAt: String?
+        recordedAt: String?,
+        engineSource: String? = nil,
+        modelVersion: String? = nil,
+        alreadyCalculated: Bool? = nil
     ) {
         self.fhs = fhs
         self.readinessStatus = readinessStatus
         self.mockInsight = mockInsight
         self.recordedAt = recordedAt
+        self.engineSource = engineSource
+        self.modelVersion = modelVersion
+        self.alreadyCalculated = alreadyCalculated
     }
 }
 
 enum ScoreReadinessStatus: String, Codable, Sendable, Equatable {
+    case notLinked = "NOT_LINKED"
     case pending = "PENDING"
     case ready = "READY"
     case incomplete = "INCOMPLETE"
@@ -608,8 +618,10 @@ enum ScoreReadinessStatus: String, Codable, Sendable, Equatable {
 
     var labelVi: String {
         switch self {
+        case .notLinked:
+            return "Chưa liên kết ngân hàng"
         case .pending:
-            return "Đang chờ tính điểm"
+            return "Chưa tính điểm"
         case .ready:
             return "Sẵn sàng đánh giá"
         case .incomplete:
@@ -816,20 +828,44 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
     let fhs: Int?
     let readinessStatus: ScoreReadinessStatus
     let recordedAt: String?
+    let band: String?
+    let snapshotId: String?
+    let modelVersion: String?
+    let assessmentId: String?
+    let engineSource: String?
 
     private enum CodingKeys: String, CodingKey {
         case score
         case readiness
         case assessedAt
+        case band
+        case snapshotId
+        case modelVersion
+        case assessmentId
+        case engineSource
         case fhs
         case readinessStatus
         case recordedAt
     }
 
-    init(fhs: Int?, readinessStatus: ScoreReadinessStatus, recordedAt: String?) {
+    init(
+        fhs: Int?,
+        readinessStatus: ScoreReadinessStatus,
+        recordedAt: String?,
+        band: String? = nil,
+        snapshotId: String? = nil,
+        modelVersion: String? = nil,
+        assessmentId: String? = nil,
+        engineSource: String? = nil
+    ) {
         self.fhs = fhs
         self.readinessStatus = readinessStatus
         self.recordedAt = recordedAt
+        self.band = band
+        self.snapshotId = snapshotId
+        self.modelVersion = modelVersion
+        self.assessmentId = assessmentId
+        self.engineSource = engineSource
     }
 
     init(from decoder: Decoder) throws {
@@ -844,6 +880,11 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
             ?? .pending
         self.recordedAt = try c.decodeIfPresent(String.self, forKey: .assessedAt)
             ?? (try c.decodeIfPresent(String.self, forKey: .recordedAt))
+        self.band = try c.decodeIfPresent(String.self, forKey: .band)
+        self.snapshotId = try c.decodeIfPresent(String.self, forKey: .snapshotId)
+        self.modelVersion = try c.decodeIfPresent(String.self, forKey: .modelVersion)
+        self.assessmentId = try c.decodeIfPresent(String.self, forKey: .assessmentId)
+        self.engineSource = try c.decodeIfPresent(String.self, forKey: .engineSource)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -851,6 +892,11 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
         try c.encodeIfPresent(fhs, forKey: .score)
         try c.encode(readinessStatus, forKey: .readiness)
         try c.encodeIfPresent(recordedAt, forKey: .assessedAt)
+        try c.encodeIfPresent(band, forKey: .band)
+        try c.encodeIfPresent(snapshotId, forKey: .snapshotId)
+        try c.encodeIfPresent(modelVersion, forKey: .modelVersion)
+        try c.encodeIfPresent(assessmentId, forKey: .assessmentId)
+        try c.encodeIfPresent(engineSource, forKey: .engineSource)
     }
 }
 
@@ -934,7 +980,8 @@ struct V2InboxItem: Decodable, Sendable {
 enum FhsTier: Sendable, Equatable {
     case good
     case fair
-    case needsAttention
+    case average
+    case poor
 
     init(score: Int, scaleMax: Int = 100) {
         let normalizedPercent: Int
@@ -943,12 +990,14 @@ enum FhsTier: Sendable, Equatable {
         } else {
             normalizedPercent = score
         }
-        if normalizedPercent >= 70 {
+        if normalizedPercent >= 85 {
             self = .good
-        } else if normalizedPercent >= 50 {
+        } else if normalizedPercent >= 70 {
             self = .fair
+        } else if normalizedPercent >= 50 {
+            self = .average
         } else {
-            self = .needsAttention
+            self = .poor
         }
     }
 
@@ -957,11 +1006,134 @@ enum FhsTier: Sendable, Equatable {
         case .good:
             return "Tốt"
         case .fair:
+            return "Khá"
+        case .average:
             return "Trung bình"
-        case .needsAttention:
-            return "Cần cải thiện"
+        case .poor:
+            return "Xấu"
         }
     }
+}
+
+// MARK: - v0.4 Simulated Bank Link & Scoring Models
+
+struct SimulatedBankSampleAccount: Codable, Sendable, Equatable, Hashable, Identifiable {
+    let accountNumber: String
+    let label: String
+    let scenarioCode: String?
+
+    var id: String { accountNumber }
+}
+
+struct SimulatedBankCatalogItem: Codable, Sendable, Equatable, Hashable, Identifiable {
+    let code: String
+    let name: String
+    let simulation: Bool
+    let sampleAccounts: [SimulatedBankSampleAccount]
+
+    var id: String { code }
+    var displayName: String { name }
+
+    static let previewFallbackCatalog: [SimulatedBankCatalogItem] = [
+        SimulatedBankCatalogItem(
+            code: "BIDV",
+            name: "BIDV",
+            simulation: true,
+            sampleAccounts: [
+                SimulatedBankSampleAccount(accountNumber: "0000000001", label: "Mẫu tốt (điểm 84)", scenarioCode: "VN01"),
+                SimulatedBankSampleAccount(accountNumber: "0000000003", label: "Mẫu điểm thấp", scenarioCode: "VN03")
+            ]
+        ),
+        SimulatedBankCatalogItem(
+            code: "OCB",
+            name: "OCB",
+            simulation: true,
+            sampleAccounts: [
+                SimulatedBankSampleAccount(accountNumber: "0000000005", label: "Mẫu thiếu dữ liệu", scenarioCode: "VN05")
+            ]
+        ),
+        SimulatedBankCatalogItem(
+            code: "VPBANK",
+            name: "VPBank",
+            simulation: true,
+            sampleAccounts: [
+                SimulatedBankSampleAccount(accountNumber: "0000000002", label: "Mẫu khá", scenarioCode: "VN02")
+            ]
+        )
+    ]
+}
+
+struct SimulatedBankCatalogResponseDTO: Codable, Sendable, Equatable {
+    let banks: [SimulatedBankCatalogItem]
+}
+
+struct BankLinkConsentDTO: Codable, Sendable, Equatable {
+    let policyVersion: String
+    let durationDays: Int?
+    let scopes: [String]
+    let purpose: String?
+    let access: String?
+    let revocation: String?
+
+    var displayScopesVi: [String] {
+        guard !scopes.isEmpty else {
+            return BankLinkPrepareSession.defaultDemoScopes
+        }
+        return scopes.map { key in
+            switch key {
+            case "monthlyIncomeVnd":
+                return "Thu nhập hàng tháng (mô phỏng)"
+            case "monthlyEssentialExpenseVnd":
+                return "Chi tiêu thiết yếu hàng tháng (mô phỏng)"
+            case "hasDebt":
+                return "Tình trạng nghĩa vụ nợ hiện tại"
+            case "outstandingDebtVnd":
+                return "Tổng dư nợ còn lại (VND)"
+            case "remainingDebtMonths":
+                return "Số tháng còn lại của khoản nợ"
+            default:
+                return key
+            }
+        }
+    }
+}
+
+struct BankLinkRecordDTO: Codable, Sendable, Equatable {
+    let id: String
+    let status: String
+    let bankCode: String
+    let bankName: String
+    let accountMask: String
+    let snapshotId: String?
+    let linkedAt: String?
+    let consentExpiresAt: String?
+    let simulation: Bool?
+}
+
+struct BankLinkPrepareSession: Codable, Sendable, Equatable {
+    let id: String
+    let status: String
+    let bankCode: String
+    let bankName: String
+    let accountMask: String
+    let expiresAt: String?
+    let simulation: Bool?
+    let consent: BankLinkConsentDTO
+    let link: BankLinkRecordDTO?
+
+    static let defaultDemoScopes: [String] = [
+        "Thu nhập hàng tháng (mô phỏng)",
+        "Chi tiêu thiết yếu hàng tháng (mô phỏng)",
+        "Tình trạng nghĩa vụ nợ hiện tại",
+        "Tổng dư nợ còn lại (VND)",
+        "Số tháng còn lại của khoản nợ"
+    ]
+}
+
+struct BankLinkStatusDTO: Codable, Sendable, Equatable {
+    let status: String // NOT_LINKED | LINKED | CANCELLED | EXPIRED
+    let link: BankLinkRecordDTO?
+    let pendingSession: BankLinkPrepareSession?
 }
 
 enum KycStatus: String, Codable, Sendable, Equatable {
@@ -1237,6 +1409,13 @@ enum FinTrustErrorCode: String, Codable, Sendable, Equatable {
     case conflict = "CONFLICT"
     case profileVersionStale = "PROFILE_VERSION_STALE"
     case identitySessionExpired = "IDENTITY_SESSION_EXPIRED"
+    case bankLinkSessionExpired = "BANK_LINK_SESSION_EXPIRED"
+    case bankLinkActive = "BANK_LINK_ACTIVE"
+    case consentPolicyStale = "CONSENT_POLICY_STALE"
+    case sampleAccountNotFound = "SAMPLE_ACCOUNT_NOT_FOUND"
+    case scoreInputInvalid = "SCORE_INPUT_INVALID"
+    case scoreEngineUnavailable = "SCORE_ENGINE_UNAVAILABLE"
+    case fhsBelowPackageFloor = "FHS_BELOW_PACKAGE_FLOOR"
     case invalidState = "INVALID_STATE"
     case idempotencyConflict = "IDEMPOTENCY_CONFLICT"
     case termsStale = "TERMS_STALE"
