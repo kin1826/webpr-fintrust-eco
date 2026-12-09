@@ -42,6 +42,31 @@ private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
 
 @Suite(.serialized)
 struct FinTrustTests {
+
+    @Test
+    func publicPackageDecodesV2TextAndLegacyConditionList() throws {
+        let base: [String: Any] = [
+            "id": "package-1", "organizationId": "lender-1", "name": "Vay tiêu dùng",
+            "minAmountVnd": 10_000_000, "maxAmountVnd": 150_000_000,
+            "minTermMonths": 6, "maxTermMonths": 24, "minFhs": 70
+        ]
+
+        let examples: [(Any, [String])] = [
+            ("  Thu nhập ổn định  ", ["Thu nhập ổn định"]),
+            (["Có thu nhập", "Có tài khoản"], ["Có thu nhập", "Có tài khoản"]),
+            ("   ", []),
+            (NSNull(), [])
+        ]
+        for (input, expected) in examples {
+            var payload = base
+            payload["conditions"] = input
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let pack = try JSONDecoder().decode(PublicPackage.self, from: data)
+            #expect(pack.terms.conditions == expected)
+            #expect(pack.terms.minFhs == 70)
+        }
+    }
+
     private func makeMockedAPI(
         basePath: String = "/api/v2/",
         handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)

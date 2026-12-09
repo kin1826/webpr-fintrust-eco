@@ -217,7 +217,13 @@ struct PublicPackage: Codable, Sendable, Equatable, Hashable, Identifiable {
             let resolvedBps = bps ?? Int((resolvedPct * 100.0).rounded())
             let method = try c.decodeIfPresent(RepaymentMethod.self, forKey: .repaymentMethod) ?? .amortizedFixed
             let minFhs = try c.decodeIfPresent(Int.self, forKey: .minFhs)
-            let conditions = try c.decodeIfPresent([String].self, forKey: .conditions) ?? []
+            let conditions: [String]
+            if let conditionText = try? c.decode(String.self, forKey: .conditions) {
+                let trimmed = conditionText.trimmingCharacters(in: .whitespacesAndNewlines)
+                conditions = trimmed.isEmpty ? [] : [trimmed]
+            } else {
+                conditions = try c.decodeIfPresent([String].self, forKey: .conditions) ?? []
+            }
             self.terms = PackageTerms(
                 minAmountVnd: minAmount,
                 maxAmountVnd: maxAmount,
