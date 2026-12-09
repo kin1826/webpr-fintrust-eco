@@ -1,0 +1,257 @@
+{
+  "modelVersion": "FHS-DEMO-5-V1",
+  "vectors": [
+    {
+      "id": "plan-84",
+      "input": {
+        "monthlyEssentialExpenseVnd": "7500000",
+        "hasDebt": true,
+        "outstandingDebtVnd": "35000000",
+        "remainingDebtMonths": 14,
+        "monthlyIncomeVnd": "18000000"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 84
+      }
+    },
+    {
+      "id": "no-debt-100",
+      "input": {
+        "monthlyEssentialExpenseVnd": "50",
+        "hasDebt": false,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 100
+      }
+    },
+    {
+      "id": "cash-clamped-debt-free",
+      "input": {
+        "monthlyEssentialExpenseVnd": "200",
+        "hasDebt": false,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 30
+      }
+    },
+    {
+      "id": "full-clamp-zero",
+      "input": {
+        "monthlyEssentialExpenseVnd": "200",
+        "hasDebt": true,
+        "outstandingDebtVnd": "200",
+        "remainingDebtMonths": 1,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 0
+      }
+    },
+    {
+      "id": "ceil-payment",
+      "input": {
+        "monthlyEssentialExpenseVnd": "101",
+        "hasDebt": true,
+        "outstandingDebtVnd": "5",
+        "remainingDebtMonths": 2,
+        "monthlyIncomeVnd": "200"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 96
+      }
+    },
+    {
+      "id": "half-up",
+      "input": {
+        "monthlyEssentialExpenseVnd": "105",
+        "hasDebt": false,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "200"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 97
+      }
+    },
+    {
+      "id": "missing-expense",
+      "input": {
+        "monthlyEssentialExpenseVnd": null,
+        "hasDebt": false,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INSUFFICIENT_DATA",
+        "score": null
+      }
+    },
+    {
+      "id": "missing-debt-flag",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": null,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INSUFFICIENT_DATA",
+        "score": null
+      }
+    },
+    {
+      "id": "missing-debt",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": true,
+        "outstandingDebtVnd": null,
+        "remainingDebtMonths": 1,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INSUFFICIENT_DATA",
+        "score": null
+      }
+    },
+    {
+      "id": "missing-months",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": false,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": null,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INSUFFICIENT_DATA",
+        "score": null
+      }
+    },
+    {
+      "id": "missing-income",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": false,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": null
+      },
+      "expected": {
+        "status": "INSUFFICIENT_DATA",
+        "score": null
+      }
+    },
+    {
+      "id": "zero-income",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": true,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "0"
+      },
+      "expected": {
+        "status": "INSUFFICIENT_DATA",
+        "score": null
+      }
+    },
+    {
+      "id": "no-debt-nonzero-balance",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": false,
+        "outstandingDebtVnd": "1",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INVALID_DEBT",
+        "score": null
+      }
+    },
+    {
+      "id": "no-debt-nonzero-term",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": false,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 1,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INVALID_DEBT",
+        "score": null
+      }
+    },
+    {
+      "id": "debt-zero-balance",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": true,
+        "outstandingDebtVnd": "0",
+        "remainingDebtMonths": 2,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INVALID_DEBT",
+        "score": null
+      }
+    },
+    {
+      "id": "debt-zero-term",
+      "input": {
+        "monthlyEssentialExpenseVnd": "1",
+        "hasDebt": true,
+        "outstandingDebtVnd": "1",
+        "remainingDebtMonths": 0,
+        "monthlyIncomeVnd": "100"
+      },
+      "expected": {
+        "status": "INVALID_DEBT",
+        "score": null
+      }
+    },
+    {
+      "id": "u64-and-u32-max",
+      "input": {
+        "monthlyEssentialExpenseVnd": "0",
+        "hasDebt": true,
+        "outstandingDebtVnd": "18446744073709551615",
+        "remainingDebtMonths": 4294967295,
+        "monthlyIncomeVnd": "18446744073709551615"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 100
+      }
+    },
+    {
+      "id": "max-expense-and-payment",
+      "input": {
+        "monthlyEssentialExpenseVnd": "18446744073709551615",
+        "hasDebt": true,
+        "outstandingDebtVnd": "18446744073709551615",
+        "remainingDebtMonths": 1,
+        "monthlyIncomeVnd": "1"
+      },
+      "expected": {
+        "status": "READY",
+        "score": 0
+      }
+    }
+  ]
+}
