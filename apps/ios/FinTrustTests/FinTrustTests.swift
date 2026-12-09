@@ -2084,6 +2084,8 @@ struct FinTrustTests {
     func bankLinkV1CatalogPrepareInvalidRetryConfirmReloginAndUnlinkFlow() async throws {
         var isLinked = false
         var activeLinkId = "39748ae6-66e6-44b7-bd2a-00c1a7928023"
+        let payoutAccountId = "080f8bdc-6a9d-4704-89a5-a68012345bce"
+        let consentId = "ad1436c1-27ef-4e17-962f-25d15800b3a1"
         let sessionId = "b0febd42-f735-45b9-b9c8-f542f8cb62bb"
 
         let api = makeMockedAPI { request in
@@ -2110,7 +2112,7 @@ struct FinTrustTests {
             if method == "GET", path == "/api/v2/borrower/bank-link" {
                 if isLinked {
                     return respond("""
-                    {"ok":true,"data":{"status":"LINKED","link":{"id":"\(activeLinkId)","status":"LINKED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true},"pendingSession":null}}
+                    {"ok":true,"data":{"status":"LINKED","link":{"id":"\(activeLinkId)","status":"LINKED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","payoutAccountId":"\(payoutAccountId)","consentId":"\(consentId)","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true},"pendingSession":null}}
                     """)
                 }
                 return respond(#"{"ok":true,"data":{"status":"NOT_LINKED","link":null,"pendingSession":null}}"#)
@@ -2133,14 +2135,14 @@ struct FinTrustTests {
                 #expect(body?["consentPolicyVersion"] as? String == "FINTRUST-BANK-DEMO-1")
                 isLinked = true
                 return respond("""
-                {"ok":true,"data":{"id":"\(activeLinkId)","status":"LINKED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true}}
+                {"ok":true,"data":{"id":"\(activeLinkId)","status":"LINKED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","payoutAccountId":"\(payoutAccountId)","consentId":"\(consentId)","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true}}
                 """)
             }
 
             if method == "POST", path == "/api/v2/borrower/bank-link/links/\(activeLinkId)/cancel" {
                 isLinked = false
                 return respond("""
-                {"ok":true,"data":{"id":"\(activeLinkId)","status":"CANCELLED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true}}
+                {"ok":true,"data":{"id":"\(activeLinkId)","status":"CANCELLED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","payoutAccountId":"\(payoutAccountId)","consentId":"\(consentId)","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true}}
                 """)
             }
 
@@ -2198,6 +2200,8 @@ struct FinTrustTests {
         #expect(linkedState.status == .linked)
         #expect(linkedState.primaryAccount?.bankName == "BIDV")
         #expect(linkedState.primaryAccount?.maskedAccountNumber == "****0001")
+        #expect(linkedState.primaryAccount?.id == payoutAccountId)
+        #expect(linkedState.consentId == consentId)
         #expect(state.assessment?.fhs == nil)
 
         // 5. Re-login restores linked bank & masked account
@@ -2206,6 +2210,7 @@ struct FinTrustTests {
         #expect(state2.bankLinkState.status == .linked)
         #expect(state2.bankLinkState.primaryAccount?.bankName == "BIDV")
         #expect(state2.bankLinkState.primaryAccount?.maskedAccountNumber == "****0001")
+        #expect(state2.bankLinkState.primaryAccount?.id == payoutAccountId)
 
         // 6. Explicit Calculate Score returns 84 (Khá)
         guard case .success(let scored) = await state2.calculateFinancialHealthScore() else {
