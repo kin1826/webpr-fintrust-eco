@@ -395,14 +395,15 @@ a:hover {
   background-color: #f8fafc;
 }
 
-/* Public Header & Footer */
+/* Public Header & Footer (Unified across Home & Editorial pages) */
 .ft-public-header {
   position: sticky;
   top: 0;
   z-index: 40;
-  background-color: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--ft-border);
+  background-color: rgba(249, 248, 244, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
 }
 
 .ft-public-header-inner {
@@ -410,7 +411,7 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--ft-space-4);
-  min-height: 68px;
+  min-height: 72px;
 }
 
 .ft-brand {

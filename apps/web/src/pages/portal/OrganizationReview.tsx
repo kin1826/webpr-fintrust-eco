@@ -5,6 +5,7 @@ import { OrgStatusBadge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
 import { cleanDisplayText } from '../../utils/displayText';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
+import { OrganizationBrandProfilePanel } from './OrganizationBrandProfilePanel';
 import type { V2OrganizationStatus } from '../../types/v2Auth';
 import type {
   V2OrganizationDetail,
@@ -121,6 +122,15 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
                 reload();
                 if (scope === 'lender') void refreshSession();
               }}
+            />
+          )}
+          {scope === 'lender' && (
+            <OrganizationBrandProfilePanel
+              organizationName={cleanDisplayText(selected.name) || selected.name}
+              canEdit={
+                session?.role === 'LENDER_OWNER' ||
+                session?.role === 'LENDER_MANAGER'
+              }
             />
           )}
           {scope === 'admin' && (

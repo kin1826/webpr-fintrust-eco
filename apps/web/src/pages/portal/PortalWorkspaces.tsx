@@ -28,6 +28,7 @@ import { LenderPackagesPanel } from './LenderPackagesPanel';
 import { AdminApplicationsPanel } from './AdminApplicationsPanel';
 import { LenderApplicationsPanel } from './LenderApplicationsPanel';
 import { V2InboxPanel } from './V2InboxPanel';
+import { AdminControlCenter } from '../admin/control-center/AdminControlCenter';
 
 type LenderSection =
   | 'overview'
@@ -365,6 +366,21 @@ export function AdminWorkspacePage({
 }) {
   const { session, expiresAt } = useSession();
   const meta = ADMIN_SECTION_META[section];
+
+  if (section === 'overview') {
+    return (
+      <PortalGuard
+        requiredPortal="admin"
+        useCustomShell
+        breadcrumbs={[
+          { label: 'Quản trị FinTrust', to: '/admin' },
+          { label: meta.breadcrumb },
+        ]}
+      >
+        <AdminControlCenter />
+      </PortalGuard>
+    );
+  }
 
   return (
     <PortalGuard

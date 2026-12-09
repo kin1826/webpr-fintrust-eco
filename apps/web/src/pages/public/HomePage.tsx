@@ -178,6 +178,21 @@ function FeaturedCard({ pkg }: { pkg: V2PublicPackage }) {
 
   return (
     <article className="ft-home-pkg-card ft-home-scroll-item">
+      <svg
+        className="ft-home-pkg-wave"
+        viewBox="0 0 320 190"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M 18 190 C 98 184, 152 104, 232 62 C 268 43, 296 34, 320 30 L 320 190 Z"
+          fill="rgba(16, 185, 129, 0.09)"
+        />
+        <path
+          d="M 96 190 C 166 178, 212 122, 274 96 C 292 88, 307 84, 320 82 L 320 190 Z"
+          fill="rgba(16, 185, 129, 0.14)"
+        />
+      </svg>
       <header>
         {organization && <p className="ft-home-pkg-org">{organization}</p>}
         <h3>{title}</h3>

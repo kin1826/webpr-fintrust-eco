@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Scale, Search, Smartphone, UserCheck, X } from 'lucide-react';
+import { Download, LogOut, Menu, Scale, Smartphone, UserCheck, X } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
@@ -21,7 +21,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const isHome = location.pathname === '/';
-  const isCatalog = location.pathname === '/loans';
 
   const portalPath = session ? homePathForRole(session.role) : '/login';
 
@@ -81,24 +80,22 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             >
               Gói vay
             </NavLink>
-            {!isHome && (
-              <NavLink
-                to="/loans/compare"
-                className={({ isActive }) =>
-                  `ft-nav-link ${isActive ? 'active' : ''}`
-                }
-              >
-                <span>So sánh</span>
-                {selectedIds.length > 0 && (
-                  <span
-                    className="ft-ed-nav-count"
-                    aria-label={`${selectedIds.length} gói đã chọn`}
-                  >
-                    {selectedIds.length}
-                  </span>
-                )}
-              </NavLink>
-            )}
+            <NavLink
+              to="/loans/compare"
+              className={({ isActive }) =>
+                `ft-nav-link ${isActive ? 'active' : ''}`
+              }
+            >
+              <span>So sánh</span>
+              {selectedIds.length > 0 && (
+                <span
+                  className="ft-ed-nav-count"
+                  aria-label={`${selectedIds.length} gói đã chọn`}
+                >
+                  {selectedIds.length}
+                </span>
+              )}
+            </NavLink>
             <NavLink
               to="/lenders"
               className={({ isActive }) =>
@@ -113,7 +110,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 `ft-nav-link ${isActive ? 'active' : ''}`
               }
             >
-              Hướng dẫn iOS
+              Tải ứng dụng iOS
             </NavLink>
           </nav>
 
@@ -143,22 +140,20 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               </>
             ) : (
               <>
-                <Link to="/login" className="ft-btn ft-btn-outline ft-btn-sm">
-                  Đăng nhập
-                </Link>
                 <Link
                   to="/register"
                   className="ft-btn ft-btn-ghost ft-btn-sm"
                 >
                   Đăng ký tổ chức
                 </Link>
+                <Link
+                  to="/app-guide"
+                  className="ft-btn ft-btn-primary ft-btn-sm"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Tải xuống
+                </Link>
               </>
-            )}
-            {!isCatalog && (
-              <Link to="/loans" className="ft-btn ft-btn-primary ft-btn-sm">
-                <Search size={16} aria-hidden="true" />
-                Tìm gói vay
-              </Link>
             )}
           </div>
 
@@ -229,7 +224,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               }
               onClick={() => setMobileMenuOpen(false)}
             >
-              Hướng dẫn ứng dụng iOS
+              Tải ứng dụng iOS
             </NavLink>
             {session ? (
               <>
@@ -251,28 +246,22 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             ) : (
               <>
                 <Link
-                  to="/login"
-                  className="ft-btn ft-btn-outline ft-btn-sm"
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  Đăng nhập
-                </Link>
-                <Link
                   to="/register"
                   className="ft-btn ft-btn-ghost ft-btn-sm"
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   Đăng ký tổ chức
                 </Link>
+                <Link
+                  to="/app-guide"
+                  className="ft-btn ft-btn-primary ft-btn-sm"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Tải xuống
+                </Link>
               </>
             )}
-            <Link
-              to="/loans"
-              className="ft-btn ft-btn-primary ft-btn-sm"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Tìm gói vay
-            </Link>
           </nav>
         )}
       </header>

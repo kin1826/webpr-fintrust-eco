@@ -13,11 +13,13 @@ export function PortalGuard({
   requiredPortal,
   allowedRoles,
   breadcrumbs,
+  useCustomShell = false,
   children,
 }: {
   requiredPortal: 'lender' | 'admin' | 'borrower';
   allowedRoles?: V2Role[];
   breadcrumbs: { label: string; to?: string }[];
+  useCustomShell?: boolean;
   children: ReactNode;
 }) {
   const {
@@ -139,15 +141,19 @@ export function PortalGuard({
     );
   }
 
+  const sessionKey = `${session.userId}:${session.organizationId ?? 'none'}:${sessionEpoch}`;
+
+  if (useCustomShell) {
+    return <div key={sessionKey}>{children}</div>;
+  }
+
   return (
     <PortalLayout
-      key={`${session.userId}:${session.organizationId ?? 'none'}:${sessionEpoch}`}
+      key={sessionKey}
       portalKind={requiredPortal}
       breadcrumbs={breadcrumbs}
     >
-      <div key={`${session.userId}:${session.organizationId ?? 'none'}:${sessionEpoch}`}>
-        {children}
-      </div>
+      <div key={sessionKey}>{children}</div>
     </PortalLayout>
   );
 }

@@ -1,0 +1,865 @@
+/* ==========================================================================
+   FinTrust Lending Organizations Page (60% Marketplace / 40% Partner B2B)
+   ========================================================================== */
+
+.ft-lp-page {
+  position: relative;
+  color: var(--ed-ink, #14263a);
+}
+
+/* ---------- Section 01: Hero (~90vh including header so 4 stat cards peek below) ---------- */
+.ft-lp-hero {
+  position: relative;
+  min-height: calc(90vh - 72px);
+  display: flex;
+  align-items: center;
+  padding: clamp(32px, 4.5vw, 56px) 0;
+  background-image:
+    linear-gradient(
+      102deg,
+      rgba(249, 248, 244, 0.95) 0%,
+      rgba(249, 248, 244, 0.86) 46%,
+      rgba(229, 243, 236, 0.62) 100%
+    ),
+    url('https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=2000&q=80');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.ft-lp-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: clamp(28px, 4.5vw, 56px);
+  align-items: center;
+}
+
+.ft-lp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #00664f;
+  margin-bottom: 14px;
+}
+
+.ft-lp-eyebrow::before {
+  content: '';
+  width: 18px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: #047857;
+}
+
+.ft-lp-hero-title {
+  margin: 0;
+  font-size: clamp(2rem, 3.8vw, 3.125rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.ft-lp-hero-desc {
+  margin: 16px 0 0;
+  font-size: 1.03125rem;
+  line-height: 1.65;
+  color: #475569;
+  max-width: 56ch;
+}
+
+.ft-lp-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.ft-lp-hero-visual {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  animation: ftLpFloatIn 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ft-lp-hero-visual img {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  display: block;
+  animation: ftLpGentleFloat 6s ease-in-out infinite;
+}
+
+/* ---------- Section 02: Platform Statistics ---------- */
+.ft-lp-stats-band {
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 26px 0;
+}
+
+.ft-lp-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+
+.ft-lp-stat-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 20px;
+  border-right: 1px solid #e2e8f0;
+}
+
+.ft-lp-stat-item:first-child {
+  padding-left: 0;
+}
+
+.ft-lp-stat-item:last-child {
+  border-right: none;
+}
+
+.ft-lp-stat-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #e5f3ec;
+  color: #00664f;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ft-lp-stat-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ft-lp-stat-label {
+  font-size: 0.8125rem;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+/* ---------- Section 03: Lending Organization Marketplace (~90-100vh) ---------- */
+.ft-lp-marketplace {
+  background: #f7f7f3;
+  min-height: 92vh;
+  display: flex;
+  align-items: center;
+  padding: clamp(56px, 6.5vw, 84px) 0;
+  scroll-margin-top: 72px;
+}
+
+.ft-lp-marketplace > .ft-container,
+.ft-lp-trust > .ft-container,
+.ft-lp-partner-section > .ft-container,
+.ft-lp-tech > .ft-container,
+.ft-lp-onboarding > .ft-container {
+  width: 100%;
+}
+
+.ft-lp-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.ft-lp-section-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.8vw, 2.125rem);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.ft-lp-section-sub {
+  margin: 8px 0 0;
+  font-size: 0.96875rem;
+  color: #64748b;
+  max-width: 60ch;
+}
+
+.ft-lp-search-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.ft-lp-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 6px 8px 6px 14px;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.ft-lp-search-row:focus-within {
+  border-color: #047857;
+  background: #ffffff;
+}
+
+.ft-lp-search-row input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 0.9375rem;
+  color: #0f172a;
+  outline: none;
+  padding: 8px 4px;
+}
+
+.ft-lp-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.ft-lp-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.ft-lp-filter-field select {
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 0 10px;
+  font-size: 0.875rem;
+}
+
+/* ---------- Organization Card Redesign (3-col desktop, equal height) ---------- */
+.ft-lp-org-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.ft-lp-org-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.ft-lp-org-card:hover,
+.ft-lp-org-card:focus-within {
+  transform: translateY(-3px);
+  border-color: #047857;
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.09);
+}
+
+.ft-lp-org-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 6;
+  overflow: hidden;
+  background: #142638;
+}
+
+.ft-lp-org-cover-visual {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ft-lp-org-card:hover .ft-lp-org-cover-visual {
+  transform: scale(1.04);
+}
+
+.ft-lp-org-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px 20px;
+}
+
+.ft-lp-org-avatar-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: -30px;
+  margin-bottom: 12px;
+  position: relative;
+  z-index: 2;
+}
+
+.ft-lp-org-avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ft-lp-org-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ft-lp-org-avatar-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: #00664f;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+}
+
+.ft-lp-verified-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #e5f3ec;
+  color: #00664f;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.ft-lp-org-name {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.ft-lp-org-desc {
+  margin: 6px 0 14px;
+  font-size: 0.84375rem;
+  color: #64748b;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.55em;
+}
+
+.ft-lp-org-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 16px;
+}
+
+.ft-lp-org-metric-lbl {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.ft-lp-org-metric-val {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.ft-lp-org-metric-val.is-rate {
+  color: #00664f;
+  font-size: 0.96875rem;
+}
+
+.ft-lp-org-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #d8e1dc;
+  background: #ffffff;
+  color: #00664f;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none !important;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.ft-lp-org-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.ft-lp-org-cta svg {
+  transition: transform 180ms ease;
+}
+
+.ft-lp-org-card:hover .ft-lp-org-cta {
+  background: #00664f;
+  border-color: #00664f;
+  color: #ffffff;
+}
+
+.ft-lp-org-card:hover .ft-lp-org-cta svg {
+  transform: translateX(3px);
+}
+
+/* ---------- Section 04: Trust & Transparency (~90vh) ---------- */
+.ft-lp-trust {
+  background: #ffffff;
+  min-height: 90vh;
+  display: flex;
+  align-items: center;
+  padding: clamp(56px, 6.5vw, 84px) 0;
+  border-top: 1px solid #e2e8f0;
+}
+
+.ft-lp-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.ft-lp-feature-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.ft-lp-feature-card:hover {
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  background: #ffffff;
+}
+
+.ft-lp-icon-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  background: #e5f3ec;
+  color: #00664f;
+  display: grid;
+  place-items: center;
+}
+
+/* ---------- Section 05: Partner Benefits & Compact 3-Card Bento (Split 2-Column, ~95vh) ---------- */
+.ft-lp-partner-section {
+  background: #142638;
+  color: #f8fafc;
+  min-height: 95vh;
+  display: flex;
+  align-items: center;
+  padding: clamp(56px, 6.5vw, 84px) 0;
+  position: relative;
+}
+
+.ft-lp-partner-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  gap: clamp(24px, 3.6vw, 44px);
+  align-items: center;
+}
+
+.ft-lp-partner-left {
+  display: flex;
+  flex-direction: column;
+}
+
+.ft-lp-partner-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #34d399;
+  margin-bottom: 10px;
+}
+
+.ft-lp-partner-title {
+  margin: 0;
+  font-size: clamp(1.625rem, 2.8vw, 2.25rem);
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.ft-lp-partner-sub {
+  margin: 12px 0 0;
+  color: #cbd5e1;
+  font-size: 0.96875rem;
+  max-width: 50ch;
+  line-height: 1.6;
+}
+
+.ft-lp-benefits-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 20px 0 24px;
+}
+
+.ft-lp-benefit-pill {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* Compact Flat 3-Cell Bento Grid on the Right Half */
+.ft-lp-bento-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  grid-template-rows: repeat(2, minmax(170px, auto));
+  gap: 12px;
+}
+
+.ft-lp-bento-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.ft-lp-bento-card:hover {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.ft-lp-bento-card--tall {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #d8e1dc;
+}
+
+.ft-lp-bento-card--tall:hover {
+  background: #ffffff;
+  border-color: #34d399;
+}
+
+.ft-lp-mini-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ft-lp-mini-kpi {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 7px 9px;
+}
+
+.ft-lp-partner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* ---------- Section 06: Technology Showcase (~90vh) ---------- */
+.ft-lp-tech {
+  background: #e5f3ec;
+  min-height: 90vh;
+  display: flex;
+  align-items: center;
+  padding: clamp(56px, 6.5vw, 84px) 0;
+}
+
+.ft-lp-tech-card {
+  background: #ffffff;
+  border: 1px solid #d1e3da;
+  border-radius: 12px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.ft-lp-tech-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0, 102, 79, 0.08);
+}
+
+/* ---------- Section 07: Partner Onboarding Process (~90vh) ---------- */
+.ft-lp-onboarding {
+  background: #ffffff;
+  min-height: 90vh;
+  display: flex;
+  align-items: center;
+  padding: clamp(56px, 6.5vw, 84px) 0;
+  scroll-margin-top: 72px;
+}
+
+.ft-lp-stepper {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+}
+
+.ft-lp-stepper::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  background: linear-gradient(90deg, #047857 0%, #34d399 100%);
+  z-index: 0;
+}
+
+.ft-lp-step {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ft-lp-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ft-lp-step-num {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: #00664f;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 0.84375rem;
+  font-weight: 800;
+}
+
+/* ---------- Section 08: Final Call To Action Banner ---------- */
+.ft-lp-final-cta {
+  padding: 24px 0 56px;
+  background: #ffffff;
+}
+
+.ft-lp-cta-banner {
+  background: #00664f;
+  color: #ffffff;
+  border-radius: 14px;
+  padding: clamp(32px, 5vw, 52px) clamp(24px, 4.5vw, 52px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  position: relative;
+  overflow: hidden;
+}
+
+.ft-lp-cta-banner::after {
+  content: '';
+  position: absolute;
+  right: -60px;
+  bottom: -80px;
+  width: 280px;
+  height: 280px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+@keyframes ftLpFloatIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ftLpGentleFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* ---------- Responsive Breakpoints ---------- */
+@media (max-width: 1120px) {
+  .ft-lp-partner-split {
+    grid-template-columns: 1fr;
+  }
+
+  .ft-lp-hero,
+  .ft-lp-marketplace,
+  .ft-lp-trust,
+  .ft-lp-partner-section,
+  .ft-lp-tech,
+  .ft-lp-onboarding {
+    min-height: auto;
+  }
+
+  .ft-lp-org-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ft-lp-grid-4,
+  .ft-lp-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ft-lp-stepper::before {
+    display: none;
+  }
+
+  .ft-lp-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .ft-lp-hero-grid,
+  .ft-lp-bento-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+  }
+
+  .ft-lp-bento-card--tall {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .ft-lp-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .ft-lp-stat-item {
+    border-right: none;
+    padding: 8px 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .ft-lp-org-grid,
+  .ft-lp-grid-4,
+  .ft-lp-stepper,
+  .ft-lp-filter-bar,
+  .ft-lp-mini-kpis,
+  .ft-lp-benefits-pills {
+    grid-template-columns: 1fr;
+  }
+
+  .ft-lp-search-row {
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+
+  .ft-lp-search-row button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-lp-hero-visual,
+  .ft-lp-hero-visual img {
+    animation: none !important;
+  }
+
+  .ft-lp-org-card,
+  .ft-lp-org-cover-visual,
+  .ft-lp-feature-card,
+  .ft-lp-tech-card {
+    transition: none !important;
+  }
+}

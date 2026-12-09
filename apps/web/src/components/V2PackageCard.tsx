@@ -22,6 +22,21 @@ export function V2PackageCard({ pkg }: { pkg: V2PublicPackage }) {
         selected ? 'ft-ed-pkg-card--selected' : ''
       }`}
     >
+      <svg
+        className="ft-ed-pkg-wave"
+        viewBox="0 0 320 190"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M 18 190 C 98 184, 152 104, 232 62 C 268 43, 296 34, 320 30 L 320 190 Z"
+          fill="rgba(16, 185, 129, 0.09)"
+        />
+        <path
+          d="M 96 190 C 166 178, 212 122, 274 96 C 292 88, 307 84, 320 82 L 320 190 Z"
+          fill="rgba(16, 185, 129, 0.14)"
+        />
+      </svg>
       <header>
         <div className="ft-ed-pkg-head">
           {organization ? (

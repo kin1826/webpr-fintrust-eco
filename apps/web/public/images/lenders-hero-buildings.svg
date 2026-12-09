@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 460" width="600" height="460" fill="none">
+  <defs>
+    <linearGradient id="bgGlow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E5F3EC" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#F7F7F3" stop-opacity="0.2"/>
+    </linearGradient>
+    <linearGradient id="towerMainLeft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A334B"/>
+      <stop offset="100%" stop-color="#142638"/>
+    </linearGradient>
+    <linearGradient id="towerMainRight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#00523D"/>
+    </linearGradient>
+    <linearGradient id="towerLeftFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2ECE7"/>
+    </linearGradient>
+    <linearGradient id="towerRightFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D1E7DC"/>
+      <stop offset="100%" stop-color="#B4D6C5"/>
+    </linearGradient>
+    <linearGradient id="platformGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E5F3EC"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft geometric backdrop -->
+  <ellipse cx="305" cy="378" rx="242" ry="52" fill="url(#bgGlow)"/>
+  <circle cx="496" cy="92" r="42" fill="#E5F3EC" opacity="0.8"/>
+  <circle cx="96" cy="148" r="24" fill="#D1FAE5" opacity="0.7"/>
+
+  <!-- Isometric Base Platform -->
+  <polygon points="300,264 532,344 300,424 68,344" fill="url(#platformGrad)" stroke="#CBD5E1" stroke-width="1.5"/>
+  <polygon points="68,344 300,424 300,436 68,356" fill="#CBD5E1" opacity="0.6"/>
+  <polygon points="532,344 300,424 300,436 532,356" fill="#94A3B8" opacity="0.45"/>
+
+  <!-- Subtle architectural plaza lines -->
+  <line x1="150" y1="316" x2="382" y2="396" stroke="#D8E5DF" stroke-width="1"/>
+  <line x1="226" y1="290" x2="458" y2="370" stroke="#D8E5DF" stroke-width="1"/>
+  <line x1="168" y1="378" x2="400" y2="298" stroke="#D8E5DF" stroke-width="1"/>
+
+  <!-- Back-Left Glass Building -->
+  <g>
+    <polygon points="154,186 218,164 282,186 218,208" fill="#ECFDF5" stroke="#B4D6C5" stroke-width="1"/>
+    <polygon points="154,186 218,208 218,336 154,314" fill="url(#towerLeftFace)" stroke="#CBD5E1" stroke-width="1"/>
+    <polygon points="218,208 282,186 282,314 218,336" fill="url(#towerRightFace)" stroke="#B4D6C5" stroke-width="1"/>
+    <!-- Windows -->
+    <g fill="#047857" opacity="0.22">
+      <polygon points="164,206 208,221 208,230 164,215"/>
+      <polygon points="164,226 208,241 208,250 164,235"/>
+      <polygon points="164,246 208,261 208,270 164,255"/>
+      <polygon points="164,266 208,281 208,290 164,275"/>
+      <polygon points="164,286 208,301 208,310 164,295"/>
+    </g>
+  </g>
+
+  <!-- Back-Right Modern Bank Tower -->
+  <g>
+    <polygon points="354,162 420,140 486,162 420,184" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <polygon points="354,162 420,184 420,336 354,314" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <polygon points="420,184 486,162 486,314 420,336" fill="#DCEAE3" stroke="#B4D6C5" stroke-width="1"/>
+    <!-- Window strips -->
+    <g fill="#142638" opacity="0.16">
+      <polygon points="366,184 410,199 410,208 366,193"/>
+      <polygon points="366,204 410,219 410,228 366,213"/>
+      <polygon points="366,224 410,239 410,248 366,233"/>
+      <polygon points="366,244 410,259 410,268 366,253"/>
+      <polygon points="366,264 410,279 410,288 366,273"/>
+      <polygon points="366,284 410,299 410,308 366,293"/>
+    </g>
+    <g fill="#047857" opacity="0.28">
+      <polygon points="430,199 474,184 474,193 430,208"/>
+      <polygon points="430,219 474,204 474,213 430,228"/>
+      <polygon points="430,239 474,224 474,233 430,248"/>
+      <polygon points="430,259 474,244 474,253 430,268"/>
+      <polygon points="430,279 474,264 474,273 430,288"/>
+    </g>
+  </g>
+
+  <!-- Central FinTrust Flagship Tower -->
+  <g>
+    <!-- Roof crown -->
+    <polygon points="242,88 310,64 378,88 310,112" fill="#34D399"/>
+    <polygon points="256,88 310,70 364,88 310,106" fill="#047857"/>
+    <!-- Left Navy facade -->
+    <polygon points="242,88 310,112 310,378 242,354" fill="url(#towerMainLeft)"/>
+    <!-- Right Emerald facade -->
+    <polygon points="310,112 378,88 378,354 310,378" fill="url(#towerMainRight)"/>
+    <!-- Illuminated architectural windows -->
+    <g fill="#34D399" opacity="0.32">
+      <polygon points="254,118 298,133 298,143 254,128"/>
+      <polygon points="254,142 298,157 298,167 254,152"/>
+      <polygon points="254,166 298,181 298,191 254,176"/>
+      <polygon points="254,190 298,205 298,215 254,200"/>
+      <polygon points="254,214 298,229 298,239 254,224"/>
+      <polygon points="254,238 298,253 298,263 254,248"/>
+      <polygon points="254,262 298,277 298,287 254,272"/>
+      <polygon points="254,286 298,301 298,311 254,296"/>
+    </g>
+    <g fill="#ECFDF5" opacity="0.28">
+      <polygon points="322,133 366,118 366,128 322,143"/>
+      <polygon points="322,157 366,142 366,152 322,167"/>
+      <polygon points="322,181 366,166 366,176 322,191"/>
+      <polygon points="322,205 366,190 366,200 322,215"/>
+      <polygon points="322,229 366,214 366,224 322,239"/>
+      <polygon points="322,253 366,238 366,248 322,263"/>
+      <polygon points="322,277 366,262 366,272 322,287"/>
+      <polygon points="322,301 366,286 366,296 322,311"/>
+    </g>
+    <!-- Entrance glass lobby -->
+    <polygon points="268,324 298,335 298,374 268,363" fill="#A7F3D0" opacity="0.65"/>
+    <polygon points="322,335 352,324 352,363 322,374" fill="#A7F3D0" opacity="0.45"/>
+
+    <!-- FinTrust Emblem Badge above main tower -->
+    <g transform="translate(286, 20)">
+      <rect x="0" y="0" width="48" height="48" rx="12" fill="#00664F" stroke="#FFFFFF" stroke-width="3"/>
+      <path d="M16 14 H33 V19 H21.5 V23.5 H31 V28.5 H21.5 V36 H16 Z" fill="#FFFFFF"/>
+    </g>
+  </g>
+
+  <!-- Front-Left Boutique Finance Office -->
+  <g>
+    <polygon points="118,266 172,248 226,266 172,284" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <polygon points="118,266 172,284 172,366 118,348" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <polygon points="172,284 226,266 226,348 172,366" fill="#E5F3EC" stroke="#B4D6C5" stroke-width="1"/>
+    <polygon points="129,286 162,297 162,312 129,301" fill="#047857" opacity="0.22"/>
+    <polygon points="129,312 162,323 162,338 129,327" fill="#047857" opacity="0.22"/>
+  </g>
+
+  <!-- Front-Right Partner Pavilion -->
+  <g>
+    <polygon points="392,276 446,258 500,276 446,294" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <polygon points="392,276 446,294 446,368 392,350" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <polygon points="446,294 500,276 500,350 446,368" fill="#142638"/>
+    <polygon points="456,304 490,292 490,305 456,317" fill="#34D399" opacity="0.5"/>
+    <polygon points="456,324 490,312 490,325 456,337" fill="#34D399" opacity="0.35"/>
+  </g>
+
+  <!-- Clean Floating Metric Pill (Left) -->
+  <g transform="translate(56, 78)">
+    <rect width="144" height="54" rx="10" fill="#FFFFFF" stroke="#D8E1DC" stroke-width="1.2"/>
+    <circle cx="24" cy="27" r="11" fill="#E5F3EC"/>
+    <path d="M19.5 27.2 L22.8 30.5 L29 24" stroke="#00664F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="44" y="16" width="76" height="8" rx="4" fill="#142638" opacity="0.82"/>
+    <rect x="44" y="30" width="54" height="6" rx="3" fill="#94A3B8" opacity="0.65"/>
+  </g>
+
+  <!-- Clean Floating Verification Pill (Right) -->
+  <g transform="translate(412, 82)">
+    <rect width="142" height="54" rx="10" fill="#142638"/>
+    <circle cx="24" cy="27" r="11" fill="#047857"/>
+    <path d="M20 27 L24 23 L28 27 L24 31 Z" fill="#A7F3D0"/>
+    <rect x="44" y="16" width="74" height="8" rx="4" fill="#FFFFFF" opacity="0.9"/>
+    <rect x="44" y="30" width="48" height="6" rx="3" fill="#34D399" opacity="0.75"/>
+  </g>
+</svg>
