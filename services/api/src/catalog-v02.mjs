@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { audit, first, idempotent, invalid, missing, operatorRoles, state, tenant, transaction, uuid } from './phase04-db.mjs';
+import { confirmedFloor, packageTerms } from './lender-floor-v04.mjs';
 
 function offer(row) {
   return {
     id: row.package_id, organizationId: row.organization_id, organizationName: row.organization_name,
     packageVersionId: row.id, name: row.name, minAmountVnd: Number(row.min_vnd), maxAmountVnd: Number(row.max_vnd),
     minTermMonths: row.min_months, maxTermMonths: row.max_months, annualInterestPct: Number(row.annual_interest_pct),
-    repaymentMethod: row.repayment_method
+    repaymentMethod: row.repayment_method,
+    productType: row.product_type ?? null, conditions: row.offer_conditions ?? null, minFhs: row.min_fhs ?? null
   };
 }
 const managed = row => ({ ...offer(row), versionNumber: row.version_no, status: row.status });
@@ -16,15 +18,16 @@ const within = (value, min, max) => Number.isSafeInteger(value) && value >= min 
 const numberFilter = (value, valid) => value === null || (value.trim() && valid(Number(value)));
 
 function draftInput(input) {
-  const {packageId, minAmountVnd, maxAmountVnd, minTermMonths, maxTermMonths, annualInterestPct, repaymentMethod} = input;
-  const name = typeof input.name === 'string' ? input.name.trim() : '';
-  if (Object.keys(input).length !== 8 || (packageId !== null && !uuid(packageId)) || name.length < 2 || name.length > 120
-    || !within(minAmountVnd,1,Number.MAX_SAFE_INTEGER) || !within(maxAmountVnd,minAmountVnd,Number.MAX_SAFE_INTEGER)
-    || !within(minTermMonths,1,2147483647) || !within(maxTermMonths,minTermMonths,2147483647)
-    || !Number.isFinite(annualInterestPct) || annualInterestPct < 0 || !['AMORTIZED_FIXED','EQUAL_PRINCIPAL'].includes(repaymentMethod)) {
+  const { packageId } = input;
+  const terms = packageTerms(input);
+  const allowed = ['packageId', ...Object.keys(terms), 'minFhs', 'floorConfirmed', 'suggestionFingerprint'];
+  if ((packageId !== null && !uuid(packageId)) || Object.keys(input).some(key => !allowed.includes(key))) {
     invalid('Thông tin phiên bản gói không hợp lệ.');
   }
-  return [packageId?.toLowerCase() ?? null, name, minAmountVnd, maxAmountVnd, minTermMonths, maxTermMonths, annualInterestPct, repaymentMethod];
+  const minFhs = confirmedFloor(input, terms);
+  const values = [packageId?.toLowerCase() ?? null, ...Object.values(terms)];
+  if (terms.productType === null && terms.conditions === null && minFhs === null) return values.slice(0, 8);
+  return [...values, minFhs];
 }
 
 export function createCatalogService(pool) {
@@ -79,9 +82,11 @@ export function createCatalogService(pool) {
             await db.query('INSERT INTO fintrust.packages(id,organization_id,code) VALUES($1,$2,$1::uuid::text)',[packageId,org.id]);
           }
           const row = await first(db,`INSERT INTO fintrust.package_versions
-            (package_id,organization_id,version_no,name,min_vnd,max_vnd,min_months,max_months,annual_interest_pct,repayment_method)
-            SELECT $1,$2,coalesce(max(version_no),0)+1,$3,$4,$5,$6,$7,$8,$9
-            FROM fintrust.package_versions WHERE package_id=$1 RETURNING *`, [packageId,org.id,...values.slice(1)]);
+            (package_id,organization_id,version_no,name,min_vnd,max_vnd,min_months,max_months,annual_interest_pct,
+             repayment_method,product_type,offer_conditions,min_fhs)
+            SELECT $1,$2,coalesce(max(version_no),0)+1,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
+            FROM fintrust.package_versions WHERE package_id=$1 RETURNING *`,
+          [packageId,org.id,...values.slice(1,8),values[8] ?? null,values[9] ?? null,values[10] ?? null]);
           await audit(db,session.userId,org.id,'PACKAGE_DRAFT_CREATED',row.id);
           return managed({...row,organization_name:org.name});
         });

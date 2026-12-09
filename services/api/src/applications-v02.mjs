@@ -4,6 +4,7 @@ import { currentPdf, issuePdf, notifyReport, requirePdfView } from './applicatio
 
 import { payoutReceipt } from './disbursements-v02.mjs';
 import { blockchainProofDto, enqueueProof } from './blockchain-proof-v03.mjs';
+import { activeScoreSnapshot, storedScore } from './score-v04.mjs';
 
 const precondition = message => fail(422,'PRECONDITION_FAILED',message);
 const order = ' ORDER BY a.submitted_at DESC NULLS LAST,a.id';
@@ -18,15 +19,27 @@ function submitInput(input) {
   return [packageVersionId.toLowerCase(),amountVnd,termMonths,payoutAccountId.toLowerCase(), ...(consentPolicyVersion ? [consentPolicyVersion] : [])];
 }
 
-async function borrowerEligibility(db,userId,orgId,accountId,consentPolicyVersion) {
+async function borrowerEligibility(db,userId,offer,accountId,consentPolicyVersion) {
+  const orgId = offer.organization_id;
   const borrower = await first(db,'SELECT identity_status FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE',[userId]);
-  const account = await first(db,'SELECT linked FROM fintrust.bank_accounts WHERE borrower_id=$1 AND id=$2 FOR SHARE',[userId,accountId]);
+  const account = await first(db,'SELECT linked,demo_account_ref FROM fintrust.bank_accounts WHERE borrower_id=$1 AND id=$2 FOR SHARE',[userId,accountId]);
   if (!borrower || !account) missing();
   if (borrower.identity_status !== 'VERIFIED' || !account.linked) precondition('Cần CCCD đã xác minh và tài khoản nhận đã liên kết.');
-  const fhs = await first(db,`SELECT f.id,f.readiness,f.score,f.is_fixture,m.active
-    FROM fintrust.fhs_assessments f JOIN fintrust.fhs_models m ON m.version=f.model_version
-    WHERE f.borrower_id=$1 ORDER BY f.assessed_at DESC,f.id DESC LIMIT 1`,[userId]);
-  if (!fhsReady(fhs)) precondition('Chưa có kết quả FHS đủ điều kiện để nộp.');
+  let fhs;
+  if (offer.min_fhs != null || account.demo_account_ref) {
+    const snapshot = await activeScoreSnapshot(db,userId);
+    if (snapshot?.account_id !== accountId) precondition('Cần tài khoản nhận có liên kết và consent ngân hàng còn hiệu lực.');
+    fhs = await storedScore(db,userId,snapshot.id);
+    if (fhs?.readiness !== 'READY') precondition('Cần tính điểm FHS từ dữ liệu hiện tại trước khi nộp.');
+    if (offer.min_fhs != null && Number(fhs.score) < offer.min_fhs) {
+      fail(422,'FHS_BELOW_PACKAGE_FLOOR',`Điểm FHS hiện tại thấp hơn điểm sàn ${offer.min_fhs} của gói.`);
+    }
+  } else {
+    fhs = await first(db,`SELECT f.id,f.readiness,f.score,f.is_fixture,m.active
+      FROM fintrust.fhs_assessments f JOIN fintrust.fhs_models m ON m.version=f.model_version
+      WHERE f.borrower_id=$1 AND f.engine_source IS NULL ORDER BY f.assessed_at DESC,f.id DESC LIMIT 1`,[userId]);
+    if (!fhsReady(fhs)) precondition('Chưa có kết quả FHS đủ điều kiện để nộp.');
+  }
   if (consentPolicyVersion) {
     await db.query(`INSERT INTO fintrust.consents
       (borrower_id,recipient_org_id,purpose,scopes,policy_version,granted_at,expires_at)
@@ -80,7 +93,7 @@ export function createApplicationsService(pool, blockchain = null) {
       return transaction(pool,db=>idempotent(db,
         {actor,scope:actor,operation:'application.submit',key,input:normalized},async()=>{
           const offer = await pinPackage(db,versionId,amountVnd,termMonths);
-          const prerequisites = await borrowerEligibility(db,actor,offer.organization_id,accountId,consentPolicyVersion);
+          const prerequisites = await borrowerEligibility(db,actor,offer,accountId,consentPolicyVersion);
           const duplicate = await first(db,`SELECT id FROM fintrust.applications
             WHERE borrower_id=$1 AND package_version_id=$2 AND amount_vnd=$3 AND term_months=$4
               AND payout_account_id=$5 AND submitted_at IS NOT NULL LIMIT 1`,[actor,versionId,amountVnd,termMonths,accountId]);

@@ -12,15 +12,16 @@ export function borrowerId(session) {
   return session.userId;
 }
 
-function requireVerified(borrower) {
+export function requireVerified(borrower) {
   if (borrower.identity_status !== 'VERIFIED') {
     fail(422, 'PRECONDITION_FAILED', 'Cần xác minh CCCD mô phỏng trước khi tiếp tục.');
   }
 }
 
-async function lockBorrower(db, userId) {
-  const borrower = await first(db, `SELECT user_id,identity_status,legacy_identity_allowed
-    FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE`, [userId]);
+export async function lockBorrower(db, userId, lock = 'FOR UPDATE') {
+  const borrower = await first(db, `SELECT b.user_id,b.identity_status,b.identity_profile_version,
+      b.legacy_identity_allowed OR (b.profile_version=0 AND u.fixture_key IS NOT NULL) AS legacy_identity_allowed
+    FROM fintrust.borrowers b JOIN fintrust.users u ON u.id=b.user_id WHERE b.user_id=$1 ${lock} OF b`, [userId]);
   if (!borrower) missing();
   return borrower;
 }
@@ -32,20 +33,29 @@ async function onboarding(db, userId) {
         SELECT CASE WHEN ${currentConsent} THEN 'ACTIVE'
                     WHEN revoked_at IS NOT NULL THEN 'REVOKED' ELSE 'EXPIRED' END
           FROM fintrust.consents
-         WHERE borrower_id=b.user_id AND ${bankConsent} AND granted_at<=statement_timestamp()
+         WHERE borrower_id=b.user_id AND ((${bankConsent}) OR (purpose='BANK_READ' AND policy_version='FINTRUST-BANK-DEMO-1'))
+           AND granted_at<=statement_timestamp()
          ORDER BY (${currentConsent}) DESC,granted_at DESC,id LIMIT 1
       ),'MISSING') AS consent_status,
       EXISTS (
         SELECT 1 FROM fintrust.financial_snapshots s JOIN fintrust.bank_accounts a
           ON a.id=s.bank_account_id AND a.borrower_id=s.borrower_id
+        JOIN fintrust.consents c ON c.id=s.bank_read_consent_id
         WHERE s.borrower_id=b.user_id AND a.linked
+          AND (a.demo_account_ref IS NULL OR (c.revoked_at IS NULL AND c.expires_at>statement_timestamp()))
       ) AS synced,
       coalesce((
         SELECT jsonb_agg(jsonb_build_object(
           'id',a.id,'label','Tài khoản ngân hàng mô phỏng •••• ' || right(a.account_mask,4),
-          'accountMask',a.account_mask,'linked',a.linked,'primary',a.is_primary
+          'accountMask',a.account_mask,
+          'linked',a.linked AND (a.demo_account_ref IS NULL OR demo.active),
+          'primary',a.is_primary AND (a.demo_account_ref IS NULL OR demo.active)
         ) ORDER BY a.is_primary DESC,a.id)
-        FROM fintrust.bank_accounts a WHERE a.borrower_id=b.user_id
+        FROM fintrust.bank_accounts a
+        CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1
+          FROM fintrust.demo_bank_links l JOIN fintrust.consents c ON c.id=l.consent_id
+          WHERE l.account_id=a.id AND c.revoked_at IS NULL AND c.expires_at>statement_timestamp()) AS active) demo
+        WHERE a.borrower_id=b.user_id
       ),'[]'::jsonb) AS accounts
     FROM fintrust.borrowers b WHERE b.user_id=$1`, [userId, policy, bankScopes]);
   if (!row) missing();
@@ -97,10 +107,9 @@ export function createBorrowerService(pool) {
       return onboarding(pool, borrowerId(session));
     },
 
-    async score(session) {
+    async score(session, db = pool) {
       const userId = borrowerId(session);
-      if (!(await first(pool, 'SELECT 1 FROM fintrust.borrowers WHERE user_id=$1', [userId]))) missing();
-      const row = await first(pool,`SELECT f.score,f.readiness,f.assessed_at
+      const row = await first(db,`SELECT f.score,f.readiness,f.assessed_at
         FROM fintrust.fhs_assessments f JOIN fintrust.financial_snapshots s ON s.id=f.snapshot_id
         JOIN fintrust.bank_accounts a ON a.id=s.bank_account_id AND a.linked
         WHERE f.borrower_id=$1 AND f.is_fixture ORDER BY f.assessed_at DESC,f.id DESC LIMIT 1`,[userId]);
@@ -132,7 +141,9 @@ export function createBorrowerService(pool) {
       const userId = borrowerId(session);
       const normalized = consentInput(input);
       return transaction(pool, async db => {
-        requireVerified(await lockBorrower(db, userId));
+        const borrower = await lockBorrower(db, userId);
+        requireVerified(borrower);
+        if (!borrower.legacy_identity_allowed) state('Hãy dùng phiên liên kết ngân hàng mẫu.');
         return idempotent(db, { actor: userId, scope: userId, operation: 'borrower.bank-consent', key, input: normalized }, async () => {
           const current = await first(db, `SELECT id,expires_at FROM fintrust.consents
             WHERE borrower_id=$1 AND ${bankConsent} AND ${currentConsent}
@@ -157,13 +168,14 @@ export function createBorrowerService(pool) {
       const consentKey = consentId.toLowerCase();
       return transaction(pool, async db => {
         const borrower = await lockBorrower(db, userId);
-        const account = await first(db, `SELECT id,linked,is_primary FROM fintrust.bank_accounts
+        const account = await first(db, `SELECT id,linked,is_primary,demo_account_ref FROM fintrust.bank_accounts
           WHERE id=$1 AND borrower_id=$2 FOR UPDATE`, [accountKey, userId]);
         if (!account) missing();
         const consent = await first(db, `SELECT (${bankConsent} AND ${currentConsent}) AS valid
           FROM fintrust.consents WHERE id=$1 AND borrower_id=$4 FOR SHARE`, [consentKey, policy, bankScopes, userId]);
         if (!consent) missing();
         requireVerified(borrower);
+        if (!borrower.legacy_identity_allowed || account.demo_account_ref) state('Hãy dùng phiên liên kết ngân hàng mẫu.');
         if (!consent.valid) fail(422, 'PRECONDITION_FAILED', 'Cần consent ngân hàng còn hiệu lực.');
         return idempotent(db, { actor: userId, scope: userId, operation: 'borrower.bank-link', key, input: [accountKey, consentKey, primary] }, async () => {
           if (primary) await db.query(`UPDATE fintrust.bank_accounts SET is_primary=false
