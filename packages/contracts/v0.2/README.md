@@ -57,3 +57,7 @@ Replace the two `<controlled Gmail>` and `<FinTrust password>` fixture placehold
 ## Xác minh căn cước trên iOS
 
 [Hợp đồng hồ sơ và phiên xác minh mô phỏng](IDENTITY-API.md) · [Chạy migration, seed và smoke test](../../../services/api/docs/v04-identity.md).
+
+## Liên kết ngân hàng, điểm FHS và điểm sàn
+
+[Bank-link](BANK-LINK-API.md) · [Score](SCORE-API.md) · [Lender floor](LENDER-FLOOR-API.md) · [Chạy migration, seed và demo](../../../services/api/docs/v04-bank-score.md).

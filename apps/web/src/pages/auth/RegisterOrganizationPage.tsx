@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
+  Gauge,
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
@@ -354,6 +355,60 @@ export function RegisterOrganizationPage() {
                   FinTrust xác minh, bạn có thể mời Quản lý, Chuyên viên và công
                   bố gói vay lên danh mục công khai.
                 </p>
+                <div
+                  style={{
+                    paddingTop: 14,
+                    borderTop: '1px solid var(--ed-line)',
+                  }}
+                  className="ft-stack-sm"
+                >
+                  <div className="ft-row" style={{ gap: 8 }}>
+                    <Gauge
+                      size={18}
+                      color="var(--ed-emerald)"
+                      aria-hidden="true"
+                    />
+                    <h3
+                      className="ft-ed-h3"
+                      style={{ fontSize: '1rem', margin: 0 }}
+                    >
+                      Hướng dẫn điểm FHS và điểm sàn gói vay
+                    </h3>
+                  </div>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.875rem',
+                      color: 'var(--ed-muted)',
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    Người vay trên FinTrust liên kết tài khoản ngân hàng và chủ
+                    động bấm tính{' '}
+                    <strong>Điểm sức khỏe tài chính (FHS, thang 0–100)</strong>{' '}
+                    dựa trên dòng tiền còn lại sau chi tiêu thiết yếu và nghĩa
+                    vụ trả nợ. Các mốc tham khảo:{' '}
+                    <strong>85–100 Tốt</strong>, <strong>70–84 Khá</strong>,{' '}
+                    <strong>50–69 Trung bình</strong>,{' '}
+                    <strong>0–49 Xấu</strong>.
+                  </p>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.875rem',
+                      color: 'var(--ed-muted)',
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    Khi soạn phiên bản gói vay, Chủ tổ chức hoặc Quản lý có thể
+                    bấm <strong>Gợi ý điểm sàn</strong> để nhận ngưỡng tham
+                    khảo kèm lý do, hoặc <strong>nhập tay</strong> và chỉnh sửa
+                    theo khẩu vị rủi ro của đơn vị. Mọi ngưỡng điểm sàn đều cần
+                    được xác nhận trước khi lưu và công bố; gói để trống điểm
+                    sàn sẽ không lọc hồ sơ theo ngưỡng FHS.
+                  </p>
+                </div>
+
                 <p
                   style={{
                     margin: 0,

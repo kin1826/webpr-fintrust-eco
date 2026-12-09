@@ -36,10 +36,10 @@ BEGIN
     ('72ca61ed-7a11-56bf-9330-0521f4321988', '9c0c6aeb-23ce-5189-8530-f87d1ea6485f', '58fffec9-f288-590d-ac06-512b4ae8caba', 'LENDER_OWNER'),
     ('7612cb85-0dc2-516c-9c33-256beca1f879', '722578bd-5203-5279-9b21-726dec7400d8', '58b80eed-9a19-5a31-9267-573d452e5f93', 'LENDER_OWNER'),
     ('ab4db796-a914-51a2-8deb-b5490aca18eb', '00925313-11d1-51c6-8223-e03f18289685', 'cedf8bfa-4ff2-5402-bd40-73be2b5518cc', 'LENDER_OWNER');
-  INSERT INTO borrowers (user_id,identity_status,identity_verified_at,legacy_identity_allowed) VALUES
-    ('3992cd65-f6f0-5782-8f79-9b3f20709580', 'VERIFIED', now(), true),
-    ('07c8c57e-b44a-530e-b4ea-ba1607f59330', 'UNVERIFIED', NULL, true),
-    ('62f01374-87d7-5f83-83a2-dadf3a3e1e04', 'UNVERIFIED', NULL, true);
+  INSERT INTO borrowers (user_id,identity_status,identity_verified_at) VALUES
+    ('3992cd65-f6f0-5782-8f79-9b3f20709580', 'VERIFIED', now()),
+    ('07c8c57e-b44a-530e-b4ea-ba1607f59330', 'UNVERIFIED', NULL),
+    ('62f01374-87d7-5f83-83a2-dadf3a3e1e04', 'UNVERIFIED', NULL);
   INSERT INTO fhs_models (version) VALUES ('FHS-DEMO-0.1');
   INSERT INTO financial_snapshots (id,borrower_id,source_version,captured_at,synthetic_inputs) VALUES
     ('d5bf2b44-eb9a-5936-9442-ff31b9f31a6b', '3992cd65-f6f0-5782-8f79-9b3f20709580', 'fixture-v1', now(), '{"monthlyIncomeVnd": 20000000, "monthlyExpenseVnd": 12000000, "monthlyDebtPaymentVnd": 3000000, "essentialExpenseVnd": 8000000, "liquidAssetsVnd": 48000000, "incomeCv": 0.1}'),

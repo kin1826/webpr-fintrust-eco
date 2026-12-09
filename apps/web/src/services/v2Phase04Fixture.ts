@@ -1,6 +1,8 @@
 import type { V2Result } from '../types/v2Auth';
 import type {
   V2AcceptInvitationInput,
+  V2FhsFloorSuggestion,
+  V2FhsFloorSuggestionInput,
   V2InvitationCreated,
   V2InviteMemberInput,
   V2ManagedPackageVersion,
@@ -339,6 +341,36 @@ export function filterAndSortPublicPackages(
   return list;
 }
 
+function buildFloorSuggestionFingerprint(input: {
+  name: string;
+  productType?: string | null;
+  minAmountVnd: number;
+  maxAmountVnd: number;
+  minTermMonths: number;
+  maxTermMonths: number;
+  annualInterestPct: number;
+  repaymentMethod: string;
+  conditions?: string | null;
+}): string {
+  const canonical = JSON.stringify({
+    name: input.name.trim(),
+    productType: input.productType?.trim() || null,
+    minAmountVnd: Math.round(input.minAmountVnd),
+    maxAmountVnd: Math.round(input.maxAmountVnd),
+    minTermMonths: Math.round(input.minTermMonths),
+    maxTermMonths: Math.round(input.maxTermMonths),
+    annualInterestPct: Number(input.annualInterestPct),
+    repaymentMethod: input.repaymentMethod,
+    conditions: input.conditions?.trim() || null,
+  });
+  let hash = 2166136261;
+  for (let i = 0; i < canonical.length; i += 1) {
+    hash ^= canonical.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `fixture-floor-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 function toPublicPackage(
   v: StoredPackageVersion,
   orgs: V2OrganizationDetail[],
@@ -349,12 +381,15 @@ function toPublicPackage(
     organizationId: v.organizationId,
     packageVersionId: v.packageVersionId,
     name: v.name,
+    productType: v.productType ?? null,
     minAmountVnd: v.minAmountVnd,
     maxAmountVnd: v.maxAmountVnd,
     minTermMonths: v.minTermMonths,
     maxTermMonths: v.maxTermMonths,
     annualInterestPct: v.annualInterestPct,
     repaymentMethod: v.repaymentMethod,
+    conditions: v.conditions ?? null,
+    minFhs: v.minFhs ?? null,
     organizationName: org?.name,
   };
 }
@@ -724,6 +759,71 @@ export const v2Phase04Fixture = {
     return { ok: true, data: { ...member } };
   },
 
+  async suggestFhsFloor(
+    input: V2FhsFloorSuggestionInput,
+  ): Promise<V2Result<V2FhsFloorSuggestion>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      (auth.data.role !== 'LENDER_OWNER' &&
+        auth.data.role !== 'LENDER_MANAGER') ||
+      !auth.data.organizationId
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức hoặc Quản lý được lấy gợi ý điểm sàn.',
+        },
+      };
+    }
+    const state = loadState();
+    const org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    if (!org || org.status !== 'ACTIVE') {
+      return {
+        ok: false,
+        error: {
+          code: 'PRECONDITION_FAILED',
+          message: 'Tổ chức cần được duyệt ACTIVE trước khi dùng gợi ý điểm sàn.',
+        },
+      };
+    }
+    if (
+      !input.name.trim() ||
+      input.minAmountVnd <= 0 ||
+      input.maxAmountVnd < input.minAmountVnd ||
+      input.minTermMonths <= 0 ||
+      input.maxTermMonths < input.minTermMonths ||
+      input.annualInterestPct < 0 ||
+      input.annualInterestPct > 100
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: 'Thông số gói vay chưa hợp lệ để gợi ý điểm sàn.',
+        },
+      };
+    }
+    let score = 50;
+    if (input.maxAmountVnd >= 200_000_000) score += 15;
+    else if (input.maxAmountVnd >= 100_000_000) score += 8;
+    if (input.maxTermMonths >= 36) score += 5;
+    if (input.annualInterestPct <= 10) score += 7;
+    else if (input.annualInterestPct >= 18) score -= 5;
+    const suggestedMinFhs = Math.max(0, Math.min(100, Math.round(score)));
+    return {
+      ok: true,
+      data: {
+        suggestedMinFhs,
+        reason:
+          'Gợi ý mô phỏng dựa trên hạn mức tối đa, kỳ hạn tối đa và lãi suất của gói.',
+        source: 'DEMO_FALLBACK',
+        suggestionFingerprint: buildFloorSuggestionFingerprint(input),
+      },
+    };
+  },
+
   async listPackageVersions(): Promise<V2Result<V2ManagedPackageVersion[]>> {
     const auth = await requireActiveSession();
     if (!auth.ok) return auth;
@@ -751,12 +851,15 @@ export const v2Phase04Fixture = {
         organizationName: orgName,
         packageVersionId: v.packageVersionId,
         name: v.name,
+        productType: v.productType ?? null,
         minAmountVnd: v.minAmountVnd,
         maxAmountVnd: v.maxAmountVnd,
         minTermMonths: v.minTermMonths,
         maxTermMonths: v.maxTermMonths,
         annualInterestPct: v.annualInterestPct,
         repaymentMethod: v.repaymentMethod,
+        conditions: v.conditions ?? null,
+        minFhs: v.minFhs ?? null,
         versionNumber: v.versionNumber,
         status: v.status,
       }));
@@ -809,6 +912,43 @@ export const v2Phase04Fixture = {
         },
       };
     }
+    if (input.minFhs !== undefined && input.minFhs !== null) {
+      if (
+        !Number.isInteger(input.minFhs) ||
+        input.minFhs < 0 ||
+        input.minFhs > 100
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: 'VALIDATION',
+            message: 'Điểm sàn FHS phải là số nguyên từ 0 đến 100.',
+          },
+        };
+      }
+      if (!input.floorConfirmed) {
+        return {
+          ok: false,
+          error: {
+            code: 'VALIDATION',
+            message: 'Cần xác nhận điểm sàn FHS trước khi lưu phiên bản gói vay.',
+          },
+        };
+      }
+      if (input.suggestionFingerprint?.trim()) {
+        const expected = buildFloorSuggestionFingerprint(input);
+        if (input.suggestionFingerprint.trim() !== expected) {
+          return {
+            ok: false,
+            error: {
+              code: 'FHS_SUGGESTION_STALE',
+              message:
+                'Gợi ý điểm sàn đã cũ do thông số gói vay thay đổi. Vui lòng lấy gợi ý mới hoặc xác nhận ngưỡng nhập tay.',
+            },
+          };
+        }
+      }
+    }
     const idemKey = `pkg-draft:${auth.data.organizationId}:${idempotencyKey}`;
     if (state.idempotency[idemKey]) {
       return {
@@ -839,6 +979,9 @@ export const v2Phase04Fixture = {
     const record: StoredPackageVersion = {
       ...input,
       name: input.name.trim(),
+      productType: input.productType?.trim() || null,
+      conditions: input.conditions?.trim() || null,
+      minFhs: input.minFhs ?? null,
       packageId: input.packageId,
       resolvedPackageId,
       packageVersionId,
@@ -854,12 +997,15 @@ export const v2Phase04Fixture = {
       organizationName: org.name,
       packageVersionId,
       name: record.name,
+      productType: record.productType ?? null,
       minAmountVnd: record.minAmountVnd,
       maxAmountVnd: record.maxAmountVnd,
       minTermMonths: record.minTermMonths,
       maxTermMonths: record.maxTermMonths,
       annualInterestPct: record.annualInterestPct,
       repaymentMethod: record.repaymentMethod,
+      conditions: record.conditions ?? null,
+      minFhs: record.minFhs ?? null,
       versionNumber,
       status: 'DRAFT',
     };

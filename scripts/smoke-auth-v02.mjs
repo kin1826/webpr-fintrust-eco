@@ -185,9 +185,10 @@ try {
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
   for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
-    if (/^\d+_v02_.*\.sql$/.test(file)) applySqlFile(path.join(root, 'supabase/migrations', file), true);
+    if (/^\d+_(v02|v04)_.*\.sql$/.test(file)) applySqlFile(path.join(root, 'supabase/migrations', file), true);
   }
   applySqlFile(path.join(root, 'supabase/seed.sql'), true);
+  applySqlFile(path.join(root, 'supabase/seed_v04_financial_scenarios.sql'), true);
   const provisionSubject = randomUUID();
   const provisionEmail = 'missing-data-local-smoke@gmail.com';
   const provisionSql = `SET ROLE fintrust_provisioner; SELECT fintrust.bind_demo_auth_identity('user-borrower-missing','${provisionEmail}','${provisionSubject}')`;
@@ -362,6 +363,9 @@ try {
     send: (method,route,options) => request(base,method,route,options), sqlAdmin,
     ownerA, ownerB, ownerContext, adminContext, ownerBEmail, ownerPassword, adminDecision: orgDecision
   });
+  // Preserve the legacy Phase 05 scenario explicitly. New registrations use the v0.4 bank-link smoke.
+  sqlAdmin(`UPDATE fintrust.borrowers SET legacy_identity_allowed=true
+    WHERE user_id IN (SELECT id FROM fintrust.users WHERE email IN ('${borrowerEmail}','${recoveryEmail}'))`);
   await smokePhase05({
     send: (method,route,options) => request(base,method,route,options), sqlAdmin,
     borrowerLogin, ownerContext,

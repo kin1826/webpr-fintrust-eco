@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, Scale } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
 import type { V2PublicPackage } from '../types/v2Phase04';
 import { formatCompactVnd } from '../utils/format';
+import { formatMinFhsLabel } from '../utils/fhsFloor';
 import {
   REPAYMENT_SHORT_LABEL,
   formatCleanOrgName,
@@ -73,6 +74,11 @@ export function V2PackageCard({ pkg }: { pkg: V2PublicPackage }) {
           <dd>
             {pkg.minTermMonths}–{pkg.maxTermMonths} tháng
           </dd>
+        </div>
+
+        <div>
+          <dt>Điểm sàn FHS</dt>
+          <dd>{formatMinFhsLabel(pkg.minFhs)}</dd>
         </div>
       </dl>
 

@@ -3,6 +3,10 @@ import { Pool } from 'pg';
 import { createPhase06Routes } from './phase06-routes-v02.mjs';
 import { createBorrowerService } from './borrower-v02.mjs';
 import { createBorrowerIdentityService } from './borrower-identity-v04.mjs';
+import { createBankLinkService } from './bank-link-v04.mjs';
+import { createScoreEngine } from './score-engine-v04.mjs';
+import { createScoreService } from './score-v04.mjs';
+import { createLenderFloorService } from './lender-floor-v04.mjs';
 import { createStaffService } from './staff-v02.mjs';
 import { createCatalogService } from './catalog-v02.mjs';
 import { createOrganizationService } from './organization-v02.mjs';
@@ -31,6 +35,9 @@ const staff = createStaffService(pool, auth, process.env.FINTRUST_INVITATION_SEC
 const catalog = createCatalogService(pool);
 const borrowers = createBorrowerService(pool);
 const identity = createBorrowerIdentityService(pool);
+const bankLinks = createBankLinkService(pool);
+const scores = createScoreService(pool, createScoreEngine(process.env), borrowers);
+const floors = createLenderFloorService(pool, process.env);
 const blockchain = blockchainConfig(process.env);
 const phase06 = createPhase06Routes(pool, service, readJson, blockchain);
 
@@ -47,6 +54,15 @@ const errorStatus = {
   REPORT_VERSION_STALE: 409,
   PROFILE_VERSION_STALE: 409,
   IDENTITY_SESSION_EXPIRED: 409,
+  BANK_LINK_SESSION_EXPIRED: 409,
+  BANK_LINK_ACTIVE: 409,
+  CONSENT_POLICY_STALE: 409,
+  SAMPLE_ACCOUNT_NOT_FOUND: 422,
+  SCORE_INPUT_INVALID: 422,
+  SCORE_ENGINE_UNAVAILABLE: 503,
+  FHS_SUGGESTION_UNAVAILABLE: 503,
+  FHS_SUGGESTION_STALE: 409,
+  FHS_BELOW_PACKAGE_FLOOR: 422,
   RATE_LIMITED: 429,
   TEMPORARILY_UNAVAILABLE: 503
 };
@@ -164,12 +180,39 @@ async function dispatch(req, res) {
       send(res, 200, { ok: true, data: await identityAction(await service.current(req)) });
       return;
     }
+    const bankSession = route.match(/^\/borrower\/bank-link\/sessions\/([^/]+)(?:\/(confirm|cancel))?$/);
+    const cancelBankLink = route.match(/^\/borrower\/bank-link\/links\/([^/]+)\/cancel$/);
+    let bankAction;
+    if (req.method === 'GET' && route === '/borrower/banks') {
+      bankAction = session => bankLinks.banks(session);
+    } else if (req.method === 'GET' && route === '/borrower/bank-link') {
+      bankAction = session => bankLinks.status(session);
+    } else if (req.method === 'POST' && route === '/borrower/bank-link/sessions') {
+      bankAction = async session => bankLinks.start(session, await readJson(req));
+    } else if (bankSession) {
+      const [, id, action] = bankSession;
+      if (req.method === 'GET' && !action) bankAction = session => bankLinks.session(session, id);
+      if (req.method === 'POST' && action === 'confirm') {
+        bankAction = async session => bankLinks.confirm(session, id, await readJson(req));
+      }
+      if (req.method === 'POST' && action === 'cancel') {
+        bankAction = async session => bankLinks.cancelSession(session, id, await readJson(req));
+      }
+    } else if (req.method === 'POST' && cancelBankLink) {
+      bankAction = async session => bankLinks.cancelLink(session, cancelBankLink[1], await readJson(req));
+    }
+    if (bankAction) {
+      send(res, 200, { ok: true, data: await bankAction(await service.current(req)) });
+      return;
+    }
     const bankLink = route.match(/^\/borrower\/bank-accounts\/([^/]+)\/link$/);
     let phase05;
     if (req.method === 'GET' && route === '/borrower/onboarding') {
       phase05 = async () => borrowers.current(await service.current(req));
     } else if (req.method === 'GET' && route === '/borrower/score') {
-      phase05 = async () => borrowers.score(await service.current(req));
+      phase05 = async () => scores.get(await service.current(req));
+    } else if (req.method === 'POST' && route === '/borrower/score/calculate') {
+      phase05 = async () => scores.calculate(await service.current(req), await readJson(req));
     } else if (req.method === 'POST' && route === '/borrower/identity/verify') {
       phase05 = async () => borrowers.verify(await service.current(req), await readJson(req));
     } else if (req.method === 'POST' && route === '/borrower/consents') {
@@ -201,6 +244,8 @@ async function dispatch(req, res) {
       phase04 = async () => staff.update(await service.current(req), member[1], await readJson(req), requestKey);
     } else if (req.method === 'GET' && route === '/lender/package-versions') {
       phase04 = async () => catalog.list(await service.current(req));
+    } else if (req.method === 'POST' && route === '/lender/fhs-floor/suggestions') {
+      phase04 = async () => floors.suggest(await service.current(req), await readJson(req));
     } else if (req.method === 'POST' && route === '/lender/package-versions') {
       phase04 = async () => catalog.draft(await service.current(req), await readJson(req), requestKey);
     } else if (req.method === 'POST' && publish) {
@@ -232,7 +277,12 @@ async function verifyStartup() {
            r.rolcanlogin,pg_has_role(current_user,'fintrust_migrator','MEMBER') AS inherits_migrator,
            to_regclass('fintrust.users') IS NOT NULL AS users_ready,
            to_regclass('fintrust.auth_sessions') IS NOT NULL AS sessions_ready,
-           to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready
+           to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready,
+           to_regclass('fintrust.demo_bank_links') IS NOT NULL AS bank_link_ready,
+           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
+             AND table_name='fhs_assessments' AND column_name='engine_source') AS score_ready,
+           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
+             AND table_name='package_versions' AND column_name='min_fhs') AS floor_ready
       FROM pg_roles r WHERE r.rolname=current_user
   `);
   const role = identity.rows[0];
@@ -243,6 +293,9 @@ async function verifyStartup() {
   if (!role.rolcanlogin || role.inherits_migrator) throw new Error('Runtime role must be a login and cannot inherit migration privileges.');
   if (!role.users_ready || !role.sessions_ready) throw new Error('Apply the reviewed FinTrust v0.2 migrations first.');
   if (!role.identity_ready) throw new Error('Apply the v0.4 borrower identity migration first.');
+  if (!role.bank_link_ready) throw new Error('Apply the v0.4 bank link migration first.');
+  if (!role.score_ready) throw new Error('Apply the v0.4 FHS migration first.');
+  if (!role.floor_ready) throw new Error('Apply the v0.4 FHS floor migration first.');
   if (blockchain) {
     const { rows } = await pool.query("SELECT to_regclass('fintrust.blockchain_proofs') IS NOT NULL AS ready");
     if (!rows[0].ready) throw new Error('Apply the v0.3 blockchain proof migration first.');
