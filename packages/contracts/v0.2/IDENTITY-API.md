@@ -37,7 +37,7 @@ Ví dụ response:
 
 Trước lần lưu đầu, bốn trường trả `null`, `profileVersion` là `0`. PUT nhận đúng bốn trường kiểu chuỗi. Backend bỏ khoảng trắng đầu/cuối, chuẩn hóa Unicode NFC cho họ tên và nghề nghiệp. Họ tên dài 1–120, nghề nghiệp dài 1–240 (đơn vị UTF-16). Ngày sinh là ngày lịch hợp lệ từ `0001-01-01` đến ngày hiện tại tại Việt Nam, theo định dạng `YYYY-MM-DD`. Số di động Việt Nam nhận đầu `0`, `84` hoặc `+84`, cho phép dấu cách, dấu chấm và dấu gạch ngang giữa các chữ số, và lưu dạng `+84` theo sau 9 chữ số (đầu 3, 5, 7, 8 hoặc 9).
 
-`profileVersion` tăng khi ít nhất một giá trị chuẩn hóa thay đổi. Gửi lại cùng dữ liệu giữ nguyên phiên bản. Đổi họ tên hoặc ngày sinh làm mất hiệu lực phiên cũ và đưa xác minh về `UNVERIFIED` khi hồ sơ đã từng lưu. Đổi điện thoại hoặc nghề nghiệp giữ hiệu lực phiên và kết quả xác minh hiện tại.
+`profileVersion` tăng khi ít nhất một giá trị chuẩn hóa thay đổi. Gửi lại cùng dữ liệu giữ nguyên phiên bản. Lưu hồ sơ lần đầu hoặc đổi họ tên/ngày sinh đưa xác minh về `UNVERIFIED` và làm mất hiệu lực phiên cũ. Đổi điện thoại hoặc nghề nghiệp giữ hiệu lực phiên và kết quả xác minh hiện tại.
 
 ## Phiên xác minh
 

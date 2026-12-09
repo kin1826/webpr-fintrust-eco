@@ -53,3 +53,7 @@ Replace the two `<controlled Gmail>` and `<FinTrust password>` fixture placehold
 ## Phase 06
 
 [Contract hồ sơ, PDF và quyết định](PHASE06.md) · [Fixture Web/iOS](phase06.fixture.json).
+
+## Xác minh căn cước trên iOS
+
+[Hợp đồng hồ sơ và phiên xác minh mô phỏng](IDENTITY-API.md) · [Chạy migration, seed và smoke test](../../../services/api/docs/v04-identity.md).

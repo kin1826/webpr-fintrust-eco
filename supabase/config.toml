@@ -3,4 +3,4 @@ project_id = "fintrust-v02-demo"
 
 [db.seed]
 enabled = true
-sql_paths = ["./seed.sql"]
+sql_paths = ["./seed.sql", "./seed_v04_financial_scenarios.sql"]
