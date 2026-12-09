@@ -29,7 +29,8 @@ const sessionFields = `s.*,b.code AS bank_code,b.name AS bank_name,'****' || rig
 function linkDto(row) {
   return {
     id: row.id, status: row.status, bankCode: row.bank_code, bankName: row.bank_name,
-    accountMask: row.account_mask, snapshotId: row.snapshot_id, linkedAt: row.linked_at.toISOString(),
+    accountMask: row.account_mask, payoutAccountId: row.account_id, consentId: row.consent_id,
+    snapshotId: row.snapshot_id, linkedAt: row.linked_at.toISOString(),
     consentExpiresAt: row.expires_at.toISOString(), simulation: true
   };
 }

@@ -1600,8 +1600,10 @@ final class AppState {
     private func applyBankLinkStatusDTO(_ dto: BankLinkStatusDTO) {
         if dto.status == "LINKED", let link = dto.link {
             activeBankLinkRecord = link
+            // The link ID is only for unlinking. Loan submission must send the payout account ID.
+            guard let payoutAccountId = link.payoutAccountId else { return }
             let mapped = DemoBankAccount(
-                id: link.id,
+                id: payoutAccountId,
                 bankName: link.bankName,
                 maskedAccountNumber: link.accountMask,
                 accountPurpose: "Tài khoản liên kết mô phỏng",
@@ -1618,7 +1620,7 @@ final class AppState {
                 status: .linked,
                 consentAccepted: true,
                 consentedAt: link.linkedAt,
-                consentId: link.id,
+                consentId: link.consentId,
                 accounts: [mapped],
                 disconnectReason: nil
             )
@@ -1748,6 +1750,8 @@ final class AppState {
                 bankCode: prepared.bankCode,
                 bankName: prepared.bankName,
                 accountMask: prepared.accountMask,
+                payoutAccountId: UUID().uuidString.lowercased(),
+                consentId: UUID().uuidString.lowercased(),
                 snapshotId: UUID().uuidString.lowercased(),
                 linkedAt: now,
                 consentExpiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(30 * 86400)),

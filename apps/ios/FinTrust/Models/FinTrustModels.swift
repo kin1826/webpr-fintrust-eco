@@ -1110,6 +1110,8 @@ struct BankLinkRecordDTO: Codable, Sendable, Equatable {
     let bankCode: String
     let bankName: String
     let accountMask: String
+    let payoutAccountId: String?
+    let consentId: String?
     let snapshotId: String?
     let linkedAt: String?
     let consentExpiresAt: String?

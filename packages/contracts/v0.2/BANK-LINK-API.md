@@ -52,6 +52,8 @@ Ví dụ `data` trả từ confirm hoặc `link` trong trạng thái:
   "bankCode": "BIDV",
   "bankName": "BIDV",
   "accountMask": "****0001",
+  "payoutAccountId": "080f8bdc-6a9d-4704-89a5-a68012345bce",
+  "consentId": "ad1436c1-27ef-4e17-962f-25d15800b3a1",
   "snapshotId": "ecffe5e1-e910-4edb-9ca7-738ba81961ba",
   "linkedAt": "2026-12-09T14:46:03.000Z",
   "consentExpiresAt": "2027-01-08T14:46:03.000Z",
@@ -60,6 +62,8 @@ Ví dụ `data` trả từ confirm hoặc `link` trong trạng thái:
 ```
 
 `GET /borrower/bank-link` trả `status` là `NOT_LINKED`, `LINKED`, `CANCELLED` hoặc `EXPIRED`, cùng liên kết mới nhất và phiên chờ mới nhất nếu có. `link` hoặc `pendingSession` có thể là `null`. Xác nhận trả chính liên kết và phiên đã xác nhận chứa nó trong `session.link`. Retry confirm cùng phiên giữ nguyên ID, consent và snapshot, kể cả khi liên kết sau đó bị thu hồi. Xác nhận phiên khác cho cùng tài khoản còn hiệu lực dùng lại liên kết hiện tại. Chỉ một liên kết mẫu có hiệu lực mỗi lần. Người vay hủy liên kết hiện tại trước khi chuyển sang tài khoản mẫu khác. Hủy link có thể gửi lại an toàn, thu hồi consent và giữ snapshot lịch sử. Consent hết hạn chặn phép tính mới. Liên kết lại sau khi hủy/hết hạn tạo consent và snapshot mới từ cùng kịch bản đã ghim theo ánh xạ. Bản seed mới áp dụng qua ánh xạ mới và chỉ ảnh hưởng tới các lần liên kết mới dùng ánh xạ đó.
+
+`id` là mã liên kết dùng khi hủy. `payoutAccountId` là mã tài khoản nhận tiền dùng khi nộp hồ sơ vay. `consentId` là mã chấp thuận truy cập dữ liệu.
 
 ## Lỗi
 

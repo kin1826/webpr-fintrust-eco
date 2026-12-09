@@ -133,6 +133,10 @@ await confirm(next.id, { body: { accepted: false, consentPolicyVersion: 'FINTRUS
 const [linked, replay] = await Promise.all([confirm(next.id), confirm(next.id)]);
 assert.deepEqual(linked, replay);
 assert.equal(linked.status, 'LINKED');
+const { accounts } = await request('GET', '/borrower/onboarding', { token });
+assert.equal(linked.payoutAccountId, accounts.find(account => account.primary)?.id);
+assert.notEqual(linked.payoutAccountId, linked.id);
+assert.notEqual(linked.consentId, linked.id);
 const alreadyLinked = await start('BIDV', '0000000001');
 assert.deepEqual(await confirm(alreadyLinked.id), linked);
 const different = await start('BIDV', '0000000003');
