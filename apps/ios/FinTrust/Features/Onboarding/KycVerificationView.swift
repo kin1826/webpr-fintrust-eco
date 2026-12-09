@@ -33,17 +33,19 @@ struct KycVerificationView: View {
                     errorCard(errorMessage)
                 }
 
-                switch step {
-                case .intro:
-                    introStepView
-                case .reviewFront:
-                    reviewSideStepView(side: .front)
-                case .reviewBack:
-                    reviewSideStepView(side: .back)
-                case .reviewInfo:
-                    reviewInfoStepView
-                case .completed:
-                    completedStepView
+                if !requiresRestartSession {
+                    switch step {
+                    case .intro:
+                        introStepView
+                    case .reviewFront:
+                        reviewSideStepView(side: .front)
+                    case .reviewBack:
+                        reviewSideStepView(side: .back)
+                    case .reviewInfo:
+                        reviewInfoStepView
+                    case .completed:
+                        completedStepView
+                    }
                 }
             }
             .frame(maxWidth: 640)
@@ -112,9 +114,12 @@ struct KycVerificationView: View {
 
                 HStack(spacing: BrandSpacing.sm) {
                     if requiresRestartSession {
-                        FTPrimaryButton("Bắt đầu phiên mới", systemImage: "arrow.clockwise") {
+                        FTPrimaryButton("Bắt đầu phiên mới", systemImage: "arrow.clockwise", isLoading: isBusy, isDisabled: isBusy) {
                             Task {
-                                await cancelFlow()
+                                guard !isBusy else { return }
+                                isBusy = true
+                                await appState.refreshProfile()
+                                isBusy = false
                                 await beginVerificationFlow()
                             }
                         }
@@ -599,6 +604,7 @@ struct KycVerificationView: View {
     // MARK: - Actions
 
     private func beginVerificationFlow() async {
+        guard !isBusy else { return }
         isBusy = true
         errorMessage = nil
         requiresRestartSession = false
@@ -607,6 +613,10 @@ struct KycVerificationView: View {
         let result = await appState.startIdentityVerificationSession()
         switch result {
         case .success(let session):
+            guard session.status == "PENDING" else {
+                requireRestart("Phiên xác minh đã đóng. Vui lòng bắt đầu phiên mới.")
+                return
+            }
             activeSession = session
             tempStore.cleanupAll()
             frontImage = nil
@@ -614,7 +624,7 @@ struct KycVerificationView: View {
             retakeReturningToReviewInfo = false
             activeCameraSide = .front
         case .failure(let error):
-            errorMessage = error.message
+            handleSessionError(error)
         }
     }
 
@@ -636,9 +646,9 @@ struct KycVerificationView: View {
     }
 
     private func submitCapturedSide(_ side: IdentityCardSide, returnToReviewInfo: Bool = false) async {
+        guard !isBusy, !requiresRestartSession else { return }
         guard let session = activeSession else {
-            errorMessage = "Phiên xác minh không còn hiệu lực. Vui lòng bắt đầu lại."
-            requiresRestartSession = true
+            requireRestart("Phiên xác minh không còn hiệu lực. Vui lòng bắt đầu lại.")
             return
         }
         isBusy = true
@@ -658,17 +668,14 @@ struct KycVerificationView: View {
                 step = .reviewInfo
             }
         case .failure(let error):
-            errorMessage = error.message
-            if error.code == .profileVersionStale || error.code == .identitySessionExpired || error.code == .invalidState || error.code == .conflict || error.code == .notFound {
-                requiresRestartSession = true
-            }
+            handleSessionError(error)
         }
     }
 
     private func confirmVerification() async {
+        guard !isBusy, !requiresRestartSession else { return }
         guard let session = activeSession else {
-            errorMessage = "Phiên xác minh không còn hiệu lực. Vui lòng bắt đầu lại."
-            requiresRestartSession = true
+            requireRestart("Phiên xác minh không còn hiệu lực. Vui lòng bắt đầu lại.")
             return
         }
         isBusy = true
@@ -685,11 +692,29 @@ struct KycVerificationView: View {
             activeSession = nil
             step = .completed
         case .failure(let error):
-            errorMessage = error.message
-            if error.code == .profileVersionStale || error.code == .identitySessionExpired || error.code == .invalidState || error.code == .conflict || error.code == .notFound {
-                requiresRestartSession = true
-            }
+            handleSessionError(error)
         }
+    }
+
+    private func handleSessionError(_ error: FinTrustAppError) {
+        switch error.code {
+        case .profileVersionStale, .identitySessionExpired, .invalidState, .conflict, .notFound:
+            requireRestart(error.message)
+        default:
+            errorMessage = error.message
+        }
+    }
+
+    private func requireRestart(_ message: String) {
+        activeSession = nil
+        activeCameraSide = nil
+        retakeReturningToReviewInfo = false
+        tempStore.cleanupAll()
+        frontImage = nil
+        backImage = nil
+        step = .intro
+        errorMessage = message
+        requiresRestartSession = true
     }
 
     private func cancelFlow() async {

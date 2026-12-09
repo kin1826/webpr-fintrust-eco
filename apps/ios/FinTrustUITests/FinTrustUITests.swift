@@ -2243,6 +2243,21 @@ final class FinTrustUITests: XCTestCase {
         scrollToAndTap(app.buttons["account-kyc-link"], in: app)
         XCTAssertTrue(app.staticTexts[capturedSampleId].waitForExistence(timeout: 10))
         attachScreenshot(named: "v04-03-identity-verified-after-relogin")
+
+        // A verified borrower can start a fresh session without changing the profile.
+        let reverify = app.buttons["kyc-start-button"]
+        XCTAssertEqual(reverify.label, "Xác minh lại")
+        scrollToAndTap(reverify, in: app)
+        let shutter = app.buttons["kyc-camera-shutter-button"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 8))
+        shutter.tap()
+        scrollToAndTap(app.buttons["kyc-front-continue-button"], in: app)
+        XCTAssertTrue(shutter.waitForExistence(timeout: 8), "Reverification must accept the front image and open the back camera")
+        shutter.tap()
+        scrollToAndTap(app.buttons["kyc-back-continue-button"], in: app)
+        XCTAssertTrue(app.staticTexts[capturedSampleId].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
     }
 
     private func assertNoDemoWordsVisible(in app: XCUIApplication, context: String) {

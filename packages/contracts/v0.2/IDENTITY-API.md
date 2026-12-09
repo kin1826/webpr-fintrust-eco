@@ -50,9 +50,9 @@ Trước lần lưu đầu, bốn trường trả `null`, `profileVersion` là `
 | `POST /borrower/identity/sessions/{id}/complete` | `{"confirmed":true}` | Session đã hoàn tất |
 | `POST /borrower/identity/sessions/{id}/cancel` | Body rỗng hoặc `{}` | Session đã hủy |
 
-`identityStatus` là `UNVERIFIED`, `VERIFIED` hoặc `RETRY_REQUIRED` (trạng thái demo cũ). `verifiedAt` là thời điểm ISO 8601 hoặc `null`. `session` là phiên mới nhất còn hiệu lực cho thông tin định danh hiện tại hoặc `null`. Đọc endpoint status sau khi đăng nhập để khôi phục màn Tài khoản.
+`identityStatus` là `UNVERIFIED`, `VERIFIED` hoặc `RETRY_REQUIRED` (trạng thái demo cũ). `verifiedAt` là thời điểm ISO 8601 hoặc `null`. `session` ưu tiên lần xác minh đã hoàn tất gần nhất cho thông tin định danh hiện tại. Nếu chưa hoàn tất lần nào, trả phiên đang chờ còn hiệu lực hoặc `null`. Đọc endpoint status sau khi đăng nhập để khôi phục màn Tài khoản.
 
-Tạo phiên yêu cầu đã lưu hồ sơ và gửi phiên bản hiện tại. Phiên đang chờ hoặc đã hoàn tất của cùng thông tin định danh được trả lại khi gọi tạo với phiên bản hiện tại. Phiên chờ hết hạn sau 30 phút kể từ lúc tạo. Phiên đã hoàn tất vẫn đọc được và có thể gửi lại complete với cùng xác nhận. Sau khi hủy, hết hạn hoặc đổi họ tên/ngày sinh, iOS gọi tạo phiên mới. `{id}` là UUID. `{side}` nhận `front` hoặc `back`; có thể ghi lại mỗi mặt khi phiên đang chờ, theo bất kỳ thứ tự nào. iOS gửi cờ xác nhận thao tác chụp và giữ ảnh mẫu tạm trên thiết bị.
+Tạo phiên yêu cầu đã lưu hồ sơ và gửi phiên bản hiện tại. Endpoint dùng lại phiên đang chờ còn hiệu lực hoặc tạo phiên mới, kể cả khi thông tin hiện tại đã được xác minh. Phiên chờ hết hạn sau 30 phút kể từ lúc tạo. Phiên đã hoàn tất vẫn đọc được và có thể gửi lại complete với cùng xác nhận. Sau khi hủy, hết hạn hoặc đổi họ tên/ngày sinh, iOS gọi tạo phiên mới. `{id}` là UUID. `{side}` nhận `front` hoặc `back`. Có thể ghi lại mỗi mặt khi phiên đang chờ, theo bất kỳ thứ tự nào. iOS gửi cờ xác nhận thao tác chụp và giữ ảnh mẫu tạm trên thiết bị.
 
 Ví dụ Session sau khi đủ hai mặt:
 

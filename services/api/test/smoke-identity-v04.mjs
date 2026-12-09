@@ -100,6 +100,18 @@ assert.deepEqual(await request('GET', statusPath, { token }), {
   identityStatus: 'VERIFIED', verifiedAt: result.verifiedAt, session: result
 });
 
+const reverify = await start(2);
+assert.notEqual(reverify.id, first.id);
+assert.equal(reverify.status, 'PENDING');
+assert.equal(reverify.frontCaptured, false);
+assert.equal(reverify.backCaptured, false);
+assert.equal((await start(2)).id, reverify.id);
+assert.deepEqual((await request('GET', statusPath, { token })).session, result);
+await capture(reverify.id, 'front');
+assert.deepEqual((await capture(reverify.id, 'back')).preview, preview);
+assert.equal((await complete(reverify.id)).status, 'VERIFIED');
+assert.equal((await request('GET', statusPath, { token })).session.id, reverify.id);
+
 const afterVerification = { ...contactEdit, occupationSummary: 'Kiểm toán' };
 assert.equal((await request('PUT', profilePath, { token, body: afterVerification })).profileVersion, 3);
 assert.equal((await request('GET', statusPath, { token })).identityStatus, 'VERIFIED');
@@ -122,4 +134,4 @@ assert.equal((await complete(third.id)).status, 'VERIFIED');
 
 const { accounts } = await request('GET', borrower + '/onboarding', { token });
 assert.deepEqual(accounts, []);
-console.log('PASS v4 identity HTTP smoke: registration, profile, captures, confirmation, re-login, isolation, cancellation, and profile changes');
+console.log('PASS v4 identity HTTP smoke: registration, profile, captures, confirmation, re-login, reverification, isolation, cancellation, and profile changes');

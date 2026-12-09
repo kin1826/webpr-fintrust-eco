@@ -83,11 +83,11 @@ function requirePending(status) {
   if (status !== 'PENDING') state('Phiên xác minh đã đóng.');
 }
 
-function latestSession(db, borrower) {
+function latestSession(db, borrower, { pendingOnly = false } = {}) {
   return first(db, `SELECT ${sessionColumns} FROM fintrust.borrower_identity_sessions
     WHERE borrower_id=$1 AND profile_version >= $2 AND cancelled_at IS NULL
-      AND (verified_at IS NOT NULL OR expires_at>statement_timestamp())
-    ORDER BY created_at DESC,id DESC LIMIT 1`, [borrower.user_id, borrower.identity_profile_version]);
+      AND ${pendingOnly ? 'verified_at IS NULL AND expires_at>statement_timestamp()' : '(verified_at IS NOT NULL OR expires_at>statement_timestamp())'}
+    ORDER BY (verified_at IS NOT NULL) DESC,created_at DESC,id DESC LIMIT 1`, [borrower.user_id, borrower.identity_profile_version]);
 }
 
 function requireTrue(input, field) {
@@ -154,7 +154,7 @@ export function createBorrowerIdentityService(pool) {
         const borrower = await readBorrower(db, userId, 'FOR UPDATE');
         if (!borrower.profile_version) fail(422, 'PRECONDITION_FAILED', 'Cần lưu hồ sơ trước khi xác minh.');
         if (input.profileVersion !== borrower.profile_version) stale();
-        const current = await latestSession(db, borrower);
+        const current = await latestSession(db, borrower, { pendingOnly: true });
         if (current) return sessionData(current, borrower);
         const row = await first(db, `INSERT INTO fintrust.borrower_identity_sessions
           (borrower_id,profile_version,full_name,date_of_birth) VALUES ($1,$2,$3,$4)
