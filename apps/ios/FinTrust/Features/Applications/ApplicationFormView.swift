@@ -65,10 +65,31 @@ struct ApplicationFormView: View {
             ?? appState.linkedBankAccounts.first
     }
 
+    private var minFhsFloorWarningMessage: String? {
+        guard let minFhs = package.terms.minFhs else { return nil }
+        let scaleMax = minFhs > 100 ? 1000 : 100
+        let unit = scaleMax == 100 ? "/100" : "/1.000"
+        if let assessment = appState.assessment, let currentScore = assessment.fhs {
+            if currentScore < minFhs {
+                return "Điểm sức khỏe tài chính hiện tại (\(currentScore)\(unit)) chưa đạt điểm sàn tối thiểu của gói (\(minFhs)\(unit)). Hồ sơ có thể không được chấp nhận khi gửi."
+            }
+            return nil
+        }
+        if appState.assessment?.readinessStatus == .insufficientData {
+            return "Tài khoản chưa đủ dữ liệu tính điểm FHS để đối chiếu điểm sàn tối thiểu \(minFhs)\(unit) của gói vay này."
+        }
+        return "Gói vay yêu cầu điểm sàn FHS tối thiểu \(minFhs)\(unit). Bạn nên tính điểm sức khỏe tài chính trước khi nộp hồ sơ."
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 packageSummaryStrip
+
+                if let floorWarning = minFhsFloorWarningMessage {
+                    FTInlineBanner(tone: .warning, message: floorWarning)
+                        .accessibilityIdentifier("application-min-fhs-warning")
+                }
 
                 formInputsCard
 

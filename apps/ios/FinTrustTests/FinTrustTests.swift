@@ -263,6 +263,7 @@ struct FinTrustTests {
             "GET /api/v2/borrower/profile",
             "GET /api/v2/borrower/onboarding",
             "GET /api/v2/borrower/identity/status",
+            "GET /api/v2/borrower/bank-link",
             "GET /api/v2/borrower/score",
             "POST /api/v2/auth/logout"
         ])
@@ -461,7 +462,7 @@ struct FinTrustTests {
         await state.refreshAssessment()
         #expect(state.assessmentPhase == .loaded)
         #expect(state.assessment?.fhs == 82)
-        #expect(FhsTier(score: 82) == .good)
+        #expect(FhsTier(score: 82) == .fair)
 
         let missingTile = try #require(state.sampleTiles.first { $0.id == "user-borrower-missing" })
         _ = await state.signInWithDemoEmail(email: missingTile.email, password: "FinTrustDemo1234")
@@ -2039,5 +2040,158 @@ struct FinTrustTests {
         #expect(FileManager.default.fileExists(atPath: frontURL.path))
         tempStore.cleanupAll()
         #expect(!FileManager.default.fileExists(atPath: frontURL.path))
+    }
+
+    @Test
+    func fhsTierDemoLabelsMatchFourTierSpec() {
+        #expect(FhsTier(score: 100).labelVi == "Tốt")
+        #expect(FhsTier(score: 85).labelVi == "Tốt")
+        #expect(FhsTier(score: 84).labelVi == "Khá")
+        #expect(FhsTier(score: 70).labelVi == "Khá")
+        #expect(FhsTier(score: 69).labelVi == "Trung bình")
+        #expect(FhsTier(score: 50).labelVi == "Trung bình")
+        #expect(FhsTier(score: 49).labelVi == "Xấu")
+        #expect(FhsTier(score: 0).labelVi == "Xấu")
+    }
+
+    @MainActor
+    @Test
+    func bankLinkV1CatalogPrepareInvalidRetryConfirmReloginAndUnlinkFlow() async throws {
+        var isLinked = false
+        var activeLinkId = "39748ae6-66e6-44b7-bd2a-00c1a7928023"
+        let sessionId = "b0febd42-f735-45b9-b9c8-f542f8cb62bb"
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            func respond(_ json: String, status: Int = 200) -> (HTTPURLResponse, Data) {
+                (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if method == "GET", path == "/api/v2/auth/session" {
+                return respond(#"{"ok":true,"data":{"userId":"user-bank-01","displayName":"Nguyễn Minh An","role":"BORROWER","organizationId":null,"emailVerified":true}}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/onboarding" {
+                return respond(#"{"ok":true,"data":{"identityStatus":"VERIFIED","consentStatus":"\#(isLinked ? "ACTIVE" : "MISSING")","syncStatus":"\#(isLinked ? "SYNCED" : "NOT_SYNCED")","accounts":[]}}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/banks" {
+                return respond(#"{"ok":true,"data":{"banks":[{"code":"BIDV","name":"BIDV","simulation":true,"sampleAccounts":[{"accountNumber":"0000000001","scenarioCode":"VN01","label":"Mẫu điểm 84"},{"accountNumber":"0000000003","scenarioCode":"VN03","label":"Mẫu điểm thấp"}]},{"code":"OCB","name":"OCB","simulation":true,"sampleAccounts":[{"accountNumber":"0000000005","scenarioCode":"VN05","label":"Mẫu thiếu dữ liệu"}]}]}}"#)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/bank-link" {
+                if isLinked {
+                    return respond("""
+                    {"ok":true,"data":{"status":"LINKED","link":{"id":"\(activeLinkId)","status":"LINKED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true},"pendingSession":null}}
+                    """)
+                }
+                return respond(#"{"ok":true,"data":{"status":"NOT_LINKED","link":null,"pendingSession":null}}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/bank-link/sessions" {
+                let body = readBodyJSON(request)
+                let acc = body?["accountNumber"] as? String ?? ""
+                if acc != "0000000001" {
+                    return respond(#"{"ok":false,"error":{"code":"SAMPLE_ACCOUNT_NOT_FOUND","message":"Số tài khoản mẫu không khớp với ngân hàng đã chọn."}}"#, status: 422)
+                }
+                return respond("""
+                {"ok":true,"data":{"id":"\(sessionId)","status":"PENDING","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","expiresAt":"2026-12-09T15:00:00.000Z","simulation":true,"consent":{"policyVersion":"FINTRUST-BANK-DEMO-1","durationDays":30,"scopes":["monthlyEssentialExpenseVnd","hasDebt","outstandingDebtVnd","remainingDebtMonths","monthlyIncomeVnd"],"purpose":"Tính điểm sức khỏe tài chính mô phỏng","access":"FinTrust xử lý dữ liệu mẫu.","revocation":"Hủy liên kết trong Tài khoản."},"link":null}}
+                """)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/bank-link/sessions/\(sessionId)/confirm" {
+                let body = readBodyJSON(request)
+                #expect(body?["accepted"] as? Bool == true)
+                #expect(body?["consentPolicyVersion"] as? String == "FINTRUST-BANK-DEMO-1")
+                isLinked = true
+                return respond("""
+                {"ok":true,"data":{"id":"\(activeLinkId)","status":"LINKED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true}}
+                """)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/bank-link/links/\(activeLinkId)/cancel" {
+                isLinked = false
+                return respond("""
+                {"ok":true,"data":{"id":"\(activeLinkId)","status":"CANCELLED","bankCode":"BIDV","bankName":"BIDV","accountMask":"****0001","snapshotId":"ecffe5e1-e910-4edb-9ca7-738ba81961ba","linkedAt":"2026-12-09T14:46:03.000Z","consentExpiresAt":"2027-01-08T14:46:03.000Z","simulation":true}}
+                """)
+            }
+
+            if method == "GET", path == "/api/v2/borrower/score" {
+                return respond(#"{"ok":true,"data":{"fhs":null,"readinessStatus":"PENDING","recordedAt":null}}"#)
+            }
+
+            if method == "POST", path == "/api/v2/borrower/score/calculate" {
+                return respond(#"{"ok":true,"data":{"fhs":84,"readinessStatus":"READY","recordedAt":"2026-12-09T14:50:00.000Z"}}"#)
+            }
+
+            return respond(#"{"ok":true,"data":null}"#)
+        }
+
+        let store = InMemorySessionStore()
+        try store.save(StoredAuthSession(
+            token: "tok-bank-01",
+            expiresAt: "2026-12-10T00:00:00Z",
+            userId: "user-bank-01",
+            email: "minhan.bank@gmail.com"
+        ))
+
+        let state = AppState(isPreview: false, api: api, tokenStore: store)
+        await state.restoreSessionIfNeeded()
+
+        // 1. Fetch catalog
+        guard case .success(let banks) = await state.fetchSimulatedBanks() else {
+            Issue.record("Expected GET /borrower/banks to succeed")
+            return
+        }
+        #expect(banks.count == 2)
+        let bidv = try #require(banks.first(where: { $0.code == "BIDV" }))
+
+        // 2. Wrong sample account -> SAMPLE_ACCOUNT_NOT_FOUND
+        if case .failure(let err) = await state.prepareBankLinkSession(bank: bidv, sampleAccountNumber: "9999999999") {
+            #expect(err.code == .sampleAccountNotFound)
+        } else {
+            Issue.record("Expected SAMPLE_ACCOUNT_NOT_FOUND for invalid sample number")
+        }
+
+        // 3. Valid sample account -> PENDING session with 5 scopes & masked ****0001
+        guard case .success(let prepared) = await state.prepareBankLinkSession(bank: bidv, sampleAccountNumber: "0000000001") else {
+            Issue.record("Expected prepare session to succeed")
+            return
+        }
+        #expect(prepared.accountMask == "****0001")
+        #expect(prepared.consent.displayScopesVi.count == 5)
+        #expect(state.bankLinkState.status != .linked)
+
+        // 4. Confirm consent -> LINKED, score stays PENDING until user explicitly calculates
+        guard case .success(let linkedState) = await state.confirmBankLinkSession(prepared) else {
+            Issue.record("Expected confirm bank link to succeed")
+            return
+        }
+        #expect(linkedState.status == .linked)
+        #expect(linkedState.primaryAccount?.bankName == "BIDV")
+        #expect(linkedState.primaryAccount?.maskedAccountNumber == "****0001")
+        #expect(state.assessment?.fhs == nil)
+
+        // 5. Re-login restores linked bank & masked account
+        let state2 = AppState(isPreview: false, api: api, tokenStore: store)
+        await state2.restoreSessionIfNeeded()
+        #expect(state2.bankLinkState.status == .linked)
+        #expect(state2.bankLinkState.primaryAccount?.bankName == "BIDV")
+        #expect(state2.bankLinkState.primaryAccount?.maskedAccountNumber == "****0001")
+
+        // 6. Explicit Calculate Score returns 84 (Khá)
+        guard case .success(let scored) = await state2.calculateFinancialHealthScore() else {
+            Issue.record("Expected POST /borrower/score/calculate to succeed")
+            return
+        }
+        #expect(scored.fhs == 84)
+        #expect(FhsTier(score: scored.fhs ?? 0).labelVi == "Khá")
+
+        // 7. Unlink revokes link
+        await state2.disconnectDemoBank()
+        #expect(state2.activeBankLinkRecord == nil)
     }
 }

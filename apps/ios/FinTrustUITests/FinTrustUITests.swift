@@ -2245,6 +2245,158 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "v04-03-identity-verified-after-relogin")
     }
 
+    @MainActor
+    func testV04BankLinkFullFlowConsentBackRetryScoreAndRelogin() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["FINTRUST_UI_LIVE_V04_BANK_LINK"] == "1" else {
+            throw XCTSkip("Set FINTRUST_UI_LIVE_V04_BANK_LINK=1 with live v0.4 bank-link & score backend.")
+        }
+        let baseURL = env["FINTRUST_API_BASE_URL"] ?? "http://127.0.0.1:4020/api/v2/"
+        let uniqueSuffix = Int(Date().timeIntervalSince1970)
+        let testEmail = "fintrust.bank.\(uniqueSuffix)@gmail.com"
+        let testPassword = "FinTrustV04DemoPass!"
+
+        let app = XCUIApplication()
+        app.launchEnvironment["FINTRUST_API_BASE_URL"] = baseURL
+        app.launch()
+
+        // 1. Register fresh borrower, save profile, complete 2-sided identity verification
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        if app.buttons["account-signout-button"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["account-signout-button"], in: app)
+            XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        }
+
+        scrollToAndTap(app.buttons["account-register-button"], in: app)
+        let nameField = app.textFields["auth-name-field"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText("Nguyễn Minh An")
+        let emailField = app.textFields["auth-email-field"]
+        emailField.tap()
+        emailField.typeText(testEmail)
+        let pwField = app.secureTextFields["auth-password-field"]
+        pwField.tap()
+        pwField.typeText(testPassword)
+        let confirmPwField = app.secureTextFields["auth-confirm-password-field"]
+        confirmPwField.tap()
+        confirmPwField.typeText(testPassword)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        // Save 4 profile fields
+        app.tabBars.buttons["Tài khoản"].tap()
+        scrollToAndTap(app.buttons["account-profile-link"], in: app)
+        if app.buttons["profile-dob-add-button"].waitForExistence(timeout: 3) {
+            app.buttons["profile-dob-add-button"].tap()
+        }
+        let phoneField = app.textFields["profile-phone-field"]
+        phoneField.tap()
+        phoneField.typeText("0901234567")
+        let occField = app.textFields["profile-occupation-field"]
+        occField.tap()
+        occField.typeText("Nhân viên văn phòng")
+        scrollToAndTap(app.buttons["profile-save-button"], in: app)
+        XCTAssertTrue(app.staticTexts["Đã lưu thông tin cá nhân."].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // Complete 2-sided identity verification
+        scrollToAndTap(app.buttons["account-kyc-link"], in: app)
+        scrollToAndTap(app.buttons["kyc-start-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-camera-shutter-button"].waitForExistence(timeout: 8))
+        app.buttons["kyc-camera-shutter-button"].tap()
+        XCTAssertTrue(app.buttons["kyc-front-continue-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["kyc-front-continue-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-camera-shutter-button"].waitForExistence(timeout: 8))
+        app.buttons["kyc-camera-shutter-button"].tap()
+        XCTAssertTrue(app.buttons["kyc-back-continue-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["kyc-back-continue-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-confirm-button"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
+
+        // 2. Navigate to Liên kết ngân hàng -> Search BIDV -> Test wrong sample number -> Retry with one-tap fill
+        scrollToAndTap(app.buttons["kyc-next-bank-link"], in: app)
+        XCTAssertTrue(app.navigationBars["Liên kết ngân hàng"].waitForExistence(timeout: 5))
+
+        let searchField = app.textFields["bank-search-field"]
+        XCTAssertTrue(searchField.waitForExistence(timeout: 8))
+        searchField.tap()
+        searchField.typeText("BIDV")
+        let bidvRow = app.buttons["bank-catalog-row-BIDV"]
+        XCTAssertTrue(bidvRow.waitForExistence(timeout: 8))
+        bidvRow.tap()
+
+        // Enter wrong sample number -> expect error banner while preserving bank & field
+        let accountField = app.textFields["bank-account-number-field"]
+        XCTAssertTrue(accountField.waitForExistence(timeout: 5))
+        accountField.tap()
+        accountField.typeText("9999999999")
+        scrollToAndTap(app.buttons["bank-prepare-link-button"], in: app)
+        XCTAssertTrue(app.otherElements["bank-link-error-banner"].waitForExistence(timeout: 8)
+            || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'không khớp'")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(accountField.value as? String, "9999999999")
+
+        // Tap one-tap sample fill (BIDV 0000000001) -> Prepare -> Consent screen
+        scrollToAndTap(app.buttons["bank-sample-fill-0"], in: app)
+        scrollToAndTap(app.buttons["bank-prepare-link-button"], in: app)
+        XCTAssertTrue(app.buttons["bank-consent-confirm-button"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "v04-bank-01-consent-review")
+
+        // 3. Go back at consent screen -> keeps context, does NOT link yet
+        scrollToAndTap(app.buttons["bank-consent-back-button"], in: app)
+        XCTAssertTrue(app.buttons["bank-prepare-link-button"].waitForExistence(timeout: 5))
+
+        // 4. Proceed again -> Confirm consent -> Linked!
+        scrollToAndTap(app.buttons["bank-prepare-link-button"], in: app)
+        XCTAssertTrue(app.buttons["bank-consent-confirm-button"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["bank-consent-confirm-button"], in: app)
+        XCTAssertTrue(app.staticTexts["bank-link-completed-title"].waitForExistence(timeout: 12))
+        attachScreenshot(named: "v04-bank-02-linked-completed")
+
+        // 5. Tap Tính điểm sức khỏe tài chính -> Calculate score on live SCORE-API
+        scrollToAndTap(app.buttons["bank-link-calculate-fhs-cta"], in: app)
+        if app.buttons["fhs-calculate-button"].waitForExistence(timeout: 8) {
+            scrollToAndTap(app.buttons["fhs-calculate-button"], in: app)
+            let scoreText = app.staticTexts["fhs-score-value"]
+            XCTAssertTrue(scoreText.waitForExistence(timeout: 12), "Expected calculated FHS score to appear")
+            // Wait ~1s for 600ms count-up animation to settle on final server score 84
+            let settled = NSPredicate(format: "label == '84'")
+            let exp = expectation(for: settled, evaluatedWith: scoreText)
+            wait(for: [exp], timeout: 5)
+            XCTAssertTrue(app.staticTexts["Khá"].exists)
+            attachScreenshot(named: "v04-bank-03-fhs-scored")
+        } else if env["FINTRUST_UI_EXPECT_SCORE_84"] == "1" {
+            XCTFail("Expected fhs-calculate-button to appear after linking BIDV 0000000001")
+        }
+
+        // 6. Sign out and sign back in -> Linked bank & masked number persist from Backend
+        app.tabBars.buttons["Tài khoản"].tap()
+        for _ in 0..<3 where !app.navigationBars["Tài khoản"].exists {
+            let backBtn = app.navigationBars.buttons.element(boundBy: 0)
+            if backBtn.exists { backBtn.tap() } else { break }
+        }
+        XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["account-signout-button"], in: app)
+        XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["account-signin-button"], in: app)
+        emailField.tap()
+        emailField.typeText(testEmail)
+        pwField.tap()
+        pwField.typeText(testPassword)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        scrollToAndTap(app.buttons["account-bank-link"], in: app)
+        XCTAssertTrue(app.staticTexts["Đã liên kết mô phỏng"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["BIDV"].exists)
+        attachScreenshot(named: "v04-bank-04-persisted-after-relogin")
+    }
+
     private func assertNoDemoWordsVisible(in app: XCUIApplication, context: String) {
         let forbidden = ["Demo", "Dữ liệu mẫu", "Mô phỏng", "Giả lập", "Fixture", "Preview"]
         for word in forbidden {
