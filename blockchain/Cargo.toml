@@ -20,3 +20,8 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+[workspace]
+members = ["scoring"]
+default-members = ["."]
+resolver = "2"
