@@ -11,14 +11,14 @@
 			isa = PBXContainerItemProxy;
 			containerPortal = FT0000000000000000000001 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = FT0000000000000000000010 /* FinTrust */;
+			remoteGlobalIDString = FT0000000000000000000010;
 			remoteInfo = FinTrust;
 		};
 		FT0000000000000000000040 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = FT0000000000000000000001 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = FT0000000000000000000010 /* FinTrust */;
+			remoteGlobalIDString = FT0000000000000000000010;
 			remoteInfo = FinTrust;
 		};
 /* End PBXContainerItemProxy section */

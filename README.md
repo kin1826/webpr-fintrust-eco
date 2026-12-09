@@ -51,3 +51,7 @@ Mở [FinTrust Full Demo](http://127.0.0.1:5181/full-demo). Kiểm tra API tại
 | [Ba bản giao việc](docs/prompts/README.md) | Gemini Antigravity Web, Gemini Antigravity iOS và Codex chuẩn bị API |
 
 Bắt đầu duyệt từ [danh sách màn hình](docs/02-SCREENS-UX.md) và [các quyết định cần chốt](docs/01-PRODUCT-SCOPE.md#quyết-định-cần-duyệt).
+
+## Lộ trình v0.2
+
+Bắt đầu từ [kế hoạch demo dùng chung Database và Auth](docs/v0.2/PLAN.md). Các hướng dẫn chạy phía trên áp dụng cho demo hiện tại. Bằng điều phối việc triển khai v0.2 theo từng phase.
