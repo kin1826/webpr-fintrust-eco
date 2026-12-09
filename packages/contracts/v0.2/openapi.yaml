@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: FinTrust v0.2 demo API
-  version: fintrust-v0.2-phase06.1
-  description: Phase 06 adds application review and versioned simulation PDFs. FHS scoring remains disabled pending approved rules.
+  version: fintrust-v0.2-identity.1
+  description: Phase 06 adds application review and versioned simulation PDFs. Includes the mock borrower identity and profile flow.
 servers:
   - url: /api/v2
 security:
@@ -115,6 +115,46 @@ paths:
       summary: "Publish by package version ID; supersede the previously published version"
       parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 120}}]
       responses: {"200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Package"}}, "required": ["ok", "data"], "additionalProperties": false}}}}, "default": {"description": "Error envelope. See Phase 04 error mapping.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "required": ["ok", "error"], "additionalProperties": false}}}}}
+  /borrower/profile:
+    get:
+      summary: "Read the signed-in borrower profile"
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerProfile"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
+    put:
+      summary: "Save the signed-in borrower profile"
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["fullName","dateOfBirth","phone","occupationSummary"],"properties":{"fullName":{"type":"string"},"dateOfBirth":{"type":"string","format":"date"},"phone":{"type":"string"},"occupationSummary":{"type":"string"}},"additionalProperties":false}}}}
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerProfile"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
+  /borrower/identity/status:
+    get:
+      summary: "Read current mock identity verification state"
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerIdentityStatus"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
+  /borrower/identity/sessions:
+    post:
+      summary: "Start or resume mock identity verification"
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["profileVersion"],"properties":{"profileVersion":{"type":"integer","minimum":0}},"additionalProperties":false}}}}
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerIdentitySession"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
+  /borrower/identity/sessions/{id}:
+    get:
+      summary: "Read an owned mock identity session"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerIdentitySession"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
+  /borrower/identity/sessions/{id}/captures/{side}:
+    put:
+      summary: "Record one simulated card capture"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"side","in":"path","required":true,"schema":{"type":"string","enum":["front","back"]}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["captured"],"properties":{"captured":{"const":true}},"additionalProperties":false}}}}
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerIdentitySession"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
+  /borrower/identity/sessions/{id}/complete:
+    post:
+      summary: "Confirm a session after both card captures"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["confirmed"],"properties":{"confirmed":{"const":true}},"additionalProperties":false}}}}
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerIdentitySession"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
+  /borrower/identity/sessions/{id}/cancel:
+    post:
+      summary: "Cancel a pending session"
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody: {"required":false,"content":{"application/json":{"schema":{"type":"object","required":[],"properties":{},"additionalProperties":false}}}}
+      responses: {"200":{"description":"Result","content":{"application/json":{"schema":{"type":"object","required":["ok","data"],"properties":{"ok":{"const":true},"data":{"$ref":"#/components/schemas/BorrowerIdentitySession"}},"additionalProperties":false}}}},"default":{"description":"See IDENTITY-API.md for HTTP status and error code mapping.","content":{"application/json":{"schema":{"type":"object","required":["ok","error"],"properties":{"ok":{"const":false},"error":{"$ref":"#/components/schemas/Error"}},"additionalProperties":false}}}}}
   /borrower/onboarding:
     get:
       summary: "Read own mock onboarding readiness"
@@ -123,7 +163,7 @@ paths:
         "default": {"description": "Error envelope. See Phase 01 status mapping.", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "#/components/schemas/Error"}}, "additionalProperties": false}}}}
   /borrower/identity/verify:
     post:
-      summary: "Run RETRY or PASS for own mock CCCD; VERIFIED is terminal"
+      summary: "Run RETRY or PASS for legacy demo borrowers"
       requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["scenario"], "properties": {"scenario": {"type": "string", "enum": ["PASS", "RETRY"]}}, "additionalProperties": false}}}}
       responses:
         "200": {"description": "Result", "content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data"], "properties": {"ok": {"const": true}, "data": {"$ref": "#/components/schemas/Onboarding"}}, "additionalProperties": false}}}}
@@ -298,7 +338,27 @@ components:
     Error:
       type: "object"
       required: ["code", "message"]
-      properties: {"code": {"type": "string", "enum": ["VALIDATION", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "INVALID_STATE", "IDEMPOTENCY_CONFLICT", "TERMS_STALE", "PRECONDITION_FAILED", "REPORT_VIEW_REQUIRED", "REPORT_VERSION_STALE", "RATE_LIMITED", "TEMPORARILY_UNAVAILABLE"]}, "message": {"type": "string"}, "fieldErrors": {"type": "object", "additionalProperties": {"type": "string"}}}
+      properties: {"code": {"type": "string", "enum": ["VALIDATION", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "INVALID_STATE", "IDEMPOTENCY_CONFLICT", "TERMS_STALE", "PRECONDITION_FAILED", "REPORT_VIEW_REQUIRED", "REPORT_VERSION_STALE", "PROFILE_VERSION_STALE", "IDENTITY_SESSION_EXPIRED", "RATE_LIMITED", "TEMPORARILY_UNAVAILABLE"]}, "message": {"type": "string"}, "fieldErrors": {"type": "object", "additionalProperties": {"type": "string"}}}
+      additionalProperties: false
+    BorrowerProfile:
+      type: "object"
+      required: ["fullName","dateOfBirth","phone","occupationSummary","profileVersion"]
+      properties: {"fullName":{"oneOf":[{"type":"string"},{"type":"null"}]},"dateOfBirth":{"oneOf":[{"type":"string","format":"date"},{"type":"null"}]},"phone":{"oneOf":[{"type":"string"},{"type":"null"}]},"occupationSummary":{"oneOf":[{"type":"string"},{"type":"null"}]},"profileVersion":{"type":"integer","minimum":0}}
+      additionalProperties: false
+    BorrowerIdentityStatus:
+      type: "object"
+      required: ["identityStatus","verifiedAt","session"]
+      properties: {"identityStatus":{"type":"string","enum":["UNVERIFIED","VERIFIED","RETRY_REQUIRED"]},"verifiedAt":{"oneOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"session":{"oneOf":[{"$ref":"#/components/schemas/BorrowerIdentitySession"},{"type":"null"}]}}
+      additionalProperties: false
+    BorrowerIdentitySession:
+      type: "object"
+      required: ["id","profileVersion","status","frontCaptured","backCaptured","preview","expiresAt","verifiedAt"]
+      properties: {"id":{"type":"string","format":"uuid"},"profileVersion":{"type":"integer","minimum":1},"status":{"type":"string","enum":["PENDING","VERIFIED","CANCELLED","EXPIRED","STALE"]},"frontCaptured":{"type":"boolean"},"backCaptured":{"type":"boolean"},"preview":{"oneOf":[{"$ref":"#/components/schemas/BorrowerIdentityPreview"},{"type":"null"}]},"expiresAt":{"type":"string","format":"date-time"},"verifiedAt":{"oneOf":[{"type":"string","format":"date-time"},{"type":"null"}]}}
+      additionalProperties: false
+    BorrowerIdentityPreview:
+      type: "object"
+      required: ["fullName","dateOfBirth","sampleIdentityNumber"]
+      properties: {"fullName":{"type":"string"},"dateOfBirth":{"type":"string","format":"date"},"sampleIdentityNumber":{"type":"string","pattern":"^04[0-9]{10}$"}}
       additionalProperties: false
     Registration:
       type: "object"

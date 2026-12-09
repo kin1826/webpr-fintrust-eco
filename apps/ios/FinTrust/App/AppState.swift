@@ -449,11 +449,14 @@ final class AppState {
             profile = BorrowerProfile(
                 fullName: dto.displayName,
                 email: stored.email,
+                dateOfBirth: profile.dateOfBirth,
                 phoneNumber: profile.phoneNumber,
                 occupationSummary: profile.occupationSummary
             )
             sessionRestorePhase = .loaded
+            await refreshProfile()
             await refreshOnboarding()
+            await refreshIdentityStatus()
             await refreshAssessment()
 
         case .failure(let error):
@@ -841,46 +844,112 @@ final class AppState {
         return words.isEmpty ? "Borrower Demo" : words.joined(separator: " ")
     }
 
+    func refreshProfile() async {
+        guard !isPreview, let session = currentSession else { return }
+        let result: Result<BorrowerProfileDTO, FinTrustAppError> = await api.request(
+            "borrower/profile",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else { return }
+        if case .success(let dto) = result {
+            applyProfileDTO(dto, fallbackEmail: session.email ?? profile.email)
+        }
+    }
+
+    private func applyProfileDTO(_ dto: BorrowerProfileDTO, fallbackEmail: String) {
+        let resolvedName = dto.fullName ?? currentSession?.displayName ?? profile.fullName
+        let merged = BorrowerProfile(
+            fullName: resolvedName,
+            email: fallbackEmail,
+            dateOfBirth: dto.dateOfBirth,
+            phoneNumber: dto.phone ?? "",
+            occupationSummary: dto.occupationSummary ?? "",
+            version: dto.effectiveVersion,
+            updatedAt: dto.updatedAt
+        )
+        profile = merged
+        if let session = currentSession, let serverName = dto.fullName, !serverName.isEmpty {
+            currentSession = DemoSession(
+                userId: session.userId,
+                displayName: serverName,
+                role: session.role,
+                orgId: session.orgId,
+                token: session.token,
+                email: session.email,
+                emailVerified: session.emailVerified,
+                expiresAt: session.expiresAt
+            )
+        }
+    }
+
     func updateProfile(_ updated: BorrowerProfile) async -> Result<BorrowerProfile, FinTrustAppError> {
         let trimmedName = updated.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedName.count >= 2, trimmedName.count <= 100 else {
+        let trimmedOccupation = updated.occupationSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dob = updated.normalizedDateOfBirthForAPI
+        var fieldErrors: [String: String] = [:]
+
+        if trimmedName.isEmpty || trimmedName.utf16.count > 120 {
+            fieldErrors["fullName"] = "Họ và tên phải dài từ 1 đến 120 ký tự."
+        }
+        if let dob {
+            if !updated.isValidDateOfBirthForAPI {
+                fieldErrors["dateOfBirth"] = "Ngày sinh không hợp lệ (định dạng YYYY-MM-DD)."
+            }
+        }
+        if !updated.isValidPhoneForAPI {
+            fieldErrors["phone"] = "Số điện thoại Việt Nam không hợp lệ, ví dụ: 0912345678."
+        }
+        if trimmedOccupation.utf16.count > 240 {
+            fieldErrors["occupationSummary"] = "Nghề nghiệp tối đa 240 ký tự."
+        }
+        if !fieldErrors.isEmpty {
             return .failure(FinTrustAppError(
                 code: .validation,
-                message: "Họ và tên phải dài từ 2 đến 100 ký tự."
+                message: fieldErrors.values.first ?? "Vui lòng kiểm tra lại thông tin cá nhân.",
+                fieldErrors: fieldErrors
             ))
         }
-        guard updated.isValidPhoneForAPI else {
-            return .failure(FinTrustAppError(
-                code: .validation,
-                message: "Số điện thoại phải gồm 8–15 chữ số (có thể bắt đầu bằng +), ví dụ: 0912345678."
-            ))
-        }
+
+        let previousName = profile.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previousDob = profile.normalizedDateOfBirthForAPI
+        let identityFieldsChanged = (previousName != trimmedName) || (previousDob != dob)
 
         if !isPreview {
             guard let session = currentSession else {
                 return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
             }
             let normalizedPhone = updated.normalizedPhoneForAPI
+            var body: [String: Any] = [
+                "fullName": trimmedName,
+                "phone": normalizedPhone,
+                "occupationSummary": trimmedOccupation
+            ]
+            if let dob {
+                body["dateOfBirth"] = dob
+            }
             let result: Result<BorrowerProfileDTO, FinTrustAppError> = await api.request(
                 "borrower/profile",
                 method: "PUT",
                 token: session.token,
-                body: ["fullName": trimmedName, "phone": normalizedPhone]
+                body: body
             )
             switch result {
             case .success(let dto):
+                let fallbackEmail = updated.email.isEmpty ? (session.email ?? profile.email) : updated.email
+                let resolvedName = dto.fullName ?? trimmedName
                 let merged = BorrowerProfile(
-                    fullName: dto.fullName,
-                    email: updated.email.isEmpty ? profile.email : updated.email,
+                    fullName: resolvedName,
+                    email: fallbackEmail,
+                    dateOfBirth: dto.dateOfBirth ?? dob,
                     phoneNumber: dto.phone ?? normalizedPhone,
-                    occupationSummary: updated.occupationSummary,
-                    version: dto.version,
+                    occupationSummary: dto.occupationSummary ?? trimmedOccupation,
+                    version: dto.effectiveVersion,
                     updatedAt: dto.updatedAt
                 )
                 profile = merged
                 currentSession = DemoSession(
                     userId: session.userId,
-                    displayName: dto.fullName,
+                    displayName: resolvedName,
                     role: session.role,
                     orgId: session.orgId,
                     token: session.token,
@@ -888,6 +957,10 @@ final class AppState {
                     emailVerified: session.emailVerified,
                     expiresAt: session.expiresAt
                 )
+                if identityFieldsChanged {
+                    await refreshOnboarding()
+                    await refreshIdentityStatus()
+                }
                 return .success(merged)
             case .failure(let error):
                 if error.code == .unauthenticated || error.code == .forbidden {
@@ -899,8 +972,11 @@ final class AppState {
 
         var local = updated
         local.fullName = trimmedName
+        local.dateOfBirth = dob
         local.phoneNumber = updated.normalizedPhoneForAPI
+        local.occupationSummary = trimmedOccupation
         local.version = (profile.version ?? 0) + 1
+        local.updatedAt = ISO8601DateFormatter().string(from: Date())
         profile = local
         if let session = currentSession {
             currentSession = DemoSession(
@@ -912,6 +988,17 @@ final class AppState {
                 email: session.email,
                 emailVerified: session.emailVerified,
                 expiresAt: session.expiresAt
+            )
+        }
+        if identityFieldsChanged && kycRecord.status == .verified {
+            kycRecord = BorrowerKycRecord(
+                status: .retryRequired,
+                referenceCode: kycRecord.referenceCode,
+                verifiedAt: nil,
+                note: "Họ tên hoặc ngày sinh đã thay đổi. Vui lòng xác minh căn cước lại.",
+                verifiedFullName: nil,
+                verifiedDateOfBirth: nil,
+                isSimulated: true
             )
         }
         return .success(local)
@@ -958,12 +1045,15 @@ final class AppState {
         case .unverified:
             nil
         }
-        kycRecord = BorrowerKycRecord(
-            status: dto.identityStatus,
-            referenceCode: referenceHint ?? kycRecord.referenceCode ?? (dto.identityStatus == .verified ? "ID-DEMO-001" : nil),
-            verifiedAt: dto.identityStatus == .unverified ? nil : (kycRecord.verifiedAt ?? ISO8601DateFormatter().string(from: Date())),
-            note: note
-        )
+            kycRecord = BorrowerKycRecord(
+                status: dto.identityStatus,
+                referenceCode: referenceHint ?? kycRecord.referenceCode ?? (dto.identityStatus == .verified ? "ID-DEMO-001" : nil),
+                verifiedAt: dto.identityStatus == .unverified ? nil : (kycRecord.verifiedAt ?? ISO8601DateFormatter().string(from: Date())),
+                note: note,
+                verifiedFullName: dto.identityStatus == .verified ? kycRecord.verifiedFullName : nil,
+                verifiedDateOfBirth: dto.identityStatus == .verified ? kycRecord.verifiedDateOfBirth : nil,
+                isSimulated: true
+            )
         consentStatus = dto.consentStatus
         let needsReconsent = (dto.consentStatus == .expired || dto.consentStatus == .revoked)
         if needsReconsent {
@@ -1059,11 +1149,213 @@ final class AppState {
             status: .verified,
             referenceCode: trimmed,
             verifiedAt: now,
-            note: "Đã xác minh căn cước thành công."
+            note: "Đã xác minh căn cước mô phỏng."
         )
         kycRecord = record
         persistPreviewOnboardingIfEnabled()
         return .success(record)
+    }
+
+    // MARK: - v0.4 Simulated Identity Verification Session Flow (fintrust-identity-v1)
+
+    private static func deterministicPreviewSampleId(for userId: String) -> String {
+        var hash: UInt64 = 5381
+        for byte in userId.utf8 {
+            hash = ((hash << 5) &+ hash) &+ UInt64(byte)
+        }
+        let tenDigits = String(format: "%010llu", hash % 10_000_000_000)
+        return "04\(tenDigits)"
+    }
+
+    func refreshIdentityStatus() async {
+        guard !isPreview, let session = currentSession else { return }
+        let result: Result<IdentityStatusDTO, FinTrustAppError> = await api.request(
+            "borrower/identity/status",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else { return }
+        if case .success(let dto) = result {
+            applyIdentityStatusDTO(dto)
+        }
+    }
+
+    private func applyIdentityStatusDTO(_ dto: IdentityStatusDTO) {
+        let preview = dto.session?.preview
+        let note: String? = switch dto.identityStatus {
+        case .verified:
+            "Đã xác minh mô phỏng"
+        case .retryRequired:
+            "Cần xác minh lại căn cước mẫu."
+        case .unverified:
+            nil
+        }
+        kycRecord = BorrowerKycRecord(
+            status: dto.identityStatus,
+            referenceCode: preview?.sampleIdentityNumber ?? (dto.identityStatus == .verified ? kycRecord.referenceCode : nil),
+            verifiedAt: dto.verifiedAt ?? dto.session?.verifiedAt,
+            note: note,
+            verifiedFullName: preview?.fullName,
+            verifiedDateOfBirth: preview?.dateOfBirth,
+            isSimulated: true
+        )
+    }
+
+    func startIdentityVerificationSession() async -> Result<IdentityVerificationSession, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        guard profile.isIdentityProfileReady else {
+            return .failure(FinTrustAppError(
+                code: .validation,
+                message: "Vui lòng cập nhật đầy đủ họ tên và ngày sinh trong mục Thông tin cá nhân trước khi xác minh."
+            ))
+        }
+
+        if isPreview {
+            let sessionId = UUID().uuidString.lowercased()
+            let expiresAt = ISO8601DateFormatter().string(from: Date().addingTimeInterval(1800))
+            return .success(IdentityVerificationSession(
+                id: sessionId,
+                profileVersion: max(1, profile.version ?? 1),
+                status: "PENDING",
+                frontCaptured: false,
+                backCaptured: false,
+                preview: nil,
+                expiresAt: expiresAt,
+                verifiedAt: nil
+            ))
+        }
+
+        // Ensure we have latest profileVersion from server before creating session
+        if (profile.version ?? 0) <= 0 {
+            await refreshProfile()
+        }
+        let version = profile.version ?? 0
+        guard version > 0 else {
+            return .failure(FinTrustAppError(
+                code: .preconditionFailed,
+                message: "Vui lòng lưu Thông tin cá nhân trước khi bắt đầu xác minh căn cước."
+            ))
+        }
+
+        let result: Result<IdentityVerificationSession, FinTrustAppError> = await api.request(
+            "borrower/identity/sessions",
+            method: "POST",
+            token: session.token,
+            body: ["profileVersion": version]
+        )
+        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func recordIdentityCardCapture(
+        session: IdentityVerificationSession,
+        side: IdentityCardSide
+    ) async -> Result<IdentityVerificationSession, FinTrustAppError> {
+        guard let authSession = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+
+        if isPreview {
+            var updated = session
+            if side == .front {
+                updated.frontCaptured = true
+            } else {
+                updated.backCaptured = true
+            }
+            if updated.frontCaptured && updated.backCaptured {
+                updated.preview = IdentityVerificationPreview(
+                    fullName: profile.fullName,
+                    dateOfBirth: profile.normalizedDateOfBirthForAPI ?? "",
+                    sampleIdentityNumber: Self.deterministicPreviewSampleId(for: authSession.userId)
+                )
+            }
+            return .success(updated)
+        }
+
+        let encodedId = session.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? session.id
+        let result: Result<IdentityVerificationSession, FinTrustAppError> = await api.request(
+            "borrower/identity/sessions/\(encodedId)/captures/\(side.rawValue)",
+            method: "PUT",
+            token: authSession.token,
+            body: ["captured": true]
+        )
+        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func confirmIdentityVerification(session: IdentityVerificationSession) async -> Result<BorrowerKycRecord, FinTrustAppError> {
+        guard let authSession = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        guard session.frontCaptured && session.backCaptured else {
+            return .failure(FinTrustAppError(
+                code: .preconditionFailed,
+                message: "Cần ghi nhận cả hai mặt căn cước trước khi xác nhận."
+            ))
+        }
+
+        if isPreview {
+            let now = ISO8601DateFormatter().string(from: Date())
+            let sampleId = session.preview?.sampleIdentityNumber ?? Self.deterministicPreviewSampleId(for: authSession.userId)
+            let record = BorrowerKycRecord(
+                status: .verified,
+                referenceCode: sampleId,
+                verifiedAt: now,
+                note: "Đã xác minh mô phỏng",
+                verifiedFullName: session.preview?.fullName ?? profile.fullName,
+                verifiedDateOfBirth: session.preview?.dateOfBirth ?? profile.dateOfBirth,
+                isSimulated: true
+            )
+            kycRecord = record
+            persistPreviewOnboardingIfEnabled()
+            return .success(record)
+        }
+
+        let encodedId = session.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? session.id
+        let result: Result<IdentityVerificationSession, FinTrustAppError> = await api.request(
+            "borrower/identity/sessions/\(encodedId)/complete",
+            method: "POST",
+            token: authSession.token,
+            body: ["confirmed": true]
+        )
+        switch result {
+        case .success(let completed):
+            let record = BorrowerKycRecord(
+                status: .verified,
+                referenceCode: completed.preview?.sampleIdentityNumber ?? session.preview?.sampleIdentityNumber,
+                verifiedAt: completed.verifiedAt ?? ISO8601DateFormatter().string(from: Date()),
+                note: "Đã xác minh mô phỏng",
+                verifiedFullName: completed.preview?.fullName ?? session.preview?.fullName ?? profile.fullName,
+                verifiedDateOfBirth: completed.preview?.dateOfBirth ?? session.preview?.dateOfBirth ?? profile.dateOfBirth,
+                isSimulated: true
+            )
+            kycRecord = record
+            onboardingPhase = .loaded
+            await refreshOnboarding()
+            await refreshIdentityStatus()
+            return .success(kycRecord)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
+        }
+    }
+
+    func cancelIdentityVerification(sessionId: String) async {
+        guard !isPreview, let authSession = currentSession else { return }
+        let encodedId = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let _: Result<IdentityVerificationSession, FinTrustAppError> = await api.request(
+            "borrower/identity/sessions/\(encodedId)/cancel",
+            method: "POST",
+            token: authSession.token,
+            body: [:]
+        )
     }
 
     func resetKycToUnverified() {
@@ -1268,6 +1560,7 @@ final class AppState {
         guard !isPreview, let session = currentSession else { return }
         let token = session.token
         await fetchLiveProfile(token: token, fallbackEmail: emailHint ?? profile.email, fallbackName: session.displayName)
+        await refreshProfile()
         await refreshOnboarding()
         await refreshAssessment()
         await refreshApplications()
@@ -1282,11 +1575,12 @@ final class AppState {
         guard currentSession?.token == token else { return }
         if case .success(let dto) = result, let dto {
             profile = BorrowerProfile(
-                fullName: dto.fullName,
+                fullName: dto.fullName ?? fallbackName,
                 email: fallbackEmail,
+                dateOfBirth: dto.dateOfBirth,
                 phoneNumber: dto.phone ?? "",
-                occupationSummary: profile.occupationSummary,
-                version: dto.version,
+                occupationSummary: dto.occupationSummary ?? profile.occupationSummary,
+                version: dto.effectiveVersion,
                 updatedAt: dto.updatedAt
             )
         } else {
@@ -1693,6 +1987,7 @@ final class AppState {
                 .reduce(0) { $0 + ($1.disbursement?.receipt?.amountVnd ?? $1.requestedAmountVnd) }
             return
         }
+        await refreshProfile()
         await refreshOnboarding()
         await refreshAssessment()
         await refreshApplications()

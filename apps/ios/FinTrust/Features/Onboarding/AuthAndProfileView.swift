@@ -771,12 +771,33 @@ struct PersonalProfileView: View {
 
     @State private var fullName: String = ""
     @State private var email: String = ""
+    @State private var hasDateOfBirth: Bool = false
+    @State private var dateOfBirthValue: Date = Calendar(identifier: .gregorian).date(from: DateComponents(year: 1998, month: 1, day: 15)) ?? Date()
     @State private var phoneNumber: String = ""
     @State private var occupationSummary: String = ""
+    @State private var isLoadingProfile: Bool = false
     @State private var isSaving: Bool = false
     @State private var feedbackMessage: String? = nil
+    @State private var fieldErrors: [String: String] = [:]
     @State private var isError: Bool = false
     @FocusState private var focusedField: Field?
+
+    private var currentDateOfBirthString: String? {
+        hasDateOfBirth ? FinTrustFormatters.formatDateOnly(dateOfBirthValue) : nil
+    }
+
+    private var willInvalidateVerifiedKyc: Bool {
+        guard appState.kycRecord.status == .verified else { return false }
+        let nameChanged = fullName.trimmingCharacters(in: .whitespacesAndNewlines) != appState.profile.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dobChanged = currentDateOfBirthString != appState.profile.normalizedDateOfBirthForAPI
+        return nameChanged || dobChanged
+    }
+
+    private var dobDateRange: ClosedRange<Date> {
+        let cal = Calendar(identifier: .gregorian)
+        let minDate = cal.date(from: DateComponents(year: 1920, month: 1, day: 1)) ?? Date.distantPast
+        return minDate...Date()
+    }
 
     var body: some View {
         ScrollView {
@@ -786,20 +807,121 @@ struct PersonalProfileView: View {
                         tone: isError ? .danger : .success,
                         message: FTDisplaySanitizer.clean(feedbackMessage)
                     )
+                    .accessibilityIdentifier("profile-feedback-banner")
+                }
+
+                if willInvalidateVerifiedKyc {
+                    FTInlineBanner(
+                        tone: .warning,
+                        message: "Thay đổi họ tên hoặc ngày sinh sẽ đưa trạng thái xác minh căn cước về cần xác minh lại."
+                    )
                 }
 
                 FTCard {
                     VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                        FTSectionHeader("Thông tin cá nhân", subtitle: "Cập nhật họ tên và số điện thoại liên hệ cho hồ sơ vay.")
+                        HStack {
+                            FTSectionHeader(
+                                "Thông tin cá nhân",
+                                subtitle: "Cập nhật họ tên, ngày sinh, số điện thoại và nghề nghiệp cho hồ sơ vay."
+                            )
+                            if isLoadingProfile {
+                                Spacer()
+                                ProgressView()
+                                    .tint(BrandColors.green)
+                            }
+                        }
 
                         FTFormField(
                             label: "Họ và tên",
+                            errorText: fieldErrors["fullName"],
                             isFocused: focusedField == .fullName
                         ) {
                             TextField("Nguyễn Minh Anh", text: $fullName)
                                 .textContentType(.name)
                                 .focused($focusedField, equals: .fullName)
                                 .accessibilityLabel("Họ và tên")
+                                .accessibilityIdentifier("profile-fullname-field")
+                        }
+
+                        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                            Text("Ngày sinh")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BrandColors.textPrimary)
+
+                            if hasDateOfBirth {
+                                HStack {
+                                    DatePicker(
+                                        "Ngày sinh",
+                                        selection: $dateOfBirthValue,
+                                        in: dobDateRange,
+                                        displayedComponents: .date
+                                    )
+                                    .labelsHidden()
+                                    .environment(\.locale, Locale(identifier: "vi_VN"))
+                                    .tint(BrandColors.green)
+                                    .accessibilityLabel("Chọn ngày sinh")
+                                    .accessibilityIdentifier("profile-dob-picker")
+
+                                    Spacer()
+
+                                    Text(FinTrustFormatters.dateOnlyDisplay(currentDateOfBirthString))
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(BrandColors.textSecondary)
+                                        .accessibilityIdentifier("profile-dob-value")
+                                }
+                                .padding(.horizontal, BrandSpacing.sm)
+                                .frame(minHeight: 48)
+                                .background(
+                                    RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                        .fill(BrandColors.surface)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                        .stroke(
+                                            fieldErrors["dateOfBirth"] != nil ? BrandColors.danger : BrandColors.borderSubtle,
+                                            lineWidth: 1
+                                        )
+                                )
+                            } else {
+                                Button {
+                                    hasDateOfBirth = true
+                                } label: {
+                                    HStack {
+                                        Label("Chọn ngày sinh", systemImage: "calendar")
+                                            .font(.body)
+                                            .foregroundStyle(BrandColors.greenDeep)
+                                        Spacer()
+                                        Text("Chưa chọn")
+                                            .font(.subheadline)
+                                            .foregroundStyle(BrandColors.textMuted)
+                                    }
+                                    .padding(.horizontal, BrandSpacing.sm)
+                                    .frame(minHeight: 48)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                            .fill(BrandColors.surface)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                            .stroke(
+                                                fieldErrors["dateOfBirth"] != nil ? BrandColors.danger : BrandColors.borderSubtle,
+                                                lineWidth: 1
+                                            )
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("profile-dob-add-button")
+                            }
+
+                            if let dobError = fieldErrors["dateOfBirth"], !dobError.isEmpty {
+                                Label(dobError, systemImage: "exclamationmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(BrandColors.danger)
+                            } else {
+                                Text("Ngày sinh được dùng để đối chiếu khi xác minh căn cước.")
+                                    .font(.caption)
+                                    .foregroundStyle(BrandColors.textSecondary)
+                            }
                         }
 
                         FTFormField(
@@ -814,7 +936,8 @@ struct PersonalProfileView: View {
 
                         FTFormField(
                             label: "Số điện thoại",
-                            helperText: "Gồm 8–15 chữ số, ví dụ: 0912345678.",
+                            helperText: "Số điện thoại Việt Nam, ví dụ: 0912345678.",
+                            errorText: fieldErrors["phone"],
                             isFocused: focusedField == .phone
                         ) {
                             TextField("0912345678", text: $phoneNumber)
@@ -822,21 +945,24 @@ struct PersonalProfileView: View {
                                 .textContentType(.telephoneNumber)
                                 .focused($focusedField, equals: .phone)
                                 .accessibilityLabel("Số điện thoại")
+                                .accessibilityIdentifier("profile-phone-field")
                         }
 
                         FTFormField(
                             label: "Nghề nghiệp",
+                            errorText: fieldErrors["occupationSummary"],
                             isFocused: focusedField == .occupation
                         ) {
                             TextField("Nhân viên văn phòng", text: $occupationSummary)
                                 .focused($focusedField, equals: .occupation)
                                 .accessibilityLabel("Nghề nghiệp")
+                                .accessibilityIdentifier("profile-occupation-field")
                         }
                     }
                 }
 
                 FTPrimaryButton(
-                    "Lưu hồ sơ cá nhân",
+                    "Lưu thông tin cá nhân",
                     systemImage: "checkmark.circle.fill",
                     isLoading: isSaving
                 ) {
@@ -852,23 +978,54 @@ struct PersonalProfileView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(BrandColors.canvas)
-        .navigationTitle("Hồ sơ cá nhân")
+        .navigationTitle("Thông tin cá nhân")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            fullName = FTDisplaySanitizer.clean(appState.profile.fullName)
-            email = appState.currentSession?.email ?? appState.profile.email
-            phoneNumber = appState.profile.phoneNumber
-            occupationSummary = FTDisplaySanitizer.clean(appState.profile.occupationSummary)
+            syncFromAppState()
+        }
+        .task {
+            isLoadingProfile = true
+            await appState.refreshProfile()
+            isLoadingProfile = false
+            syncFromAppState()
         }
     }
 
+    private func syncFromAppState() {
+        fullName = FTDisplaySanitizer.clean(appState.profile.fullName)
+        email = appState.currentSession?.email ?? appState.profile.email
+        if let parsedDob = FinTrustFormatters.parseDateOnly(appState.profile.dateOfBirth) {
+            dateOfBirthValue = parsedDob
+            hasDateOfBirth = true
+        } else {
+            hasDateOfBirth = false
+        }
+        phoneNumber = appState.profile.phoneNumber
+        occupationSummary = FTDisplaySanitizer.clean(appState.profile.occupationSummary)
+    }
+
     private func saveProfile() async {
+        fieldErrors = [:]
+        if !hasDateOfBirth {
+            isError = true
+            fieldErrors["dateOfBirth"] = "Vui lòng chọn ngày sinh."
+            feedbackMessage = "Vui lòng chọn ngày sinh trước khi lưu."
+            return
+        }
+        if occupationSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            isError = true
+            fieldErrors["occupationSummary"] = "Vui lòng nhập nghề nghiệp."
+            feedbackMessage = "Vui lòng nhập nghề nghiệp trước khi lưu."
+            return
+        }
+
         isSaving = true
         defer { isSaving = false }
         let result = await appState.updateProfile(
             BorrowerProfile(
                 fullName: fullName,
                 email: email,
+                dateOfBirth: currentDateOfBirthString,
                 phoneNumber: phoneNumber,
                 occupationSummary: occupationSummary
             )
@@ -876,10 +1033,17 @@ struct PersonalProfileView: View {
         switch result {
         case .success(let saved):
             isError = false
+            fullName = saved.fullName
             phoneNumber = saved.phoneNumber
-            feedbackMessage = "Đã cập nhật hồ sơ cá nhân."
+            occupationSummary = saved.occupationSummary
+            if let parsedDob = FinTrustFormatters.parseDateOnly(saved.dateOfBirth) {
+                dateOfBirthValue = parsedDob
+                hasDateOfBirth = true
+            }
+            feedbackMessage = "Đã lưu thông tin cá nhân."
         case .failure(let error):
             isError = true
+            fieldErrors = error.fieldErrors
             feedbackMessage = error.message
         }
     }

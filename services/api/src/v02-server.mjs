@@ -2,6 +2,7 @@ import http from 'node:http';
 import { Pool } from 'pg';
 import { createPhase06Routes } from './phase06-routes-v02.mjs';
 import { createBorrowerService } from './borrower-v02.mjs';
+import { createBorrowerIdentityService } from './borrower-identity-v04.mjs';
 import { createStaffService } from './staff-v02.mjs';
 import { createCatalogService } from './catalog-v02.mjs';
 import { createOrganizationService } from './organization-v02.mjs';
@@ -29,6 +30,7 @@ const organizations = createOrganizationService(pool);
 const staff = createStaffService(pool, auth, process.env.FINTRUST_INVITATION_SECRET);
 const catalog = createCatalogService(pool);
 const borrowers = createBorrowerService(pool);
+const identity = createBorrowerIdentityService(pool);
 const blockchain = blockchainConfig(process.env);
 const phase06 = createPhase06Routes(pool, service, readJson, blockchain);
 
@@ -43,6 +45,8 @@ const errorStatus = {
   IDEMPOTENCY_CONFLICT: 409,
   REPORT_VIEW_REQUIRED: 409,
   REPORT_VERSION_STALE: 409,
+  PROFILE_VERSION_STALE: 409,
+  IDENTITY_SESSION_EXPIRED: 409,
   RATE_LIMITED: 429,
   TEMPORARILY_UNAVAILABLE: 503
 };
@@ -136,6 +140,30 @@ async function dispatch(req, res) {
       return;
     }
     const requestKey = req.headers['idempotency-key'];
+    const identitySession = route.match(/^\/borrower\/identity\/sessions\/([^/]+)(?:\/(complete|cancel|captures\/([^/]+)))?$/);
+    let identityAction;
+    if (route === '/borrower/profile') {
+      if (req.method === 'GET') identityAction = session => identity.profile(session);
+      if (req.method === 'PUT') identityAction = async session => identity.saveProfile(session, await readJson(req));
+    } else if (req.method === 'GET' && route === '/borrower/identity/status') {
+      identityAction = session => identity.status(session);
+    } else if (req.method === 'POST' && route === '/borrower/identity/sessions') {
+      identityAction = async session => identity.start(session, await readJson(req));
+    } else if (identitySession) {
+      const [, id, action, side] = identitySession;
+      if (req.method === 'GET' && !action) identityAction = session => identity.session(session, id);
+      if (req.method === 'PUT' && side) identityAction = async session => identity.capture(session, id, side, await readJson(req));
+      if (req.method === 'POST' && action === 'complete') {
+        identityAction = async session => identity.complete(session, id, await readJson(req));
+      }
+      if (req.method === 'POST' && action === 'cancel') {
+        identityAction = async session => identity.cancel(session, id, await readJson(req));
+      }
+    }
+    if (identityAction) {
+      send(res, 200, { ok: true, data: await identityAction(await service.current(req)) });
+      return;
+    }
     const bankLink = route.match(/^\/borrower\/bank-accounts\/([^/]+)\/link$/);
     let phase05;
     if (req.method === 'GET' && route === '/borrower/onboarding') {
@@ -203,7 +231,8 @@ async function verifyStartup() {
     SELECT current_user AS role_name,r.rolsuper,r.rolcreatedb,r.rolcreaterole,r.rolbypassrls,
            r.rolcanlogin,pg_has_role(current_user,'fintrust_migrator','MEMBER') AS inherits_migrator,
            to_regclass('fintrust.users') IS NOT NULL AS users_ready,
-           to_regclass('fintrust.auth_sessions') IS NOT NULL AS sessions_ready
+           to_regclass('fintrust.auth_sessions') IS NOT NULL AS sessions_ready,
+           to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready
       FROM pg_roles r WHERE r.rolname=current_user
   `);
   const role = identity.rows[0];
@@ -213,6 +242,7 @@ async function verifyStartup() {
   }
   if (!role.rolcanlogin || role.inherits_migrator) throw new Error('Runtime role must be a login and cannot inherit migration privileges.');
   if (!role.users_ready || !role.sessions_ready) throw new Error('Apply the reviewed FinTrust v0.2 migrations first.');
+  if (!role.identity_ready) throw new Error('Apply the v0.4 borrower identity migration first.');
   if (blockchain) {
     const { rows } = await pool.query("SELECT to_regclass('fintrust.blockchain_proofs') IS NOT NULL AS ready");
     if (!rows[0].ready) throw new Error('Apply the v0.3 blockchain proof migration first.');

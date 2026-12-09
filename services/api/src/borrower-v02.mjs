@@ -1,4 +1,4 @@
-import { audit, fail, first, idempotent, invalid, missing, transaction, uuid } from './phase04-db.mjs';
+import { audit, fail, first, idempotent, invalid, missing, state, transaction, uuid } from './phase04-db.mjs';
 
 const policy = 'DEMO-1';
 const bankScopes = ['balances', 'transactions'];
@@ -7,7 +7,7 @@ const bankConsent = `purpose='BANK_READ' AND policy_version=$2
   AND scopes @> $3::text[]`;
 const currentConsent = 'revoked_at IS NULL AND granted_at<=statement_timestamp() AND expires_at>statement_timestamp()';
 
-function borrowerId(session) {
+export function borrowerId(session) {
   if (session.role !== 'BORROWER') fail(403, 'FORBIDDEN', 'Chỉ người vay được thực hiện thao tác này.');
   return session.userId;
 }
@@ -19,7 +19,8 @@ function requireVerified(borrower) {
 }
 
 async function lockBorrower(db, userId) {
-  const borrower = await first(db, 'SELECT user_id,identity_status FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE', [userId]);
+  const borrower = await first(db, `SELECT user_id,identity_status,legacy_identity_allowed
+    FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE`, [userId]);
   if (!borrower) missing();
   return borrower;
 }
@@ -112,6 +113,7 @@ export function createBorrowerService(pool) {
       if (Object.keys(input).length !== 1 || !['PASS', 'RETRY'].includes(input.scenario)) invalid('Kịch bản CCCD không hợp lệ.');
       return transaction(pool, async db => {
         const borrower = await lockBorrower(db, userId);
+        if (!borrower.legacy_identity_allowed) state('Hãy xác minh qua phiên ghi nhận hai mặt căn cước.');
         const status = input.scenario === 'PASS' ? 'VERIFIED' : 'RETRY_REQUIRED';
         if (borrower.identity_status !== 'VERIFIED' && borrower.identity_status !== status) {
           await db.query(`UPDATE fintrust.borrowers SET identity_status=$2,
