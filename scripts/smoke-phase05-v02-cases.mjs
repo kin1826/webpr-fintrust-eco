@@ -21,7 +21,8 @@ export async function smokePhase05({ send, sqlAdmin, borrowerLogin, borrowerCred
   const request = (context,requestKey,body) => ({...context,requestKey,body});
   const get = (path,context) => call('GET',path,context);
   const post = (path,context,key,body,status,code) => call('POST',path,request(context,key,body),status,code);
-  const noScore = {score:null,readiness:'INSUFFICIENT_DATA',assessedAt:null};
+  const noScore = {score:null,readiness:'INSUFFICIENT_DATA',assessedAt:null,band:null,
+    snapshotId:null,modelVersion:null,assessmentId:null,engineSource:null};
   const empty = {identityStatus:'UNVERIFIED',consentStatus:'MISSING',syncStatus:'NOT_SYNCED',accounts:[]};
 
   await call('GET',view,{},401,'UNAUTHENTICATED');

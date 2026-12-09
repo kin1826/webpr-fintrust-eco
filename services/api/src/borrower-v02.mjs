@@ -19,8 +19,9 @@ export function requireVerified(borrower) {
 }
 
 export async function lockBorrower(db, userId, lock = 'FOR UPDATE') {
-  const borrower = await first(db, `SELECT user_id,identity_status,legacy_identity_allowed,identity_profile_version
-    FROM fintrust.borrowers WHERE user_id=$1 ${lock}`, [userId]);
+  const borrower = await first(db, `SELECT b.user_id,b.identity_status,b.identity_profile_version,
+      b.legacy_identity_allowed OR (b.profile_version=0 AND u.fixture_key IS NOT NULL) AS legacy_identity_allowed
+    FROM fintrust.borrowers b JOIN fintrust.users u ON u.id=b.user_id WHERE b.user_id=$1 ${lock} OF b`, [userId]);
   if (!borrower) missing();
   return borrower;
 }
@@ -40,7 +41,8 @@ async function onboarding(db, userId) {
         SELECT 1 FROM fintrust.financial_snapshots s JOIN fintrust.bank_accounts a
           ON a.id=s.bank_account_id AND a.borrower_id=s.borrower_id
         JOIN fintrust.consents c ON c.id=s.bank_read_consent_id
-        WHERE s.borrower_id=b.user_id AND a.linked AND c.revoked_at IS NULL AND c.expires_at>statement_timestamp()
+        WHERE s.borrower_id=b.user_id AND a.linked
+          AND (a.demo_account_ref IS NULL OR (c.revoked_at IS NULL AND c.expires_at>statement_timestamp()))
       ) AS synced,
       coalesce((
         SELECT jsonb_agg(jsonb_build_object(

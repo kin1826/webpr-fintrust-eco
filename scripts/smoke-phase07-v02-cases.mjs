@@ -12,13 +12,20 @@ export async function smokePhase07({send,sqlAdmin,adminContext,lender,outsider})
   const login = await call('POST','/auth/login',{},credentials);
   const borrower = {token:login.token};
   const root = '/borrower';
-  const verified = await call('POST',root+'/identity/verify',borrower,{scenario:'PASS'});
-  const account = verified.accounts[0].id;
-  const consent = await call('POST',root+'/consents',borrower,{
-    purpose:'BANK_READ',recipientOrganizationId:null,policyVersion:'DEMO-1',scopes:['balances','transactions']
+  const profile = await call('PUT',root+'/profile',borrower,{
+    fullName:'Payout Test', dateOfBirth:'1996-03-07', phone:'0912345678', occupationSummary:'Kiểm thử'
   });
-  await call('POST',root+`/bank-accounts/${account}/link`,borrower,{consentId:consent.id,primary:true});
-  assert.equal((await call('GET',root+'/score',borrower)).score,82);
+  const identity = await call('POST',root+'/identity/sessions',borrower,{profileVersion:profile.profileVersion});
+  const identityPath = root+'/identity/sessions/'+identity.id;
+  for (const side of ['front','back']) await call('PUT',identityPath+'/captures/'+side,borrower,{captured:true});
+  await call('POST',identityPath+'/complete',borrower,{confirmed:true});
+  const bankSession = await call('POST',root+'/bank-link/sessions',borrower,{bankCode:'BIDV',accountNumber:'0000000001'});
+  await call('POST',root+'/bank-link/sessions/'+bankSession.id+'/confirm',borrower,{
+    accepted:true,consentPolicyVersion:'FINTRUST-BANK-DEMO-1'
+  });
+  assert.equal((await call('POST',root+'/score/calculate',borrower)).score,84);
+  const linked = await call('GET',root+'/onboarding',borrower);
+  const account = linked.accounts.find(item=>item.primary).id;
   const organizations = await call('GET','/public/packages');
   const pkg = organizations.find(item=>item.organizationName.includes('Hải Đăng'));
   assert.ok(pkg,'published Hải Đăng package');
