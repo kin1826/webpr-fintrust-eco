@@ -2224,4 +2224,462 @@ struct FinTrustTests {
         await state2.disconnectDemoBank()
         #expect(state2.activeBankLinkRecord == nil)
     }
+
+    @Test
+    @MainActor
+    func lendingDemoIOS01Eligibility409InProgressIdempotentRetryAndAllApplicationStates() async throws {
+        let packageVersionId = "b0000000-0000-4000-8000-00000000000b"
+        let payoutAccountId = "b0000000-0000-4000-8000-000000000029"
+        let appId = "b0000000-0000-4000-8000-00000000001f"
+
+        var submitCalls = 0
+        var seenKeys: [String] = []
+        var inProgressGate = false
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            if path.hasSuffix("/borrower/application-eligibility") {
+                let json = inProgressGate
+                    ? """
+                      {"ok":true,"data":{"canSubmit":false,"code":"APPLICATION_IN_PROGRESS","message":"Bạn đang có gói vay cần xử lý, vui lòng đợi","floor":null}}
+                      """
+                    : """
+                      {"ok":true,"data":{"canSubmit":true,"code":null,"message":null,"floor":{"score":32,"minFhs":84,"meetsFloor":false}}}
+                      """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/applications") && method == "POST" {
+                let key = request.value(forHTTPHeaderField: "Idempotency-Key") ?? ""
+                submitCalls += 1
+                let isReplay = seenKeys.contains(key)
+                seenKeys.append(key)
+                if inProgressGate && !isReplay {
+                    let errJson = """
+                    {"ok":false,"error":{"code":"APPLICATION_IN_PROGRESS","message":"Bạn đang có gói vay cần xử lý, vui lòng đợi"}}
+                    """
+                    return (HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)!, Data(errJson.utf8))
+                }
+                inProgressGate = true
+                let okJson = """
+                {
+                  "ok": true,
+                  "data": {
+                    "id": "\(appId)",
+                    "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+                    "packageId": "b0000000-0000-4000-8000-000000000001",
+                    "packageVersionId": "\(packageVersionId)",
+                    "amountVnd": 10000000,
+                    "termMonths": 12,
+                    "status": "ANALYZING",
+                    "submittedAt": "2026-12-10T03:00:00.000Z",
+                    "publicReason": null,
+                    "fhsFloorAssessment": {"score": 32, "minFhs": 84, "outcome": "BELOW_FLOOR"},
+                    "adjudication": {
+                      "processingStatus": "RPC_RETRY",
+                      "outcome": null,
+                      "source": null,
+                      "policyId": "b0000000-0000-4000-8000-000000000015",
+                      "policyVersion": 1,
+                      "borrowerRevision": 1,
+                      "assessedAt": null
+                    },
+                    "decisions": {"fintrust": null, "bank": null},
+                    "disbursementMode": "AUTO",
+                    "payout": null,
+                    "loanId": null,
+                    "updatedAt": "2026-12-10T03:00:00.000Z"
+                  }
+                }
+                """
+                return (HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)!, Data(okJson.utf8))
+            }
+
+            if path.hasSuffix("/borrower/applications/\(appId)") && method == "GET" {
+                let detailJson = """
+                {
+                  "ok": true,
+                  "data": {
+                    "application": {
+                      "id": "\(appId)",
+                      "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+                      "packageId": "b0000000-0000-4000-8000-000000000001",
+                      "packageVersionId": "\(packageVersionId)",
+                      "amountVnd": 10000000,
+                      "termMonths": 12,
+                      "status": "FINTRUST_DECLINED",
+                      "submittedAt": "2026-12-10T03:00:00.000Z",
+                      "publicReason": "Hồ sơ chưa đáp ứng điều kiện dòng tiền hiện tại.",
+                      "fhsFloorAssessment": {"score": 32, "minFhs": 84, "outcome": "BELOW_FLOOR"},
+                      "adjudication": {
+                        "processingStatus": "COMPLETE",
+                        "outcome": "FLOOR_NOT_MET",
+                        "source": "BACKEND_FLOOR",
+                        "policyId": "b0000000-0000-4000-8000-000000000015",
+                        "policyVersion": 1,
+                        "borrowerRevision": 1,
+                        "assessedAt": "2026-12-10T03:01:00.000Z"
+                      },
+                      "decisions": {
+                        "fintrust": {
+                          "stage": "FINTRUST",
+                          "decision": "DECLINE",
+                          "source": "FINTRUST_ADMIN",
+                          "actorId": "55aeadd0-3095-5b80-8744-9ba9c07c9370",
+                          "reason": "Hồ sơ chưa đáp ứng điều kiện dòng tiền hiện tại.",
+                          "decidedAt": "2026-12-10T03:02:00.000Z"
+                        },
+                        "bank": null
+                      },
+                      "disbursementMode": "AUTO",
+                      "payout": null,
+                      "loanId": null,
+                      "updatedAt": "2026-12-10T03:02:00.000Z"
+                    },
+                    "receipt": null
+                  }
+                }
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(detailJson.utf8))
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"ok":true,"data":{}}"#.utf8))
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        state.currentSession = DemoSession(userId: "u-1", displayName: "Minh An", role: "BORROWER", orgId: nil, token: "tok-1")
+        state.kycRecord = BorrowerKycRecord(status: .verified, referenceCode: "ID-1", verifiedAt: "2026-12-10T00:00:00Z", note: nil)
+        state.consentStatus = .active
+        state.bankLinkState = BankLinkState(
+            status: .linked,
+            consentAccepted: true,
+            consentedAt: "2026-12-10T00:00:00Z",
+            accounts: [
+                DemoBankAccount(
+                    id: payoutAccountId,
+                    bankName: "BIDV",
+                    maskedAccountNumber: "****0003",
+                    accountPurpose: "Tài khoản chính",
+                    isIncomePrimarySuggested: true,
+                    isPrimary: true,
+                    demoBalanceVnd: 0,
+                    hasKnownBalance: false,
+                    isLinked: true,
+                    status: "ACTIVE"
+                )
+            ],
+            disconnectReason: nil
+        )
+
+        let pkg = PublicPackage(
+            id: "b0000000-0000-4000-8000-000000000001",
+            packageVersionId: packageVersionId,
+            name: "FinTrust Demo Hải Đăng",
+            description: "Mô phỏng",
+            terms: PackageTerms(
+                minAmountVnd: 1_000_000,
+                maxAmountVnd: 50_000_000,
+                annualRateBps: 1200,
+                minTermMonths: 6,
+                maxTermMonths: 24,
+                minFhs: 84,
+                repaymentMethod: .equalPrincipal,
+                conditions: ["Dữ liệu mô phỏng."]
+            ),
+            publishedAt: "2026-12-10T00:00:00Z",
+            expiresAt: nil,
+            organization: PublicOrganization(id: "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6", name: "Hải Đăng", kind: .bank, summary: "")
+        )
+
+        // 1. Advisory eligibility below floor still allows submit
+        guard case .success(let precheck) = await state.fetchApplicationEligibility(packageVersionId: packageVersionId) else {
+            Issue.record("Expected eligibility check to succeed")
+            return
+        }
+        #expect(precheck.canSubmit == true)
+        #expect(precheck.floor?.score == 32)
+        #expect(precheck.floor?.minFhs == 84)
+        #expect(precheck.floor?.meetsFloor == false)
+
+        // 2. First submit -> 201 ANALYZING with RPC_RETRY adjudication hint
+        guard case .success(let created) = await state.submitApplication(
+            package: pkg,
+            amountVnd: 10_000_000,
+            termMonths: 12,
+            requestId: "lending-demo-key-1",
+            payoutAccountId: payoutAccountId
+        ) else {
+            Issue.record("Expected submit to succeed")
+            return
+        }
+        #expect(created.id == appId)
+        #expect(created.status == .analyzing)
+        #expect(created.adjudication?.processingStatus == .rpcRetry)
+        #expect(created.adjudication?.processingStatus.borrowerHintVi != nil)
+
+        // 3. Replay with SAME Idempotency-Key returns same application ID
+        guard case .success(let replayed) = await state.submitApplication(
+            package: pkg,
+            amountVnd: 10_000_000,
+            termMonths: 12,
+            requestId: "lending-demo-key-1",
+            payoutAccountId: payoutAccountId
+        ) else {
+            Issue.record("Expected idempotent replay to succeed")
+            return
+        }
+        #expect(replayed.id == appId)
+
+        // 4. Second distinct request while open -> 409 APPLICATION_IN_PROGRESS exact message
+        if case .failure(let err) = await state.submitApplication(
+            package: pkg,
+            amountVnd: 10_000_000,
+            termMonths: 12,
+            requestId: "lending-demo-key-2",
+            payoutAccountId: payoutAccountId
+        ) {
+            #expect(err.code == .applicationInProgress)
+            #expect(err.message == "Bạn đang có gói vay cần xử lý, vui lòng đợi")
+        } else {
+            Issue.record("Expected 409 APPLICATION_IN_PROGRESS")
+        }
+        #expect(submitCalls == 3)
+
+        // 5. Refresh detail decodes FINTRUST_DECLINED + borrower-safe publicReason
+        guard case .success(let detail) = await state.refreshApplicationDetail(id: appId) else {
+            Issue.record("Expected detail refresh to succeed")
+            return
+        }
+        #expect(detail.status == .finTrustDeclined)
+        #expect(detail.publicReason == "Hồ sơ chưa đáp ứng điều kiện dòng tiền hiện tại.")
+        #expect(detail.decisions?.fintrust?.decision == "DECLINE")
+    }
+
+    @Test
+    @MainActor
+    func lendingDemoIOS02LoansInstallmentsManualPayAutopay19000AndNotificationRouting() async throws {
+        let loanId = "b0000000-0000-4000-8000-000000000091"
+        let instId = "b0000000-0000-4000-8000-000000000102"
+
+        var paid = false
+        var autopayStatus = "FREE"
+        var seenPayKey: String? = nil
+        var seenAutopayFee: Int? = nil
+        var seenAutopayVersion: String? = nil
+        var scoreRefreshCount = 0
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            if path.hasSuffix("/borrower/loans") && method == "GET" {
+                let json = """
+                {"ok":true,"data":[{
+                  "id":"\(loanId)",
+                  "applicationId":"b0000000-0000-4000-8000-00000000001f",
+                  "packageVersionId":"b0000000-0000-4000-8000-00000000000b",
+                  "status":"ACTIVE",
+                  "amountVnd":10000000,
+                  "outstandingPrincipalVnd":\(paid ? 8000000 : 10000000),
+                  "nextDueOn":"2027-01-10",
+                  "autopayStatus":"\(autopayStatus)",
+                  "disbursedAt":"2026-12-10T03:00:00.000Z",
+                  "settledAt":null
+                }]}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans/\(loanId)") && method == "GET" {
+                let json = """
+                {"ok":true,"data":{
+                  "id":"\(loanId)",
+                  "applicationId":"b0000000-0000-4000-8000-00000000001f",
+                  "packageVersionId":"b0000000-0000-4000-8000-00000000000b",
+                  "status":"ACTIVE",
+                  "amountVnd":10000000,
+                  "outstandingPrincipalVnd":\(paid ? 8000000 : 10000000),
+                  "nextDueOn":"2027-01-10",
+                  "autopayStatus":"\(autopayStatus)",
+                  "disbursedAt":"2026-12-10T03:00:00.000Z",
+                  "settledAt":null
+                }}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans/\(loanId)/installments") && method == "GET" {
+                let paymentJson = paid
+                    ? """
+                      {"id":"pay-1","installmentId":"\(instId)","status":"SUCCESS","amountVnd":2100000,"method":"MANUAL","receipt":{"reference":"DEMO-RCPT-1","confirmedAt":"2026-12-10T04:00:00.000Z","amountVnd":2100000,"simulation":true}}
+                      """
+                    : "null"
+                let json = """
+                {"ok":true,"data":[{
+                  "id":"\(instId)",
+                  "loanId":"\(loanId)",
+                  "sequence":1,
+                  "dueOn":"2026-12-15",
+                  "amountVnd":2100000,
+                  "principalVnd":2000000,
+                  "interestVnd":100000,
+                  "status":"\(paid ? "PAID" : "OVERDUE")",
+                  "paidAt":\(paid ? "\"2026-12-10T04:00:00.000Z\"" : "null"),
+                  "payment":\(paymentJson)
+                }]}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans/\(loanId)/installments/\(instId)/payments") && method == "POST" {
+                seenPayKey = request.value(forHTTPHeaderField: "Idempotency-Key")
+                paid = true
+                let json = """
+                {"ok":true,"data":{
+                  "id":"pay-1",
+                  "installmentId":"\(instId)",
+                  "status":"SUCCESS",
+                  "amountVnd":2100000,
+                  "method":"MANUAL",
+                  "receipt":{"reference":"DEMO-RCPT-1","confirmedAt":"2026-12-10T04:00:00.000Z","amountVnd":2100000,"simulation":true}
+                }}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans/\(loanId)/autopay") && method == "POST" {
+                let bodyData: Data? = {
+                    if let body = request.httpBody { return body }
+                    guard let stream = request.httpBodyStream else { return nil }
+                    stream.open()
+                    defer { stream.close() }
+                    var collected = Data()
+                    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1024)
+                    defer { buffer.deallocate() }
+                    while stream.hasBytesAvailable {
+                        let read = stream.read(buffer, maxLength: 1024)
+                        if read > 0 { collected.append(buffer, count: read) } else { break }
+                    }
+                    return collected
+                }()
+                if let bodyData,
+                   let dict = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any] {
+                    seenAutopayFee = dict["feeVnd"] as? Int
+                    seenAutopayVersion = dict["authorizationVersion"] as? String
+                }
+                autopayStatus = "ACTIVE"
+                let json = """
+                {"ok":true,"data":{
+                  "loanId":"\(loanId)",
+                  "status":"ACTIVE",
+                  "feeVnd":19000,
+                  "feeStatus":"SUCCESS",
+                  "authorizationVersion":"AUTOPAY-DEMO-1",
+                  "authorizedAt":"2026-12-10T04:10:00.000Z"
+                }}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans/\(loanId)/autopay/cancel") && method == "POST" {
+                autopayStatus = "CANCELLED"
+                let json = """
+                {"ok":true,"data":{
+                  "loanId":"\(loanId)",
+                  "status":"CANCELLED",
+                  "feeVnd":19000,
+                  "feeStatus":"SUCCESS",
+                  "authorizationVersion":"AUTOPAY-DEMO-1",
+                  "authorizedAt":"2026-12-10T04:10:00.000Z"
+                }}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/score") && method == "GET" {
+                scoreRefreshCount += 1
+                let json = """
+                {"ok":true,"data":{"score":80,"readiness":"READY","assessedAt":"2026-12-10T04:05:00.000Z","band":"KHA","modelVersion":"FHS-DEMO-5-V1","engineSource":"soroban-local","borrowerRevision":2}}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"ok":true,"data":{}}"#.utf8))
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        state.currentSession = DemoSession(userId: "u-1", displayName: "Minh An", role: "BORROWER", orgId: nil, token: "tok-2")
+
+        // 1. Load loans & overdue installment
+        await state.refreshLoans()
+        #expect(state.borrowerLoans.count == 1)
+        #expect(state.borrowerLoans[0].outstandingPrincipalVnd == 10_000_000)
+
+        guard case .success(let initialInsts) = await state.fetchLoanInstallments(loanId: loanId) else {
+            Issue.record("Expected installments fetch")
+            return
+        }
+        #expect(initialInsts[0].status == .overdue)
+
+        // 2. Manual payment with Idempotency-Key confirms receipt & refreshes FHS
+        guard case .success(let payment) = await state.payInstallment(
+            loanId: loanId,
+            installmentId: instId,
+            idempotencyKey: "pay-key-1"
+        ) else {
+            Issue.record("Expected manual payment to succeed")
+            return
+        }
+        #expect(payment.status == .success)
+        #expect(payment.receipt?.reference == "DEMO-RCPT-1")
+        #expect(seenPayKey == "pay-key-1")
+        #expect(scoreRefreshCount >= 1)
+        #expect(state.borrowerLoans[0].outstandingPrincipalVnd == 8_000_000)
+
+        // 3. Register AutoPay 19.000 d (AUTOPAY-DEMO-1) then cancel
+        guard case .success(let apActive) = await state.registerLoanAutopay(loanId: loanId, idempotencyKey: "ap-key-1") else {
+            Issue.record("Expected AutoPay register to succeed")
+            return
+        }
+        #expect(apActive.status == .active)
+        #expect(apActive.feeVnd == 19_000)
+        #expect(seenAutopayFee == 19_000)
+        #expect(seenAutopayVersion == "AUTOPAY-DEMO-1")
+
+        guard case .success(let apCancelled) = await state.cancelLoanAutopay(loanId: loanId, idempotencyKey: "ap-cancel-1") else {
+            Issue.record("Expected AutoPay cancel to succeed")
+            return
+        }
+        #expect(apCancelled.status == .cancelled)
+
+        // 4. Free 3/1/overdue & AutoPay 10/5/insufficient-balance notification mapping & deep-link
+        let inboxJson = """
+        [
+          {"id":"n1","applicationId":null,"loanId":"\(loanId)","installmentId":"\(instId)","event":"INSTALLMENT_REMINDER_3D","message":null,"createdAt":"2026-12-10T01:00:00Z","readAt":null},
+          {"id":"n2","applicationId":null,"loanId":"\(loanId)","installmentId":"\(instId)","event":"AUTOPAY_REMINDER_10D","message":null,"createdAt":"2026-12-10T02:00:00Z","readAt":null},
+          {"id":"n3","applicationId":null,"loanId":"\(loanId)","installmentId":"\(instId)","event":"AUTOPAY_INSUFFICIENT_BALANCE","message":null,"createdAt":"2026-12-10T03:00:00Z","readAt":null}
+        ]
+        """
+        let decodedInbox = try JSONDecoder().decode([V2InboxItem].self, from: Data(inboxJson.utf8))
+        let notices = decodedInbox.map { $0.notification(for: "u-1") }
+        #expect(notices[0].message.contains("3 ngày"))
+        #expect(notices[1].message.contains("10 ngày"))
+        #expect(notices[2].message.contains("thiếu số dư"))
+        #expect(notices[2].loanId == loanId)
+        #expect(notices[2].installmentId == instId)
+
+        state.openNotificationTarget(notices[2])
+        #expect(state.selectedTab == .applications)
+        #expect(state.applicationsPath.count == 1)
+
+        // 5. Logout clears loan/installment/autopay caches
+        state.wipeLocalSessionAndCaches(clearStoredToken: true)
+        #expect(state.borrowerLoans.isEmpty)
+        #expect(state.installmentsByLoanId.isEmpty)
+        #expect(state.autopayByLoanId.isEmpty)
+    }
 }

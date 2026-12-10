@@ -36,12 +36,46 @@ struct ApplicationDetailView: View {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 statusAndProgressCard
 
-                if !appState.isPreview && liveApplication.status == .awaitingTermsAcceptance {
+                if liveApplication.status == .awaitingTermsAcceptance {
                     offeredTermsCard
+                }
+
+                if let resolvedLoanId = resolvedLoanIdForNavigation {
+                    FTCard(accentColor: BrandColors.green, borderColor: BrandColors.successBorder) {
+                        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                            FTSectionHeader(
+                                "Khoản vay đã giải ngân (mô phỏng)",
+                                subtitle: "Xem lịch trả nợ, dư nợ gốc, thanh toán thủ công hoặc đăng ký AutoPay 19.000 ₫."
+                            )
+                            NavigationLink(value: LoanRoute(loanId: resolvedLoanId)) {
+                                HStack(spacing: BrandSpacing.xs) {
+                                    Image(systemName: "calendar.badge.clock")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("Xem khoản vay & lịch trả")
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.bold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, BrandSpacing.md)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, minHeight: 46)
+                                .background(
+                                    RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                        .fill(BrandColors.greenDeep)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("application-open-loan-cta")
+                        }
+                    }
                 }
 
                 if let disbursement = liveApplication.disbursement {
                     disbursementCard(disbursement)
+                } else if let payout = liveApplication.payout {
+                    payoutStatusCard(payout)
                 }
 
                 if let blockchainProof = liveApplication.blockchainProof {
@@ -78,11 +112,29 @@ struct ApplicationDetailView: View {
         .task(id: liveApplication.id) {
             if !appState.isPreview {
                 _ = await appState.refreshApplicationDetail(id: liveApplication.id)
+                if liveApplication.status == .disbursed || liveApplication.loanId != nil {
+                    await appState.refreshLoans()
+                    await appState.refreshAssessment()
+                }
             }
         }
         .refreshable {
             _ = await appState.refreshApplicationDetail(id: liveApplication.id)
+            if liveApplication.status == .disbursed || liveApplication.loanId != nil {
+                await appState.refreshLoans()
+                await appState.refreshAssessment()
+            }
         }
+    }
+
+    private var resolvedLoanIdForNavigation: String? {
+        if let loanId = liveApplication.loanId, !loanId.isEmpty {
+            return loanId
+        }
+        if let matched = appState.borrowerLoans.first(where: { $0.applicationId == liveApplication.id }) {
+            return matched.id
+        }
+        return nil
     }
 
     // MARK: - 1. Status & Progress Stepper
@@ -172,6 +224,12 @@ struct ApplicationDetailView: View {
                     .font(.subheadline)
                     .foregroundStyle(isTerminalDeclined ? BrandColors.danger : BrandColors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if liveApplication.status == .analyzing,
+                   let hint = liveApplication.adjudication?.processingStatus.borrowerHintVi {
+                    FTInlineBanner(tone: .info, message: hint)
+                        .accessibilityIdentifier("application-adjudication-hint")
+                }
 
                 if let publicReason = liveApplication.publicReason, !publicReason.isEmpty {
                     let cleanReason = FTDisplaySanitizer.clean(publicReason)
@@ -404,6 +462,27 @@ struct ApplicationDetailView: View {
                 }
             }
         }
+    }
+
+    private func payoutStatusCard(_ payout: LendingPayoutDTO) -> some View {
+        let accent: Color = {
+            switch payout.status {
+            case .success: return BrandColors.success
+            case .failed, .cancelled: return BrandColors.danger
+            case .pending, .sent, .unknown: return BrandColors.warning
+            }
+        }()
+        return FTCard(accentColor: accent) {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader("Trạng thái giải ngân (mô phỏng)")
+                FTKeyValueRow("Trạng thái", value: payout.status.labelVi, emphasize: true)
+                FTKeyValueRow("Số tiền", value: FinTrustFormatters.vnd(payout.amountVnd), emphasize: true, valueColor: BrandColors.greenDeep)
+                if let confirmedAt = payout.confirmedAt {
+                    FTKeyValueRow("Xác nhận lúc", value: FinTrustFormatters.dateTime(confirmedAt))
+                }
+            }
+        }
+        .accessibilityIdentifier("application-payout-status-card")
     }
 
     // MARK: - 3b. Stellar Blockchain Proof

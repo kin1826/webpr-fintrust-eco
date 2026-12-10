@@ -59,18 +59,32 @@ struct ApplicationConfirmationView: View {
     @ViewBuilder
     private var reviewStateView: some View {
         if let submissionError {
+            let isInProgress = submissionError.code == .applicationInProgress
+            let displayMessage = isInProgress
+                ? (submissionError.message.isEmpty ? "Bạn đang có gói vay cần xử lý, vui lòng đợi" : submissionError.message)
+                : FTDisplaySanitizer.clean(submissionError.message)
+            let actionTitle: String = {
+                if submissionError.code == .unauthenticated { return "Đăng nhập lại" }
+                if isInProgress { return "Xem hồ sơ đang xử lý" }
+                return "Thử gửi lại"
+            }()
+
             FTErrorCard(
-                title: "Gửi hồ sơ chưa thành công",
-                message: FTDisplaySanitizer.clean(submissionError.message),
-                retryTitle: submissionError.code == .unauthenticated ? "Đăng nhập lại" : "Thử gửi lại"
+                title: isInProgress ? "Đã có hồ sơ đang xử lý" : "Gửi hồ sơ chưa thành công",
+                message: displayMessage,
+                retryTitle: actionTitle
             ) {
                 if submissionError.code == .unauthenticated {
                     appState.selectedTab = .account
+                    onFinishDismiss()
+                } else if isInProgress {
+                    appState.selectedTab = .applications
                     onFinishDismiss()
                 } else {
                     performSubmit()
                 }
             }
+            .accessibilityIdentifier(isInProgress ? "application-in-progress-error-card" : "application-submit-error-card")
         }
 
         if isBelowPackageFloor {

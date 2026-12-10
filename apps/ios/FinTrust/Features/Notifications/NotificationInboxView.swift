@@ -87,32 +87,51 @@ struct NotificationInboxSheet: View {
     private func notificationCard(_ notice: FinTrustNotification, isUnread: Bool) -> some View {
         let message = FTDisplaySanitizer.clean(notice.message)
         let displayMessage = message.isEmpty ? "Thông báo từ FinTrust" : message
+        let hasDeepLink = (notice.loanId != nil && !(notice.loanId ?? "").isEmpty) || (notice.targetId != nil && !(notice.targetId ?? "").isEmpty)
 
-        return FTCard(
-            accentColor: isUnread ? BrandColors.green : nil,
-            borderColor: isUnread ? BrandColors.successBorder : BrandColors.borderSubtle
-        ) {
-            HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                Image(systemName: isUnread ? "bell.badge.fill" : "bell.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(isUnread ? BrandColors.green : BrandColors.textMuted)
-                    .padding(.top, 2)
-                    .accessibilityHidden(true)
+        return Button {
+            onMarkRead(notice.id)
+            Task { await appState.markNotificationRead(notice.id) }
+            onClose()
+            appState.openNotificationTarget(notice)
+        } label: {
+            FTCard(
+                accentColor: isUnread ? BrandColors.green : nil,
+                borderColor: isUnread ? BrandColors.successBorder : BrandColors.borderSubtle
+            ) {
+                HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                    Image(systemName: isUnread ? "bell.badge.fill" : "bell.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(isUnread ? BrandColors.green : BrandColors.textMuted)
+                        .padding(.top, 2)
+                        .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
-                    Text(displayMessage)
-                        .font(.subheadline.weight(isUnread ? .semibold : .regular))
-                        .foregroundStyle(BrandColors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                        Text(displayMessage)
+                            .font(.subheadline.weight(isUnread ? .semibold : .regular))
+                            .foregroundStyle(BrandColors.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    Text(FinTrustFormatters.dateTime(notice.createdAt))
-                        .font(.caption)
-                        .foregroundStyle(BrandColors.textSecondary)
+                        Text(FinTrustFormatters.dateTime(notice.createdAt))
+                            .font(.caption)
+                            .foregroundStyle(BrandColors.textSecondary)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if hasDeepLink {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(BrandColors.textMuted)
+                            .padding(.top, 3)
+                            .accessibilityHidden(true)
+                    }
                 }
-
-                Spacer(minLength: 0)
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("notification-item-\(notice.id)")
         .accessibilityElement(children: .combine)
     }
 }

@@ -25,6 +25,10 @@ struct MyApplicationsView: View {
                         disbursedSummaryCard(totalDisbursedVnd)
                     }
 
+                    if !appState.borrowerLoans.isEmpty {
+                        activeLoansSection
+                    }
+
                     statusFilterBar
 
                     applicationsContent
@@ -42,17 +46,25 @@ struct MyApplicationsView: View {
         .task(id: appState.currentSession?.userId) {
             totalDisbursedVnd = nil
             totalDisbursedVnd = await appState.fetchDisbursementTotal()
+            await appState.refreshLoans()
         }
         .onChange(of: appState.allApplications.filter { $0.status == .disbursed }.count) { _, _ in
-            Task { totalDisbursedVnd = await appState.fetchDisbursementTotal() }
+            Task {
+                totalDisbursedVnd = await appState.fetchDisbursementTotal()
+                await appState.refreshLoans()
+            }
         }
         .task(id: appState.selectedTab) {
-            if !appState.isPreview, appState.selectedTab == .applications {
-                await appState.refreshApplications()
+            if appState.selectedTab == .applications {
+                if !appState.isPreview {
+                    await appState.refreshApplications()
+                }
+                await appState.refreshLoans()
             }
         }
         .refreshable {
             await appState.refreshApplications()
+            await appState.refreshLoans()
             totalDisbursedVnd = await appState.fetchDisbursementTotal()
         }
     }
@@ -121,6 +133,53 @@ struct MyApplicationsView: View {
             )
         }
         .accessibilityIdentifier("applications-total-disbursed")
+    }
+
+    private var activeLoansSection: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            FTSectionHeader(
+                "Khoản vay của bạn",
+                subtitle: "Xem dư nợ gốc, lịch trả nợ, thanh toán thủ công hoặc AutoPay 19.000 ₫."
+            )
+            ForEach(appState.borrowerLoans) { loan in
+                NavigationLink(value: LoanRoute(loanId: loan.id)) {
+                    FTCard(accentColor: loan.status == .settled ? BrandColors.success : BrandColors.greenDeep) {
+                        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                            HStack(alignment: .top) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(FTDisplaySanitizer.cleanPackageName(loan.packageName ?? "Khoản vay FinTrust"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(BrandColors.textPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(loan.autopayStatus.labelVi)
+                                        .font(.caption)
+                                        .foregroundStyle(BrandColors.textSecondary)
+                                }
+                                Spacer(minLength: BrandSpacing.xs)
+                                StatusBadge(
+                                    label: loan.status.labelVi,
+                                    systemImage: loan.status == .settled ? "checkmark.seal.fill" : "banknote.fill",
+                                    foreground: loan.status == .settled ? BrandColors.success : BrandColors.greenDeep,
+                                    background: loan.status == .settled ? BrandColors.successSoft : BrandColors.successSoft
+                                )
+                            }
+                            Divider()
+                            FTKeyValueRow(
+                                "Dư nợ gốc còn lại",
+                                value: FinTrustFormatters.vnd(loan.outstandingPrincipalVnd),
+                                emphasize: true,
+                                valueColor: BrandColors.greenDeep
+                            )
+                            if let nextDueOn = loan.nextDueOn {
+                                FTKeyValueRow("Kỳ đến hạn tiếp theo", value: nextDueOn)
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("loan-row-\(loan.id)")
+            }
+        }
     }
 
     private var statusFilterBar: some View {
