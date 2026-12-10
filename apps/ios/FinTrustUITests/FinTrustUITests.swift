@@ -2539,12 +2539,19 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Yếu"].exists)
         attachScreenshot(named: "v04-polish-03-fhs-32-red")
 
-        // 4. Submit loan application with score 32 on a package with floor 70 -> manual review allowed
+        // 4. Submit loan application with score 32 on a package with floor -> manual review allowed
         app.tabBars.buttons["Gói vay"].tap()
-        let floorPkg = app.buttons["package-row-b0d76d48-b3a7-48fb-bfc9-b5b4771f0185"]
-        let targetPkg = floorPkg.waitForExistence(timeout: 8)
-            ? floorPkg
-            : app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'package-row-'")).firstMatch
+        let envPkgId = ProcessInfo.processInfo.environment["FINTRUST_TARGET_PACKAGE_ID"] ?? "48eaaa92-0cc1-4f9e-95bd-4004cab2dde8"
+        let floorPkg = app.buttons["package-row-\(envPkgId)"]
+        let legacyFloorPkg = app.buttons["package-row-b0d76d48-b3a7-48fb-bfc9-b5b4771f0185"]
+        let targetPkg: XCUIElement
+        if floorPkg.waitForExistence(timeout: 8) {
+            targetPkg = floorPkg
+        } else if legacyFloorPkg.waitForExistence(timeout: 3) {
+            targetPkg = legacyFloorPkg
+        } else {
+            targetPkg = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'package-row-'")).firstMatch
+        }
         XCTAssertTrue(targetPkg.waitForExistence(timeout: 10))
         scrollToAndTap(targetPkg, in: app)
         let applyCta = app.buttons["apply-package-cta"]
@@ -2567,6 +2574,61 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ thành công"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.otherElements["submitted-application-id"].exists || app.staticTexts["Mã hồ sơ"].exists)
         attachScreenshot(named: "v04-polish-04-floor32-submitted")
+    }
+
+    @MainActor
+    func testLendingDemoIOS02PreviewLoansManualPaymentAndAutopay19000() throws {
+        let app = makeApp(preview: true)
+        app.launch()
+
+        // 1. Sign in Minh Anh Demo in Preview mode
+        app.tabBars.buttons["Tài khoản"].tap()
+        let sampleTile = app.buttons["sample-tile-user-borrower-1"]
+        if sampleTile.waitForExistence(timeout: 3) {
+            scrollToAndTap(sampleTile, in: app)
+            let passwordField = app.secureTextFields["Mật khẩu FinTrust"]
+            XCTAssertTrue(passwordField.waitForExistence(timeout: 5))
+            passwordField.tap()
+            passwordField.typeText("DemoPassword1234!")
+            scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+            dismissSavePasswordIfPresent(app)
+            let sheetGone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["close-auth-sheet"])
+            wait(for: [sheetGone], timeout: 8)
+        }
+
+        // 2. Open Hồ sơ tab -> tap disbursed loan row
+        app.tabBars.buttons["Hồ sơ"].tap()
+        let loanRow = app.buttons["loan-row-b0000000-0000-4000-8000-000000000091"]
+        XCTAssertTrue(loanRow.waitForExistence(timeout: 8))
+        attachScreenshot(named: "lending-ios02-01-applications-and-loan")
+        scrollToAndTap(loanRow, in: app)
+
+        // 3. Verify Loan summary + Free vs AutoPay 19.000 ₫ card
+        XCTAssertTrue(app.navigationBars["Khoản vay & Lịch trả"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["So sánh Free & AutoPay"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "lending-ios02-02-loan-free-vs-autopay")
+
+        // 4. Enroll AutoPay 19.000 ₫ (AUTOPAY-DEMO-1)
+        let enrollBtn = app.buttons["loan-autopay-enroll-cta"]
+        scrollToAndTap(enrollBtn, in: app)
+        let authToggle = app.switches["autopay-authorization-toggle"]
+        XCTAssertTrue(authToggle.waitForExistence(timeout: 5))
+        let innerToggle = authToggle.switches.firstMatch
+        if innerToggle.exists { innerToggle.tap() } else { authToggle.tap() }
+        let confirmAutopayBtn = app.buttons["autopay-confirm-register-cta"]
+        XCTAssertTrue(confirmAutopayBtn.isEnabled)
+        confirmAutopayBtn.tap()
+        XCTAssertTrue(app.buttons["loan-autopay-cancel-cta"].waitForExistence(timeout: 8))
+        attachScreenshot(named: "lending-ios02-03-autopay-active")
+
+        // 5. Pay installment 2 manually (simulated) and verify receipt appears
+        let payBtn = app.buttons["pay-installment-2"]
+        scrollToAndTap(payBtn, in: app)
+        let confirmPaySheetBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Thanh toán' AND label CONTAINS 'Mô phỏng'")).firstMatch
+        XCTAssertTrue(confirmPaySheetBtn.waitForExistence(timeout: 5))
+        confirmPaySheetBtn.tap()
+        XCTAssertTrue(app.staticTexts["Biên nhận thanh toán (mô phỏng)"].waitForExistence(timeout: 8))
+        attachScreenshot(named: "lending-ios02-04-installment-paid-receipt")
     }
 
     private func assertNoDemoWordsVisible(in app: XCUIApplication, context: String) {

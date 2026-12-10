@@ -17,6 +17,7 @@ struct ApplicationFormView: View {
     @State private var fieldErrors: [String: String] = [:]
     @State private var requestId: String = UUID().uuidString
     @State private var confirmationRequest: DraftApplication? = nil
+    @State private var eligibility: BorrowerEligibilityDTO? = nil
     @FocusState private var focusedField: Field?
 
     struct DraftApplication: Identifiable, Hashable {
@@ -66,6 +67,9 @@ struct ApplicationFormView: View {
     }
 
     private var minFhsFloorWarningMessage: String? {
+        if let floor = eligibility?.floor, !floor.meetsFloor {
+            return "Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công."
+        }
         guard let minFhs = package.terms.minFhs else { return nil }
         let scaleMax = minFhs > 100 ? 1000 : 100
         let unit = scaleMax == 100 ? "/100" : "/1.000"
@@ -81,10 +85,35 @@ struct ApplicationFormView: View {
         return "Gói vay yêu cầu điểm sàn FHS tối thiểu \(minFhs)\(unit). Bạn nên tính điểm sức khỏe tài chính trước khi nộp hồ sơ."
     }
 
+    private var inProgressBlockMessage: String? {
+        guard let eligibility, !eligibility.canSubmit else { return nil }
+        if eligibility.code == FinTrustErrorCode.applicationInProgress.rawValue {
+            return eligibility.message ?? "Bạn đang có gói vay cần xử lý, vui lòng đợi"
+        }
+        return eligibility.message
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 packageSummaryStrip
+
+                if let blockMessage = inProgressBlockMessage {
+                    FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder) {
+                        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                            FTInlineBanner(tone: .warning, message: blockMessage)
+                                .accessibilityIdentifier("application-in-progress-banner")
+
+                            if eligibility?.code == FinTrustErrorCode.applicationInProgress.rawValue {
+                                FTSecondaryButton("Xem hồ sơ đang xử lý", systemImage: "doc.text.fill") {
+                                    appState.selectedTab = .applications
+                                    dismiss()
+                                }
+                                .accessibilityIdentifier("application-view-existing-cta")
+                            }
+                        }
+                    }
+                }
 
                 if let floorWarning = minFhsFloorWarningMessage {
                     FTInlineBanner(tone: .warning, message: floorWarning)
@@ -128,6 +157,11 @@ struct ApplicationFormView: View {
         .onAppear {
             if selectedPayoutAccountId.isEmpty {
                 selectedPayoutAccountId = selectedPayoutAccount?.id ?? ""
+            }
+        }
+        .task(id: package.packageVersionId) {
+            if case .success(let value) = await appState.fetchApplicationEligibility(packageVersionId: package.packageVersionId) {
+                eligibility = value
             }
         }
         .onChange(of: amountText) { _, _ in

@@ -217,6 +217,14 @@ final class AppState {
     var isSubmittingApplication: Bool = false
     var lastSubmissionError: FinTrustAppError? = nil
 
+    // Lending demo loans, installments & AutoPay (IOS-02 / BE-05)
+    var borrowerLoans: [BorrowerLoanDTO] = []
+    var loansPhase: LoadPhase = .idle
+    var installmentsByLoanId: [String: [LoanInstallmentDTO]] = [:]
+    var autopayByLoanId: [String: LoanAutopayDTO] = [:]
+    var activePaymentInFlightIds: Set<String> = []
+    var isUpdatingAutopay: Bool = false
+
     var linkedBankAccounts: [DemoBankAccount] {
         bankLinkState.accounts.filter { $0.isLinked && $0.status == "ACTIVE" }
     }
@@ -2105,6 +2113,12 @@ final class AppState {
         postAuthReturnTab = nil
         homeTotalDisbursedVnd = nil
         allApplications = isPreview ? PreviewFixtures.applications : []
+        borrowerLoans = []
+        loansPhase = .idle
+        installmentsByLoanId = [:]
+        autopayByLoanId = [:]
+        activePaymentInFlightIds = []
+        isUpdatingAutopay = false
         assessment = nil
         assessmentPhase = .idle
         notifications = []
@@ -2267,6 +2281,20 @@ final class AppState {
         guard let session = currentSession else {
             return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
         }
+        if isPreview {
+            let app = allApplications.first(where: { $0.id == id })
+            let expires = ISO8601DateFormatter().string(from: Date().addingTimeInterval(7 * 86400))
+            return .success(V2LoanTermsDTO(
+                id: "terms-\(id)",
+                version: 1,
+                amountVnd: app?.requestedAmountVnd ?? 10_000_000,
+                termMonths: app?.termMonths ?? 12,
+                annualInterestPct: app?.termsSnapshot.annualInterestPct ?? 12.0,
+                accountMask: bankLinkState.primaryAccount?.maskedAccountNumber ?? "****0001",
+                expiresAt: expires,
+                acceptedAt: nil
+            ))
+        }
         let result: Result<V2LoanTermsDTO, FinTrustAppError> = await api.request(
             "borrower/applications/\(id)/terms", token: session.token
         )
@@ -2280,6 +2308,66 @@ final class AppState {
         guard let session = currentSession else {
             return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
         }
+        if isPreview {
+            let now = ISO8601DateFormatter().string(from: Date())
+            if let idx = allApplications.firstIndex(where: { $0.id == id }) {
+                let old = allApplications[idx]
+                let loanId = old.loanId ?? "loan-preview-\(id.prefix(8))"
+                let receipt = V2ReceiptDTO(
+                    applicationId: id,
+                    reference: "DEMO-PAYOUT-\(id.prefix(6).uppercased())",
+                    amountVnd: old.requestedAmountVnd,
+                    accountMask: bankLinkState.primaryAccount?.maskedAccountNumber ?? "****0001",
+                    payoutAccountId: old.lockedPayoutAccountId,
+                    confirmedAt: now,
+                    simulation: true
+                )
+                let dto = V2ApplicationDTO(
+                    id: old.id,
+                    organizationId: old.orgId,
+                    packageId: old.packageId,
+                    packageVersionId: old.packageVersionId ?? "\(old.packageId)-v1",
+                    amountVnd: old.requestedAmountVnd,
+                    termMonths: old.termMonths,
+                    status: .disbursed,
+                    submittedAt: old.submittedAt,
+                    publicReason: nil,
+                    blockchainProof: old.blockchainProof,
+                    fhsFloorAssessment: old.fhsFloorAssessment,
+                    adjudication: old.adjudication,
+                    decisions: old.decisions,
+                    disbursementMode: old.disbursementMode,
+                    payout: LendingPayoutDTO(id: "payout-\(id.prefix(8))", status: .success, amountVnd: old.requestedAmountVnd, confirmedAt: now),
+                    loanId: loanId,
+                    updatedAt: now
+                )
+                allApplications[idx] = mapV2Application(dto, receipt: receipt)
+                if !borrowerLoans.contains(where: { $0.id == loanId }) {
+                    let loan = PreviewFixtures.makeDisbursedLoan(
+                        loanId: loanId,
+                        applicationId: old.id,
+                        packageVersionId: old.packageVersionId ?? "\(old.packageId)-v1",
+                        amountVnd: old.requestedAmountVnd,
+                        termMonths: old.termMonths,
+                        packageName: old.packageName,
+                        organizationName: old.organizationName,
+                        disbursedAt: now
+                    )
+                    borrowerLoans.insert(loan, at: 0)
+                    installmentsByLoanId[loanId] = PreviewFixtures.makeInstallments(for: loan, termMonths: old.termMonths)
+                    autopayByLoanId[loanId] = LoanAutopayDTO(
+                        loanId: loanId,
+                        status: .free,
+                        feeVnd: 19_000,
+                        feeStatus: nil,
+                        authorizationVersion: nil,
+                        authorizedAt: nil
+                    )
+                }
+                return .success(V2ApplicationDetailDTO(application: dto, receipt: receipt))
+            }
+            return .failure(FinTrustAppError(code: .notFound, message: "Không tìm thấy hồ sơ."))
+        }
         let result: Result<V2ApplicationDetailDTO, FinTrustAppError> = await api.request(
             "borrower/applications/\(id)/terms/accept", method: "POST", token: session.token,
             headers: ["Idempotency-Key": "accept-\(versionId)"], body: ["termsVersionId": versionId]
@@ -2287,11 +2375,458 @@ final class AppState {
         guard currentSession?.token == session.token else {
             return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
         }
-        if case .success(let detail) = result,
-           let index = allApplications.firstIndex(where: { $0.id == detail.application.id }) {
-            allApplications[index] = mapV2Application(detail.application, receipt: detail.receipt)
+        if case .success(let detail) = result {
+            let mapped = mapV2Application(detail.application, receipt: detail.receipt)
+            if let index = allApplications.firstIndex(where: { $0.id == detail.application.id }) {
+                allApplications[index] = mapped
+            } else {
+                allApplications.insert(mapped, at: 0)
+            }
+            if detail.application.status == .disbursed || detail.application.loanId != nil {
+                await refreshLoans()
+                await refreshAssessment()
+            }
         }
         return result
+    }
+
+    // MARK: - Lending Demo Eligibility, Loans, Installments & AutoPay (IOS-01 / IOS-02)
+
+    func fetchApplicationEligibility(packageVersionId: String) async -> Result<BorrowerEligibilityDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        if isPreview {
+            let hasOpen = allApplications.contains { app in
+                app.borrowerUserId == session.userId && [
+                    ApplicationStatus.submitted, .analyzing, .waitingFinTrustAdmin,
+                    .pendingBankConfirmation, .awaitingTermsAcceptance,
+                    .payoutPending, .payoutUnknown, .payoutFailed
+                ].contains(app.status)
+            }
+            if hasOpen {
+                return .success(BorrowerEligibilityDTO(
+                    canSubmit: false,
+                    code: FinTrustErrorCode.applicationInProgress.rawValue,
+                    message: "Bạn đang có gói vay cần xử lý, vui lòng đợi",
+                    floor: nil
+                ))
+            }
+            let pkg = packages.first(where: { $0.packageVersionId == packageVersionId })
+            let floorInfo: BorrowerEligibilityFloorDTO? = {
+                guard let score = assessment?.fhs, let minFhs = pkg?.terms.minFhs else { return nil }
+                return BorrowerEligibilityFloorDTO(score: score, minFhs: minFhs, meetsFloor: score >= minFhs)
+            }()
+            return .success(BorrowerEligibilityDTO(canSubmit: true, code: nil, message: nil, floor: floorInfo))
+        }
+
+        let encoded = packageVersionId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? packageVersionId
+        let result: Result<BorrowerEligibilityDTO, FinTrustAppError> = await api.request(
+            "borrower/application-eligibility?packageVersionId=\(encoded)",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func refreshLoans() async {
+        guard let session = currentSession else {
+            borrowerLoans = []
+            loansPhase = .idle
+            return
+        }
+        if isPreview {
+            if borrowerLoans.isEmpty {
+                let seeded = PreviewFixtures.loansByUserId[session.userId] ?? []
+                borrowerLoans = seeded
+                for loan in seeded {
+                    if installmentsByLoanId[loan.id] == nil {
+                        installmentsByLoanId[loan.id] = PreviewFixtures.installmentsByLoanId[loan.id] ?? []
+                    }
+                    if autopayByLoanId[loan.id] == nil {
+                        autopayByLoanId[loan.id] = PreviewFixtures.autopayByLoanId[loan.id]
+                    }
+                }
+            }
+            loansPhase = .loaded
+            return
+        }
+
+        loansPhase = .loading
+        let result: Result<[BorrowerLoanDTO], FinTrustAppError> = await api.request(
+            "borrower/loans",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else { return }
+        switch result {
+        case .success(let loans):
+            borrowerLoans = loans.sorted { $0.disbursedAt > $1.disbursedAt }
+            loansPhase = .loaded
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+                loansPhase = .failed("Phiên đăng nhập đã hết hạn.")
+            } else if error.code == .notFound || error.code == .notImplemented {
+                // BE-05 not yet enabled on this server instance; degrade cleanly without breaking IOS-01
+                borrowerLoans = []
+                loansPhase = .loaded
+            } else {
+                loansPhase = .failed(error.message)
+            }
+        }
+    }
+
+    func fetchLoanDetail(id: String) async -> Result<BorrowerLoanDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        if isPreview {
+            if borrowerLoans.isEmpty {
+                await refreshLoans()
+            }
+            if let existing = borrowerLoans.first(where: { $0.id == id }) {
+                return .success(existing)
+            }
+            return .failure(FinTrustAppError(code: .notFound, message: "Không tìm thấy khoản vay."))
+        }
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        let result: Result<BorrowerLoanDetailEnvelopeDTO, FinTrustAppError> = await api.request(
+            "borrower/loans/\(encoded)",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        switch result {
+        case .success(let envelope):
+            let loan = envelope.loan
+            if let idx = borrowerLoans.firstIndex(where: { $0.id == loan.id }) {
+                borrowerLoans[idx] = loan
+            } else {
+                borrowerLoans.insert(loan, at: 0)
+            }
+            if let embeddedInstallments = envelope.installments {
+                installmentsByLoanId[loan.id] = embeddedInstallments.sorted { $0.sequence < $1.sequence }
+            }
+            return .success(loan)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
+        }
+    }
+
+    func fetchLoanInstallments(loanId: String) async -> Result<[LoanInstallmentDTO], FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        if isPreview {
+            let list = installmentsByLoanId[loanId] ?? PreviewFixtures.installmentsByLoanId[loanId] ?? []
+            installmentsByLoanId[loanId] = list
+            return .success(list)
+        }
+        let encoded = loanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? loanId
+        let result: Result<[LoanInstallmentDTO], FinTrustAppError> = await api.request(
+            "borrower/loans/\(encoded)/installments",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        if case .success(let items) = result {
+            installmentsByLoanId[loanId] = items.sorted { $0.sequence < $1.sequence }
+        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func payInstallment(
+        loanId: String,
+        installmentId: String,
+        idempotencyKey: String
+    ) async -> Result<InstallmentPaymentDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        guard !activePaymentInFlightIds.contains(installmentId) else {
+            return .failure(FinTrustAppError(code: .conflict, message: "Kỳ thanh toán này đang được xử lý, vui lòng đợi."))
+        }
+        activePaymentInFlightIds.insert(installmentId)
+        defer { activePaymentInFlightIds.remove(installmentId) }
+
+        if isPreview {
+            try? await Task.sleep(for: .milliseconds(350))
+            let now = ISO8601DateFormatter().string(from: Date())
+            var items = installmentsByLoanId[loanId] ?? PreviewFixtures.installmentsByLoanId[loanId] ?? []
+            guard let idx = items.firstIndex(where: { $0.id == installmentId }) else {
+                return .failure(FinTrustAppError(code: .notFound, message: "Không tìm thấy kỳ trả nợ."))
+            }
+            let target = items[idx]
+            if target.status == .paid, let existingPayment = target.payment {
+                return .success(existingPayment)
+            }
+            let payment = InstallmentPaymentDTO(
+                id: "pay-\(installmentId.prefix(8))",
+                installmentId: installmentId,
+                status: .success,
+                amountVnd: target.amountVnd,
+                method: .manual,
+                receipt: InstallmentPaymentReceiptDTO(
+                    reference: "DEMO-RCPT-\(target.sequence)-\(String(idempotencyKey.prefix(6)).uppercased())",
+                    confirmedAt: now,
+                    amountVnd: target.amountVnd,
+                    simulation: true
+                )
+            )
+            items[idx] = LoanInstallmentDTO(
+                id: target.id,
+                loanId: target.loanId,
+                sequence: target.sequence,
+                dueOn: target.dueOn,
+                amountVnd: target.amountVnd,
+                principalVnd: target.principalVnd,
+                interestVnd: target.interestVnd,
+                status: .paid,
+                paidAt: now,
+                payment: payment
+            )
+            installmentsByLoanId[loanId] = items
+            if let loanIdx = borrowerLoans.firstIndex(where: { $0.id == loanId }) {
+                let loan = borrowerLoans[loanIdx]
+                let remaining = max(0, loan.outstandingPrincipalVnd - target.principalVnd)
+                let nextUnpaid = items.first(where: { $0.status != .paid })
+                let isSettled = nextUnpaid == nil
+                borrowerLoans[loanIdx] = BorrowerLoanDTO(
+                    id: loan.id,
+                    applicationId: loan.applicationId,
+                    packageVersionId: loan.packageVersionId,
+                    status: isSettled ? .settled : .active,
+                    amountVnd: loan.amountVnd,
+                    outstandingPrincipalVnd: isSettled ? 0 : remaining,
+                    nextDueOn: nextUnpaid?.dueOn,
+                    autopayStatus: loan.autopayStatus,
+                    disbursedAt: loan.disbursedAt,
+                    settledAt: isSettled ? now : nil,
+                    packageName: loan.packageName,
+                    organizationName: loan.organizationName
+                )
+            }
+            return .success(payment)
+        }
+
+        let encLoan = loanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? loanId
+        let encInst = installmentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? installmentId
+        let result: Result<InstallmentPaymentResponseEnvelopeDTO, FinTrustAppError> = await api.request(
+            "borrower/loans/\(encLoan)/installments/\(encInst)/payments",
+            method: "POST",
+            token: session.token,
+            headers: ["Idempotency-Key": idempotencyKey],
+            body: [:]
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        switch result {
+        case .success(let envelope):
+            let payment = envelope.payment
+            // Refresh authoritative loan & installment schedule from server; only API-confirmed SUCCESS marks PAID
+            _ = await fetchLoanDetail(id: loanId)
+            _ = await fetchLoanInstallments(loanId: loanId)
+            if payment.status == .success {
+                await refreshAssessment()
+            }
+            return .success(payment)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
+        }
+    }
+
+    func fetchLoanAutopay(loanId: String) async -> Result<LoanAutopayDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        if isPreview {
+            let dto = autopayByLoanId[loanId]
+                ?? PreviewFixtures.autopayByLoanId[loanId]
+                ?? LoanAutopayDTO(loanId: loanId, status: .free, feeVnd: 19_000, feeStatus: nil, authorizationVersion: nil, authorizedAt: nil)
+            autopayByLoanId[loanId] = dto
+            return .success(dto)
+        }
+        let encoded = loanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? loanId
+        let result: Result<LoanAutopayDTO, FinTrustAppError> = await api.request(
+            "borrower/loans/\(encoded)/autopay",
+            token: session.token
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        if case .success(let dto) = result {
+            autopayByLoanId[loanId] = dto
+        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func registerLoanAutopay(
+        loanId: String,
+        idempotencyKey: String
+    ) async -> Result<LoanAutopayDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        guard !isUpdatingAutopay else {
+            return .failure(FinTrustAppError(code: .conflict, message: "Đang xử lý yêu cầu AutoPay, vui lòng đợi."))
+        }
+        isUpdatingAutopay = true
+        defer { isUpdatingAutopay = false }
+
+        if isPreview {
+            try? await Task.sleep(for: .milliseconds(350))
+            let now = ISO8601DateFormatter().string(from: Date())
+            let dto = LoanAutopayDTO(
+                loanId: loanId,
+                status: .active,
+                feeVnd: 19_000,
+                feeStatus: .success,
+                authorizationVersion: "AUTOPAY-DEMO-1",
+                authorizedAt: now
+            )
+            autopayByLoanId[loanId] = dto
+            if let idx = borrowerLoans.firstIndex(where: { $0.id == loanId }) {
+                let old = borrowerLoans[idx]
+                borrowerLoans[idx] = BorrowerLoanDTO(
+                    id: old.id,
+                    applicationId: old.applicationId,
+                    packageVersionId: old.packageVersionId,
+                    status: old.status,
+                    amountVnd: old.amountVnd,
+                    outstandingPrincipalVnd: old.outstandingPrincipalVnd,
+                    nextDueOn: old.nextDueOn,
+                    autopayStatus: .active,
+                    disbursedAt: old.disbursedAt,
+                    settledAt: old.settledAt,
+                    packageName: old.packageName,
+                    organizationName: old.organizationName
+                )
+            }
+            return .success(dto)
+        }
+
+        let encoded = loanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? loanId
+        let result: Result<LoanAutopayDTO, FinTrustAppError> = await api.request(
+            "borrower/loans/\(encoded)/autopay",
+            method: "POST",
+            token: session.token,
+            headers: ["Idempotency-Key": idempotencyKey],
+            body: [
+                "feeVnd": 19_000,
+                "authorizationVersion": "AUTOPAY-DEMO-1",
+                "authorized": true
+            ]
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        if case .success(let dto) = result {
+            autopayByLoanId[loanId] = dto
+            _ = await fetchLoanDetail(id: loanId)
+        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func cancelLoanAutopay(
+        loanId: String,
+        idempotencyKey: String
+    ) async -> Result<LoanAutopayDTO, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        guard !isUpdatingAutopay else {
+            return .failure(FinTrustAppError(code: .conflict, message: "Đang xử lý yêu cầu AutoPay, vui lòng đợi."))
+        }
+        isUpdatingAutopay = true
+        defer { isUpdatingAutopay = false }
+
+        if isPreview {
+            try? await Task.sleep(for: .milliseconds(250))
+            let existing = autopayByLoanId[loanId]
+            let dto = LoanAutopayDTO(
+                loanId: loanId,
+                status: .cancelled,
+                feeVnd: 19_000,
+                feeStatus: existing?.feeStatus ?? .success,
+                authorizationVersion: existing?.authorizationVersion,
+                authorizedAt: existing?.authorizedAt
+            )
+            autopayByLoanId[loanId] = dto
+            if let idx = borrowerLoans.firstIndex(where: { $0.id == loanId }) {
+                let old = borrowerLoans[idx]
+                borrowerLoans[idx] = BorrowerLoanDTO(
+                    id: old.id,
+                    applicationId: old.applicationId,
+                    packageVersionId: old.packageVersionId,
+                    status: old.status,
+                    amountVnd: old.amountVnd,
+                    outstandingPrincipalVnd: old.outstandingPrincipalVnd,
+                    nextDueOn: old.nextDueOn,
+                    autopayStatus: .cancelled,
+                    disbursedAt: old.disbursedAt,
+                    settledAt: old.settledAt,
+                    packageName: old.packageName,
+                    organizationName: old.organizationName
+                )
+            }
+            return .success(dto)
+        }
+
+        let encoded = loanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? loanId
+        let result: Result<LoanAutopayDTO, FinTrustAppError> = await api.request(
+            "borrower/loans/\(encoded)/autopay/cancel",
+            method: "POST",
+            token: session.token,
+            headers: ["Idempotency-Key": idempotencyKey],
+            body: [:]
+        )
+        guard currentSession?.token == session.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
+        }
+        if case .success(let dto) = result {
+            autopayByLoanId[loanId] = dto
+            _ = await fetchLoanDetail(id: loanId)
+        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+            await handleExpiredOrInvalidSession()
+        }
+        return result
+    }
+
+    func openNotificationTarget(_ notice: FinTrustNotification) {
+        if let loanId = notice.loanId, !loanId.isEmpty {
+            selectedTab = .applications
+            applicationsPath = NavigationPath()
+            applicationsPath.append(LoanRoute(loanId: loanId, highlightedInstallmentId: notice.installmentId))
+            return
+        }
+        if let appId = notice.targetId,
+           let matchedApp = allApplications.first(where: { $0.id == appId }) {
+            selectedTab = .applications
+            applicationsPath = NavigationPath()
+            applicationsPath.append(matchedApp)
+            return
+        }
+        selectedTab = .applications
     }
 
     func fetchDisbursementTotal() async -> Int? {
@@ -2396,7 +2931,13 @@ final class AppState {
             adminDecision: nil,
             disbursement: mappedDisbursement,
             blockchainProof: preserveExistingBlockchainProof ? (dto.blockchainProof ?? existing?.blockchainProof) : dto.blockchainProof,
-            fhsFloorAssessment: dto.fhsFloorAssessment ?? existing?.fhsFloorAssessment
+            fhsFloorAssessment: dto.fhsFloorAssessment ?? existing?.fhsFloorAssessment,
+            adjudication: dto.adjudication ?? existing?.adjudication,
+            decisions: dto.decisions ?? existing?.decisions,
+            disbursementMode: dto.disbursementMode ?? existing?.disbursementMode,
+            payout: dto.payout ?? existing?.payout,
+            loanId: dto.loanId ?? existing?.loanId,
+            updatedAt: dto.updatedAt ?? existing?.updatedAt
         )
     }
 

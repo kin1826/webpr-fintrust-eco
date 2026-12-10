@@ -499,4 +499,145 @@ enum PreviewFixtures {
     #else
     static let applications: [BorrowerApplication] = []
     #endif
+
+    // MARK: - Lending Demo Loans, Installments & AutoPay Fixtures (IOS-02)
+
+    static func makeDisbursedLoan(
+        loanId: String,
+        applicationId: String,
+        packageVersionId: String,
+        amountVnd: Int,
+        termMonths: Int,
+        packageName: String?,
+        organizationName: String?,
+        disbursedAt: String
+    ) -> BorrowerLoanDTO {
+        BorrowerLoanDTO(
+            id: loanId,
+            applicationId: applicationId,
+            packageVersionId: packageVersionId,
+            status: .active,
+            amountVnd: amountVnd,
+            outstandingPrincipalVnd: amountVnd,
+            nextDueOn: "2027-01-10",
+            autopayStatus: .free,
+            disbursedAt: disbursedAt,
+            settledAt: nil,
+            packageName: packageName,
+            organizationName: organizationName
+        )
+    }
+
+    static func makeInstallments(for loan: BorrowerLoanDTO, termMonths: Int) -> [LoanInstallmentDTO] {
+        let count = max(1, min(termMonths, 6))
+        let basePrincipal = loan.amountVnd / max(1, termMonths)
+        return (1...count).map { seq in
+            let interest = max(10_000, Int(Double(loan.amountVnd) * 0.01))
+            let dueMonth = ((seq - 1) % 12) + 1
+            let dueDate = String(format: "2027-%02d-10", dueMonth)
+            return LoanInstallmentDTO(
+                id: "\(loan.id)-inst-\(seq)",
+                loanId: loan.id,
+                sequence: seq,
+                dueOn: dueDate,
+                amountVnd: basePrincipal + interest,
+                principalVnd: basePrincipal,
+                interestVnd: interest,
+                status: .due,
+                paidAt: nil,
+                payment: nil
+            )
+        }
+    }
+
+    #if DEBUG
+    static let sampleLoanId1 = "b0000000-0000-4000-8000-000000000091"
+
+    static let loansByUserId: [String: [BorrowerLoanDTO]] = [
+        "user-borrower-1": [
+            BorrowerLoanDTO(
+                id: sampleLoanId1,
+                applicationId: "APP-DEMO-1001",
+                packageVersionId: "pkg-ver-hai-dang-flex-v1",
+                status: .active,
+                amountVnd: 12_000_000,
+                outstandingPrincipalVnd: 10_000_000,
+                nextDueOn: "2026-12-15",
+                autopayStatus: .free,
+                disbursedAt: "2026-11-15T10:00:00Z",
+                settledAt: nil,
+                packageName: "Gói Tiêu Dùng Linh Hoạt — Hải Đăng",
+                organizationName: "Hải Đăng Demo"
+            )
+        ]
+    ]
+
+    static let installmentsByLoanId: [String: [LoanInstallmentDTO]] = [
+        sampleLoanId1: [
+            LoanInstallmentDTO(
+                id: "b0000000-0000-4000-8000-000000000101",
+                loanId: sampleLoanId1,
+                sequence: 1,
+                dueOn: "2026-11-25",
+                amountVnd: 2_120_000,
+                principalVnd: 2_000_000,
+                interestVnd: 120_000,
+                status: .paid,
+                paidAt: "2026-11-24T08:15:00Z",
+                payment: InstallmentPaymentDTO(
+                    id: "pay-demo-101",
+                    installmentId: "b0000000-0000-4000-8000-000000000101",
+                    status: .success,
+                    amountVnd: 2_120_000,
+                    method: .manual,
+                    receipt: InstallmentPaymentReceiptDTO(
+                        reference: "DEMO-PAY-20261124-01",
+                        confirmedAt: "2026-11-24T08:15:00Z",
+                        amountVnd: 2_120_000,
+                        simulation: true
+                    )
+                )
+            ),
+            LoanInstallmentDTO(
+                id: "b0000000-0000-4000-8000-000000000102",
+                loanId: sampleLoanId1,
+                sequence: 2,
+                dueOn: "2026-12-15",
+                amountVnd: 2_100_000,
+                principalVnd: 2_000_000,
+                interestVnd: 100_000,
+                status: .due,
+                paidAt: nil,
+                payment: nil
+            ),
+            LoanInstallmentDTO(
+                id: "b0000000-0000-4000-8000-000000000103",
+                loanId: sampleLoanId1,
+                sequence: 3,
+                dueOn: "2027-01-15",
+                amountVnd: 2_080_000,
+                principalVnd: 2_000_000,
+                interestVnd: 80_000,
+                status: .due,
+                paidAt: nil,
+                payment: nil
+            )
+        ]
+    ]
+
+    static let autopayByLoanId: [String: LoanAutopayDTO] = [
+        sampleLoanId1: LoanAutopayDTO(
+            loanId: sampleLoanId1,
+            status: .free,
+            feeVnd: 19_000,
+            feeStatus: nil,
+            authorizationVersion: nil,
+            authorizedAt: nil
+        )
+    ]
+    #else
+    static let loansByUserId: [String: [BorrowerLoanDTO]] = [:]
+    static let installmentsByLoanId: [String: [LoanInstallmentDTO]] = [:]
+    static let autopayByLoanId: [String: LoanAutopayDTO] = [:]
+    #endif
 }

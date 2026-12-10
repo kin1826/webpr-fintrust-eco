@@ -27,6 +27,9 @@ struct RootTabView: View {
                             PackageDetailView(package: pkg)
                         }
                     }
+                    .navigationDestination(for: LoanRoute.self) { route in
+                        LoanDetailView(route: route)
+                    }
             }
             .tabItem {
                 Label("Trang chủ", systemImage: "house.fill")
@@ -48,6 +51,9 @@ struct RootTabView: View {
                 MyApplicationsView()
                     .navigationDestination(for: BorrowerApplication.self) { app in
                         ApplicationDetailView(application: app)
+                    }
+                    .navigationDestination(for: LoanRoute.self) { route in
+                        LoanDetailView(route: route)
                     }
             }
             .tabItem {
