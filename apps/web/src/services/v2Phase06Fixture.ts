@@ -810,6 +810,22 @@ export const v2Phase06Fixture = {
     };
   },
 
+  async listAllAdminApplications(): Promise<V2Result<V2Application[]>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'PLATFORM_ADMIN') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Quản trị FinTrust được xem toàn bộ hồ sơ nền tảng.',
+        },
+      };
+    }
+    const state = loadState();
+    return { ok: true, data: state.applications.map((a) => ({ ...a })) };
+  },
+
   async listLenderApplications(): Promise<V2Result<V2Application[]>> {
     const auth = await requireActiveSession();
     if (!auth.ok) return auth;
