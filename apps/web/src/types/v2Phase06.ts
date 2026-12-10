@@ -13,7 +13,96 @@ export type V2ApplicationStatus =
   | 'PAYOUT_PENDING'
   | 'PAYOUT_UNKNOWN'
   | 'PAYOUT_FAILED'
-  | 'DISBURSED';
+  | 'DISBURSED'
+  | 'SETTLED';
+
+export type V2AdjudicationProcessingStatus =
+  | 'QUEUED'
+  | 'EVALUATING'
+  | 'DATA_REQUIRED'
+  | 'RPC_RETRY'
+  | 'REPORT_PENDING'
+  | 'COMPLETE';
+
+export type V2AdjudicationOutcome =
+  | 'CONTRACT_PASS'
+  | 'CONTRACT_FAIL'
+  | 'FLOOR_NOT_MET';
+
+export type V2AdjudicationSource = 'CONTRACT' | 'BACKEND_FLOOR' | 'ADMIN';
+
+export type V2DomainReasonCode =
+  | 'FHS_FLOOR'
+  | 'CASH_FLOW'
+  | 'REPAYMENT_CAPACITY'
+  | 'SAVINGS'
+  | 'RESERVE'
+  | 'INCOME_STABILITY'
+  | 'PROJECTED_OBLIGATION'
+  | 'ACTIVE_OVERDUE'
+  | 'LATE_HISTORY'
+  | 'AMOUNT'
+  | 'TERM';
+
+export type V2DecisionSource =
+  | 'CONTRACT_AUTOMATION'
+  | 'FINTRUST_ADMIN'
+  | 'BANK_MEMBER'
+  | 'BANK_DELEGATION';
+
+export type V2ReportSource = 'GEMINI' | 'TEMPLATE_FALLBACK';
+export type V2ReportAudience = 'ADMIN' | 'LENDER' | 'LENDER_STAFF';
+
+export interface V2Adjudication {
+  processingStatus: V2AdjudicationProcessingStatus;
+  outcome: V2AdjudicationOutcome | null;
+  source: V2AdjudicationSource | null;
+  reasonCodes: string[] | null;
+  policyId?: string | null;
+  policyVersion?: number | null;
+  borrowerRevision?: number | null;
+  assessedAt?: string | null;
+}
+
+export interface V2DecisionRecord {
+  stage: 'FINTRUST' | 'BANK';
+  decision: 'APPROVE' | 'DECLINE' | 'AGREE';
+  source: V2DecisionSource;
+  actorId: string | null;
+  reason: string | null;
+  decidedAt: string;
+}
+
+export interface V2ApplicationDecisions {
+  fintrust: V2DecisionRecord | null;
+  bank: V2DecisionRecord | null;
+}
+
+export interface V2PayoutDetail {
+  status: 'PAYOUT_PENDING' | 'PAYOUT_UNKNOWN' | 'PAYOUT_FAILED' | 'DISBURSED' | 'SETTLED';
+  disbursedAmountVnd?: number | null;
+  reference?: string | null;
+  accountMask?: string | null;
+  confirmedAt?: string | null;
+  failureReason?: string | null;
+}
+
+export interface V2LenderAnalysisNotice {
+  id: string;
+  status: 'ANALYZING';
+  message: string;
+}
+
+export function isLenderAnalysisNotice(
+  value: V2Application | V2LenderAnalysisNotice | null | undefined,
+): value is V2LenderAnalysisNotice {
+  return Boolean(
+    value &&
+      value.status === 'ANALYZING' &&
+      !('organizationId' in value) &&
+      'message' in value,
+  );
+}
 
 export type V2ReviewScope = 'admin' | 'lender';
 
@@ -67,6 +156,14 @@ export interface V2Application {
   assignedMemberName?: string | null;
   /** v0.4 FLOOR-MANUAL-REVIEW: FHS score vs package version floor at submission (null when hidden by role or unset) */
   fhsFloorAssessment?: V2FhsFloorAssessment | null;
+  /** lending-demo-api-v1 adjudication, decisions, disbursement & handoff metadata */
+  adjudication?: V2Adjudication | null;
+  decisions?: V2ApplicationDecisions | null;
+  disbursementMode?: 'MANUAL' | 'AUTO';
+  lenderHandedOffAt?: string | null;
+  payout?: V2PayoutDetail | null;
+  loanId?: string | null;
+  updatedAt?: string | null;
   /** BE-05 Stellar blockchain proof (null for legacy, omitted when integration disabled) */
   blockchainProof?: V2BlockchainProof | null;
   /** Present when Admin without review scope reads /admin/applications/:id */
@@ -78,10 +175,15 @@ export interface V2Application {
 }
 
 export interface V2ReportComponents {
-  D: number | null;
-  A: number | null;
-  R: number | null;
-  I: number | null;
+  D?: number | null;
+  A?: number | null;
+  R?: number | null;
+  I?: number | null;
+  cashFlow?: number | null;
+  repaymentCapacity?: number | null;
+  savings?: number | null;
+  reserve?: number | null;
+  incomeStability?: number | null;
 }
 
 export interface V2Report {
@@ -98,6 +200,11 @@ export interface V2Report {
   pdfVersion: number;
   pdfPath: string;
   viewedAt: string | null;
+  /** lending-demo-api-v1 scoped report metadata */
+  audience?: V2ReportAudience;
+  source?: V2ReportSource;
+  templateVersion?: string | null;
+  narrativeModel?: string | null;
 }
 
 export interface V2ReportViewConfirmation {

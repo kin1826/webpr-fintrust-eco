@@ -18,32 +18,19 @@ import { useToast } from '../../context/ToastContext';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
 import { v2Phase06Client } from '../../services/v2Phase06Client';
 import type { V2Membership } from '../../types/v2Phase04';
-import type {
-  V2Application,
-  V2ApplicationStatus,
-  V2Report,
+import {
+  isLenderAnalysisNotice,
+  type V2Application,
+  type V2LenderAnalysisNotice,
+  type V2Report,
 } from '../../types/v2Phase06';
 import { formatDateTime, formatVnd } from '../../utils/format';
 import { cleanDisplayText } from '../../utils/displayText';
-
-const APP_STATUS_LABEL: Record<
-  V2ApplicationStatus,
-  { label: string; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }
-> = {
-  DRAFT: { label: 'Bản nháp', tone: 'neutral' },
-  SUBMITTED: { label: 'Đã nộp', tone: 'info' },
-  ANALYZING: { label: 'Đang phân tích', tone: 'info' },
-  WAITING_FINTRUST_ADMIN: { label: 'Chờ FinTrust Admin', tone: 'warning' },
-  FINTRUST_DECLINED: { label: 'FinTrust từ chối', tone: 'danger' },
-  PENDING_BANK_CONFIRMATION: { label: 'Chờ ngân hàng xác nhận', tone: 'success' },
-  BANK_DECLINED: { label: 'Ngân hàng từ chối', tone: 'danger' },
-  AWAITING_TERMS_ACCEPTANCE: { label: 'Chờ ký điều khoản', tone: 'info' },
-  TERMS_EXPIRED: { label: 'Điều khoản hết hạn', tone: 'danger' },
-  PAYOUT_PENDING: { label: 'Đang giải ngân', tone: 'info' },
-  PAYOUT_UNKNOWN: { label: 'Chờ đối soát giải ngân', tone: 'warning' },
-  PAYOUT_FAILED: { label: 'Giải ngân thất bại', tone: 'danger' },
-  DISBURSED: { label: 'Đã giải ngân', tone: 'success' },
-};
+import {
+  APP_STATUS_META,
+  DECISION_SOURCE_LABELS,
+  REPORT_SOURCE_META,
+} from '../../utils/lendingDemoMeta';
 
 export function LenderApplicationsPanel() {
   const { applicationId } = useParams();
@@ -146,7 +133,10 @@ function LenderApplicationsList() {
             </thead>
             <tbody>
               {items.map((app) => {
-                const statusMeta = APP_STATUS_LABEL[app.status];
+                const isPreHandoff = app.lenderHandedOffAt === null;
+                const statusMeta = isPreHandoff
+                  ? APP_STATUS_META.ANALYZING
+                  : APP_STATUS_META[app.status];
                 return (
                   <tr key={app.id}>
                     <td>
@@ -198,8 +188,35 @@ function LenderApplicationsList() {
                     </td>
                     <td>
                       <div className="ft-stack-sm" style={{ gap: 6 }}>
-                        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                        <FhsFloorBadge assessment={app.fhsFloorAssessment} />
+                        <div className="ft-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                          {app.disbursementMode && (
+                            <Badge
+                              tone={
+                                app.disbursementMode === 'AUTO'
+                                  ? 'info'
+                                  : 'neutral'
+                              }
+                            >
+                              {app.disbursementMode === 'AUTO'
+                                ? 'AUTO'
+                                : 'MANUAL'}
+                            </Badge>
+                          )}
+                        </div>
+                        {isPreHandoff && (
+                          <div
+                            style={{
+                              fontSize: '0.75rem',
+                              color: 'var(--ft-text-secondary)',
+                            }}
+                          >
+                            FinTrust đang phân tích hồ sơ.
+                          </div>
+                        )}
+                        {!isPreHandoff && (
+                          <FhsFloorBadge assessment={app.fhsFloorAssessment} />
+                        )}
                       </div>
                     </td>
                     <td>
@@ -230,8 +247,11 @@ function LenderApplicationDetailView({
   const { pushToast } = useToast();
   const canAssign =
     session?.role === 'LENDER_OWNER' || session?.role === 'LENDER_MANAGER';
+  const isStaff = session?.role === 'LENDER_STAFF';
 
   const [app, setApp] = useState<V2Application | null>(null);
+  const [analysisNotice, setAnalysisNotice] =
+    useState<V2LenderAnalysisNotice | null>(null);
   const [report, setReport] = useState<V2Report | null>(null);
   const [staffOptions, setStaffOptions] = useState<V2Membership[]>([]);
   const [selectedStaffId, setSelectedStaffId] = useState('');
@@ -254,30 +274,46 @@ function LenderApplicationDetailView({
   const loadDetail = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [appRes, repRes, memRes] = await Promise.all([
-      v2Phase06Client.lender.getApplication(applicationId),
-      v2Phase06Client.reports.getReport('lender', applicationId),
-      canAssign
-        ? v2Phase04Client.lender.listMembers()
-        : Promise.resolve({ ok: true as const, data: [] as V2Membership[] }),
-    ]);
+    setAnalysisNotice(null);
 
+    const appRes = await v2Phase06Client.lender.getApplication(applicationId);
     if (!appRes.ok) {
       setApp(null);
+      setReport(null);
       setError(appRes.error.message);
       setLoading(false);
       return;
     }
-    setApp(appRes.data);
-    setReceipt(null);
-    if (appRes.data.status === 'DISBURSED') {
-      const receiptRes = await v2Phase06Client.lender.getReceipt(applicationId);
-      if (receiptRes.ok) {
-        setReceipt(receiptRes.data);
-      }
+
+    // Pre-handoff: show AnalysisNotice and DO NOT fetch report/PDF
+    if (isLenderAnalysisNotice(appRes.data)) {
+      setApp(null);
+      setReport(null);
+      setReceipt(null);
+      setAnalysisNotice(appRes.data);
+      setLoading(false);
+      return;
     }
-    setSelectedStaffId(appRes.data.assignedMemberId ?? '');
+
+    const fullApp = appRes.data;
+    setApp(fullApp);
+    setSelectedStaffId(fullApp.assignedMemberId ?? '');
+    setReceipt(null);
+
+    const [repRes, memRes, receiptRes] = await Promise.all([
+      v2Phase06Client.reports.getReport('lender', applicationId),
+      canAssign
+        ? v2Phase04Client.lender.listMembers()
+        : Promise.resolve({ ok: true as const, data: [] as V2Membership[] }),
+      fullApp.status === 'DISBURSED' || fullApp.status === 'SETTLED'
+        ? v2Phase06Client.lender.getReceipt(applicationId)
+        : Promise.resolve({ ok: true as const, data: null }),
+    ]);
+
     setReport(repRes.ok ? repRes.data : null);
+    if (receiptRes.ok) {
+      setReceipt(receiptRes.data);
+    }
     if (memRes.ok) {
       setStaffOptions(
         memRes.data.filter(
@@ -354,6 +390,46 @@ function LenderApplicationDetailView({
     );
   }
 
+  if (analysisNotice) {
+    return (
+      <div className="ft-stack-lg">
+        <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <Link
+            to="/lender/applications"
+            className="ft-btn ft-btn-ghost ft-btn-sm"
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
+            Quay lại danh sách hồ sơ
+          </Link>
+          <Button variant="outline" size="sm" onClick={() => void loadDetail()}>
+            <RefreshCw size={14} aria-hidden="true" />
+            Kiểm tra lại
+          </Button>
+        </div>
+
+        <section
+          className="ft-card ft-card-pad ft-stack-md"
+          aria-label="Thông báo đang phân tích hồ sơ"
+        >
+          <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <h2 style={{ margin: 0, fontSize: '1.25rem' }}>
+              Hồ sơ <code>{analysisNotice.id}</code>
+            </h2>
+            <Badge tone="info">Đang phân tích</Badge>
+          </div>
+          <div className="ft-alert ft-alert-info" role="status">
+            <Info size={18} aria-hidden="true" />
+            <span>
+              <strong>{analysisNotice.message}</strong> Báo cáo thẩm định PDF và
+              trạng thái chi tiết sẽ hiển thị ngay khi FinTrust hoàn tất phân
+              tích và bàn giao cho tổ chức.
+            </span>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   if (error || !app) {
     return (
       <section className="ft-card ft-card-pad ft-stack-md">
@@ -368,7 +444,12 @@ function LenderApplicationDetailView({
     );
   }
 
-  const statusMeta = APP_STATUS_LABEL[app.status];
+  const statusMeta = APP_STATUS_META[app.status];
+  const isAutoDisbursement = app.disbursementMode === 'AUTO';
+  const canDecideManual =
+    !isAutoDisbursement &&
+    app.status === 'PENDING_BANK_CONFIRMATION' &&
+    (canAssign || isStaff);
 
   return (
     <div className="ft-stack-lg">
@@ -441,31 +522,92 @@ function LenderApplicationDetailView({
             onClick={() => setReportPanelOpen(true)}
           >
             <FileText size={16} aria-hidden="true" />
-            Xem báo cáo
+            {isStaff ? 'Xem báo cáo rút gọn (PDF)' : 'Xem báo cáo'}
           </Button>
           {report && (
-            <Badge tone={report.viewedAt ? 'success' : 'warning'}>
-              {report.viewedAt
-                ? `Bạn đã xác nhận xem báo cáo v${report.pdfVersion}`
-                : `Chưa xác nhận xem báo cáo v${report.pdfVersion}`}
-            </Badge>
+            <>
+              <Badge tone={report.viewedAt ? 'success' : 'warning'}>
+                {report.viewedAt
+                  ? `Bạn đã xác nhận xem báo cáo v${report.pdfVersion}`
+                  : `Chưa xác nhận xem báo cáo v${report.pdfVersion}`}
+              </Badge>
+              {report.source && (
+                <Badge tone={REPORT_SOURCE_META[report.source].tone}>
+                  {REPORT_SOURCE_META[report.source].label}
+                </Badge>
+              )}
+              {report.audience === 'LENDER_STAFF' && (
+                <Badge tone="neutral">Bản rút gọn cho Staff</Badge>
+              )}
+            </>
           )}
         </div>
+
+        {(app.disbursementMode || app.decisions || app.payout) && (
+          <div
+            className="ft-grid ft-grid-2"
+            style={{
+              padding: '12px 14px',
+              borderRadius: 10,
+              border: '1px solid var(--ft-border)',
+              background: 'var(--ft-bg-subtle)',
+              fontSize: '0.8125rem',
+            }}
+          >
+            <div>
+              <strong>Chế độ giải ngân:</strong>{' '}
+              {isAutoDisbursement ? 'Tự động (AUTO)' : 'Thủ công (MANUAL)'}
+            </div>
+            <div>
+              <strong>Nguồn quyết định FinTrust:</strong>{' '}
+              {app.decisions?.fintrust
+                ? `${DECISION_SOURCE_LABELS[app.decisions.fintrust.source]} (${app.decisions.fintrust.decision})`
+                : '—'}
+            </div>
+            <div>
+              <strong>Nguồn quyết định Tổ chức:</strong>{' '}
+              {app.decisions?.bank
+                ? `${DECISION_SOURCE_LABELS[app.decisions.bank.source]} (${app.decisions.bank.decision})`
+                : 'Chưa có'}
+            </div>
+            {app.payout && (
+              <div>
+                <strong>Giải ngân thực tế:</strong>{' '}
+                {app.payout.disbursedAmountVnd != null
+                  ? formatVnd(app.payout.disbursedAmountVnd)
+                  : app.payout.status}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* BE-05 Bằng chứng Stellar (tách biệt với trạng thái xét duyệt hồ sơ) */}
       <StellarProofSection proof={app.blockchainProof} />
 
-      {/* Bank Decision Section (Owner / Manager after FinTrust Admin approval) */}
-      {v2Phase06Client.mode === 'api' &&
-        canAssign &&
-        app.status === 'PENDING_BANK_CONFIRMATION' && (
+      {/* AUTO Mode Read-Only Banner */}
+      {isAutoDisbursement && (
+        <div className="ft-alert ft-alert-info" role="note">
+          <Info size={16} aria-hidden="true" />
+          <span>
+            <strong>Chế độ giải ngân tự động (AUTO):</strong> Chấp thuận đã
+            được ủy quyền tự động (<code>BANK_DELEGATION</code>) theo chính sách
+            gói vay. Nhân sự tổ chức chỉ theo dõi tiến độ, không cần thao tác
+            duyệt thủ công.
+          </span>
+        </div>
+      )}
+
+      {/* Bank Decision Section (Manual cases: Owner / Manager / Assigned Staff) */}
+      {canDecideManual && (
           <section
             className="ft-card ft-card-pad ft-stack-md"
             aria-label="Quyết định của ngân hàng"
           >
             <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-              Quyết định của ngân hàng
+              {isStaff
+                ? 'Quyết định hồ sơ thủ công được phân công'
+                : 'Quyết định của tổ chức cho vay'}
             </h2>
             {!report?.viewedAt && (
               <div className="ft-alert ft-alert-warning" role="status">

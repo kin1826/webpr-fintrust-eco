@@ -38,6 +38,7 @@ const BORROWER_APP_STATUS_LABEL: Record<
   PAYOUT_UNKNOWN: { label: 'Đang đối soát giải ngân', tone: 'warning' },
   PAYOUT_FAILED: { label: 'Giải ngân thất bại', tone: 'danger' },
   DISBURSED: { label: 'Đã giải ngân', tone: 'success' },
+  SETTLED: { label: 'Đã tất toán', tone: 'success' },
 };
 
 function BorrowerApplicationDetailView({

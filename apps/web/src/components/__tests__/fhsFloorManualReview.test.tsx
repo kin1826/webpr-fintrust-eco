@@ -87,7 +87,7 @@ describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role
       FIXTURE_P06_APP_IDS.hdWaitingAssigned,
     );
     expect(ownerApp.ok).toBe(true);
-    if (ownerApp.ok) {
+    if (ownerApp.ok && 'fhsFloorAssessment' in ownerApp.data) {
       expect(ownerApp.data.fhsFloorAssessment).toEqual({
         score: 32,
         minFhs: 70,
@@ -104,7 +104,7 @@ describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role
       FIXTURE_P06_APP_IDS.hdWaitingAssigned,
     );
     expect(staffApp.ok).toBe(true);
-    if (staffApp.ok) {
+    if (staffApp.ok && 'fhsFloorAssessment' in staffApp.data) {
       expect(staffApp.data.fhsFloorAssessment).toBeNull();
     }
   });

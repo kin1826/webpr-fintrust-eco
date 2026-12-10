@@ -18,6 +18,7 @@ import type {
   V2ReviewScope,
 } from '../types/v2Phase06';
 import { formatDateTime } from '../utils/format';
+import { REPORT_SOURCE_META } from '../utils/lendingDemoMeta';
 
 export interface ReportPdfPanelProps {
   scope: V2ReviewScope;
@@ -280,11 +281,21 @@ export function ReportPdfPanel({
 
         <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {report && (
-            <Badge tone={isViewed ? 'success' : 'warning'}>
-              {isViewed
-                ? `Đã xác nhận xem (v${report.pdfVersion})`
-                : `Chưa xác nhận xem (v${report.pdfVersion})`}
-            </Badge>
+            <>
+              <Badge tone={isViewed ? 'success' : 'warning'}>
+                {isViewed
+                  ? `Đã xác nhận xem (v${report.pdfVersion})`
+                  : `Chưa xác nhận xem (v${report.pdfVersion})`}
+              </Badge>
+              {report.source && (
+                <Badge tone={REPORT_SOURCE_META[report.source].tone}>
+                  {REPORT_SOURCE_META[report.source].label}
+                </Badge>
+              )}
+              {report.audience === 'LENDER_STAFF' && (
+                <Badge tone="neutral">PDF rút gọn (Staff)</Badge>
+              )}
+            </>
           )}
           <Button
             variant="outline"
