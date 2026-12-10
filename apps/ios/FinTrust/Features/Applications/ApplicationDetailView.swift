@@ -78,6 +78,8 @@ struct ApplicationDetailView: View {
                     payoutStatusCard(payout)
                 }
 
+                milestonesCard
+
                 if let blockchainProof = liveApplication.blockchainProof {
                     stellarProofCard(blockchainProof)
                 }
@@ -309,7 +311,7 @@ struct ApplicationDetailView: View {
         case .payoutPending:
             return "Lệnh giải ngân đang được xử lý tới tài khoản ngân hàng đã liên kết."
         case .payoutUnknown:
-            return "Lệnh giải ngân đang chờ đối soát kết quả từ ngân hàng."
+            return "Đang đối soát kết quả giải ngân từ ngân hàng. Tiền chỉ được xác nhận khi hệ thống báo thành công."
         case .payoutFailed:
             return "Lệnh giải ngân chưa thành công. Vui lòng kiểm tra thông báo từ FinTrust."
         case .disbursed:
@@ -458,6 +460,67 @@ struct ApplicationDetailView: View {
                                 emphasize: true
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    private var milestonesCard: some View {
+        let status = liveApplication.status
+        let isAutoApproved = liveApplication.decisions?.fintrust?.source == "CONTRACT_AUTOMATION"
+            || liveApplication.adjudication?.outcome == .contractPass
+        let reachedApproved = [
+            ApplicationStatus.finTrustApproved, .approved, .pendingBankConfirmation,
+            .awaitingTermsAcceptance, .payoutPending, .payoutUnknown, .payoutFailed, .disbursed
+        ].contains(status)
+        let reachedTerms = [
+            ApplicationStatus.awaitingTermsAcceptance, .termsExpired,
+            .payoutPending, .payoutUnknown, .payoutFailed, .disbursed
+        ].contains(status)
+        let reachedPayout = [
+            ApplicationStatus.payoutPending, .payoutUnknown, .payoutFailed, .disbursed
+        ].contains(status)
+        let payoutDone = status == .disbursed || liveApplication.payout?.status == .success
+
+        let payoutLabel: String = {
+            if status == .payoutUnknown || liveApplication.payout?.status == .unknown {
+                return "Đang đối soát"
+            }
+            return "Đang giải ngân"
+        }()
+
+        let resultLabel: String = {
+            if payoutDone { return "Kết quả giải ngân · Tiền về mô phỏng thành công" }
+            if status == .payoutFailed || liveApplication.payout?.status == .failed {
+                return "Kết quả giải ngân · Chưa thành công"
+            }
+            return "Kết quả giải ngân"
+        }()
+
+        let items: [(title: String, done: Bool, active: Bool)] = [
+            ("Đã nhận hồ sơ · FinTrust đang phân tích", true, status == .submitted || status == .analyzing),
+            (isAutoApproved ? "FinTrust tự động duyệt" : "FinTrust xét duyệt", reachedApproved, status == .waitingFinTrustAdmin),
+            ("Điều khoản đã sẵn sàng", reachedTerms, status == .awaitingTermsAcceptance),
+            (payoutLabel, reachedPayout, status == .payoutPending || status == .payoutUnknown),
+            (resultLabel, payoutDone, status == .payoutFailed)
+        ]
+
+        return FTCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                FTSectionHeader("Các mốc xử lý hồ sơ")
+                ForEach(Array(items.enumerated()), id: \.offset) { _, step in
+                    HStack(spacing: BrandSpacing.xs) {
+                        Image(systemName: step.done ? "checkmark.circle.fill" : (step.active ? "clock.fill" : "circle"))
+                            .font(.subheadline)
+                            .foregroundStyle(
+                                step.done ? BrandColors.success : (step.active ? BrandColors.warning : BrandColors.textMuted)
+                            )
+                            .accessibilityHidden(true)
+                        Text(step.title)
+                            .font(.subheadline.weight(step.active || step.done ? .semibold : .regular))
+                            .foregroundStyle(step.done || step.active ? BrandColors.textPrimary : BrandColors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

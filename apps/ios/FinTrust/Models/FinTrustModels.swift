@@ -1653,23 +1653,23 @@ struct V2InboxItem: Decodable, Sendable {
             }
             switch event {
             case "APPLICATION_SUBMITTED":
-                return "Hồ sơ vay đã được tiếp nhận."
+                return "Đã nhận hồ sơ · FinTrust đang phân tích."
             case "APPLICATION_ANALYZING":
-                return "FinTrust đang phân tích hồ sơ vay của bạn."
-            case "FINTRUST_APPROVED":
-                return "FinTrust đã phê duyệt hồ sơ vay của bạn."
+                return "Đã nhận hồ sơ · FinTrust đang phân tích."
+            case "FINTRUST_APPROVED", "FINTRUST_AUTO_APPROVED", "CONTRACT_APPROVED":
+                return "FinTrust đã tự động phê duyệt hồ sơ vay của bạn."
             case "FINTRUST_DECLINED", "BANK_DECLINED":
                 return "Hồ sơ vay đã có kết quả xét duyệt."
-            case "AWAITING_TERMS_ACCEPTANCE", "LOAN_TERMS_READY":
-                return "Điều khoản khoản vay đã sẵn sàng để xem và xác nhận."
-            case "TERMS_ACCEPTED":
-                return "Điều khoản khoản vay đã được xác nhận."
+            case "AWAITING_TERMS_ACCEPTANCE", "LOAN_TERMS_READY", "TERMS_READY":
+                return "Điều khoản khoản vay đã sẵn sàng để xem và chấp thuận."
+            case "TERMS_ACCEPTED", "DISBURSEMENT_PENDING":
+                return "Đang giải ngân khoản vay vào tài khoản nhận của bạn."
             case "PAYOUT_PENDING":
-                return "Lệnh giải ngân đang được xử lý."
+                return "Đang giải ngân khoản vay vào tài khoản nhận của bạn."
             case "PAYOUT_UNKNOWN":
-                return "Lệnh giải ngân đang được đối soát với ngân hàng."
+                return "Đang đối soát kết quả giải ngân với ngân hàng."
             case "PAYOUT_FAILED":
-                return "Lệnh giải ngân chưa thành công."
+                return "Giải ngân chưa thành công. Vui lòng kiểm tra chi tiết hồ sơ."
             case "PAYOUT_SUCCEEDED", "LOAN_DISBURSED":
                 return "Khoản vay đã được giải ngân."
             case "LOAN_PAYMENT_SUCCEEDED":

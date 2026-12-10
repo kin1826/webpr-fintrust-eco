@@ -3009,4 +3009,51 @@ struct FinTrustTests {
         let a4 = store.autopayRegisterKey(for: loanId)
         #expect(a4 != a3)
     }
+
+    @Test
+    @MainActor
+    func lendingAuto01MilestonesInboxRoutingAndUnknownPayoutGuard() throws {
+        let decoder = JSONDecoder()
+        let appId = "auto-app-0001"
+        let loanId = "auto-loan-0001"
+
+        let inboxJson = """
+        [
+          {"id":"m1","applicationId":"\(appId)","event":"APPLICATION_SUBMITTED","createdAt":"2026-12-10T16:00:00Z","readAt":null},
+          {"id":"m2","applicationId":"\(appId)","event":"FINTRUST_APPROVED","createdAt":"2026-12-10T16:00:05Z","readAt":null},
+          {"id":"m3","applicationId":"\(appId)","event":"LOAN_TERMS_READY","createdAt":"2026-12-10T16:00:10Z","readAt":null},
+          {"id":"m4","applicationId":"\(appId)","event":"PAYOUT_PENDING","createdAt":"2026-12-10T16:00:20Z","readAt":null},
+          {"id":"m5","applicationId":"\(appId)","event":"PAYOUT_UNKNOWN","createdAt":"2026-12-10T16:00:25Z","readAt":null},
+          {"id":"m6","applicationId":"\(appId)","event":"LOAN_DISBURSED","createdAt":"2026-12-10T16:00:30Z","readAt":null}
+        ]
+        """
+        let items = try decoder.decode([V2InboxItem].self, from: Data(inboxJson.utf8))
+        let notices = items.map { $0.notification(for: "u-auto") }
+        #expect(notices[0].message.contains("Đã nhận hồ sơ · FinTrust đang phân tích"))
+        #expect(notices[1].message.contains("tự động phê duyệt"))
+        #expect(notices[2].message.contains("Điều khoản"))
+        #expect(notices[3].message.contains("Đang giải ngân"))
+        #expect(notices[4].message.contains("Đang đối soát"))
+        #expect(notices[5].message == "Khoản vay đã được giải ngân.")
+
+        let state = AppState(isPreview: true)
+        state.borrowerLoans = [
+            BorrowerLoanDTO(
+                id: loanId,
+                applicationId: appId,
+                packageVersionId: "pv-1",
+                status: .active,
+                amountVnd: 10_000_000,
+                outstandingPrincipalVnd: 10_000_000,
+                nextDueOn: "2027-01-10",
+                autopayStatus: .free,
+                disbursedAt: "2026-12-10T16:00:30Z",
+                settledAt: nil
+            )
+        ]
+        // Tapping disbursement success notification opens the disbursed loan directly
+        state.openNotificationTarget(notices[5])
+        #expect(state.selectedTab == .applications)
+        #expect(state.applicationsPath.count == 1)
+    }
 }
