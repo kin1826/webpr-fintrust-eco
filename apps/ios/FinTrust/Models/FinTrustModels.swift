@@ -576,6 +576,17 @@ struct LendingPayoutDTO: Codable, Sendable, Equatable, Hashable {
     let status: LendingPayoutStatus
     let amountVnd: Int
     let confirmedAt: String?
+
+    init(id: String? = nil, status: LendingPayoutStatus, amountVnd: Int, confirmedAt: String?) {
+        self.id = id
+        self.status = status
+        self.amountVnd = amountVnd
+        self.confirmedAt = confirmedAt
+    }
+}
+
+struct LendingApplicationLoanDTO: Codable, Sendable, Equatable {
+    let id: String
 }
 
 struct LendingApplicationLoanDTO: Codable, Sendable, Equatable {

@@ -224,6 +224,7 @@ final class AppState {
     var autopayByLoanId: [String: LoanAutopayDTO] = [:]
     var activePaymentInFlightIds: Set<String> = []
     var isUpdatingAutopay: Bool = false
+    private var activeDetailPollAppIds: Set<String> = []
 
     var linkedBankAccounts: [DemoBankAccount] {
         bankLinkState.accounts.filter { $0.isLinked && $0.status == "ACTIVE" }
@@ -2119,6 +2120,7 @@ final class AppState {
         autopayByLoanId = [:]
         activePaymentInFlightIds = []
         isUpdatingAutopay = false
+        activeDetailPollAppIds = []
         assessment = nil
         assessmentPhase = .idle
         notifications = []
@@ -2810,6 +2812,77 @@ final class AppState {
             await handleExpiredOrInvalidSession()
         }
         return result
+    }
+
+    static func shouldAutoPollApplication(_ application: BorrowerApplication) -> Bool {
+        guard application.disbursementMode != "MANUAL" else { return false }
+        switch application.status {
+        case .analyzing, .payoutPending, .payoutUnknown:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Serialized auto-refresh loop for an open AUTO application detail in in-flight states
+    /// (`ANALYZING`, `PAYOUT_PENDING`, `PAYOUT_UNKNOWN`). Stops automatically on user-action-required,
+    /// terminal/disbursed states, task cancellation (leaving screen), or session switch.
+    func pollAutoApplicationDetail(
+        id: String,
+        pollInterval: Duration = .seconds(2.5),
+        maxIterations: Int = 120
+    ) async {
+        guard !isPreview, let initialToken = currentSession?.token else { return }
+        guard !activeDetailPollAppIds.contains(id) else { return }
+        activeDetailPollAppIds.insert(id)
+        defer { activeDetailPollAppIds.remove(id) }
+
+        var iterations = 0
+        while !Task.isCancelled && iterations < maxIterations {
+            guard currentSession?.token == initialToken else { break }
+            guard let current = allApplications.first(where: { $0.id == id }),
+                  Self.shouldAutoPollApplication(current) else {
+                break
+            }
+
+            let previousStatus = current.status
+            let previousPayoutStatus = current.payout?.status
+            let previousLoanId = current.loanId
+
+            do {
+                try await Task.sleep(for: pollInterval)
+            } catch {
+                break
+            }
+
+            guard !Task.isCancelled, currentSession?.token == initialToken else { break }
+            iterations += 1
+
+            let result = await refreshApplicationDetail(id: id)
+            guard !Task.isCancelled, currentSession?.token == initialToken else { break }
+
+            switch result {
+            case .success(let updated):
+                let changed = updated.status != previousStatus
+                    || updated.payout?.status != previousPayoutStatus
+                    || updated.loanId != previousLoanId
+                if changed {
+                    await refreshNotifications()
+                    if updated.status == .disbursed || updated.loanId != nil {
+                        await refreshLoans()
+                        await refreshAssessment()
+                    }
+                }
+                if !Self.shouldAutoPollApplication(updated) {
+                    return
+                }
+            case .failure(let error):
+                // Keep existing UI data on transient network errors; stop on auth/not-found
+                if error.code == .unauthenticated || error.code == .forbidden || error.code == .notFound {
+                    return
+                }
+            }
+        }
     }
 
     func openNotificationTarget(_ notice: FinTrustNotification) {

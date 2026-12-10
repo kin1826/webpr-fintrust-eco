@@ -3022,6 +3022,149 @@ struct FinTrustTests {
 
     @Test
     @MainActor
+    func autoApplicationDetailPollingContinuesOnInFlightStopsOnDisbursedOrFailedAndCancelsOnSessionSwitch() async throws {
+        let appId = "6688beb4-49a7-4bb4-8db4-84822e8db55a"
+        let loanId = "3be8c1f7-1546-403c-8ee5-989297fbd94a"
+        var detailCalls = 0
+        var inboxCalls = 0
+        var scenario = 1 // 1: ANALYZING -> transient 503 -> AWAITING_TERMS -> PAYOUT_PENDING -> PAYOUT_UNKNOWN -> DISBURSED; 2: PAYOUT_PENDING -> PAYOUT_FAILED; 3: session switch
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+
+            if path.hasSuffix("/inbox") {
+                inboxCalls += 1
+                let event = (scenario == 1 && detailCalls >= 5) ? "LOAN_DISBURSED" : "LOAN_TERMS_READY"
+                let json = """
+                {"ok":true,"data":[{"id":"n-\(inboxCalls)","applicationId":"\(appId)","event":"\(event)","createdAt":"2026-12-10T16:40:34.621Z","readAt":null}]}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans") {
+                let json = """
+                {"ok":true,"data":[{"id":"\(loanId)","applicationId":"\(appId)","packageVersionId":"b8e7335a-bb8e-4686-baf2-1ebd81133c6f","status":"ACTIVE","amountVnd":5000000,"outstandingPrincipalVnd":5000000,"nextDueOn":"2027-01-10","autopayStatus":"FREE","disbursedAt":"2026-12-10T16:40:34.618Z","settledAt":null}]}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/applications/\(appId)") {
+                detailCalls += 1
+                if scenario == 1 {
+                    if detailCalls == 1 {
+                        // Transient 503 error -> must keep existing data and continue polling
+                        let err = #"{"ok":false,"error":{"code":"TEMPORARILY_UNAVAILABLE","message":"Tạm thời bận"}}"#
+                        return (HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data(err.utf8))
+                    }
+                    if detailCalls == 2 {
+                        let json = """
+                        {"ok":true,"data":{"application":{"id":"\(appId)","organizationId":"org-1","packageId":"pkg-1","packageVersionId":"pv-1","amountVnd":5000000,"termMonths":12,"status":"AWAITING_TERMS_ACCEPTANCE","submittedAt":"2026-12-10T16:40:18.266Z","publicReason":null,"disbursementMode":"AUTO"},"receipt":null}}
+                        """
+                        return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+                    }
+                    if detailCalls == 3 {
+                        let json = """
+                        {"ok":true,"data":{"application":{"id":"\(appId)","organizationId":"org-1","packageId":"pkg-1","packageVersionId":"pv-1","amountVnd":5000000,"termMonths":12,"status":"PAYOUT_UNKNOWN","submittedAt":"2026-12-10T16:40:18.266Z","publicReason":null,"disbursementMode":"AUTO","payout":{"status":"UNKNOWN","amountVnd":5000000,"confirmedAt":null}},"receipt":null}}
+                        """
+                        return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+                    }
+                    // Confirmed DISBURSED with payout.id == nil and loan.id present (41d247d format)
+                    let json = """
+                    {"ok":true,"data":{"application":{"id":"\(appId)","organizationId":"org-1","packageId":"pkg-1","packageVersionId":"pv-1","amountVnd":5000000,"termMonths":12,"status":"DISBURSED","submittedAt":"2026-12-10T16:40:18.266Z","publicReason":null,"disbursementMode":"AUTO","payout":{"status":"SUCCESS","amountVnd":5000000,"confirmedAt":"2026-12-10T16:40:34.621Z"},"loan":{"id":"\(loanId)"}},"receipt":null}}
+                    """
+                    return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+                }
+
+                if scenario == 2 {
+                    let json = """
+                    {"ok":true,"data":{"application":{"id":"\(appId)","organizationId":"org-1","packageId":"pkg-1","packageVersionId":"pv-1","amountVnd":5000000,"termMonths":12,"status":"PAYOUT_FAILED","submittedAt":"2026-12-10T16:40:18.266Z","publicReason":"Ngân hàng từ chối lệnh chuyển tiền.","disbursementMode":"AUTO","payout":{"status":"FAILED","amountVnd":5000000,"confirmedAt":null}},"receipt":null}}
+                    """
+                    return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+                }
+
+                let json = """
+                {"ok":true,"data":{"application":{"id":"\(appId)","organizationId":"org-1","packageId":"pkg-1","packageVersionId":"pv-1","amountVnd":5000000,"termMonths":12,"status":"ANALYZING","submittedAt":"2026-12-10T16:40:18.266Z","publicReason":null,"disbursementMode":"AUTO"},"receipt":null}}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"ok":true,"data":{}}"#.utf8))
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        state.currentSession = DemoSession(userId: "u-auto", displayName: "Minh An", role: "BORROWER", orgId: nil, token: "tok-auto-1")
+        let initialApp = BorrowerApplication(
+            id: appId,
+            orgId: "org-1",
+            organizationName: "Hải Đăng",
+            packageId: "pkg-1",
+            packageVersionId: "pv-1",
+            packageName: "Gói AUTO",
+            borrowerUserId: "u-auto",
+            borrowerLabel: "Minh An",
+            requestedAmountVnd: 5_000_000,
+            termMonths: 12,
+            termsSnapshot: PackageTerms(minAmountVnd: 1_000_000, maxAmountVnd: 50_000_000, annualRateBps: 1200, minTermMonths: 6, maxTermMonths: 24, minFhs: 84, repaymentMethod: .equalPrincipal, conditions: []),
+            status: .analyzing,
+            submittedAt: "2026-12-10T16:40:18.266Z",
+            requestId: "req-auto-1",
+            disbursementMode: "AUTO"
+        )
+        state.allApplications = [initialApp]
+
+        // 1a. ANALYZING -> transient 503 (keeps existing data) -> AWAITING_TERMS_ACCEPTANCE (stops & refreshes inbox)
+        await state.pollAutoApplicationDetail(id: appId, pollInterval: .milliseconds(5), maxIterations: 10)
+        #expect(detailCalls == 2)
+        #expect(state.allApplications.first?.status == .awaitingTermsAcceptance)
+        #expect(inboxCalls == 1)
+
+        // 1b. After terms accepted -> PAYOUT_PENDING -> PAYOUT_UNKNOWN (keeps polling) -> DISBURSED (stops, maps loan.id, refreshes inbox & loans)
+        state.allApplications = [
+            BorrowerApplication(
+                id: appId, orgId: "org-1", organizationName: "Hải Đăng", packageId: "pkg-1", packageVersionId: "pv-1",
+                packageName: "Gói AUTO", borrowerUserId: "u-auto", borrowerLabel: "Minh An", requestedAmountVnd: 5_000_000,
+                termMonths: 12, termsSnapshot: initialApp.termsSnapshot, status: .payoutPending,
+                submittedAt: initialApp.submittedAt, requestId: "req-auto-1", disbursementMode: "AUTO"
+            )
+        ]
+        await state.pollAutoApplicationDetail(id: appId, pollInterval: .milliseconds(5), maxIterations: 10)
+        #expect(detailCalls == 4)
+        #expect(state.allApplications.first?.status == .disbursed)
+        #expect(state.allApplications.first?.loanId == loanId)
+        #expect(state.borrowerLoans.first?.id == loanId)
+        #expect(inboxCalls >= 2)
+
+        // 2. PAYOUT_PENDING -> PAYOUT_FAILED stops immediately & refreshes inbox
+        scenario = 2
+        let callsBeforeFail = detailCalls
+        state.allApplications = [
+            BorrowerApplication(
+                id: appId, orgId: "org-1", organizationName: "Hải Đăng", packageId: "pkg-1", packageVersionId: "pv-1",
+                packageName: "Gói AUTO", borrowerUserId: "u-auto", borrowerLabel: "Minh An", requestedAmountVnd: 5_000_000,
+                termMonths: 12, termsSnapshot: initialApp.termsSnapshot, status: .payoutPending,
+                submittedAt: initialApp.submittedAt, requestId: "req-auto-1", disbursementMode: "AUTO"
+            )
+        ]
+        await state.pollAutoApplicationDetail(id: appId, pollInterval: .milliseconds(5), maxIterations: 10)
+        #expect(detailCalls == callsBeforeFail + 1)
+        #expect(state.allApplications.first?.status == .payoutFailed)
+
+        // 3. Session switch cancels active polling loop immediately
+        scenario = 3
+        let callsBeforeSwitch = detailCalls
+        state.allApplications = [initialApp]
+        let pollTask = Task {
+            await state.pollAutoApplicationDetail(id: appId, pollInterval: .milliseconds(30), maxIterations: 10)
+        }
+        try await Task.sleep(for: .milliseconds(10))
+        state.currentSession = DemoSession(userId: "u-other", displayName: "Khác", role: "BORROWER", orgId: nil, token: "tok-other-2")
+        await pollTask.value
+        #expect(detailCalls == callsBeforeSwitch)
+    }
+
+    @Test
+    @MainActor
     func lendingAuto01MilestonesInboxRoutingAndUnknownPayoutGuard() throws {
         let decoder = JSONDecoder()
         let appId = "auto-app-0001"
