@@ -1,0 +1,253 @@
+{
+  "abi": "lending-rules-v1",
+  "status": "accepted",
+  "setup": {
+    "ledger_time": "1796904000",
+    "policy_ref": {
+      "policy_id": "0000000000000000000000000000000000000000000000000000000000000001",
+      "policy_version": 1
+    },
+    "policy": {
+      "component_min": {
+        "cash_flow": 60,
+        "debt_capacity": 60,
+        "income_stability": null,
+        "reserve": null,
+        "savings": null
+      },
+      "fhs_floor": 70,
+      "max_active_overdue_days": 0,
+      "max_amount_vnd": "20000000",
+      "max_late_installments": 1,
+      "max_monthly_obligation_vnd": "3000000",
+      "max_term_months": 12,
+      "min_amount_vnd": "1000000",
+      "min_term_months": 3,
+      "rules_version": 1
+    },
+    "borrower_ref": "0000000000000000000000000000000000000000000000000000000000000003",
+    "borrower_revision": "7",
+    "request": {
+      "amount_vnd": "10000000",
+      "application_ref": "0000000000000000000000000000000000000000000000000000000000000002",
+      "attempt": 1,
+      "borrower_ref": "0000000000000000000000000000000000000000000000000000000000000003",
+      "policy_ref": {
+        "policy_id": "0000000000000000000000000000000000000000000000000000000000000001",
+        "policy_version": 1
+      },
+      "snapshot": {
+        "active_overdue_days": 0,
+        "borrower_ref": "0000000000000000000000000000000000000000000000000000000000000003",
+        "borrower_revision": "7",
+        "component_scores": {
+          "cash_flow": 70,
+          "debt_capacity": 65,
+          "income_stability": null,
+          "reserve": null,
+          "savings": null
+        },
+        "current_monthly_obligation_vnd": "0",
+        "expires_at": "1796904900",
+        "fhs_total": 70,
+        "issued_at": "1796904000",
+        "late_installments": 0,
+        "outstanding_debt_vnd": "0",
+        "policy_ref": {
+          "policy_id": "0000000000000000000000000000000000000000000000000000000000000001",
+          "policy_version": 1
+        },
+        "proposed_monthly_payment_vnd": "2000000"
+      },
+      "term_months": 6
+    }
+  },
+  "cases": [
+    {"id": "exact-fhs-floor", "steps": [
+      {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
+      {"call": "get_decision", "expected": {"found": true, "new_events": 0}}
+    ]},
+    {"id": "below-fhs-floor-direct", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"fhs_total": 69}}, "expected": {"outcome": 2, "reasons": [1], "new_events": 1}}
+    ]},
+    {"id": "component-below-minimum", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"component_scores": {"cash_flow": 59}}}, "expected": {"outcome": 2, "reasons": [2], "new_events": 1}}
+    ]},
+    {"id": "obligation-over-cap", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"current_monthly_obligation_vnd": "1000001", "outstanding_debt_vnd": "5000000"}}, "expected": {"outcome": 2, "reasons": [7], "new_events": 1}}
+    ]},
+    {"id": "active-loan-still-passes-at-cap", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"current_monthly_obligation_vnd": "1000000", "outstanding_debt_vnd": "5000000"}}, "expected": {"outcome": 1, "reasons": [], "new_events": 1}}
+    ]},
+    {"id": "active-overdue", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"active_overdue_days": 1, "late_installments": 1, "outstanding_debt_vnd": "2000000"}}, "expected": {"outcome": 2, "reasons": [8], "new_events": 1}}
+    ]},
+    {"id": "late-history-after-catch-up", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"active_overdue_days": 0, "late_installments": 2}}, "expected": {"outcome": 2, "reasons": [9], "new_events": 1}}
+    ]},
+    {"id": "ordered-reasons", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"fhs_total": 69, "component_scores": {"cash_flow": 59, "debt_capacity": 58}, "current_monthly_obligation_vnd": "2000000", "outstanding_debt_vnd": "5000000", "active_overdue_days": 7, "late_installments": 2}}, "expected": {"outcome": 2, "reasons": [1, 2, 3, 7, 8, 9], "new_events": 1}}
+    ]},
+    {"id": "snapshot-policy-mismatch", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"policy_ref": {"policy_version": 2}}}, "expected": {"contract_error": 6, "new_events": 0}},
+      {"call": "get_decision", "expected": {"found": false, "new_events": 0}}
+    ]},
+    {"id": "snapshot-borrower-mismatch", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"borrower_ref": "0000000000000000000000000000000000000000000000000000000000000004"}}, "expected": {"contract_error": 7, "new_events": 0}}
+    ]},
+    {"id": "unknown-policy", "steps": [
+      {"call": "evaluate", "patch": {"policy_ref": {"policy_version": 2}, "snapshot": {"policy_ref": {"policy_version": 2}}}, "expected": {"contract_error": 3, "new_events": 0}}
+    ]},
+    {"id": "revision-mismatch", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"borrower_revision": "6"}}, "expected": {"contract_error": 9, "new_events": 0}}
+    ]},
+    {"id": "revision-is-per-borrower", "steps": [
+      {"call": "evaluate", "patch": {"borrower_ref": "0000000000000000000000000000000000000000000000000000000000000004", "snapshot": {"borrower_ref": "0000000000000000000000000000000000000000000000000000000000000004"}}, "expected": {"contract_error": 8, "new_events": 0}}
+    ]},
+    {"id": "snapshot-expired-on-boundary", "steps": [
+      {"call": "evaluate", "ledger_time": "1796904900", "expected": {"contract_error": 12, "new_events": 0}}
+    ]},
+    {"id": "snapshot-not-yet-valid", "steps": [
+      {"call": "evaluate", "ledger_time": "1796903999", "expected": {"contract_error": 11, "new_events": 0}}
+    ]},
+    {"id": "snapshot-window-too-long", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"expires_at": "1796904901"}}, "expected": {"contract_error": 10, "new_events": 0}}
+    ]},
+    {"id": "missing-required-component", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"component_scores": {"cash_flow": null}}}, "expected": {"contract_error": 13, "new_events": 0}}
+    ]},
+    {"id": "invalid-component", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"component_scores": {"savings": 101}}}, "expected": {"contract_error": 5, "new_events": 0}}
+    ]},
+    {"id": "terms-outside-policy", "steps": [
+      {"call": "evaluate", "patch": {"amount_vnd": "999999"}, "expected": {"outcome": 2, "reasons": [10], "new_events": 1}},
+      {"call": "evaluate", "patch": {"term_months": 13, "attempt": 2}, "expected": {"outcome": 2, "reasons": [11], "new_events": 1}}
+    ]},
+    {"id": "invalid-terms", "steps": [
+      {"call": "evaluate", "patch": {"term_months": 0}, "expected": {"contract_error": 4, "new_events": 0}}
+    ]},
+    {"id": "obligation-overflow", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"current_monthly_obligation_vnd": "18446744073709551615", "outstanding_debt_vnd": "18446744073709551615"}}, "expected": {"contract_error": 5, "new_events": 0}}
+    ]},
+    {"id": "evaluator-auth", "steps": [
+      {"call": "evaluate", "auth": "revision_writer", "expected": {"host_error": "AUTH", "new_events": 0}},
+      {"call": "get_decision", "expected": {"found": false, "new_events": 0}},
+      {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}}
+    ]},
+    {"id": "identical-retry-after-revision-and-expiry", "steps": [
+      {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
+      {"call": "sync_borrower_revision", "revision": "8", "expected": {"ok": true, "new_events": 0}},
+      {"call": "evaluate", "ledger_time": "1796904900", "expected": {"outcome": 1, "reasons": [], "new_events": 0, "repeat": true}},
+      {"call": "get_decision", "expected": {"found": true, "new_events": 0}}
+    ]},
+    {"id": "same-attempt-different-payload", "steps": [
+      {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
+      {"call": "evaluate", "patch": {"snapshot": {"fhs_total": 71}}, "expected": {"contract_error": 14, "new_events": 0}},
+      {"call": "get_decision", "expected": {"found": true, "new_events": 0}}
+    ]},
+    {"id": "fresh-attempt", "steps": [
+      {"call": "evaluate", "ledger_time": "1796904900", "expected": {"contract_error": 12, "new_events": 0}},
+      {"call": "get_decision", "expected": {"found": false, "new_events": 0}},
+      {"call": "evaluate", "patch": {"attempt": 2, "snapshot": {"issued_at": "1796904900", "expires_at": "1796905800"}}, "ledger_time": "1796904900", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
+      {"call": "get_decision", "attempt": 2, "expected": {"found": true, "new_events": 0}}
+    ]},
+    {"id": "policy-history", "steps": [
+      {"call": "register_policy", "expected": {"ok": true, "new_events": 0}},
+      {"call": "register_policy", "policy_ref": {"policy_version": 2}, "policy": {"fhs_floor": 75}, "expected": {"ok": true, "new_events": 0}},
+      {"call": "register_policy", "policy": {"fhs_floor": 71}, "expected": {"contract_error": 2, "new_events": 0}},
+      {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
+      {"call": "evaluate", "patch": {"attempt": 2, "policy_ref": {"policy_version": 2}, "snapshot": {"policy_ref": {"policy_version": 2}}}, "expected": {"outcome": 2, "reasons": [1], "new_events": 1}}
+    ]},
+    {"id": "revision-monotonicity", "steps": [
+      {"call": "sync_borrower_revision", "revision": "7", "expected": {"ok": true, "new_events": 0}},
+      {"call": "sync_borrower_revision", "revision": "8", "expected": {"ok": true, "new_events": 0}},
+      {"call": "sync_borrower_revision", "revision": "6", "expected": {"contract_error": 9, "new_events": 0}},
+      {"call": "evaluate", "expected": {"contract_error": 9, "new_events": 0}},
+      {"call": "evaluate", "patch": {"snapshot": {"borrower_revision": "8"}}, "expected": {"outcome": 1, "reasons": [], "new_events": 1}}
+    ]},
+    {"id": "role-boundaries", "steps": [
+      {"call": "register_policy", "auth": "evaluator", "policy_ref": {"policy_version": 2}, "policy": {"fhs_floor": 75}, "expected": {"host_error": "AUTH", "new_events": 0}},
+      {"call": "sync_borrower_revision", "auth": "policy_writer", "revision": "8", "expected": {"host_error": "AUTH", "new_events": 0}},
+      {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}}
+    ]},
+    {"id": "optional-rules-enabled", "steps": [
+      {"call": "register_policy", "policy_ref": {"policy_version": 2}, "policy": {"component_min": {"savings": 80, "reserve": 85, "income_stability": 90}}, "expected": {"ok": true, "new_events": 0}},
+      {"call": "evaluate", "patch": {"policy_ref": {"policy_version": 2}, "snapshot": {"policy_ref": {"policy_version": 2}, "component_scores": {"savings": 79, "reserve": 84, "income_stability": 89}}}, "expected": {"outcome": 2, "reasons": [4, 5, 6], "new_events": 1}}
+    ]},
+    {"id": "invalid-policy", "steps": [
+      {"call": "register_policy", "policy_ref": {"policy_version": 2}, "policy": {"min_term_months": 13}, "expected": {"contract_error": 1, "new_events": 0}}
+    ]}
+  ],
+  "proofs": {
+    "disbursement": {
+      "payout_ref": "0000000000000000000000000000000000000000000000000000000000000005",
+      "application_ref": "0000000000000000000000000000000000000000000000000000000000000002",
+      "loan_ref": "0000000000000000000000000000000000000000000000000000000000000006",
+      "actual_amount_vnd": "10000000",
+      "confirmed_at": "1796904000"
+    },
+    "overdue_day": {
+      "installment_ref": "0000000000000000000000000000000000000000000000000000000000000007",
+      "loan_ref": "0000000000000000000000000000000000000000000000000000000000000006",
+      "business_day": "2026-12-11",
+      "overdue_days": 3,
+      "overdue_amount_vnd": "1000000"
+    }
+  },
+  "wire": {
+    "request_xdr": "AAAAEQAAAAEAAAAHAAAADwAAAAphbW91bnRfdm5kAAAAAAAFAAAAAACYloAAAAAPAAAAD2FwcGxpY2F0aW9uX3JlZgAAAAANAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAADwAAAAdhdHRlbXB0AAAAAAMAAAABAAAADwAAAAxib3Jyb3dlcl9yZWYAAAANAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAADwAAAApwb2xpY3lfcmVmAAAAAAARAAAAAQAAAAIAAAAPAAAACXBvbGljeV9pZAAAAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAPAAAADnBvbGljeV92ZXJzaW9uAAAAAAADAAAAAQAAAA8AAAAIc25hcHNob3QAAAARAAAAAQAAAAwAAAAPAAAAE2FjdGl2ZV9vdmVyZHVlX2RheXMAAAAAAwAAAAAAAAAPAAAADGJvcnJvd2VyX3JlZgAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAPAAAAEWJvcnJvd2VyX3JldmlzaW9uAAAAAAAABQAAAAAAAAAHAAAADwAAABBjb21wb25lbnRfc2NvcmVzAAAAEQAAAAEAAAAFAAAADwAAAAljYXNoX2Zsb3cAAAAAAAADAAAARgAAAA8AAAANZGVidF9jYXBhY2l0eQAAAAAAAAMAAABBAAAADwAAABBpbmNvbWVfc3RhYmlsaXR5AAAAAQAAAA8AAAAHcmVzZXJ2ZQAAAAABAAAADwAAAAdzYXZpbmdzAAAAAAEAAAAPAAAAHmN1cnJlbnRfbW9udGhseV9vYmxpZ2F0aW9uX3ZuZAAAAAAABQAAAAAAAAAAAAAADwAAAApleHBpcmVzX2F0AAAAAAAFAAAAAGsal8QAAAAPAAAACWZoc190b3RhbAAAAAAAAAMAAABGAAAADwAAAAlpc3N1ZWRfYXQAAAAAAAAFAAAAAGsalEAAAAAPAAAAEWxhdGVfaW5zdGFsbG1lbnRzAAAAAAAAAwAAAAAAAAAPAAAAFG91dHN0YW5kaW5nX2RlYnRfdm5kAAAABQAAAAAAAAAAAAAADwAAAApwb2xpY3lfcmVmAAAAAAARAAAAAQAAAAIAAAAPAAAACXBvbGljeV9pZAAAAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAPAAAADnBvbGljeV92ZXJzaW9uAAAAAAADAAAAAQAAAA8AAAAccHJvcG9zZWRfbW9udGhseV9wYXltZW50X3ZuZAAAAAUAAAAAAB6EgAAAAA8AAAALdGVybV9tb250aHMAAAAAAwAAAAY=",
+    "fingerprint": "bf1d406e53abec30b21f23d223e8945a9188ae392cf38c416e99e867409a771e",
+    "fail": {
+      "xdr": "AAAAEQAAAAEAAAAGAAAADwAAABFib3Jyb3dlcl9yZXZpc2lvbgAAAAAAAAUAAAAAAAAABwAAAA8AAAAMZXZhbHVhdGVkX2F0AAAABQAAAABrGpRAAAAADwAAAAtmaW5nZXJwcmludAAAAAANAAAAIC0E7fzDvl6d00pjbq4ED8Eqg+ARQaSnTvQBKINyRBFXAAAADwAAAAdvdXRjb21lAAAAAAMAAAACAAAADwAAAApwb2xpY3lfcmVmAAAAAAARAAAAAQAAAAIAAAAPAAAACXBvbGljeV9pZAAAAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAPAAAADnBvbGljeV92ZXJzaW9uAAAAAAADAAAAAQAAAA8AAAAHcmVhc29ucwAAAAAQAAAAAQAAAAEAAAADAAAAAQ==",
+      "expected": {
+        "outcome": 2,
+        "reasons": [
+          1
+        ],
+        "fingerprint": "2d04edfcc3be5e9dd34a636eae040fc12a83e01141a4a74ef401288372441157",
+        "evaluated_at": "1796904000",
+        "policy_ref": {
+          "policy_id": "0000000000000000000000000000000000000000000000000000000000000001",
+          "policy_version": 1
+        },
+        "borrower_revision": "7"
+      }
+    },
+    "error": {
+      "xdr": "AAAAAgAAAAAAAAAM",
+      "expected": {
+        "contract_error": 12
+      }
+    },
+    "missing": {
+      "xdr": "AAAAAQ==",
+      "expected": {
+        "missing": true
+      }
+    },
+    "pass": {
+      "xdr": "AAAAEQAAAAEAAAAGAAAADwAAABFib3Jyb3dlcl9yZXZpc2lvbgAAAAAAAAUAAAAAAAAABwAAAA8AAAAMZXZhbHVhdGVkX2F0AAAABQAAAABrGpRAAAAADwAAAAtmaW5nZXJwcmludAAAAAANAAAAIL8dQG5Tq+wwsh8j0iPolFqRiK45LPOMQW6Z6GdAmnceAAAADwAAAAdvdXRjb21lAAAAAAMAAAABAAAADwAAAApwb2xpY3lfcmVmAAAAAAARAAAAAQAAAAIAAAAPAAAACXBvbGljeV9pZAAAAAAAAA0AAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAPAAAADnBvbGljeV92ZXJzaW9uAAAAAAADAAAAAQAAAA8AAAAHcmVhc29ucwAAAAAQAAAAAQAAAAA=",
+      "expected": {
+        "outcome": 1,
+        "reasons": [],
+        "fingerprint": "bf1d406e53abec30b21f23d223e8945a9188ae392cf38c416e99e867409a771e",
+        "evaluated_at": "1796904000",
+        "policy_ref": {
+          "policy_id": "0000000000000000000000000000000000000000000000000000000000000001",
+          "policy_version": 1
+        },
+        "borrower_revision": "7"
+      }
+    }
+  },
+  "proof_hashes": {
+    "disbursement": {
+      "proof_ref": "f44861e1a8971639e3baedc6725336205f8b2087d4b7239aac25ab7de8e33c68",
+      "digest": "3fd1b75c2ec362945d0afd7ba9e7b3a39adbbae93758311295ccb91f269fafbc"
+    },
+    "overdue_day": {
+      "proof_ref": "5d635c87fd118ed5dd471ec7803155b2b6a3546a393e106fa8d69dbcdffa0b34",
+      "digest": "7d13c9b14cac360a9de783764e0a893e710c7afbf92bf8c771f9abd2f101c9d6"
+    }
+  }
+}
