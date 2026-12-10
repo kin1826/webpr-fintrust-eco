@@ -49,7 +49,7 @@ async function adminLogin() {
   const {user}=await response.json();
   await db.query(`INSERT INTO fintrust.users(auth_subject,email,display_name,kind)
     VALUES($1,$2,'Lending demo Admin','PLATFORM_ADMIN')`,[user.id,credentials.email]);
-  return login(credentials);
+  return {token:await login(credentials),credentials};
 }
 async function borrower(accountNumber) {
   const user=await register('BORROWER','Borrower QA');
@@ -81,14 +81,15 @@ try {
   const lender=await register('LENDER','Lending QA lender');
   await db.query("UPDATE fintrust.organizations SET status='ACTIVE' WHERE id=$1 AND status='DRAFT'",[lender.organization.id]);
   const owner=await login(lender.credentials);
-  const admin=await adminLogin();
+  const adminUser=await adminLogin();
+  const admin=adminUser.token;
   async function addMember(role) {
     const user=await register('LENDER','Lending QA '+role);
     const {rows:[member]}=await db.query(`INSERT INTO fintrust.members(organization_id,user_id,role)
       VALUES($1,$2,$3) RETURNING id`,[lender.organization.id,user.userId,role]);
     await db.query('DELETE FROM fintrust.members WHERE organization_id=$1 AND user_id=$2',
       [user.organization.id,user.userId]);
-    return {token:await login(user.credentials),memberId:member.id,userId:user.userId};
+    return {token:await login(user.credentials),memberId:member.id,userId:user.userId,credentials:user.credentials};
   }
   const manager=await addMember('LENDER_MANAGER');
   const staff=await addMember('LENDER_STAFF');
@@ -297,9 +298,16 @@ try {
   assert.equal(payment.receipt.reference,payment.payment.providerReference);
   const autoPath=loanPath+'/autopay';
   assert.equal((await sample('autopayGet',autoPath,lowAuth)).status,'FREE');
-  assert.equal((await sample('autopayEnable',autoPath,{...lowAuth,method:'POST',key:randomUUID(),
-    body:{feeVnd:19000,authorizationVersion:'AUTOPAY-DEMO-1',authorized:true}})).status,'ACTIVE');
-  assert.equal((await sample('autopayCancel',autoPath+'/cancel',{...lowAuth,method:'POST',body:{}})).status,'CANCELLED');
+  const enableBody={feeVnd:19000,authorizationVersion:'AUTOPAY-DEMO-1',authorized:true};
+  const enableOptions={...lowAuth,method:'POST',key:randomUUID(),body:enableBody};
+  assert.equal((await sample('autopayEnable',autoPath,enableOptions)).status,'ACTIVE');
+  const cancelOptions={...lowAuth,method:'POST',body:{}};
+  assert.equal((await sample('autopayCancel',autoPath+'/cancel',cancelOptions)).status,'CANCELLED');
+  assert.equal((await sample('autopayReplayAfterCancel',autoPath,enableOptions)).status,'CANCELLED');
+  const reauthorized=await sample('autopayNewKeyAfterCancel',autoPath,{...enableOptions,key:randomUUID()});
+  assert.equal(reauthorized.status,'ACTIVE');
+  assert.equal(reauthorized.feeStatus,'SUCCESS');
+  await call(autoPath+'/cancel',cancelOptions);
   const secondDue=schedule[1];
   const reminderDay=new Date(Date.parse(secondDue.dueOn)-3*86400000).toISOString().slice(0,10);
   await post('/admin/demo/jobs',admin,{businessDay:reminderDay});
@@ -366,6 +374,13 @@ try {
   assert.equal(hidden.status,'HIDDEN');
   await call('/public/packages/'+failOffer.id,{status:404,code:'NOT_FOUND'});
   assert.equal((await adminApp(th2.id)).packageVersionId,failOffer.packageVersionId);
+  const uiSessionPath=process.env.FINTRUST_LENDING_UI_SESSION_FILE;
+  if (uiSessionPath) await writeFile(uiSessionPath,JSON.stringify({
+    baseUrl:api+'/',packageId:passOffer.id,packageVersionId:passOffer.packageVersionId,
+    organizationId:lender.organization.id,staffMemberId:staff.memberId,
+    bank:{bankCode:'BIDV',accountNumber:'0000000003'},
+    logins:{owner:lender.credentials,staff:staff.credentials,admin:adminUser.credentials}
+  },null,2)+'\n',{flag:'wx',mode:0o600});
   console.log(JSON.stringify({engine,TH1:{id:th1.id,outcome:'CONTRACT_PASS',fingerprint:proof.rows.find(row=>row.application_id===th1.id).fingerprint},
     TH2:{id:th2.id,outcome:'CONTRACT_FAIL',fingerprint:proof.rows.find(row=>row.application_id===th2.id).fingerprint},
     TH3:{id:th3.id,outcome:'FLOOR_NOT_MET',evaluateCalls:0},contractAttempts:proof.rows.length,

@@ -29,6 +29,7 @@ let pgStarted = false;
 let apiProcess;
 let fakeAuthServer;
 let apiPort;
+const keepLendingUi = process.env.FINTRUST_LENDING_KEEP_UI === '1';
 let apiLogs = '';
 const authUsers = new Map();
 const authTokens = new Map();
@@ -62,7 +63,7 @@ async function startPostgres() {
 }
 
 async function stopProcess(child) {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   child.kill('SIGTERM');
   await once(child, 'exit');
 }
@@ -131,7 +132,7 @@ function startFakeAuth() {
 
 async function startApi(databaseUrl, authPort) {
   apiLogs = '';
-  apiPort = 41000 + Math.floor(Math.random() * 10000);
+  apiPort = keepLendingUi ? 4020 : 41000 + Math.floor(Math.random() * 10000);
   const lendingSmoke = process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE === '1';
   const preload = lendingSmoke ? ['--import', path.join(root, 'services/api/test/lending-gemini-smoke-stub.mjs')] : [];
   apiProcess = spawn(process.execPath, [...preload, path.join(root, 'services/api/src/v02-server.mjs')], {
@@ -189,7 +190,7 @@ try {
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
   for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
-    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^2026121000(0[1-3]|1[012])_lending_/.test(file)) {
+    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^2026121000(0[1-3]|1[0123])_lending_/.test(file)) {
       applySqlFile(path.join(root, 'supabase/migrations', file), true);
     }
   }
@@ -429,7 +430,8 @@ try {
         FINTRUST_LENDING_SMOKE_API: base,
         FINTRUST_LENDING_SMOKE_DB: lendingDatabaseUrl.href,
         FINTRUST_LENDING_SMOKE_AUTH: `http://127.0.0.1:${authPort}`,
-        FINTRUST_LENDING_SMOKE_AUTH_KEY: 'test-publishable-key'
+        FINTRUST_LENDING_SMOKE_AUTH_KEY: 'test-publishable-key',
+        FINTRUST_LENDING_UI_SESSION_FILE: keepLendingUi ? path.join(cluster,'ui-session.json') : ''
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });
@@ -498,6 +500,21 @@ try {
   console.log(`PASS Auth API local smoke · PostgreSQL ${run(path.join(pgBin, 'postgres'), ['--version']).trim().split(' ').at(-1)} · ${dbSummary} users:organizations:audit:sessionDigests:revoked`);
   console.log('PASS wrong password, duplicate email, Auth-only retry, role from DB, no Admin self-signup, tenant override, logout after restart, login after restart');
   console.log('PASS runtime cannot update users or execute provisioning; provisioner can only call idempotent binder; no project writes');
+  if (keepLendingUi) {
+    assert.equal(process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE,'1','UI runtime requires the lending smoke fixtures.');
+    console.log(`Local lending UI API: ${base}/ · fixture IDs and local logins: ${path.join(cluster,'ui-session.json')}`);
+    await new Promise(resolve=>{
+      const stop = () => {
+        process.off('SIGINT',stop);
+        process.off('SIGTERM',stop);
+        apiProcess.off('exit',stop);
+        resolve();
+      };
+      process.once('SIGINT',stop);
+      process.once('SIGTERM',stop);
+      apiProcess.once('exit',stop);
+    });
+  }
 } finally {
   await stopProcess(apiProcess);
   if (fakeAuthServer?.listening) await new Promise((resolve) => fakeAuthServer.close(resolve));

@@ -20,3 +20,10 @@ Dashboard `items` từ hồ sơ đã nộp trong khoảng ngày. `totals` cộng
 `401 UNAUTHENTICATED` khi cần đăng nhập lại, `403 FORBIDDEN` khi vai trò sai, `404 NOT_FOUND` khi tài nguyên ngoài quyền, `422 VALIDATION` khi input sai, `409 INVALID_STATE/IDEMPOTENCY_CONFLICT` khi trạng thái hoặc key xung đột, và `503 TEMPORARILY_UNAVAILABLE` khi backend chưa phục vụ được. `UNKNOWN` là trạng thái đối soát, không phải HTTP error.
 
 Các mẫu lấy từ smoke có Auth giả lập, PostgreSQL tạm, WASM local và dữ liệu tổng hợp. Các UUID chỉ dùng để kiểm decode. [Lệnh chạy](lending-demo-local.md).
+
+
+### Terminal AutoPay và payout
+
+Giữ nguyên các trường và enum. POST enable trả trạng thái hiện hành, nên replay cùng key sau hủy trả `CANCELLED`. Lần cấp quyền mới dùng key mới. Nếu phí đã `SUCCESS`, lần cấp lại dùng khoản phí đã ghi nhận. Giữ key khi `feeStatus` là `PENDING` hoặc `UNKNOWN`. Nếu `feeStatus` là `FAILED`, người vay chủ động thử lại bằng key mới, kể cả khi trạng thái ủy quyền vẫn là `PENDING`. Payout `PAYOUT_FAILED` do provider xác nhận giữ kết quả lỗi và đóng hồ sơ để người vay nộp mới. Payout `PAYOUT_UNKNOWN` vẫn giữ gate.
+
+[Mẫu HTTP replay sau hủy và cấp lại](../../../packages/contracts/v0.2/lending-demo.terminal-http-samples.json).

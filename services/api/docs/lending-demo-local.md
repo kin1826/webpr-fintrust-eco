@@ -92,3 +92,10 @@ Local Soroban runner executions verify XDR, contract output, replay, event data 
 Use [HTTP handoff](lending-demo-http-handoff.md) for live response samples and contract fields. Set `FINTRUST_LENDING_SMOKE_SAMPLES` to a writable path to capture fresh samples. The smoke uses disposable actors and IDs and shuts down its API and Auth stub after verification. The standalone local API defaults to `http://127.0.0.1:4020/api/v2` with an independently configured local DB and Auth.
 
 Apply `202612100012_lending_demo_recovery.sql` after the v0.3 blockchain proof migration and lending migrations through `011`. The normal API starts servicing and recovery automatically. `FINTRUST_LENDING_DEMO_CONTROLS=1` enables the Admin clock and manual job controls on a local DB. The two provider interruption cases in the PostgreSQL smoke inject an exception just before and after the local simulator records a request. Its deterministic provider key is preserved across retry. Proof delivery in the combined smoke uses the local mock proof adapter. TH1/TH2 use the Soroban WASM lending adapter.
+
+
+## Bật API chung cho Web và iOS
+
+Chạy lệnh smoke HTTP ở trên với thêm `FINTRUST_LENDING_KEEP_UI=1`. Khi smoke qua, harness giữ Auth stub, PostgreSQL tạm và API ở `http://127.0.0.1:4020/api/v2/`. Dòng `Local lending UI API` in đường dẫn file `ui-session.json` có quyền đọc dành cho người chạy, chứa login mẫu Admin, Owner, Staff, package ID và dữ liệu ngân hàng mô phỏng. Đăng ký borrower mới, dùng package trong file và tài khoản BIDV mẫu của VN03 để chạy hồ sơ qua Admin rồi Staff. Dừng bằng Ctrl+C để đóng API và dọn DB tạm. Các ID chỉ có hiệu lực trong phiên đó.
+
+Migration `202612100013_lending_demo_terminal_states.sql` đặt ràng buộc một phí AutoPay đang xử lý hoặc đã thành công cho mỗi loan, và đóng các payout cũ đã xác nhận thất bại. Các key cấp quyền AutoPay phát sinh từ phiên bản này được lưu cho replay. Dữ liệu từ phiên bản trước không có lịch sử key cấp quyền để backfill.

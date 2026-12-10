@@ -12,6 +12,8 @@ Worktree `fintrust-worktree-codex` · Nhánh `feat/lending-demo-backend` · Comm
 
 ## Checkpoint lượt 2
 
+- [READY BE-TERMINAL-FIX, probe và lệnh bật lại API UI](reports/codex/fintrust-lending-demo-01-be-terminal-fix.md).
+
 - `READY BE-API-FIX` ở commit `b5fce98`. [Hợp đồng HTTP và mẫu lấy từ API](services/api/docs/lending-demo-http-handoff.md).
 - [Bằng chứng sửa lượt 2](reports/codex/fintrust-lending-demo-01-be-fix.md) và [lệnh chạy PostgreSQL/HTTP](services/api/docs/lending-demo-local.md).
 - Mốc Backend dùng dữ liệu tổng hợp, PostgreSQL tạm, lending WASM local và proof adapter mock. Leader đối chiếu Web/iOS trên cùng hồ sơ khi nghiệm thu GATE-04.

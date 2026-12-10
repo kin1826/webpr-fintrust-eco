@@ -218,13 +218,17 @@ async function finalizePayout(pool, applicationId, receipt) {
         updated_at=clock_timestamp() WHERE application_id=$1`, [applicationId]);
       return { status: 'UNKNOWN' };
     }
-    if (receipt.status !== 'SUCCESS') {
-      await db.query(`UPDATE fintrust.lending_payouts SET status='FAILED' WHERE application_id=$1`,
-        [applicationId]);
+    if (receipt.status === 'FAILED') {
+      await db.query(`UPDATE fintrust.lending_payouts SET status='FAILED',provider_reference=$2
+        WHERE application_id=$1`,[applicationId,receipt.providerReference]);
       await db.query(`UPDATE fintrust.lending_application_states SET status='PAYOUT_FAILED',
-        updated_at=clock_timestamp() WHERE application_id=$1`, [applicationId]);
-      return { status: 'FAILED' };
+        closed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE application_id=$1`,[applicationId]);
+      const app = await first(db,'SELECT organization_id,borrower_id FROM fintrust.applications WHERE id=$1',[applicationId]);
+      await audit(db,null,app.organization_id,'LENDING_PAYOUT_FAILED',applicationId);
+      await notify(db,app.borrower_id,applicationId,'PAYOUT_FAILED');
+      return {status:'FAILED'};
     }
+    if (receipt.status !== 'SUCCESS') throw Error('UNEXPECTED_PAYOUT_RECEIPT');
     await settleConfirmedPayout(db, applicationId, receipt, payout);
     return { status: 'SUCCESS' };
   });
@@ -298,7 +302,8 @@ async function resumePayment(pool, simulator, paymentId) {
       }
     }
     if (!receipt && payment.kind==='AUTOPAY_FEE' && !(await first(db,
-      "SELECT 1 FROM fintrust.lending_autopay_agreements WHERE loan_id=$1 AND status='PENDING'",[payment.loan_id]))) {
+      "SELECT 1 FROM fintrust.lending_autopay_agreements WHERE loan_id=$1 AND fee_payment_id=$2 AND status='PENDING'",
+      [payment.loan_id,payment.id]))) {
       return 'PENDING';
     }
     receipt ??= await simulator.submit({providerKey:payment.provider_key,
@@ -537,38 +542,44 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
     if (!modern && !legacy) {
       invalid('Cần xác nhận ủy quyền và phí AutoPay 19.000 ₫.');
     }
-    if (typeof key !== 'string' || !key.trim() || key.length > 120) invalid('Thiếu hoặc sai Idempotency-Key.');
+    requireKey(key);
+    loanId = loanId.toLowerCase();
     const prepared = await transaction(pool, async db => {
-      const row = await first(db, `SELECT l.* FROM fintrust.lending_loans l
-        WHERE l.id=$1 AND l.borrower_id=$2 FOR UPDATE OF l`, [loanId, session.userId]);
-      if (!row) missing();
-      if (row.status !== 'ACTIVE') state('Khoản vay không còn hoạt động.');
-      const agreement = await first(db, 'SELECT * FROM fintrust.lending_autopay_agreements WHERE loan_id=$1 FOR UPDATE', [loanId]);
-      if (agreement?.status === 'ACTIVE') return { active: true };
-      const providerKey = `lending-autopay-fee:${loanId}`;
-      let payment = await first(db, 'SELECT * FROM fintrust.lending_payments WHERE provider_key=$1', [providerKey]);
-      if (payment?.status === 'SUCCESS') {
-        await db.query(`UPDATE fintrust.lending_autopay_agreements SET status='ACTIVE',
-          authorized_at=coalesce(authorized_at,clock_timestamp()),cancelled_at=NULL,fee_payment_id=$2
-          WHERE loan_id=$1`, [loanId, payment.id]);
-        return { active: true };
-      }
-      if (!payment) {
-        payment = await first(db, `INSERT INTO fintrust.lending_payments
-          (loan_id,application_id,borrower_id,organization_id,kind,provider_key,amount_vnd,scenario)
-          VALUES($1,$2,$3,$4,'AUTOPAY_FEE',$5,19000,$6) RETURNING *`,
-        [loanId, row.application_id, row.borrower_id, row.organization_id, providerKey,demoControls ? options.scenario ?? 'SUCCESS' : 'SUCCESS']);
-      }
-      await db.query(`INSERT INTO fintrust.lending_autopay_agreements
-        (loan_id,borrower_id,organization_id,status,fee_payment_id)
-        VALUES($1,$2,$3,'PENDING',$4)
-        ON CONFLICT (loan_id) DO UPDATE SET status=CASE WHEN lending_autopay_agreements.status='ACTIVE'
-          THEN 'ACTIVE' ELSE 'PENDING' END,fee_payment_id=excluded.fee_payment_id,cancelled_at=NULL`,
-      [loanId, row.borrower_id, row.organization_id, payment.id]);
-      return { payment };
+      const loan = await first(db, `SELECT * FROM fintrust.lending_loans
+        WHERE id=$1 AND borrower_id=$2 FOR UPDATE`,[loanId,session.userId]);
+      if (!loan) missing();
+      return idempotent(db,{
+        actor:session.userId,scope:loanId,operation:'lending.autopay.enable',key,
+        input:[19000,'AUTOPAY-DEMO-1',true]
+      },async ()=>{
+        if (loan.status !== 'ACTIVE') state('Khoản vay không còn hoạt động.');
+        const agreement = await first(db,'SELECT status FROM fintrust.lending_autopay_agreements WHERE loan_id=$1',[loanId]);
+        if (agreement?.status==='ACTIVE') return {paymentId:null};
+
+        let payment = await first(db,`SELECT id,status FROM fintrust.lending_payments WHERE loan_id=$1
+          AND kind='AUTOPAY_FEE' AND status IN ('SUCCESS','PENDING','UNKNOWN')`,[loanId]);
+        if (!payment) {
+          const providerKey = `lending-autopay-fee:${loanId}:${sha(key).slice(0,48)}`;
+          payment = await first(db,`INSERT INTO fintrust.lending_payments
+            (loan_id,application_id,borrower_id,organization_id,kind,provider_key,amount_vnd,scenario)
+            VALUES($1,$2,$3,$4,'AUTOPAY_FEE',$5,19000,$6) RETURNING id,status`,
+          [loanId,loan.application_id,loan.borrower_id,loan.organization_id,providerKey,
+            demoControls ? options.scenario ?? 'SUCCESS' : 'SUCCESS']);
+        }
+        const status = payment.status==='SUCCESS' ? 'ACTIVE' : 'PENDING';
+        await db.query(`INSERT INTO fintrust.lending_autopay_agreements
+          (loan_id,borrower_id,organization_id,status,fee_payment_id,authorized_at)
+          VALUES($1,$2,$3,$4,$5,CASE WHEN $4='ACTIVE' THEN clock_timestamp() END)
+          ON CONFLICT (loan_id) DO UPDATE SET status=excluded.status,fee_payment_id=excluded.fee_payment_id,
+            authorized_at=excluded.authorized_at,cancelled_at=NULL`,
+        [loanId,loan.borrower_id,loan.organization_id,status,payment.id]);
+        if (status==='ACTIVE') await audit(db,session.userId,loan.organization_id,'LENDING_AUTOPAY_ACTIVATED',loan.application_id);
+        return {paymentId:status==='PENDING' ? payment.id : null};
+      });
     });
-    if (prepared.payment && ['PENDING','UNKNOWN'].includes(prepared.payment.status)) {
-      await resumePayment(pool,simulator,prepared.payment.id);
+    if (prepared.paymentId && await first(pool,`SELECT 1 FROM fintrust.lending_payments
+      WHERE id=$1 AND status IN ('PENDING','UNKNOWN')`,[prepared.paymentId])) {
+      await resumePayment(pool,simulator,prepared.paymentId);
     }
     return autopay(session, loanId);
   }

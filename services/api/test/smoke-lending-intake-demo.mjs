@@ -189,13 +189,32 @@ try {
     assert.equal(paid.payment.id,paidAgain.payment.id);
     assert.equal(paid.payment.status,'SUCCESS');
     assert.equal(paid.installment.status,'PAID');
-    const autopay = await lifecycle.enableAutopay(borrower,loanId,{ authorizationAccepted:true,feeConfirmed:true },`autopay-${run}`);
-    assert.equal(autopay.status,'ACTIVE');
-    const autopayAgain = await lifecycle.enableAutopay(borrower,loanId,{ authorizationAccepted:true,feeConfirmed:true },`autopay-${run}-b`);
-    assert.equal(autopayAgain.status,'ACTIVE');
-    const fees = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_payments
-      WHERE loan_id=$1 AND kind='AUTOPAY_FEE'`,[loanId]);
-    assert.equal(fees.rows[0].count,1);
+    const enableBody={authorizationAccepted:true,feeConfirmed:true};
+    const failedFeeKey=`autopay-failed-${run}`;
+    const enableKey=`autopay-${run}`;
+    const failedFee=await lifecycle.enableAutopay(borrower,loanId,enableBody,failedFeeKey,{scenario:'INSUFFICIENT_FUNDS'});
+    assert.equal(failedFee.feeStatus,'FAILED');
+    assert.equal(failedFee.status,'PENDING');
+    const paymentFees=async loan=>(await admin.query(`SELECT p.id,p.status,p.provider_key,
+      op.scenario AS provider_scenario FROM fintrust.lending_payments p
+      LEFT JOIN fintrust.lending_bank_simulator_operations op ON op.provider_key=p.provider_key
+      WHERE p.loan_id=$1 AND p.kind='AUTOPAY_FEE' ORDER BY p.attempted_at`,[loan])).rows;
+    assert.equal((await lifecycle.enableAutopay(borrower,loanId,enableBody,failedFeeKey)).feeStatus,'FAILED');
+    assert.equal((await paymentFees(loanId)).length,1);
+    const enabled=await Promise.all([enableKey,`autopay-parallel-${run}`].map(key=>
+      lifecycle.enableAutopay(borrower,loanId,enableBody,key)));
+    assert.ok(enabled.every(item=>item.status==='ACTIVE' && item.feeStatus==='SUCCESS'));
+    const fees=await paymentFees(loanId);
+    assert.deepEqual(fees.map(row=>[row.status,row.provider_scenario]),
+      [['INSUFFICIENT_FUNDS','INSUFFICIENT_FUNDS'],['SUCCESS','SUCCESS']]);
+    const cancelled=await lifecycle.cancelAutopay(borrower,loanId);
+    assert.deepEqual(await lifecycle.enableAutopay(borrower,loanId,enableBody,enableKey),cancelled);
+    assert.deepEqual(await lifecycle.enableAutopay(borrower,loanId,enableBody,failedFeeKey),cancelled);
+    const reauthorized=await lifecycle.enableAutopay(borrower,loanId,enableBody,`autopay-new-auth-${run}`);
+    assert.equal(reauthorized.status,'ACTIVE');
+    assert.equal(reauthorized.cancelledAt,null);
+    assert.deepEqual(await paymentFees(loanId),fees);
+    console.log('Terminal AutoPay: same key after cancel stays cancelled, new key reauthorizes, failed fee retries once.');
     await runLendingServicing(pool,{ simulator:bank,businessDay:first.dueDate });
     const alreadyPaid = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_payments
       WHERE loan_id=$1 AND installment_id=$2`,[loanId,first.id]);
@@ -309,6 +328,26 @@ try {
     const reloanTerms = await lifecycle.terms(borrower,reloan.id);
     const reloanAccepted = await lifecycle.accept(borrower,reloan.id,{ termsVersionId:reloanTerms.id },`reloan-${run}`);
     assert.equal(reloanAccepted.application.status,'DISBURSED');
+    const reloanId=(await admin.query('SELECT id FROM fintrust.lending_loans WHERE application_id=$1',[reloan.id])).rows[0].id;
+    const delayedFee=createLendingLifecycle(pool,{demoControls:true,
+      simulator:{...bank,async reconcile(){return null;}}});
+    const unknownFeeKey=`fee-unknown-${run}`;
+    const feeUnknown=await delayedFee.enableAutopay(borrower,reloanId,enableBody,unknownFeeKey,{scenario:'UNKNOWN'});
+    assert.equal(feeUnknown.feeStatus,'UNKNOWN');
+    const unresolved=await paymentFees(reloanId);
+    assert.equal(unresolved.length,1);
+    assert.equal((await delayedFee.enableAutopay(borrower,reloanId,enableBody,unknownFeeKey)).feeStatus,'UNKNOWN');
+    assert.equal((await delayedFee.enableAutopay(borrower,reloanId,enableBody,`new-key-unknown-${run}`)).feeStatus,'UNKNOWN');
+    assert.deepEqual(await paymentFees(reloanId),unresolved);
+    await lifecycle.cancelAutopay(borrower,reloanId);
+    const reconciledFee=await lifecycle.enableAutopay(borrower,reloanId,enableBody,unknownFeeKey);
+    assert.equal(reconciledFee.status,'CANCELLED');
+    assert.equal(reconciledFee.feeStatus,'SUCCESS');
+    const [confirmedFee]=await paymentFees(reloanId);
+    assert.equal(confirmedFee.provider_key,unresolved[0].provider_key);
+    assert.equal(confirmedFee.status,'SUCCESS');
+    assert.equal((await paymentFees(reloanId)).length,1);
+    console.log('Unknown AutoPay fee: even with a new key, one provider attempt remains; readback after cancel never reauthorizes.');
     console.log('D11 Backend/reloan: new application pins a newer financial revision and creates a second loan.');
 
     const unknown = await applications.submit(borrower,{ packageVersionId:versions[0].packageVersionId,
@@ -324,6 +363,8 @@ try {
       { scenario:'UNKNOWN' });
     assert.equal(ambiguous.application.status,'PAYOUT_UNKNOWN');
     assert.equal(ambiguous.receipt,null);
+    await assert.rejects(applications.submit(borrower,expiredInput,`unknown-gate-${run}`),
+      {code:'APPLICATION_IN_PROGRESS'});
     const reconciled = await lifecycle.reconcile({ userId:fixture.roles.admin.userId,role:'PLATFORM_ADMIN' },unknown.id);
     assert.equal(reconciled.application.status,'DISBURSED');
     assert.equal(reconciled.receipt.amountVnd,12_000_000);
@@ -331,6 +372,34 @@ try {
     console.log('D12 Backend/reconcile: unknown payout stays gated, readback creates exactly one loan.');
 
     const adminSession = { userId:fixture.roles.admin.userId,role:'PLATFORM_ADMIN' };
+    const failed=await applications.submit(borrower,expiredInput,`payout-failed-${run}`);
+    await admin.query(`UPDATE fintrust.lending_application_states SET status='PENDING_BANK_CONFIRMATION',
+      outcome='CONTRACT_PASS',reason_codes='{}',assessed_at=clock_timestamp(),processing_status='COMPLETE',
+      handed_off_at=clock_timestamp() WHERE application_id=$1`,[failed.id]);
+    const failedAuth=await transaction(pool,db=>authorizeLendingBank(db,{applicationId:failed.id,decision:'AGREE',
+      source:'CONTRACT_AUTOMATION',reason:'Smoke: terminal payout failure'}));
+    const failedBody={termsVersionId:failedAuth.terms.id};
+    const failedKey=`payout-failed-accept-${run}`;
+    const failedResult=await lifecycle.accept(borrower,failed.id,failedBody,failedKey,{scenario:'FAILED'});
+    assert.equal(failedResult.application.status,'PAYOUT_FAILED');
+    assert.equal(failedResult.receipt,null);
+    assert.equal((await lifecycle.reconcile(adminSession,failed.id)).application.status,'PAYOUT_FAILED');
+    assert.equal((await lifecycle.accept(borrower,failed.id,failedBody,failedKey)).application.status,'PAYOUT_FAILED');
+    const {rows:[failedRow]}=await admin.query(`SELECT p.status,p.provider_reference,s.closed_at,
+      (SELECT count(*)::int FROM fintrust.audit_events a
+        WHERE a.target_id=p.application_id AND a.action='LENDING_PAYOUT_FAILED') AS audits,
+      (SELECT count(*)::int FROM fintrust.lending_loans l WHERE l.application_id=p.application_id) AS loans,
+      (SELECT count(*)::int FROM fintrust.lending_commissions c WHERE c.application_id=p.application_id) AS commissions
+      FROM fintrust.lending_payouts p JOIN fintrust.lending_application_states s USING(application_id)
+      WHERE p.application_id=$1`,[failed.id]);
+    assert.equal(failedRow.status,'FAILED');
+    assert.ok(failedRow.provider_reference && failedRow.closed_at);
+    assert.equal(failedRow.audits,1);
+    assert.equal(failedRow.loans,0);
+    assert.equal(failedRow.commissions,0);
+    const afterFailure=await applications.submit(borrower,expiredInput,`after-payout-failed-${run}`);
+    assert.notEqual(afterFailure.id,failed.id);
+    console.log('Terminal payout: FAILED closes gate with one audit and preserves provider result; borrower submits again.');
     const organizationId = versions[0].organizationId ?? fixture.roles.owner.organizationId;
     await lifecycle.setOrganizationLendingStatus(adminSession,organizationId,{ status:'PAUSED' });
     await assert.rejects(catalog.publicDetail(versions[0].id),{ code:'NOT_FOUND' });
