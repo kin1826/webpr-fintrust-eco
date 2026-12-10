@@ -6,6 +6,8 @@ struct DemoAccountView: View {
 
     @State private var isBusyAction: Bool = false
     @State private var showNotificationInbox: Bool = false
+    @State private var heroStatusBarOpacity: Double = 1.0
+    @State private var heroVisibleBottomY: CGFloat = 180
 
     private var userNotifications: [FinTrustNotification] {
         guard let userId = appState.currentSession?.userId else { return [] }
@@ -41,41 +43,83 @@ struct DemoAccountView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                if let notice = appState.authNoticeMessage {
-                    FTInlineBanner(tone: .info, message: FTDisplaySanitizer.clean(notice)) {
-                        appState.authNoticeMessage = nil
+        GeometryReader { viewport in
+            ScrollView {
+                VStack(spacing: 0) {
+                    emeraldHeroSection
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.frame(in: .named("account-scroll")).maxY
+                        } action: { maxY in
+                            heroVisibleBottomY = max(0, maxY)
+                            heroStatusBarOpacity = min(max(Double(maxY / 44.0), 0.0), 1.0)
+                        }
+
+                    VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                        if let notice = appState.authNoticeMessage {
+                            FTInlineBanner(tone: .info, message: FTDisplaySanitizer.clean(notice)) {
+                                appState.authNoticeMessage = nil
+                            }
+                        }
+
+                        if case .loading = appState.sessionRestorePhase {
+                            FTLoadingCard("Đang kiểm tra phiên đăng nhập...")
+                        } else if case .failed(let message) = appState.sessionRestorePhase {
+                            sessionVerificationErrorCard(message)
+                        }
+
+                        if appState.currentSession == nil {
+                            signedOutAuthCard
+                        } else {
+                            onboardingChecklistSection
+                            notificationsCard
+                            accountActionsCard
+                        }
+
+                        #if DEBUG
+                        sampleAccountsSection
+                        #endif
                     }
+                    .frame(maxWidth: 640)
+                    .padding(.horizontal, BrandSpacing.md)
+                    .padding(.top, BrandSpacing.md)
+                    .padding(.bottom, BrandSpacing.lg)
+                    .frame(maxWidth: .infinity)
                 }
-
-                if case .loading = appState.sessionRestorePhase {
-                    FTLoadingCard("Đang kiểm tra phiên đăng nhập...")
-                } else if case .failed(let message) = appState.sessionRestorePhase {
-                    sessionVerificationErrorCard(message)
-                }
-
-                currentSessionSection
-
-                if appState.currentSession != nil {
-                    onboardingChecklistSection
-                    notificationsCard
-                    accountActionsCard
-                }
-
-                #if DEBUG
-                sampleAccountsSection
-                #endif
             }
-            .frame(maxWidth: 640)
-            .padding(.horizontal, BrandSpacing.md)
-            .padding(.top, BrandSpacing.sm)
-            .padding(.bottom, BrandSpacing.lg)
-            .frame(maxWidth: .infinity)
+            .coordinateSpace(name: "account-scroll")
+            .background(alignment: .top) {
+                BrandColors.greenDeep
+                    .frame(height: max(0, heroVisibleBottomY - 24))
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .refreshable {
+                await appState.refreshAccounts()
+                if appState.currentSession != nil {
+                    await appState.refreshProfile()
+                    await appState.refreshOnboarding()
+                    await appState.refreshIdentityStatus()
+                    await appState.refreshBankLinkStatus()
+                    await appState.refreshNotifications()
+                }
+            }
+            .overlay(alignment: .top) {
+                ZStack {
+                    BrandColors.canvas
+                    BrandColors.greenDeep.opacity(heroStatusBarOpacity)
+                }
+                .frame(height: viewport.safeAreaInsets.top)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
         .background(BrandColors.canvas)
         .navigationTitle("Tài khoản")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showNotificationInbox) {
             NotificationInboxSheet(
                 userID: appState.currentSession?.userId,
@@ -99,15 +143,74 @@ struct DemoAccountView: View {
                 await appState.refreshNotifications()
             }
         }
-        .refreshable {
-            await appState.refreshAccounts()
-            if appState.currentSession != nil {
-                await appState.refreshProfile()
-                await appState.refreshOnboarding()
-                await appState.refreshIdentityStatus()
-                await appState.refreshBankLinkStatus()
-                await appState.refreshNotifications()
+    }
+
+    private var emeraldHeroSection: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            Text("Tài khoản")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(minHeight: 36, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("account-hero-title")
+
+            if let session = appState.currentSession {
+                let cleanName = FTDisplaySanitizer.cleanPersonName(session.displayName)
+                let initials = String(cleanName.prefix(1)).uppercased()
+
+                HStack(alignment: .center, spacing: BrandSpacing.sm) {
+                    Text(initials)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(BrandColors.greenDeep)
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(BrandColors.mint))
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(cleanName)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Color.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("account-user-name")
+
+                        if let email = session.email, !email.isEmpty {
+                            Text(email)
+                                .font(.caption)
+                                .foregroundStyle(Color.white.opacity(0.86))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+
+                    Spacer(minLength: BrandSpacing.xs)
+
+                    Text("Người vay")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandColors.greenDeep)
+                        .padding(.horizontal, BrandSpacing.xs)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(BrandColors.mint))
+                }
+                .padding(BrandSpacing.sm)
+                .background(
+                    RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                        .fill(Color.white.opacity(0.12))
+                )
+            } else {
+                Text("Quản lý hồ sơ cá nhân, xác minh căn cước và liên kết ngân hàng.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .frame(maxWidth: 640, alignment: .leading)
+        .padding(.horizontal, BrandSpacing.md)
+        .padding(.top, BrandSpacing.xs)
+        .padding(.bottom, 22)
+        .frame(maxWidth: .infinity)
+        .background {
+            AccountHeroBackground()
+                .fill(BrandColors.greenDeep)
         }
     }
 
@@ -143,76 +246,28 @@ struct DemoAccountView: View {
         }
     }
 
-    @ViewBuilder
-    private var currentSessionSection: some View {
-        if let session = appState.currentSession {
-            let cleanName = FTDisplaySanitizer.cleanPersonName(session.displayName)
-            let initials = String(cleanName.prefix(1)).uppercased()
-
+    private var signedOutAuthCard: some View {
+        FTCard(accentColor: BrandColors.greenDeep) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                HStack(alignment: .center, spacing: BrandSpacing.sm) {
-                    Text(initials)
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(BrandColors.greenDeep)
-                        .frame(width: 48, height: 48)
-                        .background(Circle().fill(BrandColors.mint))
-                        .accessibilityHidden(true)
+                Text("Đăng nhập tài khoản FinTrust")
+                    .font(.headline)
+                    .foregroundStyle(BrandColors.textPrimary)
+                    .accessibilityIdentifier("account-signed-out-title")
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(cleanName)
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(Color.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("account-user-name")
+                Text("Đăng nhập để hoàn tất xác minh căn cước, liên kết ngân hàng, xem điểm FHS và theo dõi hồ sơ vay của bạn.")
+                    .font(.subheadline)
+                    .foregroundStyle(BrandColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                        if let email = session.email, !email.isEmpty {
-                            Text(email)
-                                .font(.caption)
-                                .foregroundStyle(Color.white.opacity(0.85))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-
-                    Spacer(minLength: BrandSpacing.xs)
-
-                    Text("Người vay")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(BrandColors.greenDeep)
-                        .padding(.horizontal, BrandSpacing.xs)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(BrandColors.mint))
+                FTPrimaryButton("Đăng nhập", systemImage: "person.crop.circle.badge.checkmark") {
+                    appState.openAuthModal(defaultToRegister: false)
                 }
-            }
-            .padding(BrandSpacing.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
-                    .fill(BrandColors.greenDeep)
-            )
-        } else {
-            FTCard(accentColor: BrandColors.greenDeep) {
-                VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                    Text("Đăng nhập tài khoản FinTrust")
-                        .font(.headline)
-                        .foregroundStyle(BrandColors.textPrimary)
-                        .accessibilityIdentifier("account-signed-out-title")
+                .accessibilityIdentifier("account-signin-button")
 
-                    Text("Đăng nhập để hoàn tất xác minh CCCD, liên kết ngân hàng, xem điểm FHS và theo dõi hồ sơ vay của bạn.")
-                        .font(.subheadline)
-                        .foregroundStyle(BrandColors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    FTPrimaryButton("Đăng nhập", systemImage: "person.crop.circle.badge.checkmark") {
-                        appState.openAuthModal(defaultToRegister: false)
-                    }
-                    .accessibilityIdentifier("account-signin-button")
-
-                    FTSecondaryButton("Tạo tài khoản mới", systemImage: "person.badge.plus") {
-                        appState.openAuthModal(defaultToRegister: true)
-                    }
-                    .accessibilityIdentifier("account-register-button")
+                FTSecondaryButton("Tạo tài khoản mới", systemImage: "person.badge.plus") {
+                    appState.openAuthModal(defaultToRegister: true)
                 }
+                .accessibilityIdentifier("account-register-button")
             }
         }
     }
@@ -541,4 +596,27 @@ struct DemoAccountView: View {
         .accessibilityLabel("Tài khoản mẫu \(cleanName), \(tile.email)")
     }
     #endif
+}
+
+private struct AccountHeroBackground: Shape {
+    func path(in rect: CGRect) -> Path {
+        let shoulder = min(20, rect.height * 0.14)
+        let edge = rect.maxY - shoulder
+
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: edge))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX - shoulder, y: rect.maxY),
+            control: CGPoint(x: rect.maxX, y: rect.maxY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX + shoulder, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX, y: edge),
+            control: CGPoint(x: rect.minX, y: rect.maxY)
+        )
+        path.closeSubpath()
+        return path
+    }
 }

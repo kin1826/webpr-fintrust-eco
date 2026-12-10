@@ -110,7 +110,25 @@ struct PackageTerms: Codable, Sendable, Equatable, Hashable {
         self.maxTermMonths = try c.decode(Int.self, forKey: .maxTermMonths)
         self.minFhs = try c.decodeIfPresent(Int.self, forKey: .minFhs)
         self.repaymentMethod = try c.decodeIfPresent(RepaymentMethod.self, forKey: .repaymentMethod) ?? .amortizedFixed
-        self.conditions = try c.decodeIfPresent([String].self, forKey: .conditions) ?? []
+        self.conditions = Self.decodeConditions(from: c, forKey: .conditions)
+    }
+
+    static func decodeConditions<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> [String] {
+        if let list = try? container.decodeIfPresent([String].self, forKey: key) {
+            return list
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        if let raw = try? container.decodeIfPresent(String.self, forKey: key) {
+            return raw
+                .components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        return []
     }
 }
 
@@ -217,7 +235,7 @@ struct PublicPackage: Codable, Sendable, Equatable, Hashable, Identifiable {
             let resolvedBps = bps ?? Int((resolvedPct * 100.0).rounded())
             let method = try c.decodeIfPresent(RepaymentMethod.self, forKey: .repaymentMethod) ?? .amortizedFixed
             let minFhs = try c.decodeIfPresent(Int.self, forKey: .minFhs)
-            let conditions = try c.decodeIfPresent([String].self, forKey: .conditions) ?? []
+            let conditions = PackageTerms.decodeConditions(from: c, forKey: .conditions)
             self.terms = PackageTerms(
                 minAmountVnd: minAmount,
                 maxAmountVnd: maxAmount,
@@ -445,6 +463,29 @@ struct BlockchainProof: Codable, Sendable, Equatable, Hashable {
     }
 }
 
+enum FhsFloorOutcome: String, Codable, Sendable, Equatable, Hashable {
+    case belowFloor = "BELOW_FLOOR"
+    case meetsFloor = "MEETS_FLOOR"
+    case noFloor = "NO_FLOOR"
+
+    var labelVi: String {
+        switch self {
+        case .belowFloor:
+            return "Dưới ngưỡng gói · Xét duyệt thủ công"
+        case .meetsFloor:
+            return "Đạt ngưỡng gói"
+        case .noFloor:
+            return "Gói không đặt ngưỡng FHS"
+        }
+    }
+}
+
+struct FhsFloorAssessment: Codable, Sendable, Equatable, Hashable {
+    let score: Int?
+    let minFhs: Int?
+    let outcome: FhsFloorOutcome
+}
+
 struct V2ApplicationDTO: Codable, Sendable, Equatable {
     let id: String
     let organizationId: String
@@ -456,6 +497,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
     let submittedAt: String?
     let publicReason: String?
     let blockchainProof: BlockchainProof?
+    let fhsFloorAssessment: FhsFloorAssessment?
 
     init(
         id: String,
@@ -467,7 +509,8 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
         status: ApplicationStatus,
         submittedAt: String?,
         publicReason: String?,
-        blockchainProof: BlockchainProof? = nil
+        blockchainProof: BlockchainProof? = nil,
+        fhsFloorAssessment: FhsFloorAssessment? = nil
     ) {
         self.id = id
         self.organizationId = organizationId
@@ -479,6 +522,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
         self.submittedAt = submittedAt
         self.publicReason = publicReason
         self.blockchainProof = blockchainProof
+        self.fhsFloorAssessment = fhsFloorAssessment
     }
 }
 
@@ -533,6 +577,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
     let adminDecision: FinTrustAdminDecision?
     let disbursement: DisbursementOrder?
     let blockchainProof: BlockchainProof?
+    let fhsFloorAssessment: FhsFloorAssessment?
 
     init(
         id: String,
@@ -555,7 +600,8 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         aiReportVersion: String? = nil,
         adminDecision: FinTrustAdminDecision? = nil,
         disbursement: DisbursementOrder? = nil,
-        blockchainProof: BlockchainProof? = nil
+        blockchainProof: BlockchainProof? = nil,
+        fhsFloorAssessment: FhsFloorAssessment? = nil
     ) {
         self.id = id
         self.orgId = orgId
@@ -578,6 +624,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         self.adminDecision = adminDecision
         self.disbursement = disbursement
         self.blockchainProof = blockchainProof
+        self.fhsFloorAssessment = fhsFloorAssessment
     }
 }
 
@@ -1010,7 +1057,7 @@ enum FhsTier: Sendable, Equatable {
         case .average:
             return "Trung bình"
         case .poor:
-            return "Xấu"
+            return "Yếu"
         }
     }
 }

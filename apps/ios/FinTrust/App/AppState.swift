@@ -1067,9 +1067,20 @@ final class AppState {
         let existingById = Dictionary(uniqueKeysWithValues: bankLinkState.accounts.map { ($0.id, $0) })
         let mappedAccounts = dto.accounts.map { acc -> DemoBankAccount in
             let prev = existingById[acc.id]
+            let resolvedBankName: String = {
+                if let prevName = prev?.bankName, prevName != "Ngân hàng Demo" {
+                    return prevName
+                }
+                if let link = activeBankLinkRecord,
+                   acc.linked,
+                   (acc.accountMask == link.accountMask || acc.primary) {
+                    return link.bankName
+                }
+                return prev?.bankName ?? "Ngân hàng Demo"
+            }()
             return DemoBankAccount(
                 id: acc.id,
-                bankName: prev?.bankName ?? "Ngân hàng Demo",
+                bankName: resolvedBankName,
                 maskedAccountNumber: acc.accountMask,
                 accountPurpose: acc.label,
                 isIncomePrimarySuggested: acc.primary,
@@ -1600,18 +1611,42 @@ final class AppState {
     private func applyBankLinkStatusDTO(_ dto: BankLinkStatusDTO) {
         if dto.status == "LINKED", let link = dto.link {
             activeBankLinkRecord = link
-            let mapped = DemoBankAccount(
-                id: link.id,
-                bankName: link.bankName,
-                maskedAccountNumber: link.accountMask,
-                accountPurpose: "Tài khoản liên kết mô phỏng",
-                isIncomePrimarySuggested: true,
-                isPrimary: true,
-                demoBalanceVnd: 0,
-                hasKnownBalance: false,
-                isLinked: true,
-                status: "ACTIVE"
-            )
+            let existingLinked = bankLinkState.accounts.first(where: { $0.isLinked && $0.maskedAccountNumber == link.accountMask })
+                ?? bankLinkState.accounts.first(where: { $0.isLinked && $0.isPrimary })
+                ?? bankLinkState.accounts.first(where: { $0.isLinked })
+            let resolvedAccounts: [DemoBankAccount]
+            if let existing = existingLinked {
+                resolvedAccounts = bankLinkState.accounts.map { account in
+                    guard account.id == existing.id else { return account }
+                    return DemoBankAccount(
+                        id: account.id,
+                        bankName: link.bankName,
+                        maskedAccountNumber: link.accountMask,
+                        accountPurpose: account.accountPurpose,
+                        isIncomePrimarySuggested: account.isIncomePrimarySuggested,
+                        isPrimary: account.isPrimary,
+                        demoBalanceVnd: account.demoBalanceVnd,
+                        hasKnownBalance: account.hasKnownBalance,
+                        isLinked: true,
+                        status: "ACTIVE"
+                    )
+                }
+            } else {
+                resolvedAccounts = [
+                    DemoBankAccount(
+                        id: link.id,
+                        bankName: link.bankName,
+                        maskedAccountNumber: link.accountMask,
+                        accountPurpose: "Tài khoản liên kết mô phỏng",
+                        isIncomePrimarySuggested: true,
+                        isPrimary: true,
+                        demoBalanceVnd: 0,
+                        hasKnownBalance: false,
+                        isLinked: true,
+                        status: "ACTIVE"
+                    )
+                ]
+            }
             consentStatus = .active
             onboardingSyncStatus = .synced
             bankLinkState = BankLinkState(
@@ -1619,7 +1654,7 @@ final class AppState {
                 consentAccepted: true,
                 consentedAt: link.linkedAt,
                 consentId: link.id,
-                accounts: [mapped],
+                accounts: resolvedAccounts,
                 disconnectReason: nil
             )
         } else {
@@ -2380,7 +2415,8 @@ final class AppState {
             aiReportVersion: nil,
             adminDecision: nil,
             disbursement: mappedDisbursement,
-            blockchainProof: preserveExistingBlockchainProof ? (dto.blockchainProof ?? existing?.blockchainProof) : dto.blockchainProof
+            blockchainProof: preserveExistingBlockchainProof ? (dto.blockchainProof ?? existing?.blockchainProof) : dto.blockchainProof,
+            fhsFloorAssessment: dto.fhsFloorAssessment ?? existing?.fhsFloorAssessment
         )
     }
 

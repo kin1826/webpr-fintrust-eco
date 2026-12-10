@@ -48,6 +48,14 @@ struct ApplicationConfirmationView: View {
         .navigationBarBackButtonHidden(appState.isSubmittingApplication || submittedApplication != nil)
     }
 
+    private var isBelowPackageFloor: Bool {
+        guard let minFhs = package.terms.minFhs,
+              let currentScore = appState.assessment?.fhs else {
+            return false
+        }
+        return currentScore < minFhs
+    }
+
     @ViewBuilder
     private var reviewStateView: some View {
         if let submissionError {
@@ -63,6 +71,14 @@ struct ApplicationConfirmationView: View {
                     performSubmit()
                 }
             }
+        }
+
+        if isBelowPackageFloor {
+            FTInlineBanner(
+                tone: .warning,
+                message: "Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công."
+            )
+            .accessibilityIdentifier("confirmation-min-fhs-warning")
         }
 
         FTCard {
@@ -156,6 +172,9 @@ struct ApplicationConfirmationView: View {
                     FTKeyValueRow("Mã hồ sơ", value: application.id, emphasize: true)
                         .accessibilityIdentifier("submitted-application-id")
                     FTKeyValueRow("Trạng thái", value: FTDisplaySanitizer.clean(application.status.labelVi))
+                    if let floor = application.fhsFloorAssessment, floor.outcome == .belowFloor {
+                        FTKeyValueRow("Đối chiếu điểm sàn", value: floor.outcome.labelVi)
+                    }
                     FTKeyValueRow("Gói vay", value: FTDisplaySanitizer.cleanPackageName(application.packageName))
                     FTKeyValueRow("Số tiền", value: FinTrustFormatters.vnd(application.requestedAmountVnd), emphasize: true, valueColor: BrandColors.greenDeep)
                     FTKeyValueRow("Kỳ hạn", value: "\(application.termMonths) tháng")

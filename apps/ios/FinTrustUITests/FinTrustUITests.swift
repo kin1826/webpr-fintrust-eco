@@ -2397,6 +2397,163 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "v04-bank-04-persisted-after-relogin")
     }
 
+    @MainActor
+    func testV04PolishAccountEmeraldFhs32And84AndManualReviewSubmit() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["FINTRUST_UI_V04_POLISH"] == "1" else {
+            throw XCTSkip("Set FINTRUST_UI_V04_POLISH=1 to run Emerald polish, 84/32 score & below-floor manual review submission test.")
+        }
+        let baseURL = env["FINTRUST_API_BASE_URL"] ?? "http://127.0.0.1:4424/api/v2/"
+        let uniqueSuffix = Int(Date().timeIntervalSince1970)
+        let testEmail = "fintrust.polish.\(uniqueSuffix)@gmail.com"
+        let testPassword = "FinTrustV04DemoPass!"
+
+        let app = XCUIApplication()
+        app.launchEnvironment["FINTRUST_API_BASE_URL"] = baseURL
+        app.launch()
+
+        // 1. Register fresh borrower, save 4 profile fields, verify identity
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.staticTexts["account-hero-title"].waitForExistence(timeout: 5))
+        if app.buttons["account-signout-button"].waitForExistence(timeout: 2) {
+            scrollToAndTap(app.buttons["account-signout-button"], in: app)
+            XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        }
+
+        scrollToAndTap(app.buttons["account-register-button"], in: app)
+        let nameField = app.textFields["auth-name-field"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText("Nguyễn Minh An")
+        let emailField = app.textFields["auth-email-field"]
+        emailField.tap()
+        emailField.typeText(testEmail)
+        let pwField = app.secureTextFields["auth-password-field"]
+        pwField.tap()
+        pwField.typeText(testPassword)
+        let confirmPwField = app.secureTextFields["auth-confirm-password-field"]
+        confirmPwField.tap()
+        confirmPwField.typeText(testPassword)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
+        dismissSavePasswordIfPresent(app)
+        XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.staticTexts["account-hero-title"].waitForExistence(timeout: 5))
+        scrollToAndTap(app.buttons["account-profile-link"], in: app)
+        if app.buttons["profile-dob-add-button"].waitForExistence(timeout: 3) {
+            app.buttons["profile-dob-add-button"].tap()
+        }
+        let phoneField = app.textFields["profile-phone-field"]
+        phoneField.tap()
+        phoneField.typeText("0901234567")
+        let occField = app.textFields["profile-occupation-field"]
+        occField.tap()
+        occField.typeText("Nhân viên văn phòng")
+        scrollToAndTap(app.buttons["profile-save-button"], in: app)
+        XCTAssertTrue(app.staticTexts["Đã lưu thông tin cá nhân."].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        scrollToAndTap(app.buttons["account-kyc-link"], in: app)
+        scrollToAndTap(app.buttons["kyc-start-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-camera-shutter-button"].waitForExistence(timeout: 8))
+        app.buttons["kyc-camera-shutter-button"].tap()
+        XCTAssertTrue(app.buttons["kyc-front-continue-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["kyc-front-continue-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-camera-shutter-button"].waitForExistence(timeout: 8))
+        app.buttons["kyc-camera-shutter-button"].tap()
+        XCTAssertTrue(app.buttons["kyc-back-continue-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["kyc-back-continue-button"], in: app)
+        XCTAssertTrue(app.buttons["kyc-confirm-button"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["kyc-done-button"], in: app)
+
+        // Screenshot 1: Tài khoản with seamless Emerald header
+        XCTAssertTrue(app.staticTexts["account-hero-title"].waitForExistence(timeout: 5))
+        attachScreenshot(named: "v04-polish-01-account-emerald")
+
+        func linkBidvSample(accountNumber: String) {
+            scrollToAndTap(app.buttons["account-bank-link"], in: app)
+            XCTAssertTrue(app.navigationBars["Liên kết ngân hàng"].waitForExistence(timeout: 5))
+            if app.buttons["bank-unlink-button"].waitForExistence(timeout: 2) {
+                scrollToAndTap(app.buttons["bank-unlink-button"], in: app)
+                let confirmBtn = app.buttons["Hủy liên kết"]
+                XCTAssertTrue(confirmBtn.waitForExistence(timeout: 5))
+                confirmBtn.tap()
+            }
+            let bidvRow = app.buttons["bank-catalog-row-BIDV"]
+            XCTAssertTrue(bidvRow.waitForExistence(timeout: 10))
+            bidvRow.tap()
+            let sampleBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", accountNumber)).firstMatch
+            if sampleBtn.waitForExistence(timeout: 5) {
+                scrollToAndTap(sampleBtn, in: app)
+            } else {
+                let accField = app.textFields["bank-account-number-field"]
+                XCTAssertTrue(accField.waitForExistence(timeout: 5))
+                accField.tap()
+                accField.typeText(accountNumber)
+            }
+            scrollToAndTap(app.buttons["bank-prepare-link-button"], in: app)
+            XCTAssertTrue(app.buttons["bank-consent-confirm-button"].waitForExistence(timeout: 10))
+            scrollToAndTap(app.buttons["bank-consent-confirm-button"], in: app)
+            XCTAssertTrue(app.staticTexts["bank-link-completed-title"].waitForExistence(timeout: 12))
+            scrollToAndTap(app.buttons["bank-link-calculate-fhs-cta"], in: app)
+        }
+
+        // 2. Link BIDV 0000000001 -> Calculate 84 (Khá, blue)
+        linkBidvSample(accountNumber: "0000000001")
+        XCTAssertTrue(app.buttons["fhs-calculate-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["fhs-calculate-button"], in: app)
+        let scoreText = app.staticTexts["fhs-score-value"]
+        XCTAssertTrue(scoreText.waitForExistence(timeout: 12))
+        let settled84 = expectation(for: NSPredicate(format: "label == '84'"), evaluatedWith: scoreText)
+        wait(for: [settled84], timeout: 5)
+        XCTAssertTrue(app.staticTexts["Khá"].exists)
+        attachScreenshot(named: "v04-polish-02-fhs-84-blue")
+
+        // 3. Switch to BIDV 0000000003 -> Calculate 32 (Yếu, red)
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.staticTexts["account-hero-title"].waitForExistence(timeout: 5))
+        linkBidvSample(accountNumber: "0000000003")
+        XCTAssertTrue(app.buttons["fhs-calculate-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["fhs-calculate-button"], in: app)
+        XCTAssertTrue(scoreText.waitForExistence(timeout: 12))
+        let settled32 = expectation(for: NSPredicate(format: "label == '32'"), evaluatedWith: scoreText)
+        wait(for: [settled32], timeout: 5)
+        XCTAssertTrue(app.staticTexts["Yếu"].exists)
+        attachScreenshot(named: "v04-polish-03-fhs-32-red")
+
+        // 4. Submit loan application with score 32 on a package with floor 70 -> manual review allowed
+        app.tabBars.buttons["Gói vay"].tap()
+        let floorPkg = app.buttons["package-row-b0d76d48-b3a7-48fb-bfc9-b5b4771f0185"]
+        let targetPkg = floorPkg.waitForExistence(timeout: 8)
+            ? floorPkg
+            : app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'package-row-'")).firstMatch
+        XCTAssertTrue(targetPkg.waitForExistence(timeout: 10))
+        scrollToAndTap(targetPkg, in: app)
+        let applyCta = app.buttons["apply-package-cta"]
+        XCTAssertTrue(applyCta.waitForExistence(timeout: 5))
+        applyCta.tap()
+
+        XCTAssertTrue(app.buttons["application-form-continue-cta"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công."].exists)
+        scrollToAndTap(app.buttons["application-form-continue-cta"], in: app)
+
+        let consentToggle = app.switches["application-assessment-consent"]
+        XCTAssertTrue(consentToggle.waitForExistence(timeout: 5))
+        let innerSwitch = consentToggle.switches.firstMatch
+        if innerSwitch.exists { innerSwitch.tap() } else { consentToggle.tap() }
+
+        let submitBtn = app.buttons["application-confirm-submit-cta"]
+        XCTAssertTrue(submitBtn.isEnabled)
+        scrollToAndTap(submitBtn, in: app)
+
+        XCTAssertTrue(app.staticTexts["Gửi hồ sơ thành công"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.otherElements["submitted-application-id"].exists || app.staticTexts["Mã hồ sơ"].exists)
+        attachScreenshot(named: "v04-polish-04-floor32-submitted")
+    }
+
     private func assertNoDemoWordsVisible(in app: XCUIApplication, context: String) {
         let forbidden = ["Demo", "Dữ liệu mẫu", "Mô phỏng", "Giả lập", "Fixture", "Preview"]
         for word in forbidden {
