@@ -516,7 +516,7 @@ export function PartnerBenefitsBentoSection({
                   {[
                     { label: '0–49 (Yếu)', h: 14, color: '#DC2626' },
                     { label: '50–69', h: 28, color: '#F59E0B' },
-                    { label: '70–84', h: 44, color: '#2563EB' },
+                    { label: '70–84', h: 44, color: '#10B981' },
                     { label: '85–100', h: 30, color: '#047857' },
                   ].map((bar) => (
                     <div
@@ -579,7 +579,7 @@ export function TechnologyShowcaseSection() {
               </h3>
               <p style={{ margin: 0, fontSize: '0.84375rem', color: '#475569', lineHeight: 1.55 }}>
                 Đánh giá sức khỏe tài chính người vay trên thang điểm 0–100 (Tốt,
-                Khá, Trung bình, Yếu) dựa trên thu nhập, chi tiêu thiết yếu và dữ liệu nợ. Hồ sơ
+                Khá, Trung bình, Yếu) dựa trên 4 nhóm chỉ số D · A · R · I. Hồ sơ
                 dưới ngưỡng điểm sàn vẫn được nộp và chuyển sang xét duyệt thủ công.
               </p>
             </div>

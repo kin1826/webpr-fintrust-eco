@@ -2954,7 +2954,7 @@ final class AppState {
             decisions: dto.decisions ?? existing?.decisions,
             disbursementMode: dto.disbursementMode ?? existing?.disbursementMode,
             payout: dto.payout ?? existing?.payout,
-            loanId: dto.loanId ?? existing?.loanId,
+            loanId: dto.loanId ?? dto.loan?.id ?? existing?.loanId,
             updatedAt: dto.updatedAt ?? existing?.updatedAt
         )
     }

@@ -572,10 +572,14 @@ enum LendingPayoutStatus: String, Codable, Sendable, Equatable, Hashable {
 }
 
 struct LendingPayoutDTO: Codable, Sendable, Equatable, Hashable {
-    let id: String
+    let id: String?
     let status: LendingPayoutStatus
     let amountVnd: Int
     let confirmedAt: String?
+}
+
+struct LendingApplicationLoanDTO: Codable, Sendable, Equatable {
+    let id: String
 }
 
 struct V2ApplicationDTO: Codable, Sendable, Equatable {
@@ -595,6 +599,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
     let disbursementMode: String?
     let payout: LendingPayoutDTO?
     let loanId: String?
+    let loan: LendingApplicationLoanDTO?
     let updatedAt: String?
 
     init(
@@ -614,6 +619,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
         disbursementMode: String? = nil,
         payout: LendingPayoutDTO? = nil,
         loanId: String? = nil,
+        loan: LendingApplicationLoanDTO? = nil,
         updatedAt: String? = nil
     ) {
         self.id = id
@@ -632,6 +638,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
         self.disbursementMode = disbursementMode
         self.payout = payout
         self.loanId = loanId
+        self.loan = loan
         self.updatedAt = updatedAt
     }
 }

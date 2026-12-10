@@ -3011,6 +3011,16 @@ struct FinTrustTests {
     }
 
     @Test
+    func borrowerApplicationsDecodeConfirmedAutoPayoutAndLoan() throws {
+        let payload = """
+        [{"id":"6688beb4-49a7-4bb4-8db4-84822e8db55a","organizationId":"c7026c7d-9ce4-4a01-9d96-e8302077ab58","packageId":"ef39c3fb-5bd4-4abb-8476-bd14d2975610","packageVersionId":"b8e7335a-bb8e-4686-baf2-1ebd81133c6f","amountVnd":5000000,"termMonths":12,"status":"DISBURSED","submittedAt":"2026-12-10T16:40:18.266Z","fhsFloorAssessment":{"score":84,"minFhs":84,"outcome":"MEETS_FLOOR"},"publicReason":null,"assignedMemberId":null,"adjudication":{"processingStatus":"COMPLETE","outcome":"CONTRACT_PASS","source":"CONTRACT","reasonCodes":null,"policyId":"6b77636c-88c5-480d-b5f1-d98fd49b21e9","policyVersion":1,"borrowerRevision":1,"assessedAt":"2026-12-10T16:40:18.000Z"},"decisions":{"fintrust":{"stage":"FINTRUST","decision":"APPROVE","source":"CONTRACT_AUTOMATION","actorId":null,"reason":null,"decidedAt":"2026-12-10T16:40:18.653Z"},"bank":{"stage":"BANK","decision":"AGREE","source":"BANK_DELEGATION","actorId":null,"reason":null,"decidedAt":"2026-12-10T16:40:18.655Z"}},"payout":{"status":"SUCCESS","amountVnd":5000000,"providerReference":null,"confirmedAt":"2026-12-10T16:40:34.621Z"},"loan":{"id":"3be8c1f7-1546-403c-8ee5-989297fbd94a","status":"ACTIVE","disbursedAt":"2026-12-10T16:40:34.618Z"},"lenderHandedOffAt":"2026-12-10T16:40:18.653Z","updatedAt":"2026-12-10T16:40:34.625Z","disbursementMode":"AUTO"}]
+        """
+        let applications = try JSONDecoder().decode([V2ApplicationDTO].self, from: Data(payload.utf8))
+        #expect(applications.first?.payout?.status == .success)
+        #expect(applications.first?.loan?.id == "3be8c1f7-1546-403c-8ee5-989297fbd94a")
+    }
+
+    @Test
     @MainActor
     func lendingAuto01MilestonesInboxRoutingAndUnknownPayoutGuard() throws {
         let decoder = JSONDecoder()
