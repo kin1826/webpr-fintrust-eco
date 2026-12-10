@@ -62,7 +62,6 @@ const errorStatus = {
   SCORE_ENGINE_UNAVAILABLE: 503,
   FHS_SUGGESTION_UNAVAILABLE: 503,
   FHS_SUGGESTION_STALE: 409,
-  FHS_BELOW_PACKAGE_FLOOR: 422,
   RATE_LIMITED: 429,
   TEMPORARILY_UNAVAILABLE: 503
 };
@@ -282,7 +281,7 @@ async function verifyStartup() {
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
              AND table_name='fhs_assessments' AND column_name='engine_source') AS score_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
-             AND table_name='package_versions' AND column_name='min_fhs') AS floor_ready
+             AND table_name='applications' AND column_name='fhs_floor_outcome') AS floor_ready
       FROM pg_roles r WHERE r.rolname=current_user
   `);
   const role = identity.rows[0];
@@ -295,7 +294,7 @@ async function verifyStartup() {
   if (!role.identity_ready) throw new Error('Apply the v0.4 borrower identity migration first.');
   if (!role.bank_link_ready) throw new Error('Apply the v0.4 bank link migration first.');
   if (!role.score_ready) throw new Error('Apply the v0.4 FHS migration first.');
-  if (!role.floor_ready) throw new Error('Apply the v0.4 FHS floor migration first.');
+  if (!role.floor_ready) throw new Error('Apply the v0.4 floor manual review migration first.');
   if (blockchain) {
     const { rows } = await pool.query("SELECT to_regclass('fintrust.blockchain_proofs') IS NOT NULL AS ready");
     if (!rows[0].ready) throw new Error('Apply the v0.3 blockchain proof migration first.');

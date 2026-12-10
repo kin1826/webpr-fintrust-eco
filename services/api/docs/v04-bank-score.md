@@ -11,6 +11,7 @@ psql "$MIGRATION_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
   -f supabase/migrations/202612090003_v04_simulated_bank_link.sql \
   -f supabase/migrations/202612090004_v04_fhs_model.sql \
   -f supabase/migrations/202612090005_v04_lender_fhs_floor.sql \
+  -f supabase/migrations/202612090006_v04_floor_manual_review.sql \
   -f supabase/seed_v04_financial_scenarios.sql
 ```
 
@@ -55,7 +56,7 @@ API giữ nguồn thực tế của lần tính cùng kết quả. Runner lỗi 
 1. Đăng ký người vay, lưu hồ sơ và xác minh căn cước. Mở **Liên kết ngân hàng**, chọn BIDV rồi thử số `0000000005` để thấy lỗi sai ngân hàng.
 2. Nhập BIDV `0000000001`, mở màn consent rồi hủy. Tạo lại và chọn **Đồng ý và liên kết**. Kiểm mask `****0001`, đăng nhập lại và thấy liên kết còn hiệu lực. Trước khi bấm tính, GET score là `PENDING`.
 3. Bấm tính, thấy 84 **Khá**, sau đó gọi lại nhận cùng assessment. Hủy liên kết rồi liên kết BIDV `0000000003` để thấy 32 **Xấu**, hoặc OCB `0000000005` để thấy **Chưa đủ dữ liệu**.
-4. Từ tổ chức đối tác đã duyệt, tạo gói, thử gợi ý và chỉnh ngưỡng thành 70 trước khi xác nhận/công bố. Người vay điểm 84 nộp được. Ca 32 nhận `FHS_BELOW_PACKAGE_FLOOR`; ca thiếu dữ liệu nhận `PRECONDITION_FAILED`. Hồ sơ đã nộp vẫn đọc được sau khi hủy liên kết.
+4. Từ tổ chức đối tác đã duyệt, tạo gói, thử gợi ý và chỉnh ngưỡng thành 70 trước khi xác nhận/công bố. Điểm 32 vẫn nộp được và hồ sơ mang cờ `BELOW_FLOOR` trong hàng chờ xét duyệt thủ công. Điểm 70 và 84 mang cờ `MEETS_FLOOR`. Ca thiếu dữ liệu nhận `PRECONDITION_FAILED`. Hồ sơ đã nộp vẫn đọc được sau khi hủy liên kết.
 
 Smoke dành cho API local dùng Auth mô phỏng và PostgreSQL cô lập. Biến admin local bật thêm ca tạo tổ chức test, duyệt fixture và kiểm điểm sàn. Có thể bỏ biến này để chạy riêng ca bank và score.
 

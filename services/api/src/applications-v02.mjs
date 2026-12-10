@@ -30,9 +30,8 @@ async function borrowerEligibility(db,userId,offer,accountId,consentPolicyVersio
     const snapshot = await activeScoreSnapshot(db,userId);
     if (snapshot?.account_id !== accountId) precondition('Cần tài khoản nhận có liên kết và consent ngân hàng còn hiệu lực.');
     fhs = await storedScore(db,userId,snapshot.id);
-    if (fhs?.readiness !== 'READY') precondition('Cần tính điểm FHS từ dữ liệu hiện tại trước khi nộp.');
-    if (offer.min_fhs != null && Number(fhs.score) < offer.min_fhs) {
-      fail(422,'FHS_BELOW_PACKAGE_FLOOR',`Điểm FHS hiện tại thấp hơn điểm sàn ${offer.min_fhs} của gói.`);
+    if (fhs?.readiness !== 'READY' || fhs.score == null) {
+      precondition('Cần tính điểm FHS từ dữ liệu hiện tại trước khi nộp.');
     }
   } else {
     fhs = await first(db,`SELECT f.id,f.readiness,f.score,f.is_fixture,m.active
@@ -168,14 +167,15 @@ export function createApplicationsService(pool, blockchain = null) {
         const {rows} = await db.query(applicationQuery+`
           WHERE a.organization_id=$1 AND a.submitted_at IS NOT NULL
             AND ($2::uuid IS NULL OR x.member_id=$2)`+order,[actor.id,actor.staff ? actor.memberId : null]);
-        return rows.map(row=>applicationDto(row));
+        return rows.map(row=>applicationDto(row,{hideFhsFloor:actor.staff}));
       });
     },
 
     lenderDetail(session,id) {
       return transaction(pool,async db=>{
-        await reviewAccess(db,session,'lender',id);
-        const dto = applicationDto(await first(db,applicationQuery+' WHERE a.id=$1',[id]));
+        const access = await reviewAccess(db,session,'lender',id);
+        const dto = applicationDto(await first(db,applicationQuery+' WHERE a.id=$1',[id]),
+          {hideFhsFloor:access.role === 'LENDER_STAFF'});
         return detailWithProof(db,dto);
       });
     },

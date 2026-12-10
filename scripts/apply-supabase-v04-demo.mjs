@@ -9,7 +9,8 @@ const migrations = [
   '202612090002_v04_financial_scenarios.sql',
   '202612090003_v04_simulated_bank_link.sql',
   '202612090004_v04_fhs_model.sql',
-  '202612090005_v04_lender_fhs_floor.sql'
+  '202612090005_v04_lender_fhs_floor.sql',
+  '202612090006_v04_floor_manual_review.sql'
 ];
 const seed = 'seed_v04_financial_scenarios.sql';
 const readEnv = async file => parseEnv(await readFile(file, 'utf8'));

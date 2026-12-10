@@ -45,7 +45,7 @@ export async function issuePdf(db, application, reportId, prior, actorId) {
 
 async function reportRow(db,id) {
   const row = await first(db,`
-    SELECT r.*,f.score,f.model_version
+    SELECT r.*,coalesce(a.fhs_score_at_submission,f.score) AS score,f.model_version
       FROM fintrust.assessment_reports r JOIN fintrust.applications a ON a.id=r.application_id
       JOIN fintrust.fhs_assessments f ON f.id=a.fhs_assessment_id
      WHERE r.application_id=$1`,[id]);

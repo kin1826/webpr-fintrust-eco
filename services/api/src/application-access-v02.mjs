@@ -38,11 +38,16 @@ export const applicationQuery = `
     ORDER BY (status IN ('PENDING','SENT','UNKNOWN','SUCCESS')) DESC,created_at DESC,id DESC LIMIT 1
   ) p ON true`;
 
-export function applicationDto(row, { hideAssignment = false } = {}) {
+export function applicationDto(row, { hideAssignment = false, hideFhsFloor = false } = {}) {
   return {
     id:row.id, organizationId:row.organization_id, packageId:row.package_id, packageVersionId:row.package_version_id,
     amountVnd:Number(row.amount_vnd), termMonths:row.term_months, status:row.status,
     submittedAt:row.submitted_at?.toISOString() ?? null,
+    fhsFloorAssessment:hideFhsFloor || row.fhs_floor_outcome == null ? null : {
+      score:Number(row.fhs_score_at_submission),
+      minFhs:row.min_fhs_at_submission,
+      outcome:row.fhs_floor_outcome
+    },
     publicReason:({
       FINTRUST_DECLINED:'FinTrust từ chối hồ sơ mô phỏng.',
       BANK_DECLINED:'Ngân hàng từ chối giải ngân mô phỏng.'
