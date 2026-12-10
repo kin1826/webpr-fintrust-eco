@@ -15,6 +15,7 @@ export async function lenderActor(db, session, write = false, assign = false) {
 export const applicationQuery = `
   SELECT a.*,x.member_id AS assigned_member_id,${lendingReviewFields},
      CASE WHEN a.submitted_at IS NULL THEN 'DRAFT'
+          WHEN fresh.application_id IS NOT NULL THEN fresh.status
           WHEN d.decision='DECLINE' THEN 'FINTRUST_DECLINED'
           WHEN k.decision='DECLINE' THEN 'BANK_DECLINED'
           WHEN p.status='SUCCESS' THEN 'DISBURSED'
@@ -24,7 +25,6 @@ export const applicationQuery = `
           WHEN t.expires_at<=statement_timestamp() THEN 'TERMS_EXPIRED'
           WHEN k.decision='AGREE' THEN 'AWAITING_TERMS_ACCEPTANCE'
           WHEN d.decision='APPROVE' THEN 'PENDING_BANK_CONFIRMATION'
-          WHEN fresh.application_id IS NOT NULL THEN fresh.status
           WHEN r.id IS NULL THEN 'ANALYZING'
           ELSE 'WAITING_FINTRUST_ADMIN' END AS status
   FROM fintrust.applications a
