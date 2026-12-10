@@ -5,6 +5,7 @@ import { createDisbursementService } from './disbursements-v02.mjs';
 import { latestFinancialState, pinLendingFinancialState } from './lending-financial-demo.mjs';
 import { disbursementProof } from './lending-lifecycle-proof.mjs';
 import { commissionVnd, scheduledPayments } from './lending-schedule-demo.mjs';
+import { notifyLendingEvent } from './application-inbox-v02.mjs';
 import { authorizeLendingBank, lendingTermsDto } from './lending-terms.mjs';
 import { audit, fail, first, idempotent, invalid, missing, requireKey, state, transaction, uuid } from './phase04-db.mjs';
 
@@ -201,7 +202,8 @@ async function settleConfirmedPayout(db, applicationId, receipt, payout) {
     processing_status='COMPLETE',closed_at=clock_timestamp(),updated_at=clock_timestamp()
     WHERE application_id=$1`, [applicationId]);
   await audit(db, null, stateRow.organization_id, 'LENDING_DISBURSED', applicationId);
-  await notify(db, stateRow.borrower_id, applicationId, 'LOAN_DISBURSED');
+  await notifyLendingEvent(db,applicationId,'LOAN_DISBURSED',
+    stateRow.disbursement_mode==='AUTO' ? ['BORROWER','LENDER'] : ['BORROWER']);
   return loan;
 }
 
@@ -216,6 +218,7 @@ async function finalizePayout(pool, applicationId, receipt) {
         [applicationId]);
       await db.query(`UPDATE fintrust.lending_application_states SET status='PAYOUT_UNKNOWN',
         updated_at=clock_timestamp() WHERE application_id=$1`, [applicationId]);
+      await notifyLendingEvent(db,applicationId,'PAYOUT_UNKNOWN',['BORROWER']);
       return { status: 'UNKNOWN' };
     }
     if (receipt.status === 'FAILED') {
@@ -223,9 +226,9 @@ async function finalizePayout(pool, applicationId, receipt) {
         WHERE application_id=$1`,[applicationId,receipt.providerReference]);
       await db.query(`UPDATE fintrust.lending_application_states SET status='PAYOUT_FAILED',
         closed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE application_id=$1`,[applicationId]);
-      const app = await first(db,'SELECT organization_id,borrower_id FROM fintrust.applications WHERE id=$1',[applicationId]);
+      const app = await first(db,'SELECT organization_id FROM fintrust.applications WHERE id=$1',[applicationId]);
       await audit(db,null,app.organization_id,'LENDING_PAYOUT_FAILED',applicationId);
-      await notify(db,app.borrower_id,applicationId,'PAYOUT_FAILED');
+      await notifyLendingEvent(db,applicationId,'PAYOUT_FAILED',['BORROWER']);
       return {status:'FAILED'};
     }
     if (receipt.status !== 'SUCCESS') throw Error('UNEXPECTED_PAYOUT_RECEIPT');
@@ -386,6 +389,10 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
         await db.query(`UPDATE fintrust.lending_application_states SET status='PAYOUT_PENDING',
           updated_at=clock_timestamp() WHERE application_id=$1`, [id]);
         await audit(db, session.userId, stateRow.organization_id, 'LENDING_TERMS_ACCEPTED', id);
+        if (stateRow.disbursement_mode==='AUTO') {
+          await notifyLendingEvent(db,id,'TERMS_ACCEPTED',['BORROWER']);
+          await notifyLendingEvent(db,id,'PAYOUT_PENDING',['BORROWER']);
+        }
         return {expired:false};
       });
     });

@@ -24,7 +24,7 @@ for (const name of ['postgres', 'initdb', 'pg_ctl']) {
 const cluster = await mkdtemp(path.join(os.tmpdir(), 'fintrust-auth-v02-'));
 const data = path.join(cluster, 'data');
 await mkdir(data);
-const pgPort = 55467;
+const pgPort = Number(process.env.FINTRUST_LENDING_SMOKE_PG_PORT || 55467);
 let pgStarted = false;
 let apiProcess;
 let fakeAuthServer;
@@ -132,7 +132,7 @@ function startFakeAuth() {
 
 async function startApi(databaseUrl, authPort) {
   apiLogs = '';
-  apiPort = keepLendingUi ? 4020 : 41000 + Math.floor(Math.random() * 10000);
+  apiPort = keepLendingUi ? Number(process.env.FINTRUST_LENDING_UI_PORT || 4020) : 41000 + Math.floor(Math.random() * 10000);
   const lendingSmoke = process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE === '1';
   const preload = lendingSmoke ? ['--import', path.join(root, 'services/api/test/lending-gemini-smoke-stub.mjs')] : [];
   apiProcess = spawn(process.execPath, [...preload, path.join(root, 'services/api/src/v02-server.mjs')], {
@@ -223,7 +223,7 @@ try {
   `);
 
   const authPort = await startFakeAuth();
-  const socketUrl = new URL('postgresql://fintrust_runtime@localhost:55467/postgres');
+  const socketUrl = new URL(`postgresql://fintrust_runtime@localhost:${pgPort}/postgres`);
   socketUrl.searchParams.set('host', cluster);
   const databaseUrl = socketUrl.toString();
   let base = await startApi(databaseUrl, authPort);

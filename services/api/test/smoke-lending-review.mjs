@@ -64,7 +64,7 @@ async function borrower(accountNumber) {
   const link=await post('/borrower/bank-link/sessions/'+b.id+'/confirm',token,
     {accepted:true,consentPolicyVersion:'FINTRUST-BANK-DEMO-1'});
   const score=await post('/borrower/score/calculate',token);
-  return {token,link,score};
+  return {token,link,score,userId:user.userId,credentials:user.credentials};
 }
 async function until(get,match,label) {
   for(let i=0;i<100;i+=1) {
@@ -96,18 +96,19 @@ try {
   const outsider=await register('LENDER','Lending QA other tenant');
   await db.query("UPDATE fintrust.organizations SET status='ACTIVE' WHERE id=$1",[outsider.organization.id]);
   const other=await login(outsider.credentials);
-  async function offer(label,minCashFlow) {
-    const draftBody={...fixture.wizard.draftInput,name:'QA '+label,disbursementMode:'MANUAL',
+  async function offer(label,minCashFlow,mode='MANUAL') {
+    const draftBody={...fixture.wizard.draftInput,name:'QA '+label,disbursementMode:mode,
       rules:{...fixture.wizard.draftInput.rules,minCashFlow}};
     const created=await post('/lender/package-versions',owner,draftBody);
     const edited=await call('/lender/package-versions/'+created.packageVersionId,{
       method:'PATCH',token:owner,key:randomUUID(),body:{...draftBody,name:'QA reviewed '+label}
     });
     const path='/lender/package-versions/'+edited.packageVersionId;
-    const pending=await post(path+'/publish',owner,{...fixture.wizard.publishInput,automaticDelegationAccepted:false});
+    const pending=await post(path+'/publish',owner,{...fixture.wizard.publishInput,automaticDelegationAccepted:mode==='AUTO'});
     assert.equal(pending.status,'PENDING_POLICY_SYNC');
     const policy=await until(()=>call(path+'/policy',{token:owner}),p=>p.syncStatus==='SYNCED','policy sync');
     assert.equal(policy.confirmedBy,lender.userId);
+    assert.equal(policy.automaticDelegationAccepted,mode==='AUTO');
     const published=await call('/public/packages/'+created.id);
     assert.equal(published.packageVersionId,edited.packageVersionId);
     await call(path,{method:'PATCH',token:owner,key:randomUUID(),body:draftBody,status:409});
@@ -367,6 +368,174 @@ try {
     await post('/admin/demo/clock',admin,{offsetDays:0});
     console.log(JSON.stringify({lifecycleProofAdapter:'mock',proofs}));
   }
+  let uiOffer=passOffer;
+  let uiBorrower;
+  if (process.env.FINTRUST_RUN_AUTO01_SMOKE==='1') {
+    assert.equal(engine,'soroban-local');
+    uiOffer=await offer('AUTO-01',88,'AUTO');
+    const autoSamples={};
+    async function capture(name,path,opts) {
+      const data=await call(path,opts);
+      autoSamples[name]={path,method:opts.method ?? 'GET',status:opts.status ?? 200,
+        ...(opts.body ? {body:opts.body} : {}),response:{ok:true,data}};
+      return data;
+    }
+    const successBorrower=await borrower('0000000001');
+    const pendingBorrower=await borrower('0000000001');
+    const failedBorrower=await borrower('0000000001');
+    // Fixture controls are scoped to this disposable database and the three synthetic borrowers.
+    await db.query(`CREATE TABLE public.auto01_fixture(borrower_id uuid PRIMARY KEY, scenario text NOT NULL);
+      CREATE FUNCTION public.auto01_hold_job() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+        SET search_path=pg_catalog AS $body$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM public.auto01_fixture f JOIN fintrust.applications a ON a.borrower_id=f.borrower_id
+          WHERE a.id=NEW.application_id) THEN NEW.available_at=clock_timestamp()+interval '1 hour'; END IF;
+        RETURN NEW;
+      END $body$;
+      CREATE TRIGGER auto01_hold_job BEFORE INSERT ON fintrust.lending_review_jobs
+        FOR EACH ROW EXECUTE FUNCTION public.auto01_hold_job();
+      CREATE FUNCTION public.auto01_bank_scenario() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+        SET search_path=pg_catalog AS $body$
+      DECLARE scenario_to_use text;
+      BEGIN
+        SELECT f.scenario INTO scenario_to_use FROM public.auto01_fixture f
+          JOIN fintrust.applications a ON a.borrower_id=f.borrower_id WHERE a.id=NEW.application_id;
+        IF FOUND THEN
+          NEW.scenario=scenario_to_use;
+          NEW.recovery_after=clock_timestamp()+interval '1 hour';
+        END IF;
+        RETURN NEW;
+      END $body$;
+      CREATE TRIGGER auto01_bank_scenario BEFORE INSERT ON fintrust.lending_payouts
+        FOR EACH ROW EXECUTE FUNCTION public.auto01_bank_scenario();`);
+    await db.query("INSERT INTO public.auto01_fixture VALUES ($1,'SUCCESS'),($2,'UNKNOWN'),($3,'FAILED')",
+      [successBorrower.userId,pendingBorrower.userId,failedBorrower.userId]);
+    async function autoCase(borrower,scenario) {
+      const requestKey=randomUUID();
+      const key=label=>scenario.toLowerCase()+label;
+      const token=borrower.token;
+      const app=await capture(key('Submit'),'/borrower/applications',{method:'POST',token,key:requestKey,
+        body:applicationInput(borrower,uiOffer),status:201});
+      assert.equal(app.status,'ANALYZING');
+      assert.equal(app.fhsFloorAssessment.score,84);
+      const id=app.id, lenderPath=lenderApp(id), borrowerPath='/borrower/applications/'+id;
+      assert.deepEqual(await capture(key('LenderIntake'),lenderPath,{token:owner}),
+        {id,status:'ANALYZING',message:'FinTrust đang phân tích hồ sơ.'});
+      await call(lenderPath+'/report',{token:owner,status:404,code:'NOT_FOUND'});
+      assert.equal((await inboxFor(token,id))[0]?.message,'Đã nhận hồ sơ · FinTrust đang phân tích');
+      for (const operator of [owner,manager.token]) {
+        assert.equal((await inboxFor(operator,id))[0]?.message,'Có hồ sơ mới · FinTrust đang phân tích');
+      }
+      await db.query('UPDATE fintrust.lending_review_jobs SET available_at=clock_timestamp() WHERE application_id=$1',[id]);
+      await wait(id,'CONTRACT_PASS');
+      const approved=await capture(key('AdminFollow'),'/admin/applications/'+id,{token:admin});
+      assert.equal(approved.status,'AWAITING_TERMS_ACCEPTANCE');
+      assert.equal(approved.decisions.fintrust.source,'CONTRACT_AUTOMATION');
+      assert.equal(approved.decisions.fintrust.decision,'APPROVE');
+      assert.equal(approved.decisions.bank.source,'BANK_DELEGATION');
+      assert.ok(!(await call('/admin/review-queue',{token:admin})).some(row=>row.id===id));
+      const report=await call(lenderPath+'/report',{token:owner});
+      await call(lenderPath+'/report',{token:other,status:404,code:'NOT_FOUND'});
+      await call(lenderPath+'/report',{token:staff.token,status:404,code:'NOT_FOUND'});
+      const decisions=await db.query(`SELECT fingerprint,decision FROM fintrust.lending_evaluation_attempts
+        WHERE application_id=$1`,[id]);
+      assert.equal(decisions.rowCount,1);
+      assert.equal(decisions.rows[0].decision.fingerprint,decisions.rows[0].fingerprint);
+      assert.equal(decisions.rows[0].decision.outcome,1);
+      assert.deepEqual(decisions.rows[0].decision.reasons,[]);
+      const termsPath=borrowerPath+'/terms';
+      const terms=await capture(key('Terms'),termsPath,{token});
+      assert.equal(terms.status,'OFFERED');
+      const options={method:'POST',key:randomUUID(),token,body:{termsVersionId:terms.id}};
+      const accepted=await capture(key('Accept'),termsPath+'/accept',options);
+      const expected={SUCCESS:'DISBURSED',UNKNOWN:'PAYOUT_UNKNOWN',FAILED:'PAYOUT_FAILED'}[scenario];
+      assert.equal(accepted.application.status,expected);
+      assert.equal(Boolean(accepted.receipt),scenario==='SUCCESS');
+      const afterTerms=await capture(key('TermsAccepted'),termsPath,{token});
+      assert.equal(afterTerms.status,'ACCEPTED');
+      assert.ok(afterTerms.acceptedAt);
+      const payoutPath='/admin/applications/'+id+'/payout/reconcile';
+      if (scenario==='UNKNOWN') {
+        assert.ok(!(await inboxFor(token,id)).some(item=>item.event==='LOAN_DISBURSED'));
+        assert.equal((await inboxFor(token,id)).find(item=>item.event==='PAYOUT_UNKNOWN')?.message,'Đang đối soát');
+        assert.equal((await call(borrowerPath,{token})).receipt,null);
+        assert.equal((await call('/borrower/loans',{token})).length,0);
+        assert.equal((await call('/borrower/application-eligibility?packageVersionId='+uiOffer.packageVersionId,{token})).code,
+          'APPLICATION_IN_PROGRESS');
+        await capture(key('Reconcile'),payoutPath,{method:'POST',token:admin});
+      }
+      await Promise.all([call(termsPath+'/accept',options),post(payoutPath,admin),post(payoutPath,admin)]);
+      assert.deepEqual(await submit(borrower,uiOffer,requestKey),app);
+      await post('/admin/demo/jobs',admin,{});
+      const final=await capture(key('Final'),borrowerPath,{token});
+      assert.equal(final.application.status,scenario==='FAILED'?'PAYOUT_FAILED':'DISBURSED');
+      assert.equal(Boolean(final.receipt),scenario!=='FAILED');
+      const {rows:[totals]}=await db.query(`SELECT
+        (SELECT count(*)::int FROM fintrust.lending_loans WHERE application_id=$1) AS loans,
+        (SELECT count(*)::int FROM fintrust.lending_installments i JOIN fintrust.lending_loans l ON l.id=i.loan_id
+          WHERE l.application_id=$1) AS installments,
+        (SELECT count(*)::int FROM fintrust.lending_commissions WHERE application_id=$1) AS commissions,
+        (SELECT amount_vnd::int FROM fintrust.lending_commissions WHERE application_id=$1) AS commission,
+        (SELECT count(*)::int FROM fintrust.lending_bank_simulator_operations WHERE provider_key='lending-payout:' || $1::uuid) AS provider,
+        (SELECT count(*)::int FROM fintrust.admin_decisions WHERE application_id=$1) AS manual,
+        (SELECT closed_at IS NOT NULL FROM fintrust.lending_application_states WHERE application_id=$1) AS closed,
+        (SELECT max(f.revision)>s.borrower_revision FROM fintrust.lending_financial_states f
+          JOIN fintrust.lending_application_states s ON s.borrower_id=f.borrower_id
+          WHERE s.application_id=$1 GROUP BY s.borrower_revision) AS revised`,[id]);
+      assert.deepEqual(totals,scenario==='FAILED'
+        ? {loans:0,installments:0,commissions:0,commission:null,provider:1,manual:0,closed:true,revised:false}
+        : {loans:1,installments:12,commissions:1,commission:50000,provider:1,manual:0,closed:true,revised:true});
+      const borrowerEvents=await inboxFor(token,id);
+      const assertEvent=(items,event,message)=>{
+        const matching=items.filter(item=>item.event===event);
+        assert.equal(matching.length,1,event);
+        assert.equal(matching[0].applicationId,id);
+        assert.equal(matching[0].message,message);
+        return matching[0];
+      };
+      assertEvent(borrowerEvents,'FINTRUST_APPROVED','FinTrust đã tự động duyệt');
+      assertEvent(borrowerEvents,'LOAN_TERMS_READY','Điều khoản đã sẵn sàng · Xem và chấp thuận');
+      assertEvent(borrowerEvents,'TERMS_ACCEPTED','Đã chấp thuận điều khoản');
+      assertEvent(borrowerEvents,'PAYOUT_PENDING','Đang giải ngân');
+      let loanId;
+      if (scenario==='FAILED') {
+        assertEvent(borrowerEvents,'PAYOUT_FAILED','Giải ngân chưa thành công');
+        assert.ok(!borrowerEvents.some(item=>item.event==='LOAN_DISBURSED'));
+      } else {
+        const notice=assertEvent(borrowerEvents,'LOAN_DISBURSED','Khoản vay đã giải ngân');
+        loanId=notice.loanId;
+        assert.equal((await call('/borrower/loans/'+loanId,{token})).applicationId,id);
+      }
+      for (const [role,actor] of [['borrower',token],['owner',owner],['manager',manager.token],['admin',admin]]) {
+        const items=await inboxFor(actor,id);
+        assert.equal(new Set(items.map(item=>item.event)).size,items.length);
+        if (role!=='borrower') assertEvent(items,'FINTRUST_APPROVED','Hồ sơ đã được FinTrust duyệt');
+        if (['owner','manager'].includes(role)) {
+          assert.equal(items.find(item=>item.event==='REPORT_READY')?.reportId,report.id);
+          if (scenario!=='FAILED') assertEvent(items,'LOAN_DISBURSED','Đã giải ngân tự động');
+          else assert.ok(!items.some(item=>item.event==='LOAN_DISBURSED'));
+        }
+        autoSamples[key(role+'Inbox')]={path:'/inbox',method:'GET',status:200,response:{ok:true,data:items},
+          sampleScope:{applicationId:id}};
+      }
+      assert.equal((await inboxFor(staff.token,id)).length,0);
+      assert.equal((await inboxFor(other,id)).length,0);
+      return {id,loanId,status:final.application.status,contractFingerprint:decisions.rows[0].fingerprint};
+    }
+    const success=await autoCase(successBorrower,'SUCCESS');
+    const unknown=await autoCase(pendingBorrower,'UNKNOWN');
+    const failed=await autoCase(failedBorrower,'FAILED');
+    await db.query(`DROP TRIGGER auto01_hold_job ON fintrust.lending_review_jobs;
+      DROP TRIGGER auto01_bank_scenario ON fintrust.lending_payouts;
+      DROP FUNCTION public.auto01_hold_job(), public.auto01_bank_scenario();
+      DROP TABLE public.auto01_fixture;`);
+    uiBorrower=await borrower('0000000001');
+    assert.equal(uiBorrower.score.score,84);
+    if (process.env.FINTRUST_AUTO01_SAMPLES) await writeFile(process.env.FINTRUST_AUTO01_SAMPLES,
+      JSON.stringify(autoSamples,null,2)+'\n');
+    console.log(JSON.stringify({AUTO01:'PASS',packageId:uiOffer.id,packageVersionId:uiOffer.packageVersionId,
+      success,unknown,failed}));
+  }
   const samplesPath=process.env.FINTRUST_LENDING_SMOKE_SAMPLES;
   if (samplesPath) await writeFile(samplesPath,JSON.stringify(samples,null,2)+'\n');
   console.log(JSON.stringify({apiContract:'PASS',loanId:liveLoan.id,installmentId:firstDue.id,reminderInstallmentId:secondDue.id}));
@@ -376,10 +545,11 @@ try {
   assert.equal((await adminApp(th2.id)).packageVersionId,failOffer.packageVersionId);
   const uiSessionPath=process.env.FINTRUST_LENDING_UI_SESSION_FILE;
   if (uiSessionPath) await writeFile(uiSessionPath,JSON.stringify({
-    baseUrl:api+'/',packageId:passOffer.id,packageVersionId:passOffer.packageVersionId,
+    baseUrl:api+'/',packageId:uiOffer.id,packageVersionId:uiOffer.packageVersionId,
     organizationId:lender.organization.id,staffMemberId:staff.memberId,
-    bank:{bankCode:'BIDV',accountNumber:'0000000003'},
-    logins:{owner:lender.credentials,staff:staff.credentials,admin:adminUser.credentials}
+    bank:{bankCode:'BIDV',accountNumber:uiBorrower ? '0000000001' : '0000000003'},
+    logins:{owner:lender.credentials,manager:manager.credentials,staff:staff.credentials,admin:adminUser.credentials,
+      ...(uiBorrower ? {borrower:uiBorrower.credentials} : {})}
   },null,2)+'\n',{flag:'wx',mode:0o600});
   console.log(JSON.stringify({engine,TH1:{id:th1.id,outcome:'CONTRACT_PASS',fingerprint:proof.rows.find(row=>row.application_id===th1.id).fingerprint},
     TH2:{id:th2.id,outcome:'CONTRACT_FAIL',fingerprint:proof.rows.find(row=>row.application_id===th2.id).fingerprint},

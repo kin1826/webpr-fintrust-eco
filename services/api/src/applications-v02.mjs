@@ -1,6 +1,6 @@
 import { audit, fail, first, idempotent, invalid, missing, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, hasAdminScope, lenderActor, requireApplicationRole, reviewAccess } from './application-access-v02.mjs';
-import { expireLendingTerms } from './lending-lifecycle.mjs';
+import { expireLendingTerms, lendingReceipt } from './lending-lifecycle.mjs';
 import { currentPdf, issuePdf, notifyReport, requirePdfView } from './application-reports-v02.mjs';
 
 import { payoutReceipt } from './disbursements-v02.mjs';
@@ -11,7 +11,7 @@ import { scheduledPayments } from './lending-schedule-demo.mjs';
 import { analysisNotice } from './lending-review-dto.mjs';
 import { notifyLendingReport } from './lending-review-worker.mjs';
 import { authorizeLendingBank } from './lending-terms.mjs';
-import { notifyLendingIntake } from './application-inbox-v02.mjs';
+import { notifyLendingEvent } from './application-inbox-v02.mjs';
 import { AuthApiError } from './auth-v02.mjs';
 
 const precondition = message => fail(422,'PRECONDITION_FAILED',message);
@@ -146,7 +146,7 @@ export function createApplicationsService(pool, blockchain = null) {
       const actor = session.userId;
       return transaction(pool,db=>idempotent(db,
         {actor,scope:actor,operation:'application.submit',key,input:normalized},async()=>{
-          const policy = await first(db,`SELECT p.id,s.status FROM fintrust.lending_policies p
+          const policy = await first(db,`SELECT p.id,p.disbursement_mode,s.status FROM fintrust.lending_policies p
             JOIN fintrust.lending_policy_sync s ON s.policy_id=p.id WHERE p.package_version_id=$1`,[versionId]);
           if (policy && policy.status!=='SYNCED') fail(409,'POLICY_SYNC_PENDING','Chính sách đang đồng bộ.');
           const offer = await pinPackage(db,versionId,amountVnd,termMonths);
@@ -190,7 +190,8 @@ export function createApplicationsService(pool, blockchain = null) {
             await db.query(`INSERT INTO fintrust.lending_application_states
               (application_id,borrower_id,package_version_id,policy_id,borrower_revision,proposed_monthly_payment_vnd)
               VALUES($1,$2,$3,$4,$5,$6)`,[inserted.id,actor,versionId,policy.id,pinned.revision,payment.amountVnd]);
-            await notifyLendingIntake(db,inserted.id,offer.organization_id);
+            await notifyLendingEvent(db,inserted.id,'APPLICATION_ANALYZING',
+              policy.disbursement_mode==='AUTO' ? ['BORROWER','LENDER'] : ['LENDER']);
           } else {
             const report = await first(db,`INSERT INTO fintrust.assessment_reports
               (application_id,version,reviewer_summary,staff_summary) VALUES($1,'demo-report-v1',$2,$3) RETURNING id`,
@@ -216,7 +217,7 @@ export function createApplicationsService(pool, blockchain = null) {
       const row = await first(pool,applicationQuery+' WHERE a.id=$1 AND a.borrower_id=$2',[id,session.userId]);
       if (!row) missing();
       const application = await detailWithProof(pool, applicationDto(row,{hideAssignment:true}));
-      return {application,receipt:await payoutReceipt(pool,id)};
+      return {application,receipt:await (row.lending_application_id ? lendingReceipt(pool,id) : payoutReceipt(pool,id))};
     },
 
     async adminQueue(session) {
@@ -322,7 +323,7 @@ export function createApplicationsService(pool, blockchain = null) {
               handed_off_at=CASE WHEN $3 THEN clock_timestamp() END,closed_at=CASE WHEN NOT $3 THEN clock_timestamp() END
               WHERE application_id=$1`,[id,approve?'PENDING_BANK_CONFIRMATION':'FINTRUST_DECLINED',approve]);
             if (approve && app.disbursement_mode==='AUTO') {
-              await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'CONTRACT_AUTOMATION',
+              await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'BANK_DELEGATION',
                 reason:'FinTrust phê duyệt ngoại lệ; ngân hàng ủy quyền giải ngân tự động.'});
             }
             if (approve) await notifyLendingReport(db,id,'LENDER');

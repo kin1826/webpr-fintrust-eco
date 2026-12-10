@@ -1,3 +1,4 @@
+import { notifyLendingEvent } from './application-inbox-v02.mjs';
 import { audit, fail, first, state } from './phase04-db.mjs';
 
 // A demo bank decision and the borrower-facing terms are created in the same
@@ -18,7 +19,7 @@ export async function authorizeLendingBank(db, {
   }
   const app = await first(db, `SELECT a.id,a.borrower_id,a.organization_id,a.package_version_id,a.amount_vnd,
       a.term_months,v.annual_interest_pct,v.repayment_method,s.status AS lending_status,
-      s.policy_id,p.disbursement_mode,p.organization_id AS policy_organization_id
+      s.policy_id,p.disbursement_mode,p.automatic_delegation_accepted,p.organization_id AS policy_organization_id
     FROM fintrust.applications a
     JOIN fintrust.package_versions v ON v.id=a.package_version_id
     JOIN fintrust.lending_application_states s ON s.application_id=a.id
@@ -28,7 +29,7 @@ export async function authorizeLendingBank(db, {
   if (source === 'BANK_MEMBER' && app.disbursement_mode !== 'MANUAL') {
     state('Gói vay đã ủy quyền giải ngân tự động.');
   }
-  if (source !== 'BANK_MEMBER' && app.disbursement_mode !== 'AUTO') {
+  if (source !== 'BANK_MEMBER' && (app.disbursement_mode !== 'AUTO' || !app.automatic_delegation_accepted)) {
     state('Gói vay cần ngân hàng quyết định thủ công.');
   }
   const existing = await first(db,
@@ -37,7 +38,10 @@ export async function authorizeLendingBank(db, {
     if (existing.decision !== decision || existing.source !== source) {
       fail(409, 'INVALID_STATE', 'Ngân hàng đã có quyết định khác cho hồ sơ này.');
     }
-    if (existing.decision === 'AGREE') return ensureTerms(db, app, existing);
+    if (existing.decision === 'AGREE') {
+      const terms = await first(db,'SELECT * FROM fintrust.lending_terms_versions WHERE application_id=$1',[app.id]);
+      return {authorization:existing,terms:terms ?? null};
+    }
     return { authorization: existing, terms: null };
   }
   const authorization = await first(db, `INSERT INTO fintrust.lending_bank_authorizations
@@ -71,7 +75,7 @@ async function ensureTerms(db, app, authorization) {
   await db.query(`UPDATE fintrust.lending_application_states SET status='AWAITING_TERMS_ACCEPTANCE',
     handed_off_at=coalesce(handed_off_at,clock_timestamp()),updated_at=clock_timestamp()
     WHERE application_id=$1`, [app.id]);
-  await notify(db, app.borrower_id, app.id, 'LOAN_TERMS_READY');
+  await notifyLendingEvent(db,app.id,'LOAN_TERMS_READY',['BORROWER']);
   return { authorization, terms };
 }
 
@@ -94,6 +98,7 @@ export function lendingTermsDto(row) {
     accountMask: row.account_mask ?? null,
     offeredAt: row.offered_at.toISOString(),
     expiresAt: row.expires_at.toISOString(),
+    status: row.accepted_at ? 'ACCEPTED' : row.expires_at.getTime()<=Date.now() ? 'EXPIRED' : 'OFFERED',
     acceptedAt: row.accepted_at?.toISOString() ?? null
   };
 }
