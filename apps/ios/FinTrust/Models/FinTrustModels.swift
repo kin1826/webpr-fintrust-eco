@@ -589,10 +589,6 @@ struct LendingApplicationLoanDTO: Codable, Sendable, Equatable {
     let id: String
 }
 
-struct LendingApplicationLoanDTO: Codable, Sendable, Equatable {
-    let id: String
-}
-
 struct V2ApplicationDTO: Codable, Sendable, Equatable {
     let id: String
     let organizationId: String
