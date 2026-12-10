@@ -12,15 +12,14 @@ struct LoanDetailView: View {
     @State private var isLoading = false
     @State private var loadError: String?
 
-    // Manual payment state (idempotency key kept per installment across retries)
-    @State private var paymentKeysByInstallmentId: [String: String] = [:]
+    // Idempotency-Key lifecycle store for manual repayment and AutoPay fee/authorization
+    @State private var idempotencyKeys = LendingIdempotencyKeyStore()
     @State private var confirmingInstallment: LoanInstallmentDTO?
     @State private var paymentFeedback: (tone: FTInlineBanner.Tone, message: String)?
 
     // AutoPay 19.000 ₫ flow state
     @State private var showAutopayEnrollmentSheet = false
     @State private var autopayAuthorizedChecked = false
-    @State private var autopayRegisterKey = UUID().uuidString
     @State private var confirmCancelAutopay = false
     @State private var autopayFeedback: (tone: FTInlineBanner.Tone, message: String)?
 
@@ -270,6 +269,7 @@ struct LoanDetailView: View {
                 }
 
                 if currentLoan.status == .active {
+                    let isAutopayFeeTerminalFailure = activeAutopay?.feeStatus == .failed || activeAutopay?.feeStatus == .insufficientFunds
                     if isActive {
                         FTDestructiveButton(
                             "Hủy ủy quyền AutoPay",
@@ -279,14 +279,22 @@ struct LoanDetailView: View {
                             confirmCancelAutopay = true
                         }
                         .accessibilityIdentifier("loan-autopay-cancel-cta")
-                    } else if isPending {
+                    } else if isPending && !isAutopayFeeTerminalFailure {
                         FTInlineBanner(
                             tone: .warning,
                             message: "Yêu cầu kích hoạt AutoPay đang được xử lý hoặc đối soát phí 19.000 ₫."
                         )
                     } else {
+                        if isAutopayFeeTerminalFailure {
+                            FTInlineBanner(
+                                tone: .danger,
+                                message: activeAutopay?.feeStatus == .insufficientFunds
+                                    ? "Tài khoản không đủ số dư cho phí AutoPay 19.000 ₫. Bạn có thể thử đăng ký lại."
+                                    : "Thu phí AutoPay 19.000 ₫ chưa thành công. Bạn có thể thử đăng ký lại."
+                            )
+                        }
                         FTPrimaryButton(
-                            "Đăng ký AutoPay (19.000 ₫)",
+                            isAutopayFeeTerminalFailure ? "Thử đăng ký AutoPay lại (19.000 ₫)" : "Đăng ký AutoPay (19.000 ₫)",
                             systemImage: "bolt.shield.fill",
                             isDisabled: appState.isUpdatingAutopay
                         ) {
@@ -547,16 +555,14 @@ struct LoanDetailView: View {
 
     private func performManualPayment(for item: LoanInstallmentDTO) async {
         paymentFeedback = nil
-        let key = paymentKeysByInstallmentId[item.id] ?? {
-            let newKey = "ios-pay-\(item.id.prefix(12))-\(UUID().uuidString.prefix(8))"
-            paymentKeysByInstallmentId[item.id] = newKey
-            return newKey
-        }()
+        let key = idempotencyKeys.paymentKey(for: item.id)
 
-        switch await appState.payInstallment(loanId: route.loanId, installmentId: item.id, idempotencyKey: key) {
+        let result = await appState.payInstallment(loanId: route.loanId, installmentId: item.id, idempotencyKey: key)
+        idempotencyKeys.recordPaymentOutcome(installmentId: item.id, result: result)
+
+        switch result {
         case .success(let payment):
             if payment.status == .success {
-                paymentKeysByInstallmentId.removeValue(forKey: item.id)
                 paymentFeedback = (.success, "Đã thanh toán thành công kỳ \(item.sequence) (mô phỏng).")
             } else if payment.status == .pending || payment.status == .unknown {
                 paymentFeedback = (.warning, "\(payment.status.labelVi). Hệ thống sẽ cập nhật khi ngân hàng xác nhận.")
@@ -573,12 +579,18 @@ struct LoanDetailView: View {
 
     private func performRegisterAutopay() async {
         autopayFeedback = nil
-        switch await appState.registerLoanAutopay(loanId: route.loanId, idempotencyKey: autopayRegisterKey) {
+        let key = idempotencyKeys.autopayRegisterKey(for: route.loanId)
+        let result = await appState.registerLoanAutopay(loanId: route.loanId, idempotencyKey: key)
+        idempotencyKeys.recordAutopayRegisterOutcome(loanId: route.loanId, result: result)
+
+        switch result {
         case .success(let dto):
             autopay = dto
             if dto.status == .active {
-                autopayRegisterKey = UUID().uuidString
                 autopayFeedback = (.success, "Đã kích hoạt AutoPay (19.000 ₫ trọn kỳ hạn khoản vay).")
+                showAutopayEnrollmentSheet = false
+            } else if dto.feeStatus == .failed || dto.feeStatus == .insufficientFunds {
+                autopayFeedback = (.danger, dto.feeStatus?.labelVi ?? "Thu phí AutoPay 19.000 ₫ chưa thành công. Bạn có thể thử lại.")
                 showAutopayEnrollmentSheet = false
             } else {
                 autopayFeedback = (.warning, "Yêu cầu AutoPay đang ở trạng thái: \(dto.status.labelVi).")
@@ -596,10 +608,92 @@ struct LoanDetailView: View {
         switch await appState.cancelLoanAutopay(loanId: route.loanId, idempotencyKey: key) {
         case .success(let dto):
             autopay = dto
+            if dto.status == .cancelled {
+                idempotencyKeys.recordAutopayCancelSuccess(loanId: route.loanId)
+            }
             autopayFeedback = (.info, "Đã hủy ủy quyền AutoPay. Khoản vay chuyển sang thanh toán thủ công.")
             await loadAll()
         case .failure(let error):
             autopayFeedback = (.danger, FTDisplaySanitizer.clean(error.message))
         }
+    }
+}
+
+/// Manages `Idempotency-Key` lifecycle for manual repayment and AutoPay fee/authorization:
+/// - Keeps the same key while in-flight, on transport/timeout errors, or on `PENDING`/`UNKNOWN`.
+/// - Rotates to a fresh key when Backend confirms a terminal failure (`FAILED`/`INSUFFICIENT_FUNDS`),
+///   after confirmed success, or after a confirmed AutoPay cancellation before re-authorizing.
+struct LendingIdempotencyKeyStore: Sendable {
+    private var paymentKeys: [String: String] = [:]
+    private var autopayRegisterKeys: [String: String] = [:]
+    private let keyFactory: @Sendable (String) -> String
+
+    init(keyFactory: @escaping @Sendable (String) -> String = { prefix in
+        "\(prefix)-\(UUID().uuidString.prefix(12).lowercased())"
+    }) {
+        self.keyFactory = keyFactory
+    }
+
+    mutating func paymentKey(for installmentId: String) -> String {
+        if let existing = paymentKeys[installmentId] {
+            return existing
+        }
+        let created = keyFactory("ios-pay-\(installmentId.prefix(12))")
+        paymentKeys[installmentId] = created
+        return created
+    }
+
+    mutating func recordPaymentOutcome(
+        installmentId: String,
+        result: Result<InstallmentPaymentDTO, FinTrustAppError>
+    ) {
+        switch result {
+        case .success(let payment):
+            switch payment.status {
+            case .pending, .unknown:
+                // Keep exact key for in-flight / reconciliation retries
+                break
+            case .success, .failed, .insufficientFunds:
+                // Terminal outcome confirmed by server -> clear so a deliberate user retry uses a new key
+                paymentKeys.removeValue(forKey: installmentId)
+            }
+        case .failure:
+            // Lost response / network / 5xx -> keep exact key for safe replay
+            break
+        }
+    }
+
+    mutating func autopayRegisterKey(for loanId: String) -> String {
+        if let existing = autopayRegisterKeys[loanId] {
+            return existing
+        }
+        let created = keyFactory("ios-autopay-\(loanId.prefix(12))")
+        autopayRegisterKeys[loanId] = created
+        return created
+    }
+
+    mutating func recordAutopayRegisterOutcome(
+        loanId: String,
+        result: Result<LoanAutopayDTO, FinTrustAppError>
+    ) {
+        switch result {
+        case .success(let dto):
+            if dto.feeStatus == .failed || dto.feeStatus == .insufficientFunds {
+                autopayRegisterKeys.removeValue(forKey: loanId)
+            } else if dto.status == .pending || dto.feeStatus == .pending || dto.feeStatus == .unknown {
+                // Keep exact key while fee/authorization is pending or unknown
+                break
+            } else {
+                // ACTIVE, CANCELLED, or FREE -> clear so any future re-authorization uses a new key
+                autopayRegisterKeys.removeValue(forKey: loanId)
+            }
+        case .failure:
+            // Lost response / network / 5xx -> keep exact key for safe replay
+            break
+        }
+    }
+
+    mutating func recordAutopayCancelSuccess(loanId: String) {
+        autopayRegisterKeys.removeValue(forKey: loanId)
     }
 }

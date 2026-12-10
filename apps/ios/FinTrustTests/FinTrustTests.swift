@@ -2923,4 +2923,90 @@ struct FinTrustTests {
         #expect(inbox[3].notification(for: "u-1").message.contains("Điều khoản"))
         #expect(inbox[4].notification(for: "u-1").message.contains("phê duyệt"))
     }
+
+    @Test
+    func lendingIdempotencyKeyLifecycleForManualPayAndAutopay() {
+        var store = LendingIdempotencyKeyStore()
+        let instId = "inst-001"
+        let loanId = "loan-001"
+
+        // --- 1. Manual payment lifecycle ---
+        let p1 = store.paymentKey(for: instId)
+        // Lost response / network error -> KEEP key
+        store.recordPaymentOutcome(installmentId: instId, result: .failure(FinTrustAppError(code: .networkUnavailable, message: "Mất kết nối")))
+        #expect(store.paymentKey(for: instId) == p1)
+
+        // PENDING -> KEEP key
+        store.recordPaymentOutcome(installmentId: instId, result: .success(InstallmentPaymentDTO(
+            id: "pay-1", installmentId: instId, status: .pending, amountVnd: 933_334, method: .manual, receipt: nil
+        )))
+        #expect(store.paymentKey(for: instId) == p1)
+
+        // UNKNOWN -> KEEP key
+        store.recordPaymentOutcome(installmentId: instId, result: .success(InstallmentPaymentDTO(
+            id: "pay-1", installmentId: instId, status: .unknown, amountVnd: 933_334, method: .manual, receipt: nil
+        )))
+        #expect(store.paymentKey(for: instId) == p1)
+
+        // Terminal FAILED (e.g. INSUFFICIENT_FUNDS) -> ROTATE to new key on next user retry
+        store.recordPaymentOutcome(installmentId: instId, result: .success(InstallmentPaymentDTO(
+            id: "pay-1", installmentId: instId, status: .failed, amountVnd: 933_334, method: .manual, receipt: nil, failureCode: "INSUFFICIENT_FUNDS"
+        )))
+        let p2 = store.paymentKey(for: instId)
+        #expect(p2 != p1)
+
+        // Terminal INSUFFICIENT_FUNDS -> ROTATE to new key
+        store.recordPaymentOutcome(installmentId: instId, result: .success(InstallmentPaymentDTO(
+            id: "pay-2", installmentId: instId, status: .insufficientFunds, amountVnd: 933_334, method: .manual, receipt: nil
+        )))
+        let p3 = store.paymentKey(for: instId)
+        #expect(p3 != p2)
+
+        // Confirmed SUCCESS -> clear key
+        store.recordPaymentOutcome(installmentId: instId, result: .success(InstallmentPaymentDTO(
+            id: "pay-3", installmentId: instId, status: .success, amountVnd: 933_334, method: .manual,
+            receipt: InstallmentPaymentReceiptDTO(reference: "SIM-OK", confirmedAt: "2026-12-10T15:00:00Z", amountVnd: 933_334, simulation: true)
+        )))
+        #expect(store.paymentKey(for: instId) != p3)
+
+        // --- 2. AutoPay fee & authorization lifecycle ---
+        let a1 = store.autopayRegisterKey(for: loanId)
+        // Lost response / 503 -> KEEP key
+        store.recordAutopayRegisterOutcome(loanId: loanId, result: .failure(FinTrustAppError(code: .temporarilyUnavailable, message: "Tạm thời bận")))
+        #expect(store.autopayRegisterKey(for: loanId) == a1)
+
+        // PENDING fee -> KEEP key
+        store.recordAutopayRegisterOutcome(loanId: loanId, result: .success(LoanAutopayDTO(
+            loanId: loanId, status: .pending, feeVnd: 19_000, feeStatus: .pending, authorizationVersion: "AUTOPAY-DEMO-1", authorizedAt: nil
+        )))
+        #expect(store.autopayRegisterKey(for: loanId) == a1)
+
+        // UNKNOWN fee -> KEEP key
+        store.recordAutopayRegisterOutcome(loanId: loanId, result: .success(LoanAutopayDTO(
+            loanId: loanId, status: .pending, feeVnd: 19_000, feeStatus: .unknown, authorizationVersion: "AUTOPAY-DEMO-1", authorizedAt: nil
+        )))
+        #expect(store.autopayRegisterKey(for: loanId) == a1)
+
+        // Terminal FAILED fee -> ROTATE to new key
+        store.recordAutopayRegisterOutcome(loanId: loanId, result: .success(LoanAutopayDTO(
+            loanId: loanId, status: .pending, feeVnd: 19_000, feeStatus: .failed, authorizationVersion: "AUTOPAY-DEMO-1", authorizedAt: nil
+        )))
+        let a2 = store.autopayRegisterKey(for: loanId)
+        #expect(a2 != a1)
+
+        // Terminal INSUFFICIENT_FUNDS fee -> ROTATE to new key
+        store.recordAutopayRegisterOutcome(loanId: loanId, result: .success(LoanAutopayDTO(
+            loanId: loanId, status: .pending, feeVnd: 19_000, feeStatus: .insufficientFunds, authorizationVersion: "AUTOPAY-DEMO-1", authorizedAt: nil
+        )))
+        let a3 = store.autopayRegisterKey(for: loanId)
+        #expect(a3 != a2)
+
+        // Confirmed ACTIVE -> clear key; and confirmed CANCELLED ensures next re-authorization uses a fresh key
+        store.recordAutopayRegisterOutcome(loanId: loanId, result: .success(LoanAutopayDTO(
+            loanId: loanId, status: .active, feeVnd: 19_000, feeStatus: .success, authorizationVersion: "AUTOPAY-DEMO-1", authorizedAt: "2026-12-10T15:00:00Z"
+        )))
+        store.recordAutopayCancelSuccess(loanId: loanId)
+        let a4 = store.autopayRegisterKey(for: loanId)
+        #expect(a4 != a3)
+    }
 }

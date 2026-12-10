@@ -71,3 +71,21 @@
 - **Phân biệt bằng chứng live vs preview & blocker test chung**:
   - **Đã xác minh trên sample HTTP thật (`b5fce98`) & Preview Simulator**: toàn bộ decode DTO, luồng retry/idempotency, `PENDING`/`UNKNOWN`/`FAILED`/`INSUFFICIENT_FUNDS`, AutoPay `19.000 ₫`, inbox deep-link và Release build.
   - **Chưa có bằng chứng live Simulator end-to-end với Web**: hiện chưa có `READY BE-FIX` và chưa có tiến trình runtime API live dùng chung (`http://127.0.0.1:4020/api/v2`) từ Backend để nộp 1 `applicationId` live từ Simulator và đối chiếu chéo với Web (`http://127.0.0.1:5184/`). Sẵn sàng chạy ngay khi Backend phát `READY BE-FIX` kèm base URL runtime.
+
+---
+
+## 6. Cập nhật vòng đời Idempotency-Key & nộp hồ sơ live (`IOS-TERMINAL-FIX` · đối chiếu `READY BE-TERMINAL-FIX` `938eb6b0`)
+
+- **Vòng đời `Idempotency-Key` ([LoanDetailView.swift](../../apps/ios/FinTrust/Features/Loans/LoanDetailView.swift))**:
+  - Tách `LendingIdempotencyKeyStore` quản lý riêng khóa cho trả tay (`paymentKey(for:)`) và đăng ký/cấp quyền AutoPay (`autopayRegisterKey(for:)`):
+    - **Giữ nguyên key** khi đang gửi, mất phản hồi/lỗi mạng/5xx, hoặc Backend trả `PENDING` / `UNKNOWN`.
+    - **Đổi key mới** khi Backend xác nhận thất bại terminal (`FAILED`, `INSUFFICIENT_FUNDS`) và người vay bấm thử lại, sau `SUCCESS`, hoặc ngay sau khi hủy AutoPay thành công (`CANCELLED`) cho lần cấp quyền mới.
+  - Khi phí AutoPay trả thất bại terminal (`feeStatus` là `FAILED` hoặc `INSUFFICIENT_FUNDS`), mở lại nút **Thử đăng ký AutoPay lại (19.000 ₫)** với key mới thay vì giữ banner chờ.
+- **Kiểm thử**:
+  - `FinTrustTests`: **38/38 PASS**, gồm `lendingIdempotencyKeyLifecycleForManualPayAndAutopay()` kiểm đủ chuỗi mất phản hồi / `PENDING` / `UNKNOWN` (giữ key) → `FAILED` / `INSUFFICIENT_FUNDS` / `SUCCESS` / `CANCELLED` (đổi key mới).
+  - `Release build`: **BUILD SUCCEEDED**.
+  - **Simulator live trên API dùng chung `http://127.0.0.1:4020/api/v2/`** (`iPhone 17`, `iOS 26.5`):
+    - Lệnh: `TEST_RUNNER_FINTRUST_UI_V04_POLISH=1 TEST_RUNNER_FINTRUST_TARGET_PACKAGE_ID="48eaaa92-0cc1-4f9e-95bd-4004cab2dde8" TEST_RUNNER_FINTRUST_API_BASE_URL="http://127.0.0.1:4020/api/v2/" xcodebuild test -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -destination "platform=iOS Simulator,id=04AC6403-01DA-4988-BF3B-1795CE0226A7" -derivedDataPath /tmp/ft-lending-dd -only-testing:FinTrustUITests/FinTrustUITests/testV04PolishAccountEmeraldFhs32And84AndManualReviewSubmit -resultBundlePath /tmp/ft-lending-live-4020.xcresult`
+    - Kết quả: **1/1 PASS** (115.6s).
+    - **Application ID live bàn giao cho Web đối chiếu**: `bc8e271b-45b5-4336-8406-bb9b64b3b066` (gói `QA reviewed TH1` `48eaaa92-0cc1-4f9e-95bd-4004cab2dde8`, version `e8c559fc-a0eb-49f5-9210-d676d9e44d2d`, tài khoản nhận `BIDV (****0003)`, điểm FHS `32`, trạng thái `ANALYZING`, `BELOW_FLOOR`).
+    - Ảnh bằng chứng: `/tmp/ft-live-4020-shots/live-4020-submitted.png`.

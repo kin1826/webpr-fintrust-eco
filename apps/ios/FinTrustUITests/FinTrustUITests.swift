@@ -2539,12 +2539,19 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Yếu"].exists)
         attachScreenshot(named: "v04-polish-03-fhs-32-red")
 
-        // 4. Submit loan application with score 32 on a package with floor 70 -> manual review allowed
+        // 4. Submit loan application with score 32 on a package with floor -> manual review allowed
         app.tabBars.buttons["Gói vay"].tap()
-        let floorPkg = app.buttons["package-row-b0d76d48-b3a7-48fb-bfc9-b5b4771f0185"]
-        let targetPkg = floorPkg.waitForExistence(timeout: 8)
-            ? floorPkg
-            : app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'package-row-'")).firstMatch
+        let envPkgId = ProcessInfo.processInfo.environment["FINTRUST_TARGET_PACKAGE_ID"] ?? "48eaaa92-0cc1-4f9e-95bd-4004cab2dde8"
+        let floorPkg = app.buttons["package-row-\(envPkgId)"]
+        let legacyFloorPkg = app.buttons["package-row-b0d76d48-b3a7-48fb-bfc9-b5b4771f0185"]
+        let targetPkg: XCUIElement
+        if floorPkg.waitForExistence(timeout: 8) {
+            targetPkg = floorPkg
+        } else if legacyFloorPkg.waitForExistence(timeout: 3) {
+            targetPkg = legacyFloorPkg
+        } else {
+            targetPkg = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'package-row-'")).firstMatch
+        }
         XCTAssertTrue(targetPkg.waitForExistence(timeout: 10))
         scrollToAndTap(targetPkg, in: app)
         let applyCta = app.buttons["apply-package-cta"]
