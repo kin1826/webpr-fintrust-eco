@@ -27,3 +27,15 @@ cargo build --locked --manifest-path blockchain/Cargo.toml --workspace \
   --target wasm32v1-none --release
 node blockchain/scoring/check-vectors.mjs
 ```
+
+## Kiểm artifact
+
+Release WASM bàn giao được build với Rust 1.100.1, target `wasm32v1-none` và Cargo.lock trong worktree. Từ thư mục gốc, chạy:
+
+```sh
+shasum -a 256 -c blockchain/lending/SHA256SUMS
+stellar contract info interface \
+  --wasm blockchain/target/wasm32v1-none/release/fintrust_lending.wasm --output json
+```
+
+Khi tích hợp RPC, ghim network và Contract ID của attempt trước khi gửi. Đối chiếu fingerprint với `get_decision` trên deployment đó nếu trạng thái bị gián đoạn. [Trình tự đối soát, restore và công thức proof lifecycle](ABI.md#fingerprint-event-và-đối-soát).

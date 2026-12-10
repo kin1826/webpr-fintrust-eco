@@ -174,6 +174,18 @@
       {"call": "register_policy", "policy_ref": {"policy_version": 2}, "policy": {"component_min": {"savings": 80, "reserve": 85, "income_stability": 90}}, "expected": {"ok": true, "new_events": 0}},
       {"call": "evaluate", "patch": {"policy_ref": {"policy_version": 2}, "snapshot": {"policy_ref": {"policy_version": 2}, "component_scores": {"savings": 79, "reserve": 84, "income_stability": 89}}}, "expected": {"outcome": 2, "reasons": [4, 5, 6], "new_events": 1}}
     ]},
+    {"id": "public-policy-and-revision-readback", "steps": [
+      {"call": "get_policy", "expected": {"policy": {}, "new_events": 0}},
+      {"call": "get_policy", "policy_ref": {"policy_version": 2}, "expected": {"new_events": 0}},
+      {"call": "get_borrower_revision", "expected": {"revision": "7", "new_events": 0}},
+      {"call": "sync_borrower_revision", "revision": "8", "expected": {"ok": true, "new_events": 0}},
+      {"call": "get_borrower_revision", "expected": {"revision": "8", "new_events": 0}}
+    ]},
+    {"id": "retry-still-requires-evaluator", "steps": [
+      {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
+      {"call": "evaluate", "auth": "policy_writer", "expected": {"host_error": "AUTH", "new_events": 0}},
+      {"call": "get_decision", "expected": {"found": true, "new_events": 0}}
+    ]},
     {"id": "invalid-policy", "steps": [
       {"call": "register_policy", "policy_ref": {"policy_version": 2}, "policy": {"min_term_months": 13}, "expected": {"contract_error": 1, "new_events": 0}}
     ]}

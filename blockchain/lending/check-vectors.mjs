@@ -208,6 +208,9 @@ function assertLocalWasm({ setup, cases, wire }) {
         assert.deepEqual(decodeReceipt(result), { host_error: 'sceAuth' }, label);
       } else if (expected.contract_error) {
         assert.deepEqual(decodeReceipt(result), { contract_error: expected.contract_error }, label);
+        if (expected.contract_error === wire.error.expected.contract_error) {
+          assert.equal(result, wire.error.xdr, label);
+        }
       } else if (step.call === 'get_decision') {
         assert.deepEqual(decodeReceipt(result), expected.found
           ? decisions.get(step.attempt ?? setup.request.attempt) : { missing: true }, label);
@@ -224,6 +227,7 @@ function assertLocalWasm({ setup, cases, wire }) {
         }, label);
         decisions.set(request.attempt, decision);
         if (id === 'exact-fhs-floor') assert.equal(result, wire.pass.xdr, label);
+        if (id === 'below-fhs-floor-direct') assert.equal(result, wire.fail.xdr, label);
         for (const encoded of events) {
           const event = xdr.ContractEvent.fromXDR(encoded, 'base64').toJSON();
           const { topics, data } = event.body.v0;
