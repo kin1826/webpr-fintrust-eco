@@ -9,6 +9,7 @@ import {
   RefreshCw,
   XCircle,
 } from 'lucide-react';
+import { AutoDisbursementProgress } from '../../components/AutoDisbursementProgress';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { FhsFloorAssessmentBanner, FhsFloorBadge } from '../../components/FhsFloorBadge';
@@ -20,6 +21,7 @@ import { v2Phase06Client } from '../../services/v2Phase06Client';
 import type {
   V2AdminDecisionAction,
   V2Application,
+  V2InboxItem,
   V2Report,
 } from '../../types/v2Phase06';
 import { formatDateTime, formatVnd } from '../../utils/format';
@@ -65,7 +67,12 @@ function AdminReviewQueueList() {
     };
   }, [tick]);
 
-  const filtered = items.filter((a) => {
+  // Contract PASS applications do not belong in the Admin exception review queue
+  const exceptionItems = items.filter(
+    (a) => a.adjudication?.outcome !== 'CONTRACT_PASS',
+  );
+
+  const filtered = exceptionItems.filter((a) => {
     if (statusFilter !== 'ALL' && a.status !== statusFilter) return false;
     if (outcomeFilter !== 'ALL' && a.adjudication?.outcome !== outcomeFilter) {
       return false;
@@ -97,10 +104,9 @@ function AdminReviewQueueList() {
             value={outcomeFilter}
             onChange={(e) => setOutcomeFilter(e.target.value)}
           >
-            <option value="ALL">Tất cả luồng (TH1–TH3)</option>
+            <option value="ALL">Tất cả ngoại lệ (TH2–TH3)</option>
             <option value="CONTRACT_FAIL">TH2 · Ngoại lệ Contract</option>
             <option value="FLOOR_NOT_MET">TH3 · Dưới điểm sàn FHS</option>
-            <option value="CONTRACT_PASS">TH1 · Đạt Contract</option>
           </select>
 
           <label htmlFor="admin-queue-filter" className="sr-only">
@@ -281,6 +287,7 @@ function AdminApplicationDetailView({
   const { pushToast } = useToast();
   const [app, setApp] = useState<V2Application | null>(null);
   const [report, setReport] = useState<V2Report | null>(null);
+  const [inboxEvents, setInboxEvents] = useState<V2InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reportPanelOpen, setReportPanelOpen] = useState(false);
@@ -296,9 +303,10 @@ function AdminApplicationDetailView({
   const loadDetail = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [appRes, repRes] = await Promise.all([
+    const [appRes, repRes, inboxRes] = await Promise.all([
       v2Phase06Client.admin.getApplication(applicationId),
       v2Phase06Client.reports.getReport('admin', applicationId),
+      v2Phase06Client.inbox.list(),
     ]);
     if (!appRes.ok) {
       setApp(null);
@@ -308,6 +316,11 @@ function AdminApplicationDetailView({
     }
     setApp(appRes.data);
     setReport(repRes.ok ? repRes.data : null);
+    if (inboxRes.ok) {
+      setInboxEvents(
+        inboxRes.data.filter((item) => item.applicationId === applicationId),
+      );
+    }
     setLoading(false);
   }, [applicationId]);
 
@@ -620,6 +633,9 @@ function AdminApplicationDetailView({
           )}
         </div>
       </section>
+
+      {/* AUTO-01 Progress, Decision Source & Durable History */}
+      <AutoDisbursementProgress app={app} inboxEvents={inboxEvents} />
 
       {/* BE-05 Bằng chứng Stellar (tách biệt với trạng thái xét duyệt hồ sơ) */}
       <StellarProofSection proof={app.blockchainProof} />

@@ -20,10 +20,13 @@ export const APP_STATUS_META: Record<
     tone: 'warning',
   },
   BANK_DECLINED: { label: 'Tổ chức từ chối', tone: 'danger' },
-  AWAITING_TERMS_ACCEPTANCE: { label: 'Chờ ký điều khoản', tone: 'info' },
+  AWAITING_TERMS_ACCEPTANCE: {
+    label: 'Chờ người vay chấp thuận',
+    tone: 'info',
+  },
   TERMS_EXPIRED: { label: 'Điều khoản hết hạn', tone: 'danger' },
   PAYOUT_PENDING: { label: 'Đang giải ngân', tone: 'info' },
-  PAYOUT_UNKNOWN: { label: 'Chờ đối soát giải ngân', tone: 'warning' },
+  PAYOUT_UNKNOWN: { label: 'Đang đối soát', tone: 'warning' },
   PAYOUT_FAILED: { label: 'Giải ngân thất bại', tone: 'danger' },
   DISBURSED: { label: 'Đã giải ngân', tone: 'success' },
   SETTLED: { label: 'Đã tất toán', tone: 'success' },
@@ -53,7 +56,7 @@ export const ADJUDICATION_OUTCOME_META: Record<
 > = {
   CONTRACT_PASS: {
     code: 'TH1',
-    label: 'TH1 · Đạt quy tắc Smart Contract',
+    label: 'FinTrust tự động duyệt',
     tone: 'success',
   },
   CONTRACT_FAIL: {
@@ -69,10 +72,10 @@ export const ADJUDICATION_OUTCOME_META: Record<
 };
 
 export const DECISION_SOURCE_LABELS: Record<V2DecisionSource, string> = {
-  CONTRACT_AUTOMATION: 'Smart Contract tự động',
+  CONTRACT_AUTOMATION: 'Contract (tự động)',
   FINTRUST_ADMIN: 'FinTrust Admin thẩm định',
   BANK_MEMBER: 'Nhân sự tổ chức duyệt thủ công',
-  BANK_DELEGATION: 'Ủy quyền tự động (Contract / Admin)',
+  BANK_DELEGATION: 'Ủy quyền giải ngân tự động',
 };
 
 export const REPORT_SOURCE_META: Record<
@@ -83,8 +86,81 @@ export const REPORT_SOURCE_META: Record<
   TEMPLATE_FALLBACK: { label: 'Mẫu chuẩn (Fallback)', tone: 'neutral' },
 };
 
+export const INBOX_EVENT_META: Record<
+  string,
+  {
+    title: string;
+    badge: string;
+    tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger';
+  }
+> = {
+  APPLICATION_ANALYZING: {
+    title: 'FinTrust đang phân tích hồ sơ.',
+    badge: 'Đang phân tích',
+    tone: 'warning',
+  },
+  CONTRACT_AUTO_APPROVED: {
+    title: 'FinTrust tự động duyệt hồ sơ qua Contract',
+    badge: 'FinTrust tự động duyệt',
+    tone: 'success',
+  },
+  FINTRUST_AUTO_APPROVED: {
+    title: 'FinTrust tự động duyệt hồ sơ qua Contract',
+    badge: 'FinTrust tự động duyệt',
+    tone: 'success',
+  },
+  FINTRUST_APPROVED: {
+    title: 'FinTrust đã phê duyệt và bàn giao hồ sơ',
+    badge: 'Đã bàn giao',
+    tone: 'success',
+  },
+  REPORT_READY: {
+    title: 'Báo cáo thẩm định đã sẵn sàng',
+    badge: 'Đã bàn giao PDF',
+    tone: 'success',
+  },
+  LOAN_DISBURSED: {
+    title: 'Giải ngân thành công',
+    badge: 'Đã giải ngân',
+    tone: 'success',
+  },
+  PAYOUT_DISBURSED: {
+    title: 'Giải ngân thành công',
+    badge: 'Đã giải ngân',
+    tone: 'success',
+  },
+  DISBURSED: {
+    title: 'Giải ngân thành công',
+    badge: 'Đã giải ngân',
+    tone: 'success',
+  },
+  PAYOUT_UNKNOWN: {
+    title: 'Giải ngân đang chờ đối soát',
+    badge: 'Đang đối soát',
+    tone: 'warning',
+  },
+  PAYOUT_FAILED: {
+    title: 'Giải ngân thất bại',
+    badge: 'Thất bại',
+    tone: 'danger',
+  },
+  FINTRUST_DECLINED: {
+    title: 'FinTrust đã từ chối hồ sơ',
+    badge: 'Từ chối',
+    tone: 'danger',
+  },
+};
+
 export function formatDomainReasonCode(code: string): string {
+  return DOMAIN_REASON_LABELS[code as V2DomainReasonCode] ?? code;
+}
+
+export function getInboxEventMeta(event: string) {
   return (
-    DOMAIN_REASON_LABELS[code as V2DomainReasonCode] ?? code
+    INBOX_EVENT_META[event] ?? {
+      title: event,
+      badge: event,
+      tone: 'info' as const,
+    }
   );
 }
