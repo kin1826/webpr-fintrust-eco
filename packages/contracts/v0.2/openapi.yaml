@@ -473,7 +473,7 @@ components:
     InboxItem:
       type: "object"
       required: ["id", "applicationId", "event", "reportId", "createdAt", "readAt"]
-      properties: {"id": {"type": "string"}, "applicationId": {"type": "string"}, "event": {"type": "string"}, "reportId": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "createdAt": {"type": "string", "format": "date-time"}, "readAt": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}}
+      properties: {"id": {"type": "string"}, "applicationId": {"type": "string"}, "event": {"type": "string"}, "status": {"const": "ANALYZING"}, "loanId": {"type": "string", "format": "uuid"}, "installmentId": {"type": "string", "format": "uuid"}, "reminderCode": {"enum": ["FREE_T3", "FREE_T1", "AUTOPAY_T10", "AUTOPAY_T5", "AUTOPAY_T3", "AUTOPAY_T1", "AUTOPAY_DUE", "AUTOPAY_INSUFFICIENT", "LATE"]}, "businessDay": {"type": "string", "format": "date"}, "reportId": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "createdAt": {"type": "string", "format": "date-time"}, "readAt": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}}
       additionalProperties: false
     LenderLoan:
       type: object

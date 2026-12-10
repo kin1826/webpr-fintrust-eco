@@ -27,6 +27,18 @@ export function normalizeScoreInput(input) {
 }
 
 const clamp = n => n < 0n ? 0n : n > 100n ? 100n : n;
+
+export function scoreWithMonthlyPayment(income, essentials, payment) {
+  const surplus = income - essentials - payment;
+  const cash = surplus <= 0n ? 0n : clamp(surplus * 200n / income);
+  const debtScore = clamp(100n - payment * 200n / income);
+  return {
+    status: 'READY',
+    score: Number((7n * cash + 3n * debtScore + 5n) / 10n),
+    components: { cashFlow: Number(cash), repaymentCapacity: Number(debtScore) }
+  };
+}
+
 export function calculateLocally(input) {
   const data = normalizeScoreInput(input);
   if (Object.values(data).includes(null) || data.monthlyIncomeVnd === '0') return { status: 'INSUFFICIENT_DATA', score: null };
@@ -35,12 +47,8 @@ export function calculateLocally(input) {
   if (data.hasDebt ? (debt === 0n || months === 0n) : (debt !== 0n || months !== 0n)) {
     return { status: 'INVALID_DEBT', score: null };
   }
-  const income = BigInt(data.monthlyIncomeVnd);
   const payment = data.hasDebt ? (debt + months - 1n) / months : 0n;
-  const surplus = income - BigInt(data.monthlyEssentialExpenseVnd) - payment;
-  const cash = surplus <= 0n ? 0n : clamp(surplus * 200n / income);
-  const debtScore = clamp(100n - payment * 200n / income);
-  return { status: 'READY', score: Number((7n * cash + 3n * debtScore + 5n) / 10n) };
+  return scoreWithMonthlyPayment(BigInt(data.monthlyIncomeVnd),BigInt(data.monthlyEssentialExpenseVnd),payment);
 }
 
 function runSoroban(executable, wasm, input) {
@@ -90,7 +98,9 @@ export function createScoreEngine(env) {
         || result.status !== expected.status || result.score !== expected.score) {
         throw new Error('Soroban score result does not match the model');
       }
-      return { status: result.status, score: result.score };
+      // The versioned JS projection derives the components from the same
+      // normalized inputs after checking the Soroban total.
+      return expected;
     }
   };
 }

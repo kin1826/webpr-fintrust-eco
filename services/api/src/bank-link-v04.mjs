@@ -83,7 +83,11 @@ async function createLink(db, borrower, row) {
       'source',s.source,'sourceDate',s.source_date,'scenarioCode',s.code,'datasetVersion',s.version,
       'monthlyEssentialExpenseVnd',s.monthly_essential_expense_vnd::text,'hasDebt',s.has_debt,
       'outstandingDebtVnd',s.outstanding_debt_vnd::text,'remainingDebtMonths',s.remaining_debt_months,
-      'monthlyIncomeVnd',s.monthly_income_vnd::text
+      'monthlyIncomeVnd',s.monthly_income_vnd::text,
+      'externalObligationRef',d.ref,
+      'monthlyDebtPaymentVnd',s.monthly_debt_payment_vnd::text,
+      'paymentStatus',s.payment_status,
+      'paymentHistoryDaysLate',s.payment_history_days_late
     ),$3,$4 FROM fintrust.demo_bank_accounts d JOIN fintrust.synthetic_financial_scenarios s
       ON (s.code,s.version)=(d.scenario_code,d.dataset_version)
     WHERE d.ref=$2 AND s.source_date IS NOT NULL RETURNING id`, [userId, row.demo_account_ref, accountId, consentId]);

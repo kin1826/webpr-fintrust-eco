@@ -1,7 +1,7 @@
 import { digest, fail, invalid, operatorRoles, tenant, transaction } from './phase04-db.mjs';
 
 const packageKeys = ['name', 'minAmountVnd', 'maxAmountVnd', 'minTermMonths', 'maxTermMonths', 'annualInterestPct',
-  'repaymentMethod', 'productType', 'conditions'];
+  'repaymentMethod', 'productType', 'conditions', 'expectations'];
 const integerBetween = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 
 function optionalText(value, limit) {
@@ -27,6 +27,11 @@ export function packageTerms(input) {
 }
 
 const fingerprint = terms => digest(JSON.stringify(terms)).toString('hex');
+
+export function floorTerms(input, terms = packageTerms(input)) {
+  if (input.expectations === undefined) return terms;
+  return { ...terms, expectations: optionalText(input.expectations, 1000) };
+}
 
 export function confirmedFloor(input, terms) {
   const { minFhs, floorConfirmed, suggestionFingerprint } = input;
@@ -96,7 +101,7 @@ export function createLenderFloorService(pool, env, fetchImpl = fetch) {
   return {
     async suggest(session, input) {
       if (Object.keys(input).some(key => !packageKeys.includes(key))) invalid('Chỉ nhận các thông số của gói vay.');
-      const terms = packageTerms(input);
+      const terms = floorTerms(input);
       await transaction(pool, db => tenant(db, session, operatorRoles));
       if (!config && !demoFallback) fail(503, 'FHS_SUGGESTION_UNAVAILABLE', 'Chưa cấu hình dịch vụ gợi ý. Có thể nhập điểm sàn thủ công.');
       let suggestion;

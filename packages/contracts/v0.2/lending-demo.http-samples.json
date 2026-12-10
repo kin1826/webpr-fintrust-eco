@@ -1,0 +1,1042 @@
+{
+  "loanList": {
+    "method": "GET",
+    "path": "/borrower/loans",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": [
+        {
+          "id": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+          "packageVersionId": "635bdc39-3fcb-4c23-a4c5-9e0301afba1a",
+          "packageName": "QA reviewed TH1",
+          "organizationName": "Lending QA lender",
+          "principalVnd": 10000000,
+          "amountVnd": 10000000,
+          "outstandingPrincipalVnd": 10000000,
+          "termMonths": 12,
+          "annualInterestPct": 12,
+          "repaymentMethod": "EQUAL_PRINCIPAL",
+          "status": "ACTIVE",
+          "autopayStatus": "FREE",
+          "disbursedAt": "2026-12-10T14:59:44.694Z",
+          "settledAt": null,
+          "installmentCount": 12,
+          "paidCount": 0,
+          "nextDueOn": "2027-01-10",
+          "nextDueDate": "2027-01-10"
+        }
+      ]
+    }
+  },
+  "loanDetail": {
+    "method": "GET",
+    "path": "/borrower/loans/2eb79be4-478b-4c9a-964d-b04f216a79a4",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": {
+        "id": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+        "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+        "packageVersionId": "635bdc39-3fcb-4c23-a4c5-9e0301afba1a",
+        "packageName": "QA reviewed TH1",
+        "organizationName": "Lending QA lender",
+        "principalVnd": 10000000,
+        "amountVnd": 10000000,
+        "outstandingPrincipalVnd": 10000000,
+        "termMonths": 12,
+        "annualInterestPct": 12,
+        "repaymentMethod": "EQUAL_PRINCIPAL",
+        "status": "ACTIVE",
+        "autopayStatus": "FREE",
+        "disbursedAt": "2026-12-10T14:59:44.694Z",
+        "settledAt": null,
+        "installmentCount": 12,
+        "paidCount": 0,
+        "nextDueOn": "2027-01-10",
+        "nextDueDate": "2027-01-10",
+        "loan": {
+          "id": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+          "packageVersionId": "635bdc39-3fcb-4c23-a4c5-9e0301afba1a",
+          "packageName": "QA reviewed TH1",
+          "organizationName": "Lending QA lender",
+          "principalVnd": 10000000,
+          "amountVnd": 10000000,
+          "outstandingPrincipalVnd": 10000000,
+          "termMonths": 12,
+          "annualInterestPct": 12,
+          "repaymentMethod": "EQUAL_PRINCIPAL",
+          "status": "ACTIVE",
+          "autopayStatus": "FREE",
+          "disbursedAt": "2026-12-10T14:59:44.694Z",
+          "settledAt": null,
+          "installmentCount": 12,
+          "paidCount": 0,
+          "nextDueOn": "2027-01-10",
+          "nextDueDate": "2027-01-10"
+        },
+        "installments": [
+          {
+            "id": "48e8ae2f-6438-474a-8c78-547a71e99809",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 1,
+            "dueOn": "2027-01-10",
+            "payment": null,
+            "installmentNo": 1,
+            "dueDate": "2027-01-10",
+            "principalVnd": 833334,
+            "interestVnd": 100000,
+            "amountVnd": 933334,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "475f1c87-b368-468c-aa40-efe636a90fa9",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 2,
+            "dueOn": "2027-02-10",
+            "payment": null,
+            "installmentNo": 2,
+            "dueDate": "2027-02-10",
+            "principalVnd": 833334,
+            "interestVnd": 91667,
+            "amountVnd": 925001,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "bf4ac39f-615a-4749-b590-39b986475c50",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 3,
+            "dueOn": "2027-03-10",
+            "payment": null,
+            "installmentNo": 3,
+            "dueDate": "2027-03-10",
+            "principalVnd": 833334,
+            "interestVnd": 83333,
+            "amountVnd": 916667,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "ff07091a-ff5a-4139-af52-2209b5dff151",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 4,
+            "dueOn": "2027-04-10",
+            "payment": null,
+            "installmentNo": 4,
+            "dueDate": "2027-04-10",
+            "principalVnd": 833334,
+            "interestVnd": 75000,
+            "amountVnd": 908334,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "b85a8204-a253-4653-8f01-734ec70e7829",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 5,
+            "dueOn": "2027-05-10",
+            "payment": null,
+            "installmentNo": 5,
+            "dueDate": "2027-05-10",
+            "principalVnd": 833333,
+            "interestVnd": 66667,
+            "amountVnd": 900000,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "b0879e95-3b4d-4d38-adca-ebd7729312fc",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 6,
+            "dueOn": "2027-06-10",
+            "payment": null,
+            "installmentNo": 6,
+            "dueDate": "2027-06-10",
+            "principalVnd": 833333,
+            "interestVnd": 58333,
+            "amountVnd": 891666,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "b310d3d6-8ef8-49ee-a047-a76ae2fd3f65",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 7,
+            "dueOn": "2027-07-10",
+            "payment": null,
+            "installmentNo": 7,
+            "dueDate": "2027-07-10",
+            "principalVnd": 833333,
+            "interestVnd": 50000,
+            "amountVnd": 883333,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "e6ab6644-c31f-4961-b61c-a941cd23052a",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 8,
+            "dueOn": "2027-08-10",
+            "payment": null,
+            "installmentNo": 8,
+            "dueDate": "2027-08-10",
+            "principalVnd": 833333,
+            "interestVnd": 41667,
+            "amountVnd": 875000,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "92b23c52-5973-4d03-89bd-9c961e6dc4fa",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 9,
+            "dueOn": "2027-09-10",
+            "payment": null,
+            "installmentNo": 9,
+            "dueDate": "2027-09-10",
+            "principalVnd": 833333,
+            "interestVnd": 33333,
+            "amountVnd": 866666,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "b3ade30e-22c5-4d5a-a8c8-0338ee904889",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 10,
+            "dueOn": "2027-10-10",
+            "payment": null,
+            "installmentNo": 10,
+            "dueDate": "2027-10-10",
+            "principalVnd": 833333,
+            "interestVnd": 25000,
+            "amountVnd": 858333,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "9eb841fd-b4ab-4058-872b-dfe715f568a3",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 11,
+            "dueOn": "2027-11-10",
+            "payment": null,
+            "installmentNo": 11,
+            "dueDate": "2027-11-10",
+            "principalVnd": 833333,
+            "interestVnd": 16667,
+            "amountVnd": 850000,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          },
+          {
+            "id": "92e7a6c5-ad46-4111-b0f3-9519a48e5d82",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "sequence": 12,
+            "dueOn": "2027-12-10",
+            "payment": null,
+            "installmentNo": 12,
+            "dueDate": "2027-12-10",
+            "principalVnd": 833333,
+            "interestVnd": 8333,
+            "amountVnd": 841666,
+            "status": "DUE",
+            "overdueDays": 0,
+            "paidAt": null,
+            "paidAmountVnd": null
+          }
+        ]
+      }
+    }
+  },
+  "installments": {
+    "method": "GET",
+    "path": "/borrower/loans/2eb79be4-478b-4c9a-964d-b04f216a79a4/installments",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": [
+        {
+          "id": "48e8ae2f-6438-474a-8c78-547a71e99809",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 1,
+          "dueOn": "2027-01-10",
+          "payment": null,
+          "installmentNo": 1,
+          "dueDate": "2027-01-10",
+          "principalVnd": 833334,
+          "interestVnd": 100000,
+          "amountVnd": 933334,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "475f1c87-b368-468c-aa40-efe636a90fa9",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 2,
+          "dueOn": "2027-02-10",
+          "payment": null,
+          "installmentNo": 2,
+          "dueDate": "2027-02-10",
+          "principalVnd": 833334,
+          "interestVnd": 91667,
+          "amountVnd": 925001,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "bf4ac39f-615a-4749-b590-39b986475c50",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 3,
+          "dueOn": "2027-03-10",
+          "payment": null,
+          "installmentNo": 3,
+          "dueDate": "2027-03-10",
+          "principalVnd": 833334,
+          "interestVnd": 83333,
+          "amountVnd": 916667,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "ff07091a-ff5a-4139-af52-2209b5dff151",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 4,
+          "dueOn": "2027-04-10",
+          "payment": null,
+          "installmentNo": 4,
+          "dueDate": "2027-04-10",
+          "principalVnd": 833334,
+          "interestVnd": 75000,
+          "amountVnd": 908334,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "b85a8204-a253-4653-8f01-734ec70e7829",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 5,
+          "dueOn": "2027-05-10",
+          "payment": null,
+          "installmentNo": 5,
+          "dueDate": "2027-05-10",
+          "principalVnd": 833333,
+          "interestVnd": 66667,
+          "amountVnd": 900000,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "b0879e95-3b4d-4d38-adca-ebd7729312fc",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 6,
+          "dueOn": "2027-06-10",
+          "payment": null,
+          "installmentNo": 6,
+          "dueDate": "2027-06-10",
+          "principalVnd": 833333,
+          "interestVnd": 58333,
+          "amountVnd": 891666,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "b310d3d6-8ef8-49ee-a047-a76ae2fd3f65",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 7,
+          "dueOn": "2027-07-10",
+          "payment": null,
+          "installmentNo": 7,
+          "dueDate": "2027-07-10",
+          "principalVnd": 833333,
+          "interestVnd": 50000,
+          "amountVnd": 883333,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "e6ab6644-c31f-4961-b61c-a941cd23052a",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 8,
+          "dueOn": "2027-08-10",
+          "payment": null,
+          "installmentNo": 8,
+          "dueDate": "2027-08-10",
+          "principalVnd": 833333,
+          "interestVnd": 41667,
+          "amountVnd": 875000,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "92b23c52-5973-4d03-89bd-9c961e6dc4fa",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 9,
+          "dueOn": "2027-09-10",
+          "payment": null,
+          "installmentNo": 9,
+          "dueDate": "2027-09-10",
+          "principalVnd": 833333,
+          "interestVnd": 33333,
+          "amountVnd": 866666,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "b3ade30e-22c5-4d5a-a8c8-0338ee904889",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 10,
+          "dueOn": "2027-10-10",
+          "payment": null,
+          "installmentNo": 10,
+          "dueDate": "2027-10-10",
+          "principalVnd": 833333,
+          "interestVnd": 25000,
+          "amountVnd": 858333,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "9eb841fd-b4ab-4058-872b-dfe715f568a3",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 11,
+          "dueOn": "2027-11-10",
+          "payment": null,
+          "installmentNo": 11,
+          "dueDate": "2027-11-10",
+          "principalVnd": 833333,
+          "interestVnd": 16667,
+          "amountVnd": 850000,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        },
+        {
+          "id": "92e7a6c5-ad46-4111-b0f3-9519a48e5d82",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 12,
+          "dueOn": "2027-12-10",
+          "payment": null,
+          "installmentNo": 12,
+          "dueDate": "2027-12-10",
+          "principalVnd": 833333,
+          "interestVnd": 8333,
+          "amountVnd": 841666,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        }
+      ]
+    }
+  },
+  "payment": {
+    "method": "POST",
+    "path": "/borrower/loans/2eb79be4-478b-4c9a-964d-b04f216a79a4/installments/48e8ae2f-6438-474a-8c78-547a71e99809/payments",
+    "status": 200,
+    "body": {},
+    "response": {
+      "ok": true,
+      "data": {
+        "id": "d18c69c1-ae0e-443a-828a-574d61a6afe3",
+        "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+        "installmentId": "48e8ae2f-6438-474a-8c78-547a71e99809",
+        "kind": "MANUAL",
+        "amountVnd": 933334,
+        "status": "SUCCESS",
+        "method": "MANUAL",
+        "receipt": {
+          "paymentId": "d18c69c1-ae0e-443a-828a-574d61a6afe3",
+          "reference": "FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881",
+          "amountVnd": 933334,
+          "confirmedAt": "2026-12-10T14:59:44.725Z",
+          "simulation": true
+        },
+        "providerReference": "FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881",
+        "failureCode": null,
+        "attemptedAt": "2026-12-10T14:59:44.724Z",
+        "confirmedAt": "2026-12-10T14:59:44.725Z",
+        "payment": {
+          "id": "d18c69c1-ae0e-443a-828a-574d61a6afe3",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "installmentId": "48e8ae2f-6438-474a-8c78-547a71e99809",
+          "kind": "MANUAL",
+          "amountVnd": 933334,
+          "status": "SUCCESS",
+          "method": "MANUAL",
+          "receipt": {
+            "paymentId": "d18c69c1-ae0e-443a-828a-574d61a6afe3",
+            "reference": "FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881",
+            "amountVnd": 933334,
+            "confirmedAt": "2026-12-10T14:59:44.725Z",
+            "simulation": true
+          },
+          "providerReference": "FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881",
+          "failureCode": null,
+          "attemptedAt": "2026-12-10T14:59:44.724Z",
+          "confirmedAt": "2026-12-10T14:59:44.725Z"
+        },
+        "installment": {
+          "id": "48e8ae2f-6438-474a-8c78-547a71e99809",
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "sequence": 1,
+          "dueOn": "2027-01-10",
+          "payment": {
+            "id": "d18c69c1-ae0e-443a-828a-574d61a6afe3",
+            "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+            "installmentId": "48e8ae2f-6438-474a-8c78-547a71e99809",
+            "kind": "MANUAL",
+            "amountVnd": 933334,
+            "status": "SUCCESS",
+            "method": "MANUAL",
+            "receipt": {
+              "paymentId": "d18c69c1-ae0e-443a-828a-574d61a6afe3",
+              "reference": "FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881",
+              "amountVnd": 933334,
+              "confirmedAt": "2026-12-10T14:59:44.725Z",
+              "simulation": true
+            },
+            "providerReference": "FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881",
+            "failureCode": null,
+            "attemptedAt": "2026-12-10T14:59:44.724Z",
+            "confirmedAt": "2026-12-10T14:59:44.725Z"
+          },
+          "installmentNo": 1,
+          "dueDate": "2027-01-10",
+          "principalVnd": 833334,
+          "interestVnd": 100000,
+          "amountVnd": 933334,
+          "status": "PAID",
+          "overdueDays": 0,
+          "paidAt": "2026-12-10T14:59:44.726Z",
+          "paidAmountVnd": 933334
+        },
+        "loanStatus": "ACTIVE"
+      }
+    }
+  },
+  "autopayGet": {
+    "method": "GET",
+    "path": "/borrower/loans/2eb79be4-478b-4c9a-964d-b04f216a79a4/autopay",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": {
+        "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+        "feeVnd": 19000,
+        "status": "FREE",
+        "feeStatus": null,
+        "authorizationVersion": null,
+        "authorizedAt": null,
+        "cancelledAt": null,
+        "createdAt": null
+      }
+    }
+  },
+  "autopayEnable": {
+    "method": "POST",
+    "path": "/borrower/loans/2eb79be4-478b-4c9a-964d-b04f216a79a4/autopay",
+    "status": 200,
+    "body": {
+      "feeVnd": 19000,
+      "authorizationVersion": "AUTOPAY-DEMO-1",
+      "authorized": true
+    },
+    "response": {
+      "ok": true,
+      "data": {
+        "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+        "feeVnd": 19000,
+        "status": "ACTIVE",
+        "feeStatus": "SUCCESS",
+        "authorizationVersion": "AUTOPAY-DEMO-1",
+        "authorizedAt": "2026-12-10T14:59:44.740Z",
+        "cancelledAt": null,
+        "createdAt": "2026-12-10T14:59:44.739Z"
+      }
+    }
+  },
+  "autopayCancel": {
+    "method": "POST",
+    "path": "/borrower/loans/2eb79be4-478b-4c9a-964d-b04f216a79a4/autopay/cancel",
+    "status": 200,
+    "body": {},
+    "response": {
+      "ok": true,
+      "data": {
+        "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+        "feeVnd": 19000,
+        "status": "CANCELLED",
+        "feeStatus": "SUCCESS",
+        "authorizationVersion": "AUTOPAY-DEMO-1",
+        "authorizedAt": "2026-12-10T14:59:44.740Z",
+        "cancelledAt": "2026-12-10T14:59:44.745Z",
+        "createdAt": "2026-12-10T14:59:44.739Z"
+      }
+    }
+  },
+  "inbox": {
+    "method": "GET",
+    "path": "/inbox",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": [
+        {
+          "id": "dbc7b6f8-42fe-49f1-b3e1-90d0fa65415d",
+          "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+          "event": "INSTALLMENT_REMINDER_3D",
+          "reportId": null,
+          "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+          "installmentId": "475f1c87-b368-468c-aa40-efe636a90fa9",
+          "reminderCode": "FREE_T3",
+          "businessDay": "2027-02-07",
+          "createdAt": "2026-12-10T14:59:44.752Z",
+          "readAt": null
+        },
+        {
+          "id": "04138296-7888-43ff-9ae2-d583b6b91394",
+          "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+          "event": "LOAN_PAYMENT_SUCCEEDED",
+          "reportId": null,
+          "createdAt": "2026-12-10T14:59:44.725Z",
+          "readAt": null
+        },
+        {
+          "id": "b25c3247-16ab-4a46-81f5-2d8998a847fc",
+          "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+          "event": "LOAN_DISBURSED",
+          "reportId": null,
+          "createdAt": "2026-12-10T14:59:44.692Z",
+          "readAt": null
+        },
+        {
+          "id": "e5f21dbf-90e9-4c88-af7e-33bcc192a4dc",
+          "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+          "event": "LOAN_TERMS_READY",
+          "reportId": null,
+          "createdAt": "2026-12-10T14:59:44.668Z",
+          "readAt": null
+        },
+        {
+          "id": "64307419-10b3-49f6-ae22-c692e2822732",
+          "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+          "event": "FINTRUST_APPROVED",
+          "reportId": null,
+          "createdAt": "2026-12-10T14:59:43.978Z",
+          "readAt": null
+        }
+      ]
+    }
+  },
+  "inboxRead": {
+    "method": "PUT",
+    "path": "/inbox/dbc7b6f8-42fe-49f1-b3e1-90d0fa65415d/read",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": {
+        "id": "dbc7b6f8-42fe-49f1-b3e1-90d0fa65415d",
+        "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+        "event": "INSTALLMENT_REMINDER_3D",
+        "reportId": null,
+        "loanId": "2eb79be4-478b-4c9a-964d-b04f216a79a4",
+        "installmentId": "475f1c87-b368-468c-aa40-efe636a90fa9",
+        "reminderCode": "FREE_T3",
+        "businessDay": "2027-02-07",
+        "createdAt": "2026-12-10T14:59:44.752Z",
+        "readAt": "2026-12-10T14:59:44.770Z"
+      }
+    }
+  },
+  "lenderDashboard": {
+    "method": "GET",
+    "path": "/lender/dashboard?from=2020-01-01&to=2090-01-01",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": {
+        "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+        "organizationName": "Lending QA lender",
+        "from": "2020-01-01",
+        "to": "2090-01-01",
+        "range": {
+          "from": "2020-01-01",
+          "to": "2090-01-01"
+        },
+        "totals": {
+          "applications": 5,
+          "awaitingTerms": 0,
+          "payoutPending": 0,
+          "payoutUnknown": 0,
+          "payoutFailed": 0,
+          "disbursed": 0,
+          "settled": 0,
+          "totalDisbursedVnd": 10000000,
+          "autoCount": 0,
+          "manualCount": 5
+        },
+        "items": [
+          {
+            "applicationId": "2c307c8f-2394-4ac6-9c40-4802ad77e225",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH1",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "FINTRUST_DECLINED",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:44.624Z"
+          },
+          {
+            "applicationId": "545db0ea-e20a-4bd3-9bd3-101ef18875fb",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH2",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "PENDING_BANK_CONFIRMATION",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:44.354Z"
+          },
+          {
+            "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH1",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": 10000000,
+            "status": "PENDING_BANK_CONFIRMATION",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": "BANK_MEMBER",
+            "updatedAt": "2026-12-10T14:59:44.700Z"
+          },
+          {
+            "applicationId": "fce83eb6-3159-417a-a4ff-4c63de0b6277",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH2",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "FINTRUST_DECLINED",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:43.903Z"
+          },
+          {
+            "applicationId": "99d2b92e-db9e-4d86-bc40-3eddd1cd3f87",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH1",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "PENDING_BANK_CONFIRMATION",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "CONTRACT_AUTOMATION",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:43.020Z"
+          }
+        ],
+        "applicationsByStatus": {
+          "FINTRUST_DECLINED": 2,
+          "PENDING_BANK_CONFIRMATION": 3
+        },
+        "disbursedVnd": 10000000,
+        "activeLoans": 1,
+        "overdueLoans": 0,
+        "commission": {
+          "rateBps": 50,
+          "accruedVnd": 50000,
+          "receivedVnd": 0,
+          "outstandingVnd": 50000,
+          "reversedVnd": 0
+        },
+        "applications": {
+          "total": 5,
+          "byStatus": {
+            "FINTRUST_DECLINED": 2,
+            "PENDING_BANK_CONFIRMATION": 3
+          }
+        },
+        "payouts": {
+          "confirmedCount": 1,
+          "confirmedVnd": 10000000
+        },
+        "loans": {
+          "activeCount": 1,
+          "settledCount": 0,
+          "overdueInstallments": 0,
+          "lateInstallments": 0
+        },
+        "ledger": {
+          "accruedVnd": 50000,
+          "receivedVnd": 0,
+          "outstandingVnd": 50000,
+          "reversedVnd": 0
+        },
+        "commissionBps": 50,
+        "autopayFeeVnd": 19000
+      }
+    }
+  },
+  "adminDashboard": {
+    "method": "GET",
+    "path": "/admin/dashboard?from=2020-01-01&to=2090-01-01&organizationId=afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "data": {
+        "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+        "organizationName": "Lending QA lender",
+        "organizations": [
+          {
+            "id": "1ced834e-6f03-4a66-8e41-f320dfcb8acc",
+            "name": "Bank A Smoke"
+          },
+          {
+            "id": "15606f7c-789c-44dd-8568-f6b4e16bd9c9",
+            "name": "Bank B Smoke"
+          },
+          {
+            "id": "00925313-11d1-51c6-8223-e03f18289685",
+            "name": "Bến Mây Demo"
+          },
+          {
+            "id": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+            "name": "Hải Đăng Demo"
+          },
+          {
+            "id": "10028064-2644-4ca4-9373-6e2029577749",
+            "name": "Lending QA LENDER_MANAGER"
+          },
+          {
+            "id": "ce2c9d67-6d90-430d-b883-04fc92120c36",
+            "name": "Lending QA LENDER_STAFF"
+          },
+          {
+            "id": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "name": "Lending QA lender"
+          },
+          {
+            "id": "22345031-f6fd-4ef7-b6e7-44df8698b939",
+            "name": "Lending QA other tenant"
+          },
+          {
+            "id": "9c0c6aeb-23ce-5189-8530-f87d1ea6485f",
+            "name": "Mộc Ánh Demo"
+          },
+          {
+            "id": "722578bd-5203-5279-9b21-726dec7400d8",
+            "name": "Vườn Sáng Demo"
+          },
+          {
+            "id": "36f2b801-29c0-52a4-924d-9a0206d21f92",
+            "name": "Đồi Gió Demo"
+          }
+        ],
+        "from": "2020-01-01",
+        "to": "2090-01-01",
+        "range": {
+          "from": "2020-01-01",
+          "to": "2090-01-01"
+        },
+        "totals": {
+          "applications": 5,
+          "awaitingTerms": 0,
+          "payoutPending": 0,
+          "payoutUnknown": 0,
+          "payoutFailed": 0,
+          "disbursed": 0,
+          "settled": 0,
+          "totalDisbursedVnd": 10000000,
+          "autoCount": 0,
+          "manualCount": 5
+        },
+        "items": [
+          {
+            "applicationId": "2c307c8f-2394-4ac6-9c40-4802ad77e225",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH1",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "FINTRUST_DECLINED",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:44.624Z"
+          },
+          {
+            "applicationId": "545db0ea-e20a-4bd3-9bd3-101ef18875fb",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH2",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "PENDING_BANK_CONFIRMATION",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:44.354Z"
+          },
+          {
+            "applicationId": "bf16857d-1912-45d8-b2c2-8509b1f0174a",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH1",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": 10000000,
+            "status": "PENDING_BANK_CONFIRMATION",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": "BANK_MEMBER",
+            "updatedAt": "2026-12-10T14:59:44.700Z"
+          },
+          {
+            "applicationId": "fce83eb6-3159-417a-a4ff-4c63de0b6277",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH2",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "FINTRUST_DECLINED",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "FINTRUST_ADMIN",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:43.903Z"
+          },
+          {
+            "applicationId": "99d2b92e-db9e-4d86-bc40-3eddd1cd3f87",
+            "organizationId": "afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+            "organizationName": "Lending QA lender",
+            "packageName": "QA reviewed TH1",
+            "borrowerName": "Người vay mô phỏng",
+            "requestedAmountVnd": 10000000,
+            "disbursedAmountVnd": null,
+            "status": "PENDING_BANK_CONFIRMATION",
+            "disbursementMode": "MANUAL",
+            "fintrustDecisionSource": "CONTRACT_AUTOMATION",
+            "bankDecisionSource": null,
+            "updatedAt": "2026-12-10T14:59:43.020Z"
+          }
+        ],
+        "applicationsByStatus": {
+          "FINTRUST_DECLINED": 2,
+          "PENDING_BANK_CONFIRMATION": 3
+        },
+        "disbursedVnd": 10000000,
+        "activeLoans": 1,
+        "overdueLoans": 0,
+        "commission": {
+          "rateBps": 50,
+          "accruedVnd": 50000,
+          "receivedVnd": 0,
+          "outstandingVnd": 50000,
+          "reversedVnd": 0
+        },
+        "applications": {
+          "total": 5,
+          "byStatus": {
+            "FINTRUST_DECLINED": 2,
+            "PENDING_BANK_CONFIRMATION": 3
+          }
+        },
+        "payouts": {
+          "confirmedCount": 1,
+          "confirmedVnd": 10000000
+        },
+        "loans": {
+          "activeCount": 1,
+          "settledCount": 0,
+          "overdueInstallments": 0,
+          "lateInstallments": 0
+        },
+        "ledger": {
+          "accruedVnd": 50000,
+          "receivedVnd": 0,
+          "outstandingVnd": 50000,
+          "reversedVnd": 0
+        },
+        "commissionBps": 50,
+        "autopayFeeVnd": 19000
+      }
+    }
+  },
+  "lenderExcel": {
+    "method": "GET",
+    "path": "/lender/dashboard.xlsx?from=2020-01-01&to=2090-01-01",
+    "status": 200,
+    "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "contentDisposition": "attachment; filename=\"fintrust-lender-dashboard-2020-01-01-2090-01-01.xlsx\"",
+    "sheet": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>FinTrust lending dashboard</t></is></c></row><row r=\"2\"></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>From</t></is></c><c r=\"B3\" t=\"inlineStr\"><is><t>2020-01-01</t></is></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>To (exclusive)</t></is></c><c r=\"B4\" t=\"inlineStr\"><is><t>2090-01-01</t></is></c></row><row r=\"5\"></row><row r=\"6\"><c r=\"A6\" t=\"inlineStr\"><is><t>Applications</t></is></c></row><row r=\"7\"><c r=\"A7\" t=\"inlineStr\"><is><t>Status</t></is></c><c r=\"B7\" t=\"inlineStr\"><is><t>Count</t></is></c></row><row r=\"8\"><c r=\"A8\" t=\"inlineStr\"><is><t>FINTRUST_DECLINED</t></is></c><c r=\"B8\"><v>2</v></c></row><row r=\"9\"><c r=\"A9\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"B9\"><v>3</v></c></row><row r=\"10\"><c r=\"A10\" t=\"inlineStr\"><is><t>Total</t></is></c><c r=\"B10\"><v>5</v></c></row><row r=\"11\"></row><row r=\"12\"><c r=\"A12\" t=\"inlineStr\"><is><t>Payouts</t></is></c></row><row r=\"13\"><c r=\"A13\" t=\"inlineStr\"><is><t>Confirmed count</t></is></c><c r=\"B13\"><v>1</v></c></row><row r=\"14\"><c r=\"A14\" t=\"inlineStr\"><is><t>Confirmed VND</t></is></c><c r=\"B14\"><v>10000000</v></c></row><row r=\"15\"></row><row r=\"16\"><c r=\"A16\" t=\"inlineStr\"><is><t>Loans</t></is></c></row><row r=\"17\"><c r=\"A17\" t=\"inlineStr\"><is><t>Active</t></is></c><c r=\"B17\"><v>1</v></c></row><row r=\"18\"><c r=\"A18\" t=\"inlineStr\"><is><t>Settled</t></is></c><c r=\"B18\"><v>0</v></c></row><row r=\"19\"><c r=\"A19\" t=\"inlineStr\"><is><t>Overdue installments</t></is></c><c r=\"B19\"><v>0</v></c></row><row r=\"20\"><c r=\"A20\" t=\"inlineStr\"><is><t>Late installments</t></is></c><c r=\"B20\"><v>0</v></c></row><row r=\"21\"></row><row r=\"22\"><c r=\"A22\" t=\"inlineStr\"><is><t>Commission ledger</t></is></c></row><row r=\"23\"><c r=\"A23\" t=\"inlineStr\"><is><t>Accrued VND</t></is></c><c r=\"B23\"><v>50000</v></c></row><row r=\"24\"><c r=\"A24\" t=\"inlineStr\"><is><t>Received VND</t></is></c><c r=\"B24\"><v>0</v></c></row><row r=\"25\"><c r=\"A25\" t=\"inlineStr\"><is><t>Outstanding VND</t></is></c><c r=\"B25\"><v>50000</v></c></row><row r=\"26\"><c r=\"A26\" t=\"inlineStr\"><is><t>Reversed VND</t></is></c><c r=\"B26\"><v>0</v></c></row><row r=\"27\"></row><row r=\"28\"><c r=\"A28\" t=\"inlineStr\"><is><t>Commission bps</t></is></c><c r=\"B28\"><v>50</v></c></row><row r=\"29\"><c r=\"A29\" t=\"inlineStr\"><is><t>AutoPay fee VND</t></is></c><c r=\"B29\"><v>19000</v></c></row><row r=\"30\"></row><row r=\"31\"><c r=\"A31\" t=\"inlineStr\"><is><t>Application cohort totals</t></is></c></row><row r=\"32\"><c r=\"A32\" t=\"inlineStr\"><is><t>applications</t></is></c><c r=\"B32\"><v>5</v></c></row><row r=\"33\"><c r=\"A33\" t=\"inlineStr\"><is><t>awaitingTerms</t></is></c><c r=\"B33\"><v>0</v></c></row><row r=\"34\"><c r=\"A34\" t=\"inlineStr\"><is><t>payoutPending</t></is></c><c r=\"B34\"><v>0</v></c></row><row r=\"35\"><c r=\"A35\" t=\"inlineStr\"><is><t>payoutUnknown</t></is></c><c r=\"B35\"><v>0</v></c></row><row r=\"36\"><c r=\"A36\" t=\"inlineStr\"><is><t>payoutFailed</t></is></c><c r=\"B36\"><v>0</v></c></row><row r=\"37\"><c r=\"A37\" t=\"inlineStr\"><is><t>disbursed</t></is></c><c r=\"B37\"><v>0</v></c></row><row r=\"38\"><c r=\"A38\" t=\"inlineStr\"><is><t>settled</t></is></c><c r=\"B38\"><v>0</v></c></row><row r=\"39\"><c r=\"A39\" t=\"inlineStr\"><is><t>totalDisbursedVnd</t></is></c><c r=\"B39\"><v>10000000</v></c></row><row r=\"40\"><c r=\"A40\" t=\"inlineStr\"><is><t>autoCount</t></is></c><c r=\"B40\"><v>0</v></c></row><row r=\"41\"><c r=\"A41\" t=\"inlineStr\"><is><t>manualCount</t></is></c><c r=\"B41\"><v>5</v></c></row><row r=\"42\"></row><row r=\"43\"><c r=\"A43\" t=\"inlineStr\"><is><t>Application ID</t></is></c><c r=\"B43\" t=\"inlineStr\"><is><t>Organization ID</t></is></c><c r=\"C43\" t=\"inlineStr\"><is><t>Organization</t></is></c><c r=\"D43\" t=\"inlineStr\"><is><t>Package</t></is></c><c r=\"E43\" t=\"inlineStr\"><is><t>Borrower</t></is></c><c r=\"F43\" t=\"inlineStr\"><is><t>Requested VND</t></is></c><c r=\"G43\" t=\"inlineStr\"><is><t>Disbursed VND</t></is></c><c r=\"H43\" t=\"inlineStr\"><is><t>Status</t></is></c><c r=\"I43\" t=\"inlineStr\"><is><t>Mode</t></is></c><c r=\"J43\" t=\"inlineStr\"><is><t>FinTrust source</t></is></c><c r=\"K43\" t=\"inlineStr\"><is><t>Bank source</t></is></c><c r=\"L43\" t=\"inlineStr\"><is><t>Updated at</t></is></c></row><row r=\"44\"><c r=\"A44\" t=\"inlineStr\"><is><t>2c307c8f-2394-4ac6-9c40-4802ad77e225</t></is></c><c r=\"B44\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C44\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D44\" t=\"inlineStr\"><is><t>QA reviewed TH1</t></is></c><c r=\"E44\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F44\"><v>10000000</v></c><c r=\"G44\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H44\" t=\"inlineStr\"><is><t>FINTRUST_DECLINED</t></is></c><c r=\"I44\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J44\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K44\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L44\" t=\"inlineStr\"><is><t>2026-12-10T14:59:44.624Z</t></is></c></row><row r=\"45\"><c r=\"A45\" t=\"inlineStr\"><is><t>545db0ea-e20a-4bd3-9bd3-101ef18875fb</t></is></c><c r=\"B45\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C45\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D45\" t=\"inlineStr\"><is><t>QA reviewed TH2</t></is></c><c r=\"E45\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F45\"><v>10000000</v></c><c r=\"G45\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H45\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"I45\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J45\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K45\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L45\" t=\"inlineStr\"><is><t>2026-12-10T14:59:44.354Z</t></is></c></row><row r=\"46\"><c r=\"A46\" t=\"inlineStr\"><is><t>bf16857d-1912-45d8-b2c2-8509b1f0174a</t></is></c><c r=\"B46\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C46\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D46\" t=\"inlineStr\"><is><t>QA reviewed TH1</t></is></c><c r=\"E46\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F46\"><v>10000000</v></c><c r=\"G46\"><v>10000000</v></c><c r=\"H46\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"I46\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J46\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K46\" t=\"inlineStr\"><is><t>BANK_MEMBER</t></is></c><c r=\"L46\" t=\"inlineStr\"><is><t>2026-12-10T14:59:44.700Z</t></is></c></row><row r=\"47\"><c r=\"A47\" t=\"inlineStr\"><is><t>fce83eb6-3159-417a-a4ff-4c63de0b6277</t></is></c><c r=\"B47\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C47\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D47\" t=\"inlineStr\"><is><t>QA reviewed TH2</t></is></c><c r=\"E47\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F47\"><v>10000000</v></c><c r=\"G47\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H47\" t=\"inlineStr\"><is><t>FINTRUST_DECLINED</t></is></c><c r=\"I47\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J47\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K47\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L47\" t=\"inlineStr\"><is><t>2026-12-10T14:59:43.903Z</t></is></c></row><row r=\"48\"><c r=\"A48\" t=\"inlineStr\"><is><t>99d2b92e-db9e-4d86-bc40-3eddd1cd3f87</t></is></c><c r=\"B48\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C48\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D48\" t=\"inlineStr\"><is><t>QA reviewed TH1</t></is></c><c r=\"E48\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F48\"><v>10000000</v></c><c r=\"G48\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H48\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"I48\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J48\" t=\"inlineStr\"><is><t>CONTRACT_AUTOMATION</t></is></c><c r=\"K48\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L48\" t=\"inlineStr\"><is><t>2026-12-10T14:59:43.020Z</t></is></c></row></sheetData></worksheet>"
+  },
+  "adminExcel": {
+    "method": "GET",
+    "path": "/admin/dashboard.xlsx?from=2020-01-01&to=2090-01-01&organizationId=afe8ae5a-2dde-4ede-92ee-7e45a282fb4e",
+    "status": 200,
+    "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "contentDisposition": "attachment; filename=\"fintrust-admin-dashboard-2020-01-01-2090-01-01.xlsx\"",
+    "sheet": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>FinTrust lending dashboard</t></is></c></row><row r=\"2\"></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>From</t></is></c><c r=\"B3\" t=\"inlineStr\"><is><t>2020-01-01</t></is></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>To (exclusive)</t></is></c><c r=\"B4\" t=\"inlineStr\"><is><t>2090-01-01</t></is></c></row><row r=\"5\"></row><row r=\"6\"><c r=\"A6\" t=\"inlineStr\"><is><t>Applications</t></is></c></row><row r=\"7\"><c r=\"A7\" t=\"inlineStr\"><is><t>Status</t></is></c><c r=\"B7\" t=\"inlineStr\"><is><t>Count</t></is></c></row><row r=\"8\"><c r=\"A8\" t=\"inlineStr\"><is><t>FINTRUST_DECLINED</t></is></c><c r=\"B8\"><v>2</v></c></row><row r=\"9\"><c r=\"A9\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"B9\"><v>3</v></c></row><row r=\"10\"><c r=\"A10\" t=\"inlineStr\"><is><t>Total</t></is></c><c r=\"B10\"><v>5</v></c></row><row r=\"11\"></row><row r=\"12\"><c r=\"A12\" t=\"inlineStr\"><is><t>Payouts</t></is></c></row><row r=\"13\"><c r=\"A13\" t=\"inlineStr\"><is><t>Confirmed count</t></is></c><c r=\"B13\"><v>1</v></c></row><row r=\"14\"><c r=\"A14\" t=\"inlineStr\"><is><t>Confirmed VND</t></is></c><c r=\"B14\"><v>10000000</v></c></row><row r=\"15\"></row><row r=\"16\"><c r=\"A16\" t=\"inlineStr\"><is><t>Loans</t></is></c></row><row r=\"17\"><c r=\"A17\" t=\"inlineStr\"><is><t>Active</t></is></c><c r=\"B17\"><v>1</v></c></row><row r=\"18\"><c r=\"A18\" t=\"inlineStr\"><is><t>Settled</t></is></c><c r=\"B18\"><v>0</v></c></row><row r=\"19\"><c r=\"A19\" t=\"inlineStr\"><is><t>Overdue installments</t></is></c><c r=\"B19\"><v>0</v></c></row><row r=\"20\"><c r=\"A20\" t=\"inlineStr\"><is><t>Late installments</t></is></c><c r=\"B20\"><v>0</v></c></row><row r=\"21\"></row><row r=\"22\"><c r=\"A22\" t=\"inlineStr\"><is><t>Commission ledger</t></is></c></row><row r=\"23\"><c r=\"A23\" t=\"inlineStr\"><is><t>Accrued VND</t></is></c><c r=\"B23\"><v>50000</v></c></row><row r=\"24\"><c r=\"A24\" t=\"inlineStr\"><is><t>Received VND</t></is></c><c r=\"B24\"><v>0</v></c></row><row r=\"25\"><c r=\"A25\" t=\"inlineStr\"><is><t>Outstanding VND</t></is></c><c r=\"B25\"><v>50000</v></c></row><row r=\"26\"><c r=\"A26\" t=\"inlineStr\"><is><t>Reversed VND</t></is></c><c r=\"B26\"><v>0</v></c></row><row r=\"27\"></row><row r=\"28\"><c r=\"A28\" t=\"inlineStr\"><is><t>Commission bps</t></is></c><c r=\"B28\"><v>50</v></c></row><row r=\"29\"><c r=\"A29\" t=\"inlineStr\"><is><t>AutoPay fee VND</t></is></c><c r=\"B29\"><v>19000</v></c></row><row r=\"30\"></row><row r=\"31\"><c r=\"A31\" t=\"inlineStr\"><is><t>Application cohort totals</t></is></c></row><row r=\"32\"><c r=\"A32\" t=\"inlineStr\"><is><t>applications</t></is></c><c r=\"B32\"><v>5</v></c></row><row r=\"33\"><c r=\"A33\" t=\"inlineStr\"><is><t>awaitingTerms</t></is></c><c r=\"B33\"><v>0</v></c></row><row r=\"34\"><c r=\"A34\" t=\"inlineStr\"><is><t>payoutPending</t></is></c><c r=\"B34\"><v>0</v></c></row><row r=\"35\"><c r=\"A35\" t=\"inlineStr\"><is><t>payoutUnknown</t></is></c><c r=\"B35\"><v>0</v></c></row><row r=\"36\"><c r=\"A36\" t=\"inlineStr\"><is><t>payoutFailed</t></is></c><c r=\"B36\"><v>0</v></c></row><row r=\"37\"><c r=\"A37\" t=\"inlineStr\"><is><t>disbursed</t></is></c><c r=\"B37\"><v>0</v></c></row><row r=\"38\"><c r=\"A38\" t=\"inlineStr\"><is><t>settled</t></is></c><c r=\"B38\"><v>0</v></c></row><row r=\"39\"><c r=\"A39\" t=\"inlineStr\"><is><t>totalDisbursedVnd</t></is></c><c r=\"B39\"><v>10000000</v></c></row><row r=\"40\"><c r=\"A40\" t=\"inlineStr\"><is><t>autoCount</t></is></c><c r=\"B40\"><v>0</v></c></row><row r=\"41\"><c r=\"A41\" t=\"inlineStr\"><is><t>manualCount</t></is></c><c r=\"B41\"><v>5</v></c></row><row r=\"42\"></row><row r=\"43\"><c r=\"A43\" t=\"inlineStr\"><is><t>Application ID</t></is></c><c r=\"B43\" t=\"inlineStr\"><is><t>Organization ID</t></is></c><c r=\"C43\" t=\"inlineStr\"><is><t>Organization</t></is></c><c r=\"D43\" t=\"inlineStr\"><is><t>Package</t></is></c><c r=\"E43\" t=\"inlineStr\"><is><t>Borrower</t></is></c><c r=\"F43\" t=\"inlineStr\"><is><t>Requested VND</t></is></c><c r=\"G43\" t=\"inlineStr\"><is><t>Disbursed VND</t></is></c><c r=\"H43\" t=\"inlineStr\"><is><t>Status</t></is></c><c r=\"I43\" t=\"inlineStr\"><is><t>Mode</t></is></c><c r=\"J43\" t=\"inlineStr\"><is><t>FinTrust source</t></is></c><c r=\"K43\" t=\"inlineStr\"><is><t>Bank source</t></is></c><c r=\"L43\" t=\"inlineStr\"><is><t>Updated at</t></is></c></row><row r=\"44\"><c r=\"A44\" t=\"inlineStr\"><is><t>2c307c8f-2394-4ac6-9c40-4802ad77e225</t></is></c><c r=\"B44\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C44\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D44\" t=\"inlineStr\"><is><t>QA reviewed TH1</t></is></c><c r=\"E44\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F44\"><v>10000000</v></c><c r=\"G44\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H44\" t=\"inlineStr\"><is><t>FINTRUST_DECLINED</t></is></c><c r=\"I44\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J44\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K44\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L44\" t=\"inlineStr\"><is><t>2026-12-10T14:59:44.624Z</t></is></c></row><row r=\"45\"><c r=\"A45\" t=\"inlineStr\"><is><t>545db0ea-e20a-4bd3-9bd3-101ef18875fb</t></is></c><c r=\"B45\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C45\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D45\" t=\"inlineStr\"><is><t>QA reviewed TH2</t></is></c><c r=\"E45\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F45\"><v>10000000</v></c><c r=\"G45\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H45\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"I45\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J45\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K45\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L45\" t=\"inlineStr\"><is><t>2026-12-10T14:59:44.354Z</t></is></c></row><row r=\"46\"><c r=\"A46\" t=\"inlineStr\"><is><t>bf16857d-1912-45d8-b2c2-8509b1f0174a</t></is></c><c r=\"B46\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C46\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D46\" t=\"inlineStr\"><is><t>QA reviewed TH1</t></is></c><c r=\"E46\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F46\"><v>10000000</v></c><c r=\"G46\"><v>10000000</v></c><c r=\"H46\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"I46\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J46\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K46\" t=\"inlineStr\"><is><t>BANK_MEMBER</t></is></c><c r=\"L46\" t=\"inlineStr\"><is><t>2026-12-10T14:59:44.700Z</t></is></c></row><row r=\"47\"><c r=\"A47\" t=\"inlineStr\"><is><t>fce83eb6-3159-417a-a4ff-4c63de0b6277</t></is></c><c r=\"B47\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C47\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D47\" t=\"inlineStr\"><is><t>QA reviewed TH2</t></is></c><c r=\"E47\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F47\"><v>10000000</v></c><c r=\"G47\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H47\" t=\"inlineStr\"><is><t>FINTRUST_DECLINED</t></is></c><c r=\"I47\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J47\" t=\"inlineStr\"><is><t>FINTRUST_ADMIN</t></is></c><c r=\"K47\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L47\" t=\"inlineStr\"><is><t>2026-12-10T14:59:43.903Z</t></is></c></row><row r=\"48\"><c r=\"A48\" t=\"inlineStr\"><is><t>99d2b92e-db9e-4d86-bc40-3eddd1cd3f87</t></is></c><c r=\"B48\" t=\"inlineStr\"><is><t>afe8ae5a-2dde-4ede-92ee-7e45a282fb4e</t></is></c><c r=\"C48\" t=\"inlineStr\"><is><t>Lending QA lender</t></is></c><c r=\"D48\" t=\"inlineStr\"><is><t>QA reviewed TH1</t></is></c><c r=\"E48\" t=\"inlineStr\"><is><t>Người vay mô phỏng</t></is></c><c r=\"F48\"><v>10000000</v></c><c r=\"G48\" t=\"inlineStr\"><is><t></t></is></c><c r=\"H48\" t=\"inlineStr\"><is><t>PENDING_BANK_CONFIRMATION</t></is></c><c r=\"I48\" t=\"inlineStr\"><is><t>MANUAL</t></is></c><c r=\"J48\" t=\"inlineStr\"><is><t>CONTRACT_AUTOMATION</t></is></c><c r=\"K48\" t=\"inlineStr\"><is><t></t></is></c><c r=\"L48\" t=\"inlineStr\"><is><t>2026-12-10T14:59:43.020Z</t></is></c></row></sheetData></worksheet>"
+  }
+}

@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { audit, first, idempotent, invalid, missing, operatorRoles, state, tenant, transaction, uuid } from './phase04-db.mjs';
-import { confirmedFloor, packageTerms } from './lender-floor-v04.mjs';
+import { confirmedFloor, floorTerms, packageTerms } from './lender-floor-v04.mjs';
+import {
+  confirmLendingPolicy, lendingCatalogFields, lendingCatalogJoins, lendingDraftInput, lendingPolicyDto,
+  publishConfirmation, publishSyncedLendingVersion, saveLendingDraft
+} from './lending-policy-demo.mjs';
 
 function offer(row) {
   return {
@@ -8,27 +12,46 @@ function offer(row) {
     packageVersionId: row.id, name: row.name, minAmountVnd: Number(row.min_vnd), maxAmountVnd: Number(row.max_vnd),
     minTermMonths: row.min_months, maxTermMonths: row.max_months, annualInterestPct: Number(row.annual_interest_pct),
     repaymentMethod: row.repayment_method,
-    productType: row.product_type ?? null, conditions: row.offer_conditions ?? null, minFhs: row.min_fhs ?? null
+    productType: row.product_type ?? null, conditions: row.offer_conditions ?? null, minFhs: row.min_fhs ?? null,
+    ...(row.disbursement_mode ? { disbursementMode: row.disbursement_mode } : {})
   };
 }
-const managed = row => ({ ...offer(row), versionNumber: row.version_no, status: row.status });
-const from = 'FROM fintrust.package_versions v JOIN fintrust.organizations o ON o.id=v.organization_id';
-const visible = "o.status='ACTIVE' AND v.status='PUBLISHED' AND v.published_at<=statement_timestamp() AND (v.expires_at IS NULL OR v.expires_at>statement_timestamp())";
+function managed(row) {
+  let status = row.status;
+  if (row.policy_id && status === 'DRAFT') status = 'PENDING_POLICY_SYNC';
+  if (row.disbursement_mode && status === 'WITHDRAWN') status = 'HIDDEN';
+  return {
+    ...offer(row), versionNumber: row.version_no, status,
+    ...(row.disbursement_mode ? { expectations: row.expectations, rules: row.draft_rules, policy: lendingPolicyDto(row) } : {})
+  };
+}
+const from = `FROM fintrust.package_versions v JOIN fintrust.organizations o ON o.id=v.organization_id ${lendingCatalogJoins}`;
+const selected = `SELECT v.*,o.name AS organization_name,${lendingCatalogFields} ${from}`;
+const visible = `o.status='ACTIVE' AND o.lending_status='ACTIVE' AND v.status='PUBLISHED' AND v.published_at<=statement_timestamp()
+  AND (v.expires_at IS NULL OR v.expires_at>statement_timestamp())
+  AND (lp.id IS NULL OR ls.status='SYNCED')`;
 const within = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 const numberFilter = (value, valid) => value === null || (value.trim() && valid(Number(value)));
 
-function draftInput(input) {
+function draftInput(input, editing = false) {
   const { packageId } = input;
   const terms = packageTerms(input);
-  const allowed = ['packageId', ...Object.keys(terms), 'minFhs', 'floorConfirmed', 'suggestionFingerprint'];
-  if ((packageId !== null && !uuid(packageId)) || Object.keys(input).some(key => !allowed.includes(key))) {
+  const allowed = ['packageId', ...Object.keys(terms), 'minFhs', 'floorConfirmed', 'suggestionFingerprint',
+    'expectations', 'disbursementMode', 'rules'];
+  if (((!editing || packageId !== undefined) && packageId !== null && !uuid(packageId))
+    || Object.keys(input).some(key => !allowed.includes(key))) {
     invalid('Thông tin phiên bản gói không hợp lệ.');
   }
-  const minFhs = confirmedFloor(input, terms);
+  const normalizedTerms = floorTerms(input, terms);
+  const minFhs = confirmedFloor(input, normalizedTerms);
+  const lending = lendingDraftInput(input, normalizedTerms);
   const values = [packageId?.toLowerCase() ?? null, ...Object.values(terms)];
-  if (terms.productType === null && terms.conditions === null && minFhs === null) return values.slice(0, 8);
-  return [...values, minFhs];
+  const persisted = lending || terms.productType !== null || terms.conditions !== null || minFhs !== null
+    ? [...values,minFhs] : values.slice(0,8);
+  return { values: persisted, lending };
 }
+
+const tenantVersion = (db, orgId, id) => first(db, selected+' WHERE v.organization_id=$1 AND v.id=$2', [orgId,id]);
 
 export function createCatalogService(pool) {
   return {
@@ -42,7 +65,7 @@ export function createCatalogService(pool) {
         || !numberFilter(amount, n=>within(n,1,Number.MAX_SAFE_INTEGER))
         || !numberFilter(term, n=>within(n,1,2147483647))
         || !numberFilter(rate, n=>Number.isFinite(n) && n >= 0)) invalid('Bộ lọc gói không hợp lệ.');
-      const {rows} = await pool.query(`SELECT v.*,o.name AS organization_name ${from}
+      const {rows} = await pool.query(`${selected}
         WHERE ${visible}
         AND ($1='' OR strpos(lower(v.name),lower($1))>0 OR strpos(lower(o.name),lower($1))>0)
         AND ($2::uuid IS NULL OR v.organization_id=$2)
@@ -55,7 +78,7 @@ export function createCatalogService(pool) {
 
     async publicDetail(id) {
       if (!uuid(id)) missing();
-      const row = await first(pool, `SELECT v.*,o.name AS organization_name ${from} WHERE ${visible} AND v.package_id=$1`, [id]);
+      const row = await first(pool, `${selected} WHERE ${visible} AND v.package_id=$1`, [id]);
       if (!row) missing();
       return offer(row);
     },
@@ -63,17 +86,18 @@ export function createCatalogService(pool) {
     list(session) {
       return transaction(pool, async db => {
         const org = await tenant(db, session, operatorRoles);
-        const {rows} = await db.query(`SELECT v.*,o.name AS organization_name ${from}
+        const {rows} = await db.query(`${selected}
           WHERE v.organization_id=$1 ORDER BY v.package_id,v.version_no DESC`, [org.id]);
         return rows.map(managed);
       });
     },
 
     draft(session, input, key) {
-      const values = draftInput(input);
+      const { values, lending } = draftInput(input);
       return transaction(pool, async db => {
         const org = await tenant(db, session, operatorRoles, true);
-        return idempotent(db, {actor:session.userId,scope:org.id,operation:'package.draft',key,input:values}, async () => {
+        return idempotent(db, {actor:session.userId,scope:org.id,operation:'package.draft',key,
+          input:lending ? [...values,lending] : values}, async () => {
           let packageId = values[0];
           if (packageId) {
             if (!(await first(db,'SELECT id FROM fintrust.packages WHERE id=$1 AND organization_id=$2',[packageId,org.id]))) missing();
@@ -87,20 +111,67 @@ export function createCatalogService(pool) {
             SELECT $1,$2,coalesce(max(version_no),0)+1,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
             FROM fintrust.package_versions WHERE package_id=$1 RETURNING *`,
           [packageId,org.id,...values.slice(1,8),values[8] ?? null,values[9] ?? null,values[10] ?? null]);
+          if (lending) await saveLendingDraft(db,row.id,lending);
           await audit(db,session.userId,org.id,'PACKAGE_DRAFT_CREATED',row.id);
-          return managed({...row,organization_name:org.name});
+          return managed(await tenantVersion(db,org.id,row.id));
         });
       });
     },
 
-    publish(session,id,key) {
+    updateDraft(session,id,input,key) {
       if (!uuid(id)) missing();
       id = id.toLowerCase();
+      const { values, lending } = draftInput(input,true);
       return transaction(pool, async db => {
         const org = await tenant(db,session,operatorRoles,true);
-        return idempotent(db,{actor:session.userId,scope:org.id,operation:'package.publish',key,input:[id]},async()=>{
-          const row = await first(db,'SELECT * FROM fintrust.package_versions WHERE id=$1 AND organization_id=$2',[id,org.id]);
+        return idempotent(db,{actor:session.userId,scope:id,operation:'package.update-draft',key,
+          input:[...values,lending]},async()=>{
+          const row = await tenantVersion(db,org.id,id);
           if (!row) missing();
+          if (row.status !== 'DRAFT' || row.policy_id) state('Chỉ sửa được bản nháp chưa chốt policy.');
+          if (values[0] && values[0] !== row.package_id) invalid('Mã gói của bản nháp đã được xác định.');
+          if (row.disbursement_mode && !lending) invalid('Cần giữ cấu hình Lending Demo khi sửa bản nháp.');
+          await db.query(`UPDATE fintrust.package_versions SET name=$2,min_vnd=$3,max_vnd=$4,min_months=$5,max_months=$6,
+            annual_interest_pct=$7,repayment_method=$8,product_type=$9,offer_conditions=$10,min_fhs=$11 WHERE id=$1`,
+          [id,...values.slice(1,8),values[8] ?? null,values[9] ?? null,values[10] ?? null]);
+          if (lending) await saveLendingDraft(db,id,lending);
+          await audit(db,session.userId,org.id,'PACKAGE_DRAFT_UPDATED',id);
+          return managed(await tenantVersion(db,org.id,id));
+        });
+      });
+    },
+
+    policy(session,id) {
+      if (!uuid(id)) missing();
+      return transaction(pool,async db=>{
+        const org = await tenant(db,session,operatorRoles);
+        const row = await tenantVersion(db,org.id,id);
+        if (!row) missing();
+        return lendingPolicyDto(row);
+      });
+    },
+
+    publish(session,id,key,input = {}) {
+      if (!uuid(id)) missing();
+      id = id.toLowerCase();
+      const acceptedAuto = publishConfirmation(input);
+      return transaction(pool, async db => {
+        const org = await tenant(db,session,operatorRoles,true);
+        const normalized = acceptedAuto === null ? [id] : [id,input.policyVersion,acceptedAuto];
+        return idempotent(db,{actor:session.userId,scope:org.id,operation:'package.publish',key,input:normalized},async()=>{
+          const row = await tenantVersion(db,org.id,id);
+          if (!row) missing();
+          if (row.disbursement_mode) {
+            if (acceptedAuto === null) invalid('Cần xác nhận phiên bản chính sách.');
+            if (row.status === 'PUBLISHED') return managed(row);
+            if (row.status !== 'DRAFT') state('Phiên bản không còn là bản nháp.');
+            await confirmLendingPolicy(db,row,org,session.userId,acceptedAuto);
+            if (row.policy_sync_status === 'SYNCED') await publishSyncedLendingVersion(db,{
+              package_id: row.package_id, version_number: row.version_no, package_version_id: row.id, organization_id: org.id
+            },session.userId);
+            return managed(await tenantVersion(db,org.id,id));
+          }
+          if (acceptedAuto !== null) invalid('Bản nháp này chưa cấu hình Lending Demo.');
           if (row.status === 'PUBLISHED') return offer({...row,organization_name:org.name});
           if (row.status !== 'DRAFT') state('Phiên bản không còn là bản nháp.');
           const newer = await first(db,`SELECT 1 FROM fintrust.package_versions
@@ -111,6 +182,23 @@ export function createCatalogService(pool) {
             SET status='PUBLISHED',published_at=statement_timestamp() WHERE id=$1 RETURNING *`,[id]);
           await audit(db,session.userId,org.id,'PACKAGE_VERSION_PUBLISHED',id);
           return offer({...published,organization_name:org.name});
+        });
+      });
+    },
+
+    hide(session,id,key) {
+      if (!uuid(id)) missing();
+      id = id.toLowerCase();
+      return transaction(pool,async db=>{
+        const org = await tenant(db,session,operatorRoles,true);
+        return idempotent(db,{actor:session.userId,scope:id,operation:'package.hide',key,input:[]},async()=>{
+          const row = await tenantVersion(db,org.id,id);
+          if (!row) missing();
+          if (row.status === 'WITHDRAWN') return managed(row);
+          if (row.status !== 'PUBLISHED' && !(row.status === 'DRAFT' && row.policy_id)) state('Phiên bản không còn được công bố.');
+          await db.query("UPDATE fintrust.package_versions SET status='WITHDRAWN' WHERE id=$1",[id]);
+          await audit(db,session.userId,org.id,'PACKAGE_VERSION_HIDDEN',id);
+          return managed(await tenantVersion(db,org.id,id));
         });
       });
     }

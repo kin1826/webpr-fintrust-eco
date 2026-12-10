@@ -1,7 +1,10 @@
-import { audit, fail, first, idempotent, missing, state, transaction, uuid } from './phase04-db.mjs';
+import { audit, digest, fail, first, idempotent, missing, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, reviewAccess } from './application-access-v02.mjs';
 import { renderReportPdf } from './report-pdf-v02.mjs';
 import { reportTemplate, reportTemplateVersion } from './report-template-v02.mjs';
+import { issueLendingPdf, notifyLendingReport } from './lending-review-worker.mjs';
+
+import { renderLendingReport } from './lending-report-demo.mjs';
 
 export const staleReport = () => fail(409,'REPORT_VERSION_STALE','Báo cáo đã đổi phiên bản. Hãy mở lại PDF hiện hành.');
 const readRequired = () => fail(409,'REPORT_VIEW_REQUIRED','Cần xác nhận đã xem PDF hiện hành trước khi quyết định.');
@@ -45,9 +48,10 @@ export async function issuePdf(db, application, reportId, prior, actorId) {
 
 async function reportRow(db,id) {
   const row = await first(db,`
-    SELECT r.*,coalesce(a.fhs_score_at_submission,f.score) AS score,f.model_version
+    SELECT r.*,coalesce((li.facts->>'score')::numeric,a.fhs_score_at_submission,f.score) AS score,f.model_version,li.narrative
       FROM fintrust.assessment_reports r JOIN fintrust.applications a ON a.id=r.application_id
       JOIN fintrust.fhs_assessments f ON f.id=a.fhs_assessment_id
+      LEFT JOIN fintrust.lending_report_inputs li ON li.application_id=a.id
      WHERE r.application_id=$1`,[id]);
   if (!row) missing();
   return row;
@@ -64,11 +68,20 @@ function reportDto(report,pdf,viewed,scope,role) {
   return {
     id:report.id, applicationId:report.application_id, version:report.version, modelVersion:report.model_version,
     score:reduced || report.score === null ? null : Number(report.score), components:reduced ? null : report.components,
-    summary:reduced ? report.staff_summary : report.reviewer_summary, generatedAt:report.generated_at.toISOString(),
+    summary:reduced ? report.staff_summary : report.reviewer_summary,
+    generatedAt:report.generated_at.toISOString(),
     pdfVersionId:pdf.id, pdfVersion:pdf.version_no,
     pdfPath:`/api/v2/${scope}/applications/${report.application_id}/report/versions/${pdf.id}/pdf`,
-    viewedAt:viewed?.viewed_at.toISOString() ?? null
+    viewedAt:viewed?.viewed_at.toISOString() ?? null,
+    ...(report.narrative ? {audience:scope.toUpperCase(),templateVersion:report.version,
+      source:reduced ? 'TEMPLATE_FALLBACK' : report.narrative.source,
+      narrativeModel:reduced ? null : report.narrative.narrativeModel} : {})
   };
+}
+
+async function requireHandoff(db,scope,id) {
+  if (scope==='lender' && await first(db,`SELECT 1 FROM fintrust.lending_application_states
+    WHERE application_id=$1 AND handed_off_at IS NULL`,[id])) missing();
 }
 
 export function createApplicationReports(pool) {
@@ -76,6 +89,7 @@ export function createApplicationReports(pool) {
     metadata(session,scope,id) {
       return transaction(pool,async db=>{
         const access = await reviewAccess(db,session,scope,id,{lock:true});
+        await requireHandoff(db,scope,id);
         const report = await reportRow(db,id);
         let pdf = await currentPdf(db,id);
         if (!pdf) {
@@ -92,10 +106,22 @@ export function createApplicationReports(pool) {
     binary(session,scope,id,versionId) {
       if (!uuid(versionId)) missing();
       return transaction(pool,async db=>{
-        await reviewAccess(db,session,scope,id);
-        const row = await first(db,`SELECT pdf_bytes,pdf_checksum,version_no FROM fintrust.report_pdf_versions
-          WHERE application_id=$1 AND id=$2`,[id,versionId]);
+        const access = await reviewAccess(db,session,scope,id);
+        await requireHandoff(db,scope,id);
+        const row = await first(db,`SELECT
+          CASE WHEN $3 THEN coalesce(p.lender_pdf_bytes,p.pdf_bytes) ELSE p.pdf_bytes END AS pdf_bytes,
+          CASE WHEN $3 THEN coalesce(p.lender_pdf_checksum,p.pdf_checksum) ELSE p.pdf_checksum END AS pdf_checksum,
+          p.version_no,p.generated_at,li.facts,li.narrative
+          FROM fintrust.report_pdf_versions p
+          LEFT JOIN fintrust.lending_report_inputs li ON li.application_id=p.application_id
+          WHERE p.application_id=$1 AND p.id=$2`,[id,versionId,access.role==='LENDER_STAFF']);
         if (!row) missing();
+        // Every version can use the pinned assessment, including PDFs issued before the lender report fix.
+        if (scope === 'lender' && access.role !== 'LENDER_STAFF' && row.narrative) {
+          const pdfBytes = renderLendingReport({assessment:row.facts,narrative:row.narrative,audience:'LENDER',
+            applicationId:id.toLowerCase(),versionNumber:row.version_no,generatedAt:row.generated_at});
+          return {version_no:row.version_no,pdf_bytes:pdfBytes,pdf_checksum:digest(pdfBytes)};
+        }
         return row;
       });
     },
@@ -104,6 +130,7 @@ export function createApplicationReports(pool) {
       if (!uuid(versionId)) missing();
       return transaction(pool,async db=>{
         const access = await reviewAccess(db,session,scope,id,{lock:true});
+        await requireHandoff(db,scope,id);
         if (!(await first(db,'SELECT 1 FROM fintrust.report_pdf_versions WHERE application_id=$1 AND id=$2',[id,versionId]))) missing();
         const pdf = await currentPdf(db,id);
         if (pdf.id !== versionId.toLowerCase()) staleReport();
@@ -122,7 +149,13 @@ export function createApplicationReports(pool) {
           const row = await first(db,applicationQuery+' WHERE a.id=$1',[id]);
           if (row.status !== 'WAITING_FINTRUST_ADMIN') state('Chỉ phát bản mới khi đang chờ FinTrust xét duyệt.');
           const report = await reportRow(db,id);
-          const pdf = await issuePdf(db,applicationDto(row),report.id,await currentPdf(db,id),access.actorId);
+          const prior = await currentPdf(db,id);
+          const pdf = report.narrative ? await issueLendingPdf(db,id,report.id,prior)
+            : await issuePdf(db,applicationDto(row),report.id,prior,access.actorId);
+          if (report.narrative) {
+            await audit(db,access.actorId,row.organization_id,'REPORT_PDF_ISSUED',pdf.id);
+            await notifyLendingReport(db,id,'ADMIN');
+          }
           return reportDto(report,pdf,null,'admin',access.role);
         });
       });

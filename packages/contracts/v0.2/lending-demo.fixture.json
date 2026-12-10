@@ -1,0 +1,947 @@
+{
+  "runId": "fintrust-lending-demo-01",
+  "contractVersion": "lending-demo-api-v1",
+  "liveHttpExamples": "lending-demo.http-samples.json",
+  "baseline": "6ee7f27",
+  "notice": "Role IDs use seed.sql. Lending application, policy, report and package IDs are illustrative HTTP fixtures.",
+  "roles": {
+    "admin": {
+      "userId": "55aeadd0-3095-5b80-8744-9ba9c07c9370",
+      "role": "PLATFORM_ADMIN",
+      "fixtureKey": "user-admin"
+    },
+    "owner": {
+      "userId": "78286032-a7a6-50a7-89e7-641596aa095d",
+      "memberId": "5a3ee0d2-2e36-540f-8c83-89460c7f60fa",
+      "role": "LENDER_OWNER",
+      "fixtureKey": "user-hd-owner",
+      "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6"
+    },
+    "manager": {
+      "userId": "5d4d9410-305e-5dcb-90ca-277e7f6f5a7b",
+      "memberId": "bcd1cdfe-5f2e-519f-880c-9bef5130060e",
+      "role": "LENDER_MANAGER",
+      "fixtureKey": "user-hd-manager",
+      "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6"
+    },
+    "staff": {
+      "userId": "ea8afba7-d672-58ff-b84a-f29cb96f3c51",
+      "memberId": "30207c86-9e6c-53b4-a8e5-134209517589",
+      "role": "LENDER_STAFF",
+      "fixtureKey": "user-hd-staff",
+      "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6"
+    },
+    "otherTenantOwner": {
+      "userId": "58fffec9-f288-590d-ac06-512b4ae8caba",
+      "memberId": "72ca61ed-7a11-56bf-9330-0521f4321988",
+      "role": "LENDER_OWNER",
+      "fixtureKey": "user-ma-owner",
+      "organizationId": "9c0c6aeb-23ce-5189-8530-f87d1ea6485f"
+    },
+    "borrower": {
+      "userId": "3992cd65-f6f0-5782-8f79-9b3f20709580",
+      "role": "BORROWER",
+      "fixtureKey": "user-borrower-1"
+    },
+    "otherBorrower": {
+      "userId": "07c8c57e-b44a-530e-b4ea-ba1607f59330",
+      "role": "BORROWER",
+      "fixtureKey": "user-borrower-2"
+    }
+  },
+  "wizard": {
+    "draftInput": {
+      "packageId": null,
+      "name": "FinTrust Demo Hải Đăng",
+      "minAmountVnd": 1000000,
+      "maxAmountVnd": 50000000,
+      "minTermMonths": 6,
+      "maxTermMonths": 24,
+      "annualInterestPct": 12,
+      "repaymentMethod": "EQUAL_PRINCIPAL",
+      "productType": "Tín chấp",
+      "conditions": "Dữ liệu mô phỏng.",
+      "expectations": "Thu nhập đủ để trả theo lịch.",
+      "minFhs": 84,
+      "floorConfirmed": true,
+      "disbursementMode": "AUTO",
+      "rules": {
+        "minCashFlow": 88,
+        "minRepaymentCapacity": 70,
+        "minSavings": null,
+        "minReserve": null,
+        "minIncomeStability": null,
+        "maxMonthlyObligationVnd": 5000000,
+        "maxActiveOverdueDays": 0,
+        "maxLateInstallments": 1
+      }
+    },
+    "publishInput": {
+      "policyVersion": "LENDING-DEMO-POLICY-1",
+      "policyAccepted": true,
+      "automaticDelegationAccepted": true
+    }
+  },
+  "cases": [
+    {
+      "name": "TH1",
+      "policy": {
+        "id": "b0000000-0000-4000-8000-000000000015",
+        "packageVersionId": "b0000000-0000-4000-8000-00000000000b",
+        "version": 1,
+        "policyVersion": "LENDING-DEMO-POLICY-1",
+        "minFhs": 84,
+        "rules": {
+          "minCashFlow": 88,
+          "minRepaymentCapacity": 70,
+          "minSavings": null,
+          "minReserve": null,
+          "minIncomeStability": null,
+          "maxMonthlyObligationVnd": 5000000,
+          "maxActiveOverdueDays": 0,
+          "maxLateInstallments": 1
+        },
+        "disbursementMode": "AUTO",
+        "syncStatus": "SYNCED",
+        "confirmedBy": "78286032-a7a6-50a7-89e7-641596aa095d",
+        "confirmedAt": "2026-12-10T03:00:00.000Z",
+        "automaticDelegationAccepted": true
+      },
+      "financialScenario": {
+        "bankAccountRef": "BIDV-VN01-V1",
+        "modelVersion": "FHS-DEMO-5-V1",
+        "fhs": 84,
+        "components": {
+          "cashFlow": 88,
+          "repaymentCapacity": 73,
+          "savings": null,
+          "reserve": null,
+          "incomeStability": null
+        }
+      },
+      "submit": {
+        "key": "lending-demo-d03",
+        "body": {
+          "packageVersionId": "b0000000-0000-4000-8000-00000000000b",
+          "amountVnd": 10000000,
+          "termMonths": 12,
+          "payoutAccountId": "b0000000-0000-4000-8000-000000000029",
+          "consentPolicyVersion": "DEMO-1"
+        },
+        "httpStatus": 201,
+        "response": {
+          "ok": true,
+          "data": {
+            "id": "b0000000-0000-4000-8000-00000000001f",
+            "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+            "packageId": "b0000000-0000-4000-8000-000000000001",
+            "packageVersionId": "b0000000-0000-4000-8000-00000000000b",
+            "amountVnd": 10000000,
+            "termMonths": 12,
+            "status": "ANALYZING",
+            "submittedAt": "2026-12-10T03:00:00.000Z",
+            "publicReason": null,
+            "assignedMemberId": null,
+            "fhsFloorAssessment": {
+              "score": 84,
+              "minFhs": 84,
+              "outcome": "MEETS_FLOOR"
+            },
+            "adjudication": {
+              "processingStatus": "QUEUED",
+              "outcome": null,
+              "source": null,
+              "reasonCodes": null,
+              "policyId": "b0000000-0000-4000-8000-000000000015",
+              "policyVersion": 1,
+              "borrowerRevision": 1,
+              "assessedAt": null
+            },
+            "decisions": {
+              "fintrust": null,
+              "bank": null
+            },
+            "disbursementMode": "AUTO",
+            "lenderHandedOffAt": null,
+            "payout": null,
+            "loanId": null,
+            "updatedAt": "2026-12-10T03:00:00.000Z"
+          }
+        }
+      },
+      "adminDetail": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-00000000001f",
+          "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+          "packageId": "b0000000-0000-4000-8000-000000000001",
+          "packageVersionId": "b0000000-0000-4000-8000-00000000000b",
+          "amountVnd": 10000000,
+          "termMonths": 12,
+          "status": "AWAITING_TERMS_ACCEPTANCE",
+          "submittedAt": "2026-12-10T03:00:00.000Z",
+          "publicReason": null,
+          "assignedMemberId": null,
+          "fhsFloorAssessment": {
+            "score": 84,
+            "minFhs": 84,
+            "outcome": "MEETS_FLOOR"
+          },
+          "adjudication": {
+            "processingStatus": "COMPLETE",
+            "outcome": "CONTRACT_PASS",
+            "source": "CONTRACT",
+            "reasonCodes": [],
+            "policyId": "b0000000-0000-4000-8000-000000000015",
+            "policyVersion": 1,
+            "borrowerRevision": 1,
+            "assessedAt": "2026-12-10T03:00:00.000Z"
+          },
+          "decisions": {
+            "fintrust": {
+              "stage": "FINTRUST",
+              "decision": "APPROVE",
+              "source": "CONTRACT_AUTOMATION",
+              "actorId": null,
+              "reason": null,
+              "decidedAt": "2026-12-10T03:00:00.000Z"
+            },
+            "bank": {
+              "stage": "BANK",
+              "decision": "AGREE",
+              "source": "BANK_DELEGATION",
+              "actorId": null,
+              "reason": null,
+              "decidedAt": "2026-12-10T03:00:00.000Z"
+            }
+          },
+          "disbursementMode": "AUTO",
+          "lenderHandedOffAt": "2026-12-10T03:00:00.000Z",
+          "payout": null,
+          "loanId": null,
+          "updatedAt": "2026-12-10T03:00:00.000Z"
+        }
+      },
+      "lenderBeforeHandoff": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-00000000001f",
+          "status": "ANALYZING",
+          "message": "FinTrust đang phân tích hồ sơ."
+        }
+      },
+      "adminReport": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000033",
+          "applicationId": "b0000000-0000-4000-8000-00000000001f",
+          "version": "lending-demo-report-v1",
+          "modelVersion": "FHS-DEMO-5-V1",
+          "score": 84,
+          "components": {
+            "cashFlow": 88,
+            "repaymentCapacity": 73,
+            "savings": null,
+            "reserve": null,
+            "incomeStability": null
+          },
+          "summary": "Kết quả dựa trên dữ liệu tài chính mô phỏng.",
+          "generatedAt": "2026-12-10T03:00:00.000Z",
+          "pdfVersionId": "b0000000-0000-4000-8000-00000000003d",
+          "pdfVersion": 1,
+          "viewedAt": null,
+          "pdfPath": "/api/v2/admin/applications/b0000000-0000-4000-8000-00000000001f/report/versions/b0000000-0000-4000-8000-00000000003d/pdf",
+          "audience": "ADMIN",
+          "source": "TEMPLATE_FALLBACK",
+          "templateVersion": "lending-demo-report-v1",
+          "narrativeModel": null
+        }
+      },
+      "lenderReportWhenHandedOff": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000033",
+          "applicationId": "b0000000-0000-4000-8000-00000000001f",
+          "version": "lending-demo-report-v1",
+          "modelVersion": "FHS-DEMO-5-V1",
+          "score": 84,
+          "components": {
+            "cashFlow": 88,
+            "repaymentCapacity": 73,
+            "savings": null,
+            "reserve": null,
+            "incomeStability": null
+          },
+          "summary": "Kết quả dựa trên dữ liệu tài chính mô phỏng.",
+          "generatedAt": "2026-12-10T03:00:00.000Z",
+          "pdfVersionId": "b0000000-0000-4000-8000-000000000047",
+          "pdfVersion": 1,
+          "viewedAt": null,
+          "pdfPath": "/api/v2/lender/applications/b0000000-0000-4000-8000-00000000001f/report/versions/b0000000-0000-4000-8000-000000000047/pdf",
+          "audience": "LENDER",
+          "source": "TEMPLATE_FALLBACK",
+          "templateVersion": "lending-demo-report-v1",
+          "narrativeModel": null
+        }
+      },
+      "expectedEvaluateCalls": 1
+    },
+    {
+      "name": "TH2",
+      "policy": {
+        "id": "b0000000-0000-4000-8000-000000000016",
+        "packageVersionId": "b0000000-0000-4000-8000-00000000000c",
+        "version": 1,
+        "policyVersion": "LENDING-DEMO-POLICY-1",
+        "minFhs": 84,
+        "rules": {
+          "minCashFlow": 89,
+          "minRepaymentCapacity": 70,
+          "minSavings": null,
+          "minReserve": null,
+          "minIncomeStability": null,
+          "maxMonthlyObligationVnd": 5000000,
+          "maxActiveOverdueDays": 0,
+          "maxLateInstallments": 1
+        },
+        "disbursementMode": "MANUAL",
+        "syncStatus": "SYNCED",
+        "confirmedBy": "78286032-a7a6-50a7-89e7-641596aa095d",
+        "confirmedAt": "2026-12-10T03:00:00.000Z",
+        "automaticDelegationAccepted": false
+      },
+      "financialScenario": {
+        "bankAccountRef": "BIDV-VN01-V1",
+        "modelVersion": "FHS-DEMO-5-V1",
+        "fhs": 84,
+        "components": {
+          "cashFlow": 88,
+          "repaymentCapacity": 73,
+          "savings": null,
+          "reserve": null,
+          "incomeStability": null
+        }
+      },
+      "submit": {
+        "key": "lending-demo-d04",
+        "body": {
+          "packageVersionId": "b0000000-0000-4000-8000-00000000000c",
+          "amountVnd": 10000000,
+          "termMonths": 12,
+          "payoutAccountId": "b0000000-0000-4000-8000-00000000002a",
+          "consentPolicyVersion": "DEMO-1"
+        },
+        "httpStatus": 201,
+        "response": {
+          "ok": true,
+          "data": {
+            "id": "b0000000-0000-4000-8000-000000000020",
+            "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+            "packageId": "b0000000-0000-4000-8000-000000000002",
+            "packageVersionId": "b0000000-0000-4000-8000-00000000000c",
+            "amountVnd": 10000000,
+            "termMonths": 12,
+            "status": "ANALYZING",
+            "submittedAt": "2026-12-10T03:00:00.000Z",
+            "publicReason": null,
+            "assignedMemberId": null,
+            "fhsFloorAssessment": {
+              "score": 84,
+              "minFhs": 84,
+              "outcome": "MEETS_FLOOR"
+            },
+            "adjudication": {
+              "processingStatus": "QUEUED",
+              "outcome": null,
+              "source": null,
+              "reasonCodes": null,
+              "policyId": "b0000000-0000-4000-8000-000000000016",
+              "policyVersion": 1,
+              "borrowerRevision": 1,
+              "assessedAt": null
+            },
+            "decisions": {
+              "fintrust": null,
+              "bank": null
+            },
+            "disbursementMode": "MANUAL",
+            "lenderHandedOffAt": null,
+            "payout": null,
+            "loanId": null,
+            "updatedAt": "2026-12-10T03:00:00.000Z"
+          }
+        }
+      },
+      "adminDetail": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000020",
+          "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+          "packageId": "b0000000-0000-4000-8000-000000000002",
+          "packageVersionId": "b0000000-0000-4000-8000-00000000000c",
+          "amountVnd": 10000000,
+          "termMonths": 12,
+          "status": "WAITING_FINTRUST_ADMIN",
+          "submittedAt": "2026-12-10T03:00:00.000Z",
+          "publicReason": null,
+          "assignedMemberId": null,
+          "fhsFloorAssessment": {
+            "score": 84,
+            "minFhs": 84,
+            "outcome": "MEETS_FLOOR"
+          },
+          "adjudication": {
+            "processingStatus": "COMPLETE",
+            "outcome": "CONTRACT_FAIL",
+            "source": "CONTRACT",
+            "reasonCodes": [
+              "CASH_FLOW"
+            ],
+            "policyId": "b0000000-0000-4000-8000-000000000016",
+            "policyVersion": 1,
+            "borrowerRevision": 1,
+            "assessedAt": "2026-12-10T03:00:00.000Z"
+          },
+          "decisions": {
+            "fintrust": null,
+            "bank": null
+          },
+          "disbursementMode": "MANUAL",
+          "lenderHandedOffAt": null,
+          "payout": null,
+          "loanId": null,
+          "updatedAt": "2026-12-10T03:00:00.000Z"
+        }
+      },
+      "lenderBeforeHandoff": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000020",
+          "status": "ANALYZING",
+          "message": "FinTrust đang phân tích hồ sơ."
+        }
+      },
+      "adminReport": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000034",
+          "applicationId": "b0000000-0000-4000-8000-000000000020",
+          "version": "lending-demo-report-v1",
+          "modelVersion": "FHS-DEMO-5-V1",
+          "score": 84,
+          "components": {
+            "cashFlow": 88,
+            "repaymentCapacity": 73,
+            "savings": null,
+            "reserve": null,
+            "incomeStability": null
+          },
+          "summary": "Kết quả dựa trên dữ liệu tài chính mô phỏng.",
+          "generatedAt": "2026-12-10T03:00:00.000Z",
+          "pdfVersionId": "b0000000-0000-4000-8000-00000000003e",
+          "pdfVersion": 1,
+          "viewedAt": null,
+          "pdfPath": "/api/v2/admin/applications/b0000000-0000-4000-8000-000000000020/report/versions/b0000000-0000-4000-8000-00000000003e/pdf",
+          "audience": "ADMIN",
+          "source": "TEMPLATE_FALLBACK",
+          "templateVersion": "lending-demo-report-v1",
+          "narrativeModel": null
+        }
+      },
+      "lenderReportWhenHandedOff": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000034",
+          "applicationId": "b0000000-0000-4000-8000-000000000020",
+          "version": "lending-demo-report-v1",
+          "modelVersion": "FHS-DEMO-5-V1",
+          "score": 84,
+          "components": {
+            "cashFlow": 88,
+            "repaymentCapacity": 73,
+            "savings": null,
+            "reserve": null,
+            "incomeStability": null
+          },
+          "summary": "Kết quả dựa trên dữ liệu tài chính mô phỏng.",
+          "generatedAt": "2026-12-10T03:00:00.000Z",
+          "pdfVersionId": "b0000000-0000-4000-8000-000000000048",
+          "pdfVersion": 1,
+          "viewedAt": null,
+          "pdfPath": "/api/v2/lender/applications/b0000000-0000-4000-8000-000000000020/report/versions/b0000000-0000-4000-8000-000000000048/pdf",
+          "audience": "LENDER",
+          "source": "TEMPLATE_FALLBACK",
+          "templateVersion": "lending-demo-report-v1",
+          "narrativeModel": null
+        }
+      },
+      "expectedEvaluateCalls": 1
+    },
+    {
+      "name": "TH3",
+      "policy": {
+        "id": "b0000000-0000-4000-8000-000000000017",
+        "packageVersionId": "b0000000-0000-4000-8000-00000000000d",
+        "version": 1,
+        "policyVersion": "LENDING-DEMO-POLICY-1",
+        "minFhs": 84,
+        "rules": {
+          "minCashFlow": 88,
+          "minRepaymentCapacity": 70,
+          "minSavings": null,
+          "minReserve": null,
+          "minIncomeStability": null,
+          "maxMonthlyObligationVnd": 5000000,
+          "maxActiveOverdueDays": 0,
+          "maxLateInstallments": 1
+        },
+        "disbursementMode": "AUTO",
+        "syncStatus": "SYNCED",
+        "confirmedBy": "78286032-a7a6-50a7-89e7-641596aa095d",
+        "confirmedAt": "2026-12-10T03:00:00.000Z",
+        "automaticDelegationAccepted": true
+      },
+      "financialScenario": {
+        "bankAccountRef": "BIDV-VN03-V1",
+        "modelVersion": "FHS-DEMO-5-V1",
+        "fhs": 32,
+        "components": {
+          "cashFlow": 10,
+          "repaymentCapacity": 84,
+          "savings": null,
+          "reserve": null,
+          "incomeStability": null
+        }
+      },
+      "submit": {
+        "key": "lending-demo-d05",
+        "body": {
+          "packageVersionId": "b0000000-0000-4000-8000-00000000000d",
+          "amountVnd": 10000000,
+          "termMonths": 12,
+          "payoutAccountId": "b0000000-0000-4000-8000-00000000002b",
+          "consentPolicyVersion": "DEMO-1"
+        },
+        "httpStatus": 201,
+        "response": {
+          "ok": true,
+          "data": {
+            "id": "b0000000-0000-4000-8000-000000000021",
+            "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+            "packageId": "b0000000-0000-4000-8000-000000000003",
+            "packageVersionId": "b0000000-0000-4000-8000-00000000000d",
+            "amountVnd": 10000000,
+            "termMonths": 12,
+            "status": "ANALYZING",
+            "submittedAt": "2026-12-10T03:00:00.000Z",
+            "publicReason": null,
+            "assignedMemberId": null,
+            "fhsFloorAssessment": {
+              "score": 32,
+              "minFhs": 84,
+              "outcome": "BELOW_FLOOR"
+            },
+            "adjudication": {
+              "processingStatus": "QUEUED",
+              "outcome": null,
+              "source": null,
+              "reasonCodes": null,
+              "policyId": "b0000000-0000-4000-8000-000000000017",
+              "policyVersion": 1,
+              "borrowerRevision": 1,
+              "assessedAt": null
+            },
+            "decisions": {
+              "fintrust": null,
+              "bank": null
+            },
+            "disbursementMode": "AUTO",
+            "lenderHandedOffAt": null,
+            "payout": null,
+            "loanId": null,
+            "updatedAt": "2026-12-10T03:00:00.000Z"
+          }
+        }
+      },
+      "adminDetail": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000021",
+          "organizationId": "08ee7e70-941f-55d6-89c9-1f0ae7eb62f6",
+          "packageId": "b0000000-0000-4000-8000-000000000003",
+          "packageVersionId": "b0000000-0000-4000-8000-00000000000d",
+          "amountVnd": 10000000,
+          "termMonths": 12,
+          "status": "WAITING_FINTRUST_ADMIN",
+          "submittedAt": "2026-12-10T03:00:00.000Z",
+          "publicReason": null,
+          "assignedMemberId": null,
+          "fhsFloorAssessment": {
+            "score": 32,
+            "minFhs": 84,
+            "outcome": "BELOW_FLOOR"
+          },
+          "adjudication": {
+            "processingStatus": "COMPLETE",
+            "outcome": "FLOOR_NOT_MET",
+            "source": "BACKEND_FLOOR",
+            "reasonCodes": [
+              "FHS_FLOOR"
+            ],
+            "policyId": "b0000000-0000-4000-8000-000000000017",
+            "policyVersion": 1,
+            "borrowerRevision": 1,
+            "assessedAt": "2026-12-10T03:00:00.000Z"
+          },
+          "decisions": {
+            "fintrust": null,
+            "bank": null
+          },
+          "disbursementMode": "AUTO",
+          "lenderHandedOffAt": null,
+          "payout": null,
+          "loanId": null,
+          "updatedAt": "2026-12-10T03:00:00.000Z"
+        }
+      },
+      "lenderBeforeHandoff": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000021",
+          "status": "ANALYZING",
+          "message": "FinTrust đang phân tích hồ sơ."
+        }
+      },
+      "adminReport": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000035",
+          "applicationId": "b0000000-0000-4000-8000-000000000021",
+          "version": "lending-demo-report-v1",
+          "modelVersion": "FHS-DEMO-5-V1",
+          "score": 32,
+          "components": {
+            "cashFlow": 10,
+            "repaymentCapacity": 84,
+            "savings": null,
+            "reserve": null,
+            "incomeStability": null
+          },
+          "summary": "Kết quả dựa trên dữ liệu tài chính mô phỏng.",
+          "generatedAt": "2026-12-10T03:00:00.000Z",
+          "pdfVersionId": "b0000000-0000-4000-8000-00000000003f",
+          "pdfVersion": 1,
+          "viewedAt": null,
+          "pdfPath": "/api/v2/admin/applications/b0000000-0000-4000-8000-000000000021/report/versions/b0000000-0000-4000-8000-00000000003f/pdf",
+          "audience": "ADMIN",
+          "source": "TEMPLATE_FALLBACK",
+          "templateVersion": "lending-demo-report-v1",
+          "narrativeModel": null
+        }
+      },
+      "lenderReportWhenHandedOff": {
+        "ok": true,
+        "data": {
+          "id": "b0000000-0000-4000-8000-000000000035",
+          "applicationId": "b0000000-0000-4000-8000-000000000021",
+          "version": "lending-demo-report-v1",
+          "modelVersion": "FHS-DEMO-5-V1",
+          "score": 32,
+          "components": {
+            "cashFlow": 10,
+            "repaymentCapacity": 84,
+            "savings": null,
+            "reserve": null,
+            "incomeStability": null
+          },
+          "summary": "Kết quả dựa trên dữ liệu tài chính mô phỏng.",
+          "generatedAt": "2026-12-10T03:00:00.000Z",
+          "pdfVersionId": "b0000000-0000-4000-8000-000000000049",
+          "pdfVersion": 1,
+          "viewedAt": null,
+          "pdfPath": "/api/v2/lender/applications/b0000000-0000-4000-8000-000000000021/report/versions/b0000000-0000-4000-8000-000000000049/pdf",
+          "audience": "LENDER",
+          "source": "TEMPLATE_FALLBACK",
+          "templateVersion": "lending-demo-report-v1",
+          "narrativeModel": null
+        }
+      },
+      "expectedEvaluateCalls": 0
+    }
+  ],
+  "lifecycle": {
+    "note": "Additive examples. Application objects show lifecycle-relevant fields; full application DTOs are in cases.",
+    "applicationId": "b0000000-0000-4000-8000-00000000001f",
+    "terms": {
+      "id": "b0000000-0000-4000-8000-0000000000c1",
+      "applicationId": "b0000000-0000-4000-8000-00000000001f",
+      "version": 1,
+      "amountVnd": 10000000,
+      "termMonths": 12,
+      "annualInterestPct": 12,
+      "repaymentMethod": "EQUAL_PRINCIPAL",
+      "documentRef": "LENDING-DEMO-TERMS-1",
+      "accountMask": "•••• 0029",
+      "offeredAt": "2026-12-10T03:00:00.000Z",
+      "expiresAt": "2026-12-11T03:00:00.000Z",
+      "acceptedAt": null
+    },
+    "accept": {
+      "request": { "termsVersionId": "b0000000-0000-4000-8000-0000000000c1" },
+      "response": {
+        "ok": true,
+        "data": {
+          "application": {
+            "id": "b0000000-0000-4000-8000-00000000001f",
+            "status": "DISBURSED",
+            "amountVnd": 10000000,
+            "termMonths": 12,
+            "payout": {
+              "status": "SUCCESS",
+              "amountVnd": 10000000,
+              "providerReference": "SIM-PAYOUT-0001",
+              "confirmedAt": "2026-12-10T03:01:00.000Z"
+            },
+            "loanId": "b0000000-0000-4000-8000-0000000000d1"
+          },
+          "receipt": {
+            "applicationId": "b0000000-0000-4000-8000-00000000001f",
+            "reference": "SIM-PAYOUT-0001",
+            "amountVnd": 10000000,
+            "accountMask": "•••• 0029",
+            "payoutAccountId": "b0000000-0000-4000-8000-000000000029",
+            "confirmedAt": "2026-12-10T03:01:00.000Z",
+            "simulation": true
+          }
+        }
+      }
+    },
+    "unknownPayout": {
+      "response": {
+        "ok": true,
+        "data": {
+          "application": { "id": "b0000000-0000-4000-8000-00000000001f", "status": "PAYOUT_UNKNOWN" },
+          "receipt": null
+        }
+      },
+      "reconcileResponse": {
+        "ok": true,
+        "data": {
+          "application": { "id": "b0000000-0000-4000-8000-00000000001f", "status": "DISBURSED" },
+          "receipt": { "amountVnd": 10000000, "simulation": true }
+        }
+      }
+    },
+    "loans": [
+      {
+        "id": "b0000000-0000-4000-8000-0000000000d1",
+        "applicationId": "b0000000-0000-4000-8000-00000000001f",
+        "packageName": "FinTrust Demo Hải Đăng",
+        "organizationName": "Hải Đăng Finance",
+        "principalVnd": 10000000,
+        "termMonths": 12,
+        "annualInterestPct": 12,
+        "repaymentMethod": "EQUAL_PRINCIPAL",
+        "status": "ACTIVE",
+        "disbursedAt": "2026-12-10T03:01:00.000Z",
+        "settledAt": null,
+        "installmentCount": 12,
+        "paidCount": 1,
+        "nextDueDate": "2027-02-10"
+      }
+    ],
+    "loan": {
+      "loan": {
+        "id": "b0000000-0000-4000-8000-0000000000d1",
+        "applicationId": "b0000000-0000-4000-8000-00000000001f",
+        "packageName": "FinTrust Demo Hải Đăng",
+        "organizationName": "Hải Đăng Finance",
+        "principalVnd": 10000000,
+        "termMonths": 12,
+        "annualInterestPct": 12,
+        "repaymentMethod": "EQUAL_PRINCIPAL",
+        "status": "ACTIVE",
+        "disbursedAt": "2026-12-10T03:01:00.000Z",
+        "settledAt": null
+      },
+      "installments": [
+        {
+          "id": "b0000000-0000-4000-8000-0000000000e1",
+          "installmentNo": 1,
+          "dueDate": "2027-01-10",
+          "principalVnd": 833334,
+          "interestVnd": 100000,
+          "amountVnd": 933334,
+          "status": "PAID",
+          "overdueDays": 0,
+          "paidAt": "2027-01-10T05:00:00.000Z",
+          "paidAmountVnd": 933334
+        },
+        {
+          "id": "b0000000-0000-4000-8000-0000000000e2",
+          "installmentNo": 2,
+          "dueDate": "2027-02-10",
+          "principalVnd": 833334,
+          "interestVnd": 91667,
+          "amountVnd": 925001,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        }
+      ]
+    },
+    "manualPayment": {
+      "request": { "header": { "Idempotency-Key": "lifecycle-pay-1" }, "body": {} },
+      "response": {
+        "ok": true,
+        "data": {
+          "payment": {
+            "id": "b0000000-0000-4000-8000-0000000000f1",
+            "loanId": "b0000000-0000-4000-8000-0000000000d1",
+            "installmentId": "b0000000-0000-4000-8000-0000000000e1",
+            "kind": "MANUAL",
+            "amountVnd": 933334,
+            "status": "SUCCESS",
+            "providerReference": "SIM-PAYMENT-0001",
+            "failureCode": null,
+            "attemptedAt": "2027-01-10T05:00:00.000Z",
+            "confirmedAt": "2027-01-10T05:00:01.000Z"
+          },
+          "installment": {
+            "id": "b0000000-0000-4000-8000-0000000000e1",
+            "installmentNo": 1,
+            "dueDate": "2027-01-10",
+            "principalVnd": 833334,
+            "interestVnd": 100000,
+            "amountVnd": 933334,
+            "status": "PAID",
+            "overdueDays": 0,
+            "paidAt": "2027-01-10T05:00:01.000Z",
+            "paidAmountVnd": 933334
+          },
+          "loanStatus": "ACTIVE",
+          "receipt": {
+            "paymentId": "b0000000-0000-4000-8000-0000000000f1",
+            "reference": "SIM-PAYMENT-0001",
+            "amountVnd": 933334,
+            "confirmedAt": "2027-01-10T05:00:01.000Z",
+            "simulation": true
+          }
+        }
+      }
+    },
+    "autopay": {
+      "none": {
+        "loanId": "b0000000-0000-4000-8000-0000000000d1",
+        "feeVnd": 19000,
+        "status": "FREE",
+        "feeStatus": null,
+        "authorizationVersion": null,
+        "authorizedAt": null,
+        "cancelledAt": null,
+        "createdAt": null
+      },
+      "enableRequest": { "feeVnd": 19000, "authorizationVersion": "AUTOPAY-DEMO-1", "authorized": true },
+      "legacyEnableRequest": { "authorizationAccepted": true, "feeConfirmed": true },
+      "active": {
+        "loanId": "b0000000-0000-4000-8000-0000000000d1",
+        "feeVnd": 19000,
+        "status": "ACTIVE",
+        "authorizedAt": "2026-12-10T05:10:00.000Z",
+        "cancelledAt": null,
+        "createdAt": "2026-12-10T05:10:00.000Z"
+      }
+    },
+    "reminders": {
+      "free": [
+        { "code": "FREE_T3", "businessDay": "2027-02-07", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "FREE_T1", "businessDay": "2027-02-09", "installmentId": "b0000000-0000-4000-8000-0000000000e2" }
+      ],
+      "autopay": [
+        { "code": "AUTOPAY_T10", "businessDay": "2027-01-31", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_T5", "businessDay": "2027-02-05", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_T3", "businessDay": "2027-02-07", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_T1", "businessDay": "2027-02-09", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_INSUFFICIENT", "businessDay": "2027-02-10", "installmentId": "b0000000-0000-4000-8000-0000000000e2" }
+      ],
+      "overdueProofs": [
+        { "businessDay": "2027-02-11", "overdueDays": 1 },
+        { "businessDay": "2027-02-12", "overdueDays": 2 }
+      ]
+    },
+    "dashboard": {
+      "from": "2026-12-01",
+      "to": "2027-01-01",
+      "applications": { "total": 3, "byStatus": { "DISBURSED": 2, "PAYOUT_UNKNOWN": 1 } },
+      "payouts": { "confirmedCount": 2, "confirmedVnd": 20000000 },
+      "loans": { "activeCount": 2, "settledCount": 0, "overdueInstallments": 0, "lateInstallments": 0 },
+      "ledger": { "accruedVnd": 100000, "receivedVnd": 0, "outstandingVnd": 100000, "reversedVnd": 0 },
+      "commissionBps": 50,
+      "autopayFeeVnd": 19000
+    },
+    "demoClock": {
+      "offsetDays": 0,
+      "businessDate": "2026-12-10",
+      "updatedAt": "2026-12-10T03:00:00.000Z",
+      "controlsEnabled": true
+    },
+    "demoJobRequest": { "businessDay": "2027-01-10", "autopayScenario": "SUCCESS" },
+    "errors": {
+      "unknownPayout": {
+        "httpStatus": 200,
+        "body": { "ok": true, "data": { "application": { "status": "PAYOUT_UNKNOWN" }, "receipt": null } }
+      },
+      "pausedIntake": {
+        "httpStatus": 409,
+        "body": { "ok": false, "error": { "code": "ORGANIZATION_INTAKE_PAUSED", "message": "Tổ chức đang tạm dừng nhận hồ sơ mới." } }
+      },
+      "stopWithObligations": {
+        "httpStatus": 409,
+        "body": { "ok": false, "error": { "code": "ORGANIZATION_OBLIGATIONS_OPEN", "message": "Tổ chức còn hồ sơ hoặc khoản vay đang mở." } }
+      }
+    }
+  },
+  "errors": {
+    "applicationInProgress": {
+      "httpStatus": 409,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "APPLICATION_IN_PROGRESS",
+          "message": "Bạn đang có gói vay cần xử lý, vui lòng đợi"
+        }
+      }
+    },
+    "preHandoffReport": {
+      "httpStatus": 404,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Không tìm thấy tài nguyên."
+        }
+      }
+    },
+    "crossTenant": {
+      "httpStatus": 404,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Không tìm thấy tài nguyên."
+        }
+      }
+    },
+    "staffExport": {
+      "httpStatus": 403,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "FORBIDDEN",
+          "message": "Tài khoản không có quyền trong tổ chức."
+        }
+      }
+    }
+  }
+}

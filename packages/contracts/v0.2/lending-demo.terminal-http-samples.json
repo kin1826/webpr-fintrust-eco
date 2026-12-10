@@ -1,0 +1,99 @@
+{
+  "autopayEnable": {
+    "method": "POST",
+    "path": "/borrower/loans/91b18e3f-2882-4cdd-95de-6410806817d0/autopay",
+    "status": 200,
+    "body": {
+      "feeVnd": 19000,
+      "authorizationVersion": "AUTOPAY-DEMO-1",
+      "authorized": true
+    },
+    "response": {
+      "ok": true,
+      "data": {
+        "loanId": "91b18e3f-2882-4cdd-95de-6410806817d0",
+        "feeVnd": 19000,
+        "status": "ACTIVE",
+        "feeStatus": "SUCCESS",
+        "authorizationVersion": "AUTOPAY-DEMO-1",
+        "authorizedAt": "2026-12-10T15:35:28.405Z",
+        "cancelledAt": null,
+        "createdAt": "2026-12-10T15:35:28.404Z"
+      }
+    },
+    "headers": {
+      "Idempotency-Key": "K1"
+    }
+  },
+  "autopayCancel": {
+    "method": "POST",
+    "path": "/borrower/loans/91b18e3f-2882-4cdd-95de-6410806817d0/autopay/cancel",
+    "status": 200,
+    "body": {},
+    "response": {
+      "ok": true,
+      "data": {
+        "loanId": "91b18e3f-2882-4cdd-95de-6410806817d0",
+        "feeVnd": 19000,
+        "status": "CANCELLED",
+        "feeStatus": "SUCCESS",
+        "authorizationVersion": "AUTOPAY-DEMO-1",
+        "authorizedAt": "2026-12-10T15:35:28.405Z",
+        "cancelledAt": "2026-12-10T15:35:28.411Z",
+        "createdAt": "2026-12-10T15:35:28.404Z"
+      }
+    }
+  },
+  "autopayReplayAfterCancel": {
+    "method": "POST",
+    "path": "/borrower/loans/91b18e3f-2882-4cdd-95de-6410806817d0/autopay",
+    "status": 200,
+    "body": {
+      "feeVnd": 19000,
+      "authorizationVersion": "AUTOPAY-DEMO-1",
+      "authorized": true
+    },
+    "response": {
+      "ok": true,
+      "data": {
+        "loanId": "91b18e3f-2882-4cdd-95de-6410806817d0",
+        "feeVnd": 19000,
+        "status": "CANCELLED",
+        "feeStatus": "SUCCESS",
+        "authorizationVersion": "AUTOPAY-DEMO-1",
+        "authorizedAt": "2026-12-10T15:35:28.405Z",
+        "cancelledAt": "2026-12-10T15:35:28.411Z",
+        "createdAt": "2026-12-10T15:35:28.404Z"
+      }
+    },
+    "headers": {
+      "Idempotency-Key": "K1"
+    }
+  },
+  "autopayNewKeyAfterCancel": {
+    "method": "POST",
+    "path": "/borrower/loans/91b18e3f-2882-4cdd-95de-6410806817d0/autopay",
+    "status": 200,
+    "body": {
+      "feeVnd": 19000,
+      "authorizationVersion": "AUTOPAY-DEMO-1",
+      "authorized": true
+    },
+    "response": {
+      "ok": true,
+      "data": {
+        "loanId": "91b18e3f-2882-4cdd-95de-6410806817d0",
+        "feeVnd": 19000,
+        "status": "ACTIVE",
+        "feeStatus": "SUCCESS",
+        "authorizationVersion": "AUTOPAY-DEMO-1",
+        "authorizedAt": "2026-12-10T15:35:28.425Z",
+        "cancelledAt": null,
+        "createdAt": "2026-12-10T15:35:28.404Z"
+      }
+    },
+    "headers": {
+      "Idempotency-Key": "K2"
+    }
+  }
+}

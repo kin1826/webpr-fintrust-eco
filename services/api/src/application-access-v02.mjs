@@ -1,4 +1,5 @@
 import { fail, first, missing, operatorRoles, tenant, uuid } from './phase04-db.mjs';
+import { lendingReviewDto, lendingReviewFields, lendingReviewJoins } from './lending-review-dto.mjs';
 
 const lenderRoles = [...operatorRoles, 'LENDER_STAFF'];
 
@@ -12,7 +13,7 @@ export async function lenderActor(db, session, write = false, assign = false) {
 }
 
 export const applicationQuery = `
-  SELECT a.*,x.member_id AS assigned_member_id,
+  SELECT a.*,x.member_id AS assigned_member_id,${lendingReviewFields},
      CASE WHEN a.submitted_at IS NULL THEN 'DRAFT'
           WHEN d.decision='DECLINE' THEN 'FINTRUST_DECLINED'
           WHEN k.decision='DECLINE' THEN 'BANK_DECLINED'
@@ -23,6 +24,7 @@ export const applicationQuery = `
           WHEN t.expires_at<=statement_timestamp() THEN 'TERMS_EXPIRED'
           WHEN k.decision='AGREE' THEN 'AWAITING_TERMS_ACCEPTANCE'
           WHEN d.decision='APPROVE' THEN 'PENDING_BANK_CONFIRMATION'
+          WHEN fresh.application_id IS NOT NULL THEN fresh.status
           WHEN r.id IS NULL THEN 'ANALYZING'
           ELSE 'WAITING_FINTRUST_ADMIN' END AS status
   FROM fintrust.applications a
@@ -30,6 +32,7 @@ export const applicationQuery = `
   LEFT JOIN fintrust.admin_decisions d ON d.application_id=a.id
   LEFT JOIN fintrust.bank_decisions k ON k.application_id=a.id
   LEFT JOIN fintrust.assessment_reports r ON r.application_id=a.id
+  ${lendingReviewJoins}
   LEFT JOIN LATERAL (
     SELECT expires_at FROM fintrust.terms_versions WHERE application_id=a.id ORDER BY version_no DESC LIMIT 1
   ) t ON true
@@ -39,20 +42,24 @@ export const applicationQuery = `
   ) p ON true`;
 
 export function applicationDto(row, { hideAssignment = false, hideFhsFloor = false } = {}) {
+  const floorScore = row.lending_fhs_total ?? Number(row.fhs_score_at_submission);
+  const floorOutcome = row.lending_fhs_total == null ? row.fhs_floor_outcome
+    : floorScore < row.min_fhs_at_submission ? 'BELOW_FLOOR' : 'MEETS_FLOOR';
   return {
     id:row.id, organizationId:row.organization_id, packageId:row.package_id, packageVersionId:row.package_version_id,
     amountVnd:Number(row.amount_vnd), termMonths:row.term_months, status:row.status,
     submittedAt:row.submitted_at?.toISOString() ?? null,
-    fhsFloorAssessment:hideFhsFloor || row.fhs_floor_outcome == null ? null : {
-      score:Number(row.fhs_score_at_submission),
+    fhsFloorAssessment:hideFhsFloor || floorOutcome == null ? null : {
+      score:floorScore,
       minFhs:row.min_fhs_at_submission,
-      outcome:row.fhs_floor_outcome
+      outcome:floorOutcome
     },
     publicReason:({
       FINTRUST_DECLINED:'FinTrust từ chối hồ sơ mô phỏng.',
       BANK_DECLINED:'Ngân hàng từ chối giải ngân mô phỏng.'
     })[row.status] ?? null,
-    assignedMemberId:hideAssignment ? null : row.assigned_member_id ?? null
+    assignedMemberId:hideAssignment ? null : row.assigned_member_id ?? null,
+    ...lendingReviewDto(row,{restricted:hideFhsFloor,borrower:hideAssignment})
   };
 }
 
@@ -85,6 +92,9 @@ export async function reviewAccess(db, session, audience, id, { lock = false, op
       AND ($2::uuid IS NULL OR a.organization_id=$2)
       AND ($3::uuid IS NULL OR EXISTS (
         SELECT 1 FROM fintrust.assignments x WHERE x.application_id=a.id AND x.member_id=$3
+          AND NOT EXISTS (SELECT 1 FROM fintrust.lending_application_states f
+            JOIN fintrust.lending_policies p ON p.id=f.policy_id
+            WHERE f.application_id=a.id AND (f.handed_off_at IS NULL OR p.disbursement_mode<>'MANUAL'))
       ))
     ${lock ? 'FOR UPDATE OF a' : ''}`, [id,organizationId,actor?.staff ? actor.memberId : null]);
   if (!app) missing();
