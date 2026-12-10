@@ -60,7 +60,8 @@ Web cho sửa gợi ý. Sau khi người có quyền xác nhận, gửi `minFhs`
 | 409 | `FHS_SUGGESTION_STALE` | Fingerprint thuộc bộ thông số gói khác |
 | 422 | `VALIDATION` | Thông số sai hoặc ngưỡng được gửi mà thiếu xác nhận |
 | 422 | `PRECONDITION_FAILED` | Người vay thiếu điểm còn hiệu lực từ snapshot của tài khoản nhận hoặc dữ liệu chưa đủ |
-| 422 | `FHS_BELOW_PACKAGE_FLOOR` | Điểm hiện tại thấp hơn `minFhs` của phiên bản gói |
 | 503 | `FHS_SUGGESTION_UNAVAILABLE` | Chưa cấu hình hoặc lỗi nhà cung cấp. Có thể nhập tay. |
 
-`POST /borrower/applications` dùng điểm đã lưu từ snapshot còn consent của chính người vay và tài khoản nhận đã chọn. Nộp thành công giữ assessment và phiên bản gói đã dùng, kể cả khi hủy liên kết sau đó. Với gói không có sàn, điều kiện tương thích của tài khoản demo cũ vẫn được hỗ trợ.
+`POST /borrower/applications` dùng điểm đã lưu từ snapshot còn consent của chính người vay và tài khoản nhận đã chọn. Điểm dưới sàn vẫn vào hàng chờ FinTrust xét duyệt thủ công nếu đủ điều kiện nộp. Nộp thành công giữ assessment, phiên bản gói và kết quả đối chiếu, kể cả khi hủy liên kết sau đó. Với gói không có sàn, điều kiện tương thích của tài khoản demo cũ vẫn được hỗ trợ.
+
+[DTO hồ sơ và ví dụ điểm dưới sàn](FLOOR-MANUAL-REVIEW.md).

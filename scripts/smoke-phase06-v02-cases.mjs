@@ -50,6 +50,7 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   assert.equal(submitted.status,'WAITING_FINTRUST_ADMIN');
   assert.equal(submitted.packageVersionId,packageVersionId);
   assert.equal(submitted.organizationId,organizationId);
+  assert.deepEqual(submitted.fhsFloorAssessment,{score:82,minFhs:null,outcome:'NO_FLOOR'});
   await post(root,borrower,'submit-a',{...body,termMonths:13},409,'IDEMPOTENCY_CONFLICT');
   await post(root,borrower,'submit-a-duplicate',body,409,'CONFLICT');
   const id = submitted.id;
@@ -68,6 +69,7 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   const limited = await get(`/admin/applications/${legacy}`,secondAdmin);
   assert.equal(limited.id,legacy);
   assert.equal(limited.amountVnd,undefined);
+  assert.equal(limited.fhsFloorAssessment,undefined);
   assert.ok(Array.isArray(limited.audit));
   const legacyReport = await get(`/admin/applications/${legacy}/report`,adminContext);
   assert.equal(legacyReport.pdfVersion,1);
@@ -107,6 +109,8 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   await put(lenderPath+'/assignment',owner,{memberId:managerMember.id},422,'PRECONDITION_FAILED');
   await put(lenderPath+'/assignment',otherTenant,{memberId:staffMember.id},404,'NOT_FOUND');
   assert.equal((await put(lenderPath+'/assignment',manager,{memberId:staffMember.id})).assignedMemberId,staffMember.id);
+  assert.equal((await get(lenderPath,staff)).fhsFloorAssessment,null);
+  assert.equal((await get('/lender/applications',staff)).find(app=>app.id===id).fhsFloorAssessment,null);
   const sr = await get(lenderPath+'/report',staff);
   assert.equal(sr.score,null);
   assert.equal(sr.components,null);
