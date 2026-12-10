@@ -17,7 +17,9 @@ const requireAdmin = session => {
   if (session.role !== 'PLATFORM_ADMIN') fail(403, 'FORBIDDEN', 'Chỉ FinTrust Admin được thực hiện thao tác này.');
 };
 const number = value => Number(value);
-const dateString = value => value instanceof Date ? value.toISOString().slice(0,10) : String(value).slice(0,10);
+const dateString = value => value instanceof Date
+  ? [value.getFullYear(),value.getMonth()+1,value.getDate()].map(part=>String(part).padStart(2,'0')).join('-')
+  : String(value).slice(0,10);
 
 function addMonths(isoDate, months) {
   const [year, month, day] = isoDate.split('-').map(Number);
@@ -71,7 +73,11 @@ export async function lendingReceipt(db, applicationId) {
 function paymentDto(row) {
   return {
     id: row.id, loanId: row.loan_id, installmentId: row.installment_id, kind: row.kind,
-    amountVnd: number(row.amount_vnd), status: row.status, providerReference: row.provider_reference,
+    amountVnd: number(row.amount_vnd), status: row.status === 'INSUFFICIENT_FUNDS' ? 'FAILED' : row.status,
+    method: row.kind, receipt: row.status === 'SUCCESS' ? {
+      paymentId: row.id, reference: row.provider_reference, amountVnd: number(row.amount_vnd),
+      confirmedAt: row.confirmed_at.toISOString(), simulation: true
+    } : null, providerReference: row.provider_reference,
     failureCode: row.failure_code, attemptedAt: row.attempted_at.toISOString(),
     confirmedAt: row.confirmed_at?.toISOString() ?? null
   };
@@ -79,7 +85,12 @@ function paymentDto(row) {
 
 function installmentDto(row) {
   return {
-    id: row.id, installmentNo: row.installment_no, dueDate: dateString(row.due_date),
+    id: row.id, loanId: row.loan_id, sequence: row.installment_no, dueOn: dateString(row.due_date),
+    payment: row.payment ? paymentDto({
+      ...row.payment, attempted_at: new Date(row.payment.attempted_at),
+      confirmed_at: row.payment.confirmed_at ? new Date(row.payment.confirmed_at) : null
+    }) : null,
+    installmentNo: row.installment_no, dueDate: dateString(row.due_date),
     principalVnd: number(row.principal_vnd), interestVnd: number(row.interest_vnd),
     amountVnd: number(row.amount_vnd), status: row.status,
     overdueDays: row.overdue_days, paidAt: row.paid_at?.toISOString() ?? null,
@@ -326,48 +337,46 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
     });
   }
 
-  async function loans(session) {
+  async function loans(session, loanId = null) {
     requireBorrower(session);
     const { rows } = await pool.query(`SELECT l.*,v.name AS package_name,o.name AS organization_name,
-        (SELECT count(*) FROM fintrust.lending_installments i WHERE i.loan_id=l.id)::int AS installment_count,
-        (SELECT count(*) FROM fintrust.lending_installments i WHERE i.loan_id=l.id AND i.status='PAID')::int AS paid_count,
-        (SELECT min(i.due_date) FROM fintrust.lending_installments i
-          WHERE i.loan_id=l.id AND i.status<>'PAID') AS next_due_date
+        stats.*,coalesce(ap.status,'FREE') AS autopay_status
       FROM fintrust.lending_loans l
       JOIN fintrust.package_versions v ON v.id=l.package_version_id
       JOIN fintrust.organizations o ON o.id=l.organization_id
-      WHERE l.borrower_id=$1 ORDER BY l.disbursed_at DESC,l.id`, [session.userId]);
+      LEFT JOIN fintrust.lending_autopay_agreements ap ON ap.loan_id=l.id
+      CROSS JOIN LATERAL (
+        SELECT count(*)::int AS installment_count,count(*) FILTER (WHERE i.status='PAID')::int AS paid_count,
+          min(i.due_date) FILTER (WHERE i.status<>'PAID') AS next_due_date,
+          coalesce(sum(i.principal_vnd) FILTER (WHERE i.status<>'PAID'),0) AS outstanding
+        FROM fintrust.lending_installments i WHERE i.loan_id=l.id
+      ) stats
+      WHERE l.borrower_id=$1 AND ($2::uuid IS NULL OR l.id=$2) ORDER BY l.disbursed_at DESC,l.id`,
+    [session.userId,loanId]);
     return rows.map(row => ({
-      id: row.id, applicationId: row.application_id, packageName: row.package_name,
-      organizationName: row.organization_name, principalVnd: number(row.principal_vnd),
+      id: row.id, applicationId: row.application_id, packageVersionId: row.package_version_id,
+      packageName: row.package_name, organizationName: row.organization_name, principalVnd: number(row.principal_vnd),
+      amountVnd: number(row.principal_vnd), outstandingPrincipalVnd: number(row.outstanding),
       termMonths: row.term_months, annualInterestPct: number(row.annual_interest_pct),
-      repaymentMethod: row.repayment_method, status: row.status,
+      repaymentMethod: row.repayment_method, status: row.status, autopayStatus: row.autopay_status,
       disbursedAt: row.disbursed_at.toISOString(), settledAt: row.settled_at?.toISOString() ?? null,
       installmentCount: row.installment_count, paidCount: row.paid_count,
+      nextDueOn: row.next_due_date == null ? null : dateString(row.next_due_date),
       nextDueDate: row.next_due_date == null ? null : dateString(row.next_due_date)
     }));
   }
 
   async function loan(session, id) {
-    requireBorrower(session);
     if (!uuid(id)) missing();
-    const row = await first(pool, `SELECT l.*,v.name AS package_name,o.name AS organization_name
-      FROM fintrust.lending_loans l JOIN fintrust.package_versions v ON v.id=l.package_version_id
-      JOIN fintrust.organizations o ON o.id=l.organization_id
-      WHERE l.id=$1 AND l.borrower_id=$2`, [id, session.userId]);
-    if (!row) missing();
-    const installments = await pool.query(`SELECT * FROM fintrust.lending_installments
-      WHERE loan_id=$1 ORDER BY installment_no`, [id]);
-    return {
-      loan: {
-        id: row.id, applicationId: row.application_id, packageName: row.package_name,
-        organizationName: row.organization_name, principalVnd: number(row.principal_vnd),
-        termMonths: row.term_months, annualInterestPct: number(row.annual_interest_pct),
-        repaymentMethod: row.repayment_method, status: row.status,
-        disbursedAt: row.disbursed_at.toISOString(), settledAt: row.settled_at?.toISOString() ?? null
-      },
-      installments: installments.rows.map(installmentDto)
-    };
+    const [summary] = await loans(session,id);
+    if (!summary) missing();
+    const installments = await pool.query(`SELECT i.*, to_jsonb(p) AS payment
+      FROM fintrust.lending_installments i LEFT JOIN LATERAL (
+        SELECT * FROM fintrust.lending_payments p WHERE p.installment_id=i.id
+        ORDER BY (p.id=i.payment_id) DESC NULLS LAST,p.attempted_at DESC,p.id DESC LIMIT 1
+      ) p ON true
+      WHERE i.loan_id=$1 ORDER BY i.installment_no`, [id]);
+    return { ...summary, loan: summary, installments: installments.rows.map(installmentDto) };
   }
 
   async function installments(session, id) {
@@ -401,10 +410,6 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
       await audit(db, session.userId, row.organization_id, 'LENDING_PAYMENT_REQUESTED', row.application_id);
       return { payment, amountVnd: number(row.amount_vnd) };
     });
-    if (prepared.alreadyPaid) {
-      const detail = await loan(session, loanId);
-      return { payment: null, installment: detail.installments.find(i => i.id === installmentId), loanStatus: detail.loan.status };
-    }
     if (prepared.payment) {
       const scenario = demoControls ? options?.scenario ?? 'SUCCESS' : 'SUCCESS';
       const receipt = await simulator.submit({
@@ -421,15 +426,10 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
         [loanId, installmentId]);
       const installment = await first(db, 'SELECT * FROM fintrust.lending_installments WHERE id=$1', [installmentId]);
       const currentLoan = await first(db, 'SELECT status FROM fintrust.lending_loans WHERE id=$1', [loanId]);
-      return {
-        payment: payment ? paymentDto(payment) : null,
-        installment: installment ? installmentDto(installment) : null,
-        loanStatus: currentLoan?.status ?? null,
-        receipt: payment?.status === 'SUCCESS' ? {
-          paymentId: payment.id, reference: payment.provider_reference,
-          amountVnd: number(payment.amount_vnd), confirmedAt: payment.confirmed_at.toISOString(),
-          simulation: true
-        } : null
+      const dto = payment ? paymentDto(payment) : null;
+      return { ...dto, payment: dto,
+        installment: installment ? installmentDto({...installment,payment}) : null,
+        loanStatus: currentLoan?.status ?? null, receipt: dto?.receipt ?? null
       };
     });
   }
@@ -479,19 +479,24 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
     const loanRow = await first(pool, 'SELECT id FROM fintrust.lending_loans WHERE id=$1 AND borrower_id=$2',
       [loanId, session.userId]);
     if (!loanRow) missing();
-    const row = await first(pool, 'SELECT * FROM fintrust.lending_autopay_agreements WHERE loan_id=$1', [loanId]);
+    const row = await first(pool, 'SELECT a.*,p.status AS fee_status FROM fintrust.lending_autopay_agreements a LEFT JOIN fintrust.lending_payments p ON p.id=a.fee_payment_id WHERE a.loan_id=$1', [loanId]);
     return row ? {
       loanId: row.loan_id, feeVnd: number(row.fee_vnd), status: row.status,
+      feeStatus: row.fee_status === 'INSUFFICIENT_FUNDS' ? 'FAILED' : row.fee_status,
+      authorizationVersion: 'AUTOPAY-DEMO-1',
       authorizedAt: row.authorized_at?.toISOString() ?? null,
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       createdAt: row.created_at.toISOString()
-    } : { loanId, feeVnd: 19000, status: 'NONE', authorizedAt: null, cancelledAt: null, createdAt: null };
+    } : { loanId, feeVnd: 19000, status: 'FREE', feeStatus: null, authorizationVersion: null, authorizedAt: null, cancelledAt: null, createdAt: null };
   }
 
   async function enableAutopay(session, loanId, input, key, options = {}) {
     requireBorrower(session);
     if (!uuid(loanId)) missing();
-    if (Object.keys(input ?? {}).length !== 2 || input.authorizationAccepted !== true || input.feeConfirmed !== true) {
+    const modern = Object.keys(input ?? {}).length === 3 && input.feeVnd === 19000
+      && input.authorizationVersion === 'AUTOPAY-DEMO-1' && input.authorized === true;
+    const legacy = Object.keys(input ?? {}).length === 2 && input.authorizationAccepted === true && input.feeConfirmed === true;
+    if (!modern && !legacy) {
       invalid('Cần xác nhận ủy quyền và phí AutoPay 19.000 ₫.');
     }
     if (typeof key !== 'string' || !key.trim() || key.length > 120) invalid('Thiếu hoặc sai Idempotency-Key.');
@@ -552,7 +557,7 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
   async function cancelAutopay(session, loanId) {
     requireBorrower(session);
     if (!uuid(loanId)) missing();
-    return transaction(pool, async db => {
+    await transaction(pool, async db => {
       const row = await first(db, `SELECT l.id,l.application_id,l.organization_id FROM fintrust.lending_loans l
         WHERE l.id=$1 AND l.borrower_id=$2 FOR UPDATE`, [loanId, session.userId]);
       if (!row) missing();
@@ -560,8 +565,8 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
         SET status='CANCELLED',cancelled_at=coalesce(cancelled_at,clock_timestamp())
         WHERE loan_id=$1 AND status<>'CANCELLED' RETURNING *`, [loanId]);
       if (updated) await audit(db, session.userId, row.organization_id, 'LENDING_AUTOPAY_CANCELLED', row.application_id);
-      return autopay(session, loanId);
     });
+    return autopay(session, loanId);
   }
 
   async function reconcile(session, applicationId) {

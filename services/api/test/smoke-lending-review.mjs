@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Pool } from 'pg';
+import { inflateRawSync } from 'node:zlib';
 
 const api=process.env.FINTRUST_LENDING_SMOKE_API ?? 'http://127.0.0.1:4519/api/v2';
 const dbUrl=new URL(process.env.FINTRUST_LENDING_SMOKE_DB);
@@ -10,6 +11,7 @@ const authUrl=new URL(process.env.FINTRUST_LENDING_SMOKE_AUTH);
 assert.ok(['127.0.0.1','localhost'].includes(dbUrl.hostname));
 assert.equal(authUrl.hostname,'127.0.0.1');
 assert.equal(new URL(api).hostname,'127.0.0.1');
+const samples={};
 const db=new Pool({connectionString:dbUrl.href});
 const fixture=JSON.parse(await readFile(new URL('../../../packages/contracts/v0.2/lending-demo.fixture.json',import.meta.url)));
 
@@ -20,6 +22,10 @@ async function call(path,{method='GET',token,body,key,status=200,code}={}) {
   if (response.headers.get('content-type')==='application/pdf') {
     assert.equal(response.status,status,path);
     return Buffer.from(await response.arrayBuffer());
+  }
+  if (response.headers.get('content-type')?.includes('spreadsheetml')) {
+    assert.equal(response.status,status,path);
+    return { bytes:Buffer.from(await response.arrayBuffer()), headers:Object.fromEntries(response.headers) };
   }
   const json=await response.json();
   assert.equal(response.status,status,`${method} ${path}: ${JSON.stringify(json)}`);
@@ -257,6 +263,79 @@ try {
   assert.equal(proof.rows.find(row=>row.application_id===th1.id)?.decision.outcome,1);
   assert.equal(proof.rows.find(row=>row.application_id===th2.id)?.decision.outcome,2);
   assert.ok(!proof.rows.some(row=>[th3.id,th3Decline.id].includes(row.application_id)));
+  const lenderReport=await call(lenderApp(th3.id)+'/report',{token:owner});
+  await call(lenderReport.pdfPath.replace('/api/v2','').replace(/\/pdf$/,'/viewed'),{method:'PUT',token:owner});
+  await post(lenderApp(th3.id)+'/decision',owner,{decision:'AGREE',reason:'HTTP sample',
+    reportVersionId:lenderReport.pdfVersionId});
+  const termsPath='/borrower/applications/'+th3.id+'/terms';
+  const terms=await call(termsPath,{token:low.token});
+  await post(termsPath+'/accept',low.token,{termsVersionId:terms.id});
+  async function sample(name,path,options) {
+    const data=await call(path,options);
+    samples[name]={method:options.method ?? 'GET',path,status:200,
+      ...(options.body === undefined ? {} : {body:options.body}),response:{ok:true,data}};
+    return data;
+  }
+  const lowAuth={token:low.token};
+  const loanList=await sample('loanList','/borrower/loans',lowAuth);
+  const liveLoan=loanList.find(row=>row.applicationId===th3.id);
+  const loanPath='/borrower/loans/'+liveLoan.id;
+  const loanDetail=await sample('loanDetail',loanPath,lowAuth);
+  assert.equal(loanDetail.id,liveLoan.id);
+  assert.equal(loanDetail.loan.id,liveLoan.id);
+  const schedule=await sample('installments',loanPath+'/installments',lowAuth);
+  const firstDue=schedule[0];
+  assert.equal(firstDue.loanId,liveLoan.id);
+  assert.equal(firstDue.sequence,1);
+  const payment=await sample('payment',loanPath+'/installments/'+firstDue.id+'/payments',
+    {...lowAuth,method:'POST',key:randomUUID(),body:{}});
+  assert.equal(payment.status,'SUCCESS');
+  assert.equal(payment.receipt.reference,payment.payment.providerReference);
+  const autoPath=loanPath+'/autopay';
+  assert.equal((await sample('autopayGet',autoPath,lowAuth)).status,'FREE');
+  assert.equal((await sample('autopayEnable',autoPath,{...lowAuth,method:'POST',key:randomUUID(),
+    body:{feeVnd:19000,authorizationVersion:'AUTOPAY-DEMO-1',authorized:true}})).status,'ACTIVE');
+  assert.equal((await sample('autopayCancel',autoPath+'/cancel',{...lowAuth,method:'POST',body:{}})).status,'CANCELLED');
+  const secondDue=schedule[1];
+  const reminderDay=new Date(Date.parse(secondDue.dueOn)-3*86400000).toISOString().slice(0,10);
+  await post('/admin/demo/jobs',admin,{businessDay:reminderDay});
+  const notice=(await call('/inbox',lowAuth)).find(item=>item.installmentId===secondDue.id);
+  assert.equal(notice.loanId,liveLoan.id);
+  assert.equal(notice.event,'INSTALLMENT_REMINDER_3D');
+  assert.equal(notice.businessDay,reminderDay);
+  await sample('inbox','/inbox',lowAuth);
+  assert.equal((await sample('inboxRead','/inbox/'+notice.id+'/read',{...lowAuth,method:'PUT'})).installmentId,secondDue.id);
+  await call(loanPath,{token:fail.token,status:404,code:'NOT_FOUND'});
+  const filter='?from=2020-01-01&to=2090-01-01';
+  const lenderDashboard=await sample('lenderDashboard','/lender/dashboard'+filter,{token:owner});
+  const adminDashboard=await sample('adminDashboard','/admin/dashboard'+filter+'&organizationId='+lender.organization.id,{token:admin});
+  assert.deepEqual(lenderDashboard.items,adminDashboard.items);
+  assert.deepEqual(lenderDashboard.totals,adminDashboard.totals);
+  assert.equal(lenderDashboard.totals.totalDisbursedVnd,10_000_000);
+  await call('/lender/dashboard'+filter,{token:staff.token,status:403,code:'FORBIDDEN'});
+  assert.equal((await call('/lender/dashboard'+filter,{token:other})).items.length,0);
+  for (const [audience,token,query] of [['lender',owner,filter],['admin',admin,filter+'&organizationId='+lender.organization.id]]) {
+    const path='/'+audience+'/dashboard.xlsx'+query;
+    const {bytes,headers}=await call(path,{token});
+    let offset=0;
+    let sheet;
+    while (bytes.readUInt32LE(offset)===0x04034b50) {
+      const length=bytes.readUInt32LE(offset+18), nameLength=bytes.readUInt16LE(offset+26);
+      const start=offset+30+nameLength+bytes.readUInt16LE(offset+28);
+      if (bytes.toString('utf8',offset+30,offset+30+nameLength)==='xl/worksheets/sheet1.xml') {
+        sheet=inflateRawSync(bytes.subarray(start,start+length)).toString();
+      }
+      offset=start+length;
+    }
+    assert.ok(sheet?.includes('2020-01-01') && sheet.includes('2090-01-01'));
+    for (const item of lenderDashboard.items) assert.ok(sheet.includes(item.applicationId));
+    assert.match(sheet,/totalDisbursedVnd.*10000000/);
+    samples[audience+'Excel']={method:'GET',path,status:200,contentType:headers['content-type'],
+      contentDisposition:headers['content-disposition'],sheet};
+  }
+  const samplesPath=process.env.FINTRUST_LENDING_SMOKE_SAMPLES;
+  if (samplesPath) await writeFile(samplesPath,JSON.stringify(samples,null,2)+'\n');
+  console.log(JSON.stringify({apiContract:'PASS',loanId:liveLoan.id,installmentId:firstDue.id,reminderInstallmentId:secondDue.id}));
   const hidden=await post('/lender/package-versions/'+failOffer.packageVersionId+'/hide',owner);
   assert.equal(hidden.status,'HIDDEN');
   await call('/public/packages/'+failOffer.id,{status:404,code:'NOT_FOUND'});

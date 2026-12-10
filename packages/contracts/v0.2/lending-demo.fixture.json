@@ -1,6 +1,7 @@
 {
   "runId": "fintrust-lending-demo-01",
   "contractVersion": "lending-demo-api-v1",
+  "liveHttpExamples": "lending-demo.http-samples.json",
   "baseline": "6ee7f27",
   "notice": "Role IDs use seed.sql. Lending application, policy, report and package IDs are illustrative HTTP fixtures.",
   "roles": {
@@ -834,12 +835,15 @@
       "none": {
         "loanId": "b0000000-0000-4000-8000-0000000000d1",
         "feeVnd": 19000,
-        "status": "NONE",
+        "status": "FREE",
+        "feeStatus": null,
+        "authorizationVersion": null,
         "authorizedAt": null,
         "cancelledAt": null,
         "createdAt": null
       },
-      "enableRequest": { "authorizationAccepted": true, "feeConfirmed": true },
+      "enableRequest": { "feeVnd": 19000, "authorizationVersion": "AUTOPAY-DEMO-1", "authorized": true },
+      "legacyEnableRequest": { "authorizationAccepted": true, "feeConfirmed": true },
       "active": {
         "loanId": "b0000000-0000-4000-8000-0000000000d1",
         "feeVnd": 19000,

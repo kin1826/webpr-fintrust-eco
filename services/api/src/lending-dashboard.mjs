@@ -1,13 +1,13 @@
 import { deflateRawSync, crc32 } from 'node:zlib';
-import { fail, first, operatorRoles, tenant, uuid } from './phase04-db.mjs';
+import { fail, first, operatorRoles, tenant, transaction, uuid } from './phase04-db.mjs';
 import { applicationQuery } from './application-access-v02.mjs';
 
 const businessDay = /^\d{4}-\d{2}-\d{2}$/;
 const text = value => String(value ?? '');
 
 function parseRange(url) {
-  const from = url.get('from');
-  const to = url.get('to');
+  const from = url.get('from') ?? '0001-01-01';
+  const to = url.get('to') ?? '9999-12-31';
   if (!from || !to || !businessDay.test(from) || !businessDay.test(to)) {
     fail(422, 'VALIDATION', 'Cần khoảng ngày from/to theo định dạng YYYY-MM-DD.');
   }
@@ -56,6 +56,7 @@ async function metrics(pool, organizationId, from, to) {
   const loans = await first(pool, `SELECT
       count(DISTINCT l.id) FILTER (WHERE l.status='ACTIVE')::int AS active,
       count(DISTINCT l.id) FILTER (WHERE l.status='SETTLED')::int AS settled,
+      count(DISTINCT l.id) FILTER (WHERE i.status='OVERDUE')::int AS overdue_loans,
       count(i.id) FILTER (WHERE i.status='OVERDUE')::int AS overdue_installments,
       count(i.id) FILTER (WHERE i.overdue_days>0)::int AS late_installments
     FROM fintrust.lending_loans l LEFT JOIN fintrust.lending_installments i ON i.loan_id=l.id
@@ -71,9 +72,47 @@ async function metrics(pool, organizationId, from, to) {
     WHERE ${org('a')} AND (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ${date1}
       AND (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < ${date2}`, values);
 
+  const {rows} = await pool.query(`SELECT g.id,g.organization_id,o.name AS organization_name,v.name AS package_name,
+      g.amount_vnd,coalesce(lp.amount_vnd,p.amount_vnd) AS confirmed_amount,
+      CASE WHEN l.status='SETTLED' THEN 'SETTLED' ELSE g.status END AS status,
+      coalesce(g.disbursement_mode,'MANUAL') AS mode,
+      CASE WHEN g.admin_actor_id IS NOT NULL THEN 'FINTRUST_ADMIN'
+        WHEN g.lending_outcome='CONTRACT_PASS' AND g.handed_off_at IS NOT NULL THEN 'CONTRACT_AUTOMATION' END AS fintrust_source,
+      coalesce(b.source,CASE WHEN g.lender_decision IS NOT NULL THEN 'BANK_MEMBER' END) AS bank_source,
+      greatest(g.submitted_at,g.lending_updated_at,g.admin_decided_at,g.lender_decided_at,l.settled_at) AS updated_at
+    FROM (${applicationQuery}) g JOIN fintrust.organizations o ON o.id=g.organization_id
+    JOIN fintrust.package_versions v ON v.id=g.package_version_id
+    LEFT JOIN fintrust.lending_payouts lp ON lp.application_id=g.id AND lp.status='SUCCESS'
+    LEFT JOIN fintrust.payouts p ON p.application_id=g.id AND p.status='SUCCESS'
+    LEFT JOIN fintrust.lending_loans l ON l.application_id=g.id
+    LEFT JOIN fintrust.lending_bank_authorizations b ON b.application_id=g.id
+    WHERE ${org('g')} AND (g.submitted_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ${date1}
+      AND (g.submitted_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < ${date2}
+    ORDER BY g.submitted_at DESC,g.id`, values);
+  const items = rows.map(row => ({
+    applicationId:row.id, organizationId:row.organization_id, organizationName:row.organization_name,
+    packageName:row.package_name, borrowerName:'Người vay mô phỏng', requestedAmountVnd:Number(row.amount_vnd),
+    disbursedAmountVnd:row.confirmed_amount == null ? null : Number(row.confirmed_amount),
+    status:row.status, disbursementMode:row.mode, fintrustDecisionSource:row.fintrust_source,
+    bankDecisionSource:row.bank_source, updatedAt:row.updated_at.toISOString()
+  }));
+  const countStatus = status => items.filter(row=>row.status===status).length;
+  const autoCount = items.filter(row=>row.disbursementMode==='AUTO').length;
+  const totals = {
+    applications:items.length, awaitingTerms:countStatus('AWAITING_TERMS_ACCEPTANCE'),
+    payoutPending:countStatus('PAYOUT_PENDING'), payoutUnknown:countStatus('PAYOUT_UNKNOWN'),
+    payoutFailed:countStatus('PAYOUT_FAILED'), disbursed:countStatus('DISBURSED'), settled:countStatus('SETTLED'),
+    totalDisbursedVnd:items.reduce((sum,row)=>sum+(row.disbursedAmountVnd ?? 0),0),
+    autoCount, manualCount:items.length-autoCount
+  };
+
   const n = value => Number(value ?? 0);
   return {
-    from, to,
+    from, to, range:{from,to}, totals, items,
+    applicationsByStatus:byStatus, disbursedVnd:n(payouts?.amount),
+    activeLoans:n(loans?.active), overdueLoans:n(loans?.overdue_loans),
+    commission:{rateBps:50,accruedVnd:n(ledger?.accrued),receivedVnd:n(ledger?.received),
+      outstandingVnd:n(ledger?.outstanding),reversedVnd:n(ledger?.reversed)},
     applications: { total, byStatus },
     payouts: { confirmedCount: n(payouts?.count), confirmedVnd: n(payouts?.amount) },
     loans: {
@@ -187,7 +226,13 @@ export function dashboardWorkbook(metrics) {
     ['Commission ledger'], ['Accrued VND', metrics.ledger.accruedVnd],
     ['Received VND', metrics.ledger.receivedVnd], ['Outstanding VND', metrics.ledger.outstandingVnd],
     ['Reversed VND', metrics.ledger.reversedVnd], [],
-    ['Commission bps', metrics.commissionBps], ['AutoPay fee VND', metrics.autopayFeeVnd]
+    ['Commission bps', metrics.commissionBps], ['AutoPay fee VND', metrics.autopayFeeVnd], [],
+    ...(metrics.totals ? [['Application cohort totals'], ...Object.entries(metrics.totals), [],
+      ['Application ID','Organization ID','Organization','Package','Borrower','Requested VND','Disbursed VND',
+        'Status','Mode','FinTrust source','Bank source','Updated at'],
+      ...metrics.items.map(row=>[row.applicationId,row.organizationId,row.organizationName,row.packageName,row.borrowerName,
+        row.requestedAmountVnd,row.disbursedAmountVnd,row.status,row.disbursementMode,row.fintrustDecisionSource,
+        row.bankDecisionSource,row.updatedAt])] : [])
   ];
   return zip([
     ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -214,14 +259,25 @@ export function dashboardWorkbook(metrics) {
 
 export function createLendingDashboard(pool) {
   return {
-    async report(session, url, excel = false) {
+    async report(session, url, excel = false, audience = null) {
+      if (audience && (session.role === 'PLATFORM_ADMIN') !== (audience === 'admin')) {
+        fail(403, 'FORBIDDEN', 'Tài khoản không có quyền xem dashboard này.');
+      }
       if (url.get('organizationId') && session.role !== 'PLATFORM_ADMIN') {
         fail(403, 'FORBIDDEN', 'Tài khoản không có quyền thực hiện thao tác này.');
       }
       const { from, to } = parseRange(url);
-      const { organizationId } = await scopeFor(pool, session, url);
-      const data = await metrics(pool, organizationId, from, to);
-      if (!excel) return { organizationId, ...data };
+      const data = await transaction(pool,async db=>{
+        await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        const {organizationId} = await scopeFor(db,session,url);
+        const result = await metrics(db,organizationId,from,to);
+        const organizations = session.role === 'PLATFORM_ADMIN'
+          ? (await db.query('SELECT id,name FROM fintrust.organizations ORDER BY name,id')).rows : undefined;
+        const organizationName = organizationId
+          ? (await first(db,'SELECT name FROM fintrust.organizations WHERE id=$1',[organizationId]))?.name : undefined;
+        return {organizationId,organizationName,organizations,...result};
+      });
+      if (!excel) return data;
       return {
         filename: `fintrust-${session.role === 'PLATFORM_ADMIN' ? 'admin' : 'lender'}-dashboard-${from}-${to}.xlsx`,
         bytes: dashboardWorkbook(data)
