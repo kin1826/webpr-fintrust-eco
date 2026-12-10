@@ -40,3 +40,17 @@
   - `reports/gemini-web/screenshots/web03-lender-dashboard.png`
   - `reports/gemini-web/screenshots/web03-admin-dashboard.png`
   - `reports/gemini-web/screenshots/web04-admin-org-status.png`
+
+## 5. Bản sửa lượt 2 (`WEB-FIX` · commit `eef5ec5` trên `aff7bb0`)
+
+- **Đối chiếu `READY BE-API-FIX` (`b5fce98`)** tại `lending-demo-http-handoff.md` và `lending-demo.http-samples.json`:
+  - Cập nhật `V2RawBackendDashboardResponse`, `normalizeBackendDashboardPayload` và `v2HttpLendingDashboardClient` để đọc trực tiếp `applications` (`total`, `byStatus`), `payouts` (`confirmedCount`, `confirmedVnd`), `loans` (`activeCount`, `settledCount`, `overdueInstallments`, `lateInstallments`), `ledger`/`commission` (50 bps), `autopayFeeVnd`, `organizations`, và `items` từ cùng 1 HTTP response (có fallback an toàn nếu response cũ thiếu `items`/`organizations`).
+  - Khởi tạo khoảng ngày mặc định hợp lệ (`from` inclusive, `to` exclusive theo `Asia/Ho_Chi_Minh`) + preset `7 ngày / 30 ngày / 90 ngày` và chặn gửi khi `from >= to`.
+  - Xử lý sạch dữ liệu trống (`byStatus: {}`, toàn số `0`, không có `NaN`), xuất Excel `.xlsx` dùng đúng cùng `from`/`to`/`organizationId`, tách rõ nhãn `Live API` vs `Fixture (dữ liệu mô phỏng)`.
+  - Siết guard `LenderApplicationsPanel.tsx`: `LENDER_STAFF` chỉ thấy hành động duyệt thủ công khi hồ sơ `MANUAL` đang ở `PENDING_BANK_CONFIRMATION` và đã có `assignedMemberId`; hồ sơ `AUTO` chỉ theo dõi.
+- **Kiểm thử sau `WEB-FIX`:**
+  - `npm run typecheck -w @fintrust/web`: PASS
+  - `npm run test -w @fintrust/web`: PASS (**23/23 files, 83/83 tests**, gồm `v2LendingDemoWebFix.test.tsx` decode trực tiếp sample HTTP thật `adminDashboard` của `b5fce98`, kiểm case rỗng/0, kiểm default `from`/`to` cho dashboard + Excel, và kiểm chặn Staff chưa được phân công).
+  - `npm run build -w @fintrust/web`: PASS (2.07s)
+  - Headless Chrome CDP (`http://127.0.0.1:5184/`): **12/12 checks PASS**, 0 lỗi console, 0 tràn ngang 390px.
+- **Phần chưa chạy live:** Hiện chưa có runtime Backend live lắng nghe trên `127.0.0.1:4020`, chưa có `READY BE-FIX` (sửa `bankDecide` cho Staff trên server), và chưa có `applicationId` live từ iOS cho mốc test chung. Khi Backend bật runtime live + `READY BE-FIX`, chỉ cần chạy Web ở `VITE_FINTRUST_AUTH_MODE=api` để kiểm E2E live trên cùng `applicationId`.
