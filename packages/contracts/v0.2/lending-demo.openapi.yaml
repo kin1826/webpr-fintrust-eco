@@ -1,0 +1,3406 @@
+openapi: 3.1.0
+info:
+  title: FinTrust Lending Demo · API v2
+  version: lending-demo-api-v1
+  description: BE-01 review draft. Reused identity, bank-link, auth and inbox endpoints are defined in openapi.yaml.
+servers:
+  - url: http://127.0.0.1:4020/api/v2
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      x-fintrust-phase: BE-02
+      x-fintrust-roles: []
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/score:
+    get:
+      operationId: getScore
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - BORROWER
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Score'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/score/calculate:
+    post:
+      operationId: calculateScore
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - BORROWER
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              maxProperties: 0
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Score'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /public/packages:
+    get:
+      operationId: listOffers
+      x-fintrust-phase: BE-02
+      x-fintrust-roles: []
+      security: []
+      parameters:
+        - name: q
+          schema:
+            type: string
+          in: query
+          required: false
+        - name: organizationId
+          schema:
+            type: string
+            format: uuid
+          in: query
+          required: false
+        - name: amountVnd
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          in: query
+          required: false
+        - name: termMonths
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+          in: query
+          required: false
+        - name: maxAnnualInterestPct
+          schema:
+            type: number
+            minimum: 0
+          in: query
+          required: false
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Offer'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /public/packages/{id}:
+    get:
+      operationId: getOffer
+      x-fintrust-phase: BE-02
+      x-fintrust-roles: []
+      security: []
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Offer'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/fhs-floor/suggestions:
+    post:
+      operationId: suggestFloor
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FloorSuggestionInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/FloorSuggestion'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/package-versions:
+    get:
+      operationId: listPackageVersions
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ManagedOffer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createPackageVersion
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ManagedOffer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/package-versions/{id}:
+    patch:
+      operationId: updatePackageDraft
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      description: Replace the editable draft fields. The existing package ID is retained.
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ManagedOffer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/package-versions/{id}/policy:
+    get:
+      operationId: getPolicy
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    anyOf:
+                      - $ref: '#/components/schemas/Policy'
+                      - type: 'null'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/package-versions/{id}/publish:
+    post:
+      operationId: publishPolicy
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      description: Body required for lending demo policy. Historical packages can still publish with an empty request.
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    anyOf:
+                      - $ref: '#/components/schemas/ManagedOffer'
+                      - $ref: '#/components/schemas/Offer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/package-versions/{id}/hide:
+    post:
+      operationId: hidePackageVersion
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ManagedOffer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/application-eligibility:
+    get:
+      operationId: getEligibility
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - name: packageVersionId
+          schema:
+            type: string
+            format: uuid
+          in: query
+          required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Eligibility'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/applications:
+    post:
+      operationId: submitApplication
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitInput'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listBorrowerApplications
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - BORROWER
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/applications/{id}:
+    get:
+      operationId: getBorrowerApplication
+      x-fintrust-phase: BE-02
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/BorrowerApplicationDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/review-queue:
+    get:
+      operationId: listAdminQueue
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/applications/{id}:
+    get:
+      operationId: getAdminApplication
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/AdminApplication'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/applications/{id}/decision:
+    post:
+      operationId: decideFinTrust
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminDecision'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/applications:
+    get:
+      operationId: listLenderApplications
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LenderApplication'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/applications/{id}:
+    get:
+      operationId: getLenderApplication
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/LenderApplication'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/applications/{id}/assignment:
+    put:
+      operationId: assignManualApplication
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Assignment'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /{audience}/applications/{id}/report:
+    get:
+      operationId: getReport
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      parameters:
+        - in: path
+          required: true
+          name: audience
+          schema:
+            type: string
+            enum:
+              - admin
+              - lender
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /{audience}/applications/{id}/report/versions/{versionId}/pdf:
+    get:
+      operationId: getReportPdf
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      parameters:
+        - in: path
+          required: true
+          name: audience
+          schema:
+            type: string
+            enum:
+              - admin
+              - lender
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          required: true
+          name: versionId
+          schema:
+            type: string
+            format: uuid
+        - name: download
+          schema:
+            type: boolean
+          in: query
+          required: false
+      responses:
+        '200':
+          description: Success
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /{audience}/applications/{id}/report/versions/{versionId}/viewed:
+    put:
+      operationId: confirmReportViewed
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      parameters:
+        - in: path
+          required: true
+          name: audience
+          schema:
+            type: string
+            enum:
+              - admin
+              - lender
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          required: true
+          name: versionId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/ViewConfirmation'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/applications/{id}/report/versions:
+    post:
+      operationId: reissueReport
+      x-fintrust-phase: BE-03
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/applications/{id}/decision:
+    post:
+      operationId: decideBank
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      description: Staff may decide assigned manual cases on the lending demo workflow.
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankDecision'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/applications/{id}/bank-decision:
+    post:
+      operationId: decideBankAlias
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      description: Staff may decide assigned manual cases on the lending demo workflow.
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankDecision'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/applications/{id}/receipt:
+    get:
+      operationId: getLenderReceipt
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+        - LENDER_STAFF
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    anyOf:
+                      - $ref: '#/components/schemas/PayoutReceipt'
+                      - type: 'null'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/applications/{id}/terms:
+    get:
+      operationId: getTerms
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Terms'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/applications/{id}/terms/accept:
+    post:
+      operationId: acceptTerms
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptTerms'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/BorrowerApplicationDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/disbursement-summary:
+    get:
+      operationId: getDisbursementSummary
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - BORROWER
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/DisbursementSummary'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/disbursements/summary:
+    get:
+      operationId: getDisbursementSummaryAlias
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - BORROWER
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/DisbursementSummary'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/applications/{id}/payout/reconcile:
+    post:
+      operationId: reconcilePayout
+      x-fintrust-phase: BE-04
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Application'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/loans:
+    get:
+      operationId: listBorrowerLoans
+      x-fintrust-phase: BE-05
+      x-fintrust-roles:
+        - BORROWER
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Loan'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/loans/{id}:
+    get:
+      operationId: getBorrowerLoan
+      x-fintrust-phase: BE-05
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Loan'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/loans/{id}/installments:
+    get:
+      operationId: listInstallments
+      x-fintrust-phase: BE-05
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Installment'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/loans/{id}/installments/{installmentId}/payments:
+    post:
+      operationId: payInstallment
+      x-fintrust-phase: BE-05
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          required: true
+          name: installmentId
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Payment'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/loans/{id}/autopay:
+    get:
+      operationId: getAutopay
+      x-fintrust-phase: BE-05
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Autopay'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: registerAutopay
+      x-fintrust-phase: BE-05
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutopayInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Autopay'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /borrower/loans/{id}/autopay/cancel:
+    post:
+      operationId: cancelAutopay
+      x-fintrust-phase: BE-05
+      x-fintrust-roles:
+        - BORROWER
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Autopay'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/dashboard:
+    get:
+      operationId: getLenderDashboard
+      x-fintrust-phase: BE-06
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      parameters:
+        - name: from
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+        - name: to
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Dashboard'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /lender/dashboard.xlsx:
+    get:
+      operationId: exportLenderDashboard
+      x-fintrust-phase: BE-06
+      x-fintrust-roles:
+        - LENDER_OWNER
+        - LENDER_MANAGER
+      parameters:
+        - name: from
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+        - name: to
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      x-fintrust-phase: BE-06
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      parameters:
+        - name: from
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+        - name: to
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+        - name: organizationId
+          schema:
+            type: string
+            format: uuid
+          in: query
+          required: false
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Dashboard'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/dashboard.xlsx:
+    get:
+      operationId: exportAdminDashboard
+      x-fintrust-phase: BE-06
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      parameters:
+        - name: from
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+        - name: to
+          schema:
+            type: string
+            format: date
+          in: query
+          required: true
+        - name: organizationId
+          schema:
+            type: string
+            format: uuid
+          in: query
+          required: false
+      responses:
+        '200':
+          description: Success
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /admin/organizations/{id}/lending-status:
+    post:
+      operationId: changeLendingIntake
+      x-fintrust-phase: BE-06
+      x-fintrust-roles:
+        - PLATFORM_ADMIN
+      parameters:
+        - in: path
+          required: true
+          name: id
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntakeInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - ok
+                  - data
+                properties:
+                  ok:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/Intake'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 120
+  responses:
+    Error:
+      description: See the HTTP and error code table in LENDING-DEMO-API.md.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required:
+        - ok
+        - error
+      properties:
+        ok:
+          const: false
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            fieldErrors:
+              type: object
+    Health:
+      type: object
+      required:
+        - status
+        - mode
+        - contractVersion
+      properties:
+        status:
+          const: ok
+        mode:
+          const: postgres
+        contractVersion:
+          type: string
+        lendingDemo:
+          type: object
+          required:
+            - contractVersion
+            - profiles
+          properties:
+            contractVersion:
+              const: lending-demo-api-v1
+            profiles:
+              type: array
+              items:
+                type: string
+    Score:
+      type: object
+      required:
+        - readiness
+        - score
+        - band
+        - snapshotId
+        - assessmentId
+        - modelVersion
+        - assessedAt
+        - engineSource
+      properties:
+        readiness:
+          type: string
+          enum:
+            - NOT_LINKED
+            - PENDING
+            - READY
+            - INSUFFICIENT_DATA
+        score:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        band:
+          anyOf:
+            - type: string
+              enum:
+                - GOOD
+                - FAIR
+                - AVERAGE
+                - POOR
+            - type: 'null'
+        snapshotId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        assessmentId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        modelVersion:
+          anyOf:
+            - type: string
+            - type: 'null'
+        assessedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        engineSource:
+          anyOf:
+            - type: string
+            - type: 'null'
+        borrowerRevision:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+    FloorSuggestionInput:
+      type: object
+      required:
+        - name
+        - minAmountVnd
+        - maxAmountVnd
+        - minTermMonths
+        - maxTermMonths
+        - annualInterestPct
+        - repaymentMethod
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        minAmountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        maxAmountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        minTermMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        maxTermMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        annualInterestPct:
+          type: number
+          minimum: 0
+        repaymentMethod:
+          type: string
+          enum:
+            - AMORTIZED_FIXED
+            - EQUAL_PRINCIPAL
+        productType:
+          anyOf:
+            - type: string
+              maxLength: 80
+            - type: 'null'
+        conditions:
+          anyOf:
+            - type: string
+              maxLength: 800
+            - type: 'null'
+        expectations:
+          anyOf:
+            - type: string
+              maxLength: 1000
+            - type: 'null'
+    FloorSuggestion:
+      type: object
+      required:
+        - suggestedMinFhs
+        - reason
+        - source
+        - suggestionFingerprint
+      properties:
+        suggestedMinFhs:
+          type: integer
+          minimum: 0
+          maximum: 100
+        reason:
+          type: string
+        source:
+          type: string
+          enum:
+            - AI_PROVIDER
+            - DEMO_FALLBACK
+        suggestionFingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+    PolicyRules:
+      type: object
+      required:
+        - minCashFlow
+        - minRepaymentCapacity
+        - minSavings
+        - minReserve
+        - minIncomeStability
+        - maxMonthlyObligationVnd
+        - maxActiveOverdueDays
+        - maxLateInstallments
+      properties:
+        minCashFlow:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        minRepaymentCapacity:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        minSavings:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        minReserve:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        minIncomeStability:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        maxMonthlyObligationVnd:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        maxActiveOverdueDays:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+        maxLateInstallments:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+    DraftInput:
+      type: object
+      required:
+        - name
+        - minAmountVnd
+        - maxAmountVnd
+        - minTermMonths
+        - maxTermMonths
+        - annualInterestPct
+        - repaymentMethod
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        minAmountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        maxAmountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        minTermMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        maxTermMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        annualInterestPct:
+          type: number
+          minimum: 0
+        repaymentMethod:
+          type: string
+          enum:
+            - AMORTIZED_FIXED
+            - EQUAL_PRINCIPAL
+        productType:
+          anyOf:
+            - type: string
+              maxLength: 80
+            - type: 'null'
+        conditions:
+          anyOf:
+            - type: string
+              maxLength: 800
+            - type: 'null'
+        expectations:
+          anyOf:
+            - type: string
+              maxLength: 1000
+            - type: 'null'
+        packageId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        minFhs:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        floorConfirmed:
+          type: boolean
+        suggestionFingerprint:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: 'null'
+        disbursementMode:
+          type: string
+          enum:
+            - AUTO
+            - MANUAL
+        rules:
+          $ref: '#/components/schemas/PolicyRules'
+    PublishInput:
+      type: object
+      required:
+        - policyVersion
+        - policyAccepted
+        - automaticDelegationAccepted
+      properties:
+        policyVersion:
+          const: LENDING-DEMO-POLICY-1
+        policyAccepted:
+          const: true
+        automaticDelegationAccepted:
+          type: boolean
+    Policy:
+      type: object
+      required:
+        - id
+        - packageVersionId
+        - version
+        - policyVersion
+        - minFhs
+        - rules
+        - disbursementMode
+        - syncStatus
+        - confirmedBy
+        - confirmedAt
+        - automaticDelegationAccepted
+      properties:
+        id:
+          type: string
+          format: uuid
+        packageVersionId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        policyVersion:
+          const: LENDING-DEMO-POLICY-1
+        minFhs:
+          type: integer
+          minimum: 0
+          maximum: 100
+        rules:
+          $ref: '#/components/schemas/PolicyRules'
+        disbursementMode:
+          type: string
+          enum:
+            - AUTO
+            - MANUAL
+        syncStatus:
+          type: string
+          enum:
+            - PENDING
+            - SYNCED
+            - RETRY
+        confirmedBy:
+          type: string
+          format: uuid
+        confirmedAt:
+          type: string
+          format: date-time
+        automaticDelegationAccepted:
+          type: boolean
+    Offer:
+      type: object
+      required:
+        - id
+        - packageVersionId
+        - organizationId
+        - organizationName
+        - name
+        - minAmountVnd
+        - maxAmountVnd
+        - minTermMonths
+        - maxTermMonths
+        - annualInterestPct
+        - repaymentMethod
+        - minFhs
+      properties:
+        id:
+          type: string
+          format: uuid
+        packageVersionId:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        organizationName:
+          type: string
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        minAmountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        maxAmountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        minTermMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        maxTermMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        annualInterestPct:
+          type: number
+          minimum: 0
+        repaymentMethod:
+          type: string
+          enum:
+            - AMORTIZED_FIXED
+            - EQUAL_PRINCIPAL
+        productType:
+          anyOf:
+            - type: string
+              maxLength: 80
+            - type: 'null'
+        conditions:
+          anyOf:
+            - type: string
+              maxLength: 800
+            - type: 'null'
+        minFhs:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        disbursementMode:
+          anyOf:
+            - type: string
+              enum:
+                - AUTO
+                - MANUAL
+            - type: 'null'
+    ManagedOffer:
+      allOf:
+        - $ref: '#/components/schemas/Offer'
+        - type: object
+          required:
+            - versionNumber
+            - status
+          properties:
+            versionNumber:
+              type: integer
+              minimum: 1
+            status:
+              type: string
+              enum:
+                - DRAFT
+                - PENDING_POLICY_SYNC
+                - PUBLISHED
+                - HIDDEN
+                - SUPERSEDED
+                - WITHDRAWN
+            expectations:
+              anyOf:
+                - type: string
+                - type: 'null'
+            policy:
+              anyOf:
+                - $ref: '#/components/schemas/Policy'
+                - type: 'null'
+    Eligibility:
+      type: object
+      required:
+        - canSubmit
+        - code
+        - message
+        - floor
+      properties:
+        canSubmit:
+          type: boolean
+        code:
+          anyOf:
+            - type: string
+            - type: 'null'
+        message:
+          anyOf:
+            - type: string
+            - type: 'null'
+        floor:
+          anyOf:
+            - type: object
+              required:
+                - score
+                - minFhs
+                - meetsFloor
+              properties:
+                score:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                minFhs:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                meetsFloor:
+                  type: boolean
+            - type: 'null'
+    SubmitInput:
+      type: object
+      required:
+        - packageVersionId
+        - amountVnd
+        - termMonths
+        - payoutAccountId
+      properties:
+        packageVersionId:
+          type: string
+          format: uuid
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        termMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        payoutAccountId:
+          type: string
+          format: uuid
+        consentPolicyVersion:
+          const: DEMO-1
+    Adjudication:
+      type: object
+      required:
+        - processingStatus
+        - outcome
+        - source
+        - reasonCodes
+        - policyId
+        - policyVersion
+        - borrowerRevision
+        - assessedAt
+      properties:
+        processingStatus:
+          type: string
+          enum:
+            - QUEUED
+            - EVALUATING
+            - DATA_REQUIRED
+            - RPC_RETRY
+            - REPORT_PENDING
+            - COMPLETE
+        outcome:
+          anyOf:
+            - type: string
+              enum:
+                - CONTRACT_PASS
+                - CONTRACT_FAIL
+                - FLOOR_NOT_MET
+            - type: 'null'
+        source:
+          anyOf:
+            - type: string
+              enum:
+                - CONTRACT
+                - BACKEND_FLOOR
+            - type: 'null'
+        reasonCodes:
+          anyOf:
+            - type: array
+              items:
+                type: string
+            - type: 'null'
+        policyId:
+          type: string
+          format: uuid
+        policyVersion:
+          type: integer
+          minimum: 1
+        borrowerRevision:
+          type: integer
+          minimum: 0
+        assessedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    Decision:
+      type: object
+      required:
+        - stage
+        - decision
+        - source
+        - actorId
+        - reason
+        - decidedAt
+      properties:
+        stage:
+          type: string
+          enum:
+            - FINTRUST
+            - BANK
+        decision:
+          type: string
+          enum:
+            - APPROVE
+            - AGREE
+            - DECLINE
+        source:
+          type: string
+          enum:
+            - CONTRACT_AUTOMATION
+            - FINTRUST_ADMIN
+            - BANK_MEMBER
+            - BANK_DELEGATION
+        actorId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        reason:
+          anyOf:
+            - type: string
+            - type: 'null'
+        decidedAt:
+          type: string
+          format: date-time
+    Application:
+      type: object
+      required:
+        - id
+        - organizationId
+        - packageId
+        - packageVersionId
+        - amountVnd
+        - termMonths
+        - status
+        - submittedAt
+        - publicReason
+        - assignedMemberId
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        packageId:
+          type: string
+          format: uuid
+        packageVersionId:
+          type: string
+          format: uuid
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        termMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - ANALYZING
+            - WAITING_FINTRUST_ADMIN
+            - FINTRUST_DECLINED
+            - PENDING_BANK_CONFIRMATION
+            - BANK_DECLINED
+            - AWAITING_TERMS_ACCEPTANCE
+            - TERMS_EXPIRED
+            - PAYOUT_PENDING
+            - PAYOUT_UNKNOWN
+            - PAYOUT_FAILED
+            - DISBURSED
+            - CANCELLED
+        submittedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        publicReason:
+          anyOf:
+            - type: string
+            - type: 'null'
+        assignedMemberId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        fhsFloorAssessment:
+          anyOf:
+            - type: object
+              required:
+                - score
+                - minFhs
+                - outcome
+              properties:
+                score:
+                  type: number
+                  minimum: 0
+                  maximum: 100
+                minFhs:
+                  anyOf:
+                    - type: integer
+                      minimum: 0
+                      maximum: 100
+                    - type: 'null'
+                outcome:
+                  type: string
+                  enum:
+                    - BELOW_FLOOR
+                    - MEETS_FLOOR
+                    - NO_FLOOR
+            - type: 'null'
+        adjudication:
+          anyOf:
+            - $ref: '#/components/schemas/Adjudication'
+            - type: 'null'
+        decisions:
+          anyOf:
+            - type: object
+              required:
+                - fintrust
+                - bank
+              properties:
+                fintrust:
+                  anyOf:
+                    - $ref: '#/components/schemas/Decision'
+                    - type: 'null'
+                bank:
+                  anyOf:
+                    - $ref: '#/components/schemas/Decision'
+                    - type: 'null'
+            - type: 'null'
+        disbursementMode:
+          anyOf:
+            - type: string
+              enum:
+                - AUTO
+                - MANUAL
+            - type: 'null'
+        lenderHandedOffAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        payout:
+          anyOf:
+            - $ref: '#/components/schemas/Payout'
+            - type: 'null'
+        loanId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        updatedAt:
+          type: string
+          format: date-time
+    AnalysisNotice:
+      type: object
+      required:
+        - id
+        - status
+        - message
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          const: ANALYZING
+        message:
+          const: FinTrust đang phân tích hồ sơ.
+      additionalProperties: false
+    LenderApplication:
+      oneOf:
+        - $ref: '#/components/schemas/Application'
+        - $ref: '#/components/schemas/AnalysisNotice'
+    AdminApplication:
+      oneOf:
+        - $ref: '#/components/schemas/Application'
+        - type: object
+          required:
+            - id
+            - status
+            - submittedAt
+            - audit
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+                - DRAFT
+                - ANALYZING
+                - WAITING_FINTRUST_ADMIN
+                - FINTRUST_DECLINED
+                - PENDING_BANK_CONFIRMATION
+                - BANK_DECLINED
+                - AWAITING_TERMS_ACCEPTANCE
+                - TERMS_EXPIRED
+                - PAYOUT_PENDING
+                - PAYOUT_UNKNOWN
+                - PAYOUT_FAILED
+                - DISBURSED
+                - CANCELLED
+            submittedAt:
+              type: string
+              format: date-time
+            audit:
+              type: array
+              items:
+                type: object
+                required:
+                  - action
+                  - createdAt
+                properties:
+                  action:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+          additionalProperties: false
+    Payout:
+      type: object
+      required:
+        - id
+        - status
+        - amountVnd
+        - confirmedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - PENDING
+            - SENT
+            - UNKNOWN
+            - FAILED
+            - CANCELLED
+            - SUCCESS
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        confirmedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    PayoutReceipt:
+      type: object
+      required:
+        - applicationId
+        - reference
+        - amountVnd
+        - accountMask
+        - payoutAccountId
+        - confirmedAt
+        - simulation
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+        reference:
+          type: string
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        accountMask:
+          type: string
+        payoutAccountId:
+          type: string
+          format: uuid
+        confirmedAt:
+          type: string
+          format: date-time
+        simulation:
+          const: true
+    BorrowerApplicationDetail:
+      type: object
+      required:
+        - application
+        - receipt
+      properties:
+        application:
+          $ref: '#/components/schemas/Application'
+        receipt:
+          anyOf:
+            - $ref: '#/components/schemas/PayoutReceipt'
+            - type: 'null'
+    DisbursementSummary:
+      type: object
+      required:
+        - totalDisbursedVnd
+      properties:
+        totalDisbursedVnd:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Report:
+      type: object
+      required:
+        - id
+        - applicationId
+        - version
+        - modelVersion
+        - score
+        - components
+        - summary
+        - generatedAt
+        - pdfVersionId
+        - pdfVersion
+        - pdfPath
+        - viewedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        applicationId:
+          type: string
+          format: uuid
+        version:
+          type: string
+        modelVersion:
+          type: string
+        score:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: 'null'
+        components:
+          anyOf:
+            - type: object
+            - type: 'null'
+        summary:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+        pdfVersionId:
+          type: string
+          format: uuid
+        pdfVersion:
+          type: integer
+          minimum: 1
+        pdfPath:
+          type: string
+        viewedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        source:
+          type: string
+          enum:
+            - GEMINI
+            - TEMPLATE_FALLBACK
+        audience:
+          type: string
+          enum:
+            - ADMIN
+            - LENDER
+        templateVersion:
+          type: string
+        narrativeModel:
+          anyOf:
+            - type: string
+            - type: 'null'
+    ViewConfirmation:
+      type: object
+      required:
+        - applicationId
+        - reportVersionId
+        - viewedAt
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+        reportVersionId:
+          type: string
+          format: uuid
+        viewedAt:
+          type: string
+          format: date-time
+    AdminDecision:
+      type: object
+      required:
+        - decision
+        - reason
+        - reportVersionId
+      properties:
+        decision:
+          type: string
+          enum:
+            - APPROVE
+            - DECLINE
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        reportVersionId:
+          type: string
+          format: uuid
+    BankDecision:
+      type: object
+      required:
+        - decision
+        - reason
+        - reportVersionId
+      properties:
+        decision:
+          type: string
+          enum:
+            - AGREE
+            - DECLINE
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        reportVersionId:
+          type: string
+          format: uuid
+    Assignment:
+      type: object
+      required:
+        - memberId
+      properties:
+        memberId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+    Terms:
+      type: object
+      required:
+        - id
+        - version
+        - amountVnd
+        - termMonths
+        - annualInterestPct
+        - accountMask
+        - expiresAt
+        - acceptedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        termMonths:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        annualInterestPct:
+          type: number
+          minimum: 0
+        accountMask:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    AcceptTerms:
+      type: object
+      required:
+        - termsVersionId
+      properties:
+        termsVersionId:
+          type: string
+          format: uuid
+    Loan:
+      type: object
+      required:
+        - id
+        - applicationId
+        - packageVersionId
+        - status
+        - amountVnd
+        - outstandingPrincipalVnd
+        - nextDueOn
+        - autopayStatus
+        - disbursedAt
+        - settledAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        applicationId:
+          type: string
+          format: uuid
+        packageVersionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - SETTLED
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        outstandingPrincipalVnd:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        nextDueOn:
+          anyOf:
+            - type: string
+              format: date
+            - type: 'null'
+        autopayStatus:
+          type: string
+          enum:
+            - FREE
+            - PENDING
+            - ACTIVE
+            - CANCELLED
+        disbursedAt:
+          type: string
+          format: date-time
+        settledAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    Installment:
+      type: object
+      required:
+        - id
+        - loanId
+        - sequence
+        - dueOn
+        - amountVnd
+        - principalVnd
+        - interestVnd
+        - status
+        - paidAt
+        - payment
+      properties:
+        id:
+          type: string
+          format: uuid
+        loanId:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          minimum: 1
+        dueOn:
+          type: string
+          format: date
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        principalVnd:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        interestVnd:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        status:
+          type: string
+          enum:
+            - DUE
+            - OVERDUE
+            - PAID
+        paidAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        payment:
+          anyOf:
+            - $ref: '#/components/schemas/Payment'
+            - type: 'null'
+    Payment:
+      type: object
+      required:
+        - id
+        - installmentId
+        - status
+        - amountVnd
+        - method
+        - receipt
+      properties:
+        id:
+          type: string
+          format: uuid
+        installmentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - PENDING
+            - UNKNOWN
+            - FAILED
+            - SUCCESS
+        amountVnd:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        method:
+          type: string
+          enum:
+            - MANUAL
+            - AUTOPAY
+        receipt:
+          anyOf:
+            - type: object
+              required:
+                - reference
+                - confirmedAt
+                - amountVnd
+                - simulation
+              properties:
+                reference:
+                  type: string
+                confirmedAt:
+                  type: string
+                  format: date-time
+                amountVnd:
+                  type: integer
+                  minimum: 1
+                  maximum: 9007199254740991
+                simulation:
+                  const: true
+            - type: 'null'
+    AutopayInput:
+      type: object
+      required:
+        - feeVnd
+        - authorizationVersion
+        - authorized
+      properties:
+        feeVnd:
+          const: 19000
+        authorizationVersion:
+          const: AUTOPAY-DEMO-1
+        authorized:
+          const: true
+    Autopay:
+      type: object
+      required:
+        - loanId
+        - status
+        - feeVnd
+        - feeStatus
+        - authorizationVersion
+        - authorizedAt
+      properties:
+        loanId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - FREE
+            - PENDING
+            - ACTIVE
+            - CANCELLED
+        feeVnd:
+          const: 19000
+        feeStatus:
+          anyOf:
+            - type: string
+              enum:
+                - PENDING
+                - UNKNOWN
+                - FAILED
+                - SUCCESS
+            - type: 'null'
+        authorizationVersion:
+          anyOf:
+            - type: string
+            - type: 'null'
+        authorizedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    Dashboard:
+      type: object
+      required:
+        - from
+        - to
+        - organizationId
+        - applicationsByStatus
+        - disbursedVnd
+        - activeLoans
+        - overdueLoans
+        - commission
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        organizationId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        applicationsByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        disbursedVnd:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        activeLoans:
+          type: integer
+          minimum: 0
+        overdueLoans:
+          type: integer
+          minimum: 0
+        commission:
+          anyOf:
+            - type: object
+              required:
+                - accruedVnd
+                - receivedVnd
+                - outstandingVnd
+                - reversedVnd
+              properties:
+                accruedVnd:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                receivedVnd:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                outstandingVnd:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                reversedVnd:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+            - type: 'null'
+    IntakeInput:
+      type: object
+      required:
+        - status
+        - reason
+      properties:
+        status:
+          type: string
+          enum:
+            - OPEN
+            - PAUSED
+            - STOPPED
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    Intake:
+      type: object
+      required:
+        - organizationId
+        - status
+        - changedAt
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - OPEN
+            - PAUSED
+            - STOPPED
+        changedAt:
+          type: string
+          format: date-time
