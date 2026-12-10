@@ -71,7 +71,7 @@ struct ApplicationFormView: View {
         let unit = scaleMax == 100 ? "/100" : "/1.000"
         if let assessment = appState.assessment, let currentScore = assessment.fhs {
             if currentScore < minFhs {
-                return "Điểm sức khỏe tài chính hiện tại (\(currentScore)\(unit)) chưa đạt điểm sàn tối thiểu của gói (\(minFhs)\(unit)). Hồ sơ có thể không được chấp nhận khi gửi."
+                return "Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công."
             }
             return nil
         }

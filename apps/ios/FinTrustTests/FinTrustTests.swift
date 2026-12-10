@@ -2075,8 +2075,8 @@ struct FinTrustTests {
         #expect(FhsTier(score: 70).labelVi == "Khá")
         #expect(FhsTier(score: 69).labelVi == "Trung bình")
         #expect(FhsTier(score: 50).labelVi == "Trung bình")
-        #expect(FhsTier(score: 49).labelVi == "Xấu")
-        #expect(FhsTier(score: 0).labelVi == "Xấu")
+        #expect(FhsTier(score: 49).labelVi == "Yếu")
+        #expect(FhsTier(score: 0).labelVi == "Yếu")
     }
 
     @MainActor

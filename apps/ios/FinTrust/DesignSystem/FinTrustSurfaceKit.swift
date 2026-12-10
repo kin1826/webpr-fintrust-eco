@@ -227,9 +227,9 @@ struct FTPrimaryButton: View {
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, BrandSpacing.md)
-            .padding(.vertical, BrandSpacing.xs)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 46)
             .background(
                 RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
                     .fill((isDisabled || isLoading) ? BrandColors.green.opacity(0.45) : BrandColors.green)
@@ -273,9 +273,9 @@ struct FTSecondaryButton: View {
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(isDisabled ? BrandColors.textMuted : BrandColors.textPrimary)
-            .frame(maxWidth: .infinity, minHeight: 46)
             .padding(.horizontal, BrandSpacing.md)
-            .padding(.vertical, BrandSpacing.xs)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(
                 RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
                     .fill(BrandColors.surface)
@@ -322,9 +322,9 @@ struct FTDestructiveButton: View {
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(BrandColors.danger)
-            .frame(maxWidth: .infinity, minHeight: 46)
             .padding(.horizontal, BrandSpacing.md)
-            .padding(.vertical, BrandSpacing.xs)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(
                 RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
                     .fill(BrandColors.dangerSoft.opacity(0.6))
