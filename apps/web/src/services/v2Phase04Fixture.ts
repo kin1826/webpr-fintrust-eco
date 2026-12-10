@@ -9,11 +9,14 @@ import type {
   V2MemberPatchInput,
   V2Membership,
   V2OrganizationDetail,
+  V2OrganizationLendingStatus,
   V2OrganizationReviewAction,
+  V2PackagePolicy,
   V2PackageVersionInput,
   V2PackageVersionStatus,
   V2PublicCatalogQuery,
   V2PublicPackage,
+  V2PublishPackageInput,
 } from '../types/v2Phase04';
 import { normalizeVietnamese } from '../utils/format';
 import { v2AuthFixture } from './v2AuthFixture';
@@ -39,6 +42,8 @@ interface StoredPackageVersion extends V2PackageVersionInput {
   versionNumber: number;
   status: V2PackageVersionStatus;
   publishedAt: string | null;
+  policySyncStatus?: 'PENDING' | 'SYNCED' | 'RETRY' | null;
+  policy?: V2PackagePolicy | null;
 }
 
 interface Phase04FixtureState {
@@ -351,8 +356,9 @@ function buildFloorSuggestionFingerprint(input: {
   annualInterestPct: number;
   repaymentMethod: string;
   conditions?: string | null;
+  expectations?: string | null;
 }): string {
-  const canonical = JSON.stringify({
+  const canonicalPayload: Record<string, unknown> = {
     name: input.name.trim(),
     productType: input.productType?.trim() || null,
     minAmountVnd: Math.round(input.minAmountVnd),
@@ -362,7 +368,11 @@ function buildFloorSuggestionFingerprint(input: {
     annualInterestPct: Number(input.annualInterestPct),
     repaymentMethod: input.repaymentMethod,
     conditions: input.conditions?.trim() || null,
-  });
+  };
+  if (input.expectations?.trim()) {
+    canonicalPayload.expectations = input.expectations.trim();
+  }
+  const canonical = JSON.stringify(canonicalPayload);
   let hash = 2166136261;
   for (let i = 0; i < canonical.length; i += 1) {
     hash ^= canonical.charCodeAt(i);
@@ -526,6 +536,61 @@ export const v2Phase04Fixture = {
       REACTIVATE: 'ACTIVE',
     };
     org.status = nextStatusMap[action];
+    state.idempotency[idemKey] = { ...org };
+    saveState(state);
+    return { ok: true, data: { ...org } };
+  },
+
+  async updateOrganizationLendingStatus(
+    organizationId: string,
+    lendingStatus: V2OrganizationLendingStatus,
+    reason: string,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2OrganizationDetail>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'PLATFORM_ADMIN') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Quản trị nền tảng được thay đổi trạng thái nhận hồ sơ vay.',
+        },
+      };
+    }
+    if (!reason.trim()) {
+      return {
+        ok: false,
+        error: { code: 'VALIDATION', message: 'Cần nhập lý do thay đổi trạng thái nhận hồ sơ.' },
+      };
+    }
+    const state = loadState();
+    const idemKey = `org-lending:${organizationId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2OrganizationDetail };
+    }
+    const org = state.organizations.find((o) => o.id === organizationId);
+    if (!org) {
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Không tìm thấy tổ chức.' },
+      };
+    }
+    // Hải Đăng Demo has open applications/loans in fixture -> cannot STOP directly
+    if (
+      lendingStatus === 'STOPPED' &&
+      organizationId === '08ee7e70-941f-55d6-89c9-1f0ae7eb62f6'
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'ORGANIZATION_OBLIGATIONS_OPEN',
+          message:
+            'Tổ chức đang có hồ sơ đang xử lý hoặc khoản vay chưa tất toán nên chưa thể ngừng hoàn toàn. Vui lòng Tạm dừng nhận hồ sơ mới trước.',
+        },
+      };
+    }
+    org.lendingStatus = lendingStatus;
     state.idempotency[idemKey] = { ...org };
     saveState(state);
     return { ok: true, data: { ...org } };
@@ -811,13 +876,22 @@ export const v2Phase04Fixture = {
     if (input.maxTermMonths >= 36) score += 5;
     if (input.annualInterestPct <= 10) score += 7;
     else if (input.annualInterestPct >= 18) score -= 5;
+    if (input.expectations?.trim()) {
+      const exp = normalizeVietnamese(input.expectations);
+      if (exp.includes('an toan') || exp.includes('chat') || exp.includes('rui ro thap')) {
+        score += 8;
+      } else if (exp.includes('thu nhap') || exp.includes('tra dung han') || exp.includes('on dinh')) {
+        score += 5;
+      }
+    }
     const suggestedMinFhs = Math.max(0, Math.min(100, Math.round(score)));
     return {
       ok: true,
       data: {
         suggestedMinFhs,
-        reason:
-          'Gợi ý mô phỏng dựa trên hạn mức tối đa, kỳ hạn tối đa và lãi suất của gói.',
+        reason: input.expectations?.trim()
+          ? 'Gợi ý mô phỏng kết hợp hạn mức, kỳ hạn, lãi suất và kỳ vọng khẩu vị rủi ro của tổ chức.'
+          : 'Gợi ý mô phỏng dựa trên hạn mức tối đa, kỳ hạn tối đa và lãi suất của gói.',
         source: 'DEMO_FALLBACK',
         suggestionFingerprint: buildFloorSuggestionFingerprint(input),
       },
@@ -859,7 +933,12 @@ export const v2Phase04Fixture = {
         annualInterestPct: v.annualInterestPct,
         repaymentMethod: v.repaymentMethod,
         conditions: v.conditions ?? null,
+        expectations: v.expectations ?? null,
         minFhs: v.minFhs ?? null,
+        disbursementMode: v.disbursementMode ?? 'MANUAL',
+        rules: v.rules,
+        policySyncStatus: v.policySyncStatus ?? (v.status === 'PUBLISHED' ? 'SYNCED' : null),
+        policy: v.policy ?? null,
         versionNumber: v.versionNumber,
         status: v.status,
       }));
@@ -981,7 +1060,10 @@ export const v2Phase04Fixture = {
       name: input.name.trim(),
       productType: input.productType?.trim() || null,
       conditions: input.conditions?.trim() || null,
+      expectations: input.expectations?.trim() || null,
       minFhs: input.minFhs ?? null,
+      disbursementMode: input.disbursementMode ?? 'MANUAL',
+      rules: input.rules,
       packageId: input.packageId,
       resolvedPackageId,
       packageVersionId,
@@ -989,6 +1071,8 @@ export const v2Phase04Fixture = {
       versionNumber,
       status: 'DRAFT',
       publishedAt: null,
+      policySyncStatus: null,
+      policy: null,
     };
     state.packageVersions.unshift(record);
     const draft: V2ManagedPackageVersion = {
@@ -1005,7 +1089,12 @@ export const v2Phase04Fixture = {
       annualInterestPct: record.annualInterestPct,
       repaymentMethod: record.repaymentMethod,
       conditions: record.conditions ?? null,
+      expectations: record.expectations ?? null,
       minFhs: record.minFhs ?? null,
+      disbursementMode: record.disbursementMode ?? 'MANUAL',
+      rules: record.rules,
+      policySyncStatus: null,
+      policy: null,
       versionNumber,
       status: 'DRAFT',
     };
@@ -1014,9 +1103,167 @@ export const v2Phase04Fixture = {
     return { ok: true, data: draft };
   },
 
+  async updatePackageVersion(
+    packageVersionId: string,
+    input: V2PackageVersionInput,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2ManagedPackageVersion>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      (auth.data.role !== 'LENDER_OWNER' &&
+        auth.data.role !== 'LENDER_MANAGER') ||
+      !auth.data.organizationId
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức hoặc Quản lý được cập nhật bản nháp gói vay.',
+        },
+      };
+    }
+    const state = loadState();
+    const org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    if (!org || org.status !== 'ACTIVE') {
+      return {
+        ok: false,
+        error: {
+          code: 'PRECONDITION_FAILED',
+          message: 'Tổ chức cần được duyệt ACTIVE trước khi cập nhật gói vay.',
+        },
+      };
+    }
+    const idemKey = `pkg-patch:${packageVersionId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2ManagedPackageVersion };
+    }
+    const existing = state.packageVersions.find(
+      (v) =>
+        v.packageVersionId === packageVersionId &&
+        v.organizationId === auth.data.organizationId,
+    );
+    if (!existing) {
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Không tìm thấy bản nháp gói vay.' },
+      };
+    }
+    if (existing.status !== 'DRAFT') {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Chỉ có thể chỉnh sửa phiên bản đang ở trạng thái DRAFT.',
+        },
+      };
+    }
+    if (input.minFhs !== undefined && input.minFhs !== null) {
+      if (!input.floorConfirmed) {
+        return {
+          ok: false,
+          error: {
+            code: 'VALIDATION',
+            message: 'Cần xác nhận điểm sàn FHS trước khi lưu bản nháp.',
+          },
+        };
+      }
+      if (input.suggestionFingerprint?.trim()) {
+        const expected = buildFloorSuggestionFingerprint(input);
+        if (input.suggestionFingerprint.trim() !== expected) {
+          return {
+            ok: false,
+            error: {
+              code: 'FHS_SUGGESTION_STALE',
+              message:
+                'Gợi ý điểm sàn đã cũ do thông số hoặc kỳ vọng thay đổi. Vui lòng lấy gợi ý mới hoặc xác nhận ngưỡng nhập tay.',
+            },
+          };
+        }
+      }
+    }
+    existing.name = input.name.trim();
+    existing.productType = input.productType?.trim() || null;
+    existing.minAmountVnd = input.minAmountVnd;
+    existing.maxAmountVnd = input.maxAmountVnd;
+    existing.minTermMonths = input.minTermMonths;
+    existing.maxTermMonths = input.maxTermMonths;
+    existing.annualInterestPct = input.annualInterestPct;
+    existing.repaymentMethod = input.repaymentMethod;
+    existing.conditions = input.conditions?.trim() || null;
+    existing.expectations = input.expectations?.trim() || null;
+    existing.minFhs = input.minFhs ?? null;
+    existing.floorConfirmed = input.floorConfirmed;
+    existing.suggestionFingerprint = input.suggestionFingerprint;
+    existing.disbursementMode = input.disbursementMode ?? 'MANUAL';
+    existing.rules = input.rules;
+
+    const updated: V2ManagedPackageVersion = {
+      id: existing.resolvedPackageId,
+      organizationId: existing.organizationId,
+      organizationName: org.name,
+      packageVersionId: existing.packageVersionId,
+      name: existing.name,
+      productType: existing.productType ?? null,
+      minAmountVnd: existing.minAmountVnd,
+      maxAmountVnd: existing.maxAmountVnd,
+      minTermMonths: existing.minTermMonths,
+      maxTermMonths: existing.maxTermMonths,
+      annualInterestPct: existing.annualInterestPct,
+      repaymentMethod: existing.repaymentMethod,
+      conditions: existing.conditions ?? null,
+      expectations: existing.expectations ?? null,
+      minFhs: existing.minFhs ?? null,
+      disbursementMode: existing.disbursementMode ?? 'MANUAL',
+      rules: existing.rules,
+      policySyncStatus: existing.policySyncStatus ?? null,
+      policy: existing.policy ?? null,
+      versionNumber: existing.versionNumber,
+      status: existing.status,
+    };
+    state.idempotency[idemKey] = updated;
+    saveState(state);
+    return { ok: true, data: updated };
+  },
+
+  async getPackageVersionPolicy(
+    packageVersionId: string,
+  ): Promise<V2Result<V2PackagePolicy>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    const state = loadState();
+    const version = state.packageVersions.find(
+      (v) =>
+        v.packageVersionId === packageVersionId &&
+        (auth.data.role === 'PLATFORM_ADMIN' ||
+          v.organizationId === auth.data.organizationId),
+    );
+    if (!version) {
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Không tìm thấy phiên bản gói vay.' },
+      };
+    }
+    const policy: V2PackagePolicy = version.policy ?? {
+      id: `pol-${version.packageVersionId.slice(0, 12)}`,
+      packageVersionId: version.packageVersionId,
+      version: version.versionNumber,
+      policyVersion: 'LENDING-DEMO-POLICY-1',
+      minFhs: version.minFhs ?? null,
+      rules: version.rules ?? {},
+      disbursementMode: version.disbursementMode ?? 'MANUAL',
+      syncStatus: version.policySyncStatus ?? (version.status === 'PUBLISHED' ? 'SYNCED' : 'PENDING'),
+      confirmedBy: auth.data.userId,
+      confirmedAt: version.publishedAt,
+      automaticDelegationAccepted: version.disbursementMode === 'AUTO',
+    };
+    return { ok: true, data: policy };
+  },
+
   async publishPackageVersion(
     packageVersionId: string,
     idempotencyKey: string,
+    publishInput?: V2PublishPackageInput,
   ): Promise<V2Result<V2PublicPackage>> {
     const auth = await requireActiveSession();
     if (!auth.ok) return auth;
@@ -1044,6 +1291,15 @@ export const v2Phase04Fixture = {
         },
       };
     }
+    if (org.lendingStatus === 'PAUSED' || org.lendingStatus === 'STOPPED') {
+      return {
+        ok: false,
+        error: {
+          code: 'PRECONDITION_FAILED',
+          message: 'Tổ chức đang tạm dừng hoặc ngừng nhận hồ sơ vay mới.',
+        },
+      };
+    }
     const idemKey = `pkg-publish:${packageVersionId}:${idempotencyKey}`;
     if (state.idempotency[idemKey]) {
       return { ok: true, data: state.idempotency[idemKey] as V2PublicPackage };
@@ -1062,6 +1318,30 @@ export const v2Phase04Fixture = {
         },
       };
     }
+    if (publishInput) {
+      if (!publishInput.policyAccepted) {
+        return {
+          ok: false,
+          error: {
+            code: 'VALIDATION',
+            message: 'Cần xác nhận đồng ý chính sách gói vay trước khi công bố.',
+          },
+        };
+      }
+      if (
+        version.disbursementMode === 'AUTO' &&
+        !publishInput.automaticDelegationAccepted
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: 'VALIDATION',
+            message:
+              'Gói giải ngân tự động yêu cầu xác nhận ủy quyền cho Contract và FinTrust Admin.',
+          },
+        };
+      }
+    }
     if (version.status === 'PUBLISHED') {
       const pub = toPublicPackage(version, state.organizations);
       state.idempotency[idemKey] = pub;
@@ -1077,12 +1357,95 @@ export const v2Phase04Fixture = {
         prev.status = 'SUPERSEDED';
       }
     }
+    const nowIso = new Date().toISOString();
     version.status = 'PUBLISHED';
-    version.publishedAt = new Date().toISOString();
+    version.publishedAt = nowIso;
+    version.policySyncStatus = 'SYNCED';
+    version.policy = {
+      id: makeId('pol-fx'),
+      packageVersionId: version.packageVersionId,
+      version: version.versionNumber,
+      policyVersion: publishInput?.policyVersion ?? 'LENDING-DEMO-POLICY-1',
+      minFhs: version.minFhs ?? null,
+      rules: version.rules ?? {},
+      disbursementMode: version.disbursementMode ?? 'MANUAL',
+      syncStatus: 'SYNCED',
+      confirmedBy: auth.data.userId,
+      confirmedAt: nowIso,
+      automaticDelegationAccepted: Boolean(
+        publishInput?.automaticDelegationAccepted ??
+          version.disbursementMode === 'AUTO',
+      ),
+    };
     const pub = toPublicPackage(version, state.organizations);
     state.idempotency[idemKey] = pub;
     saveState(state);
     return { ok: true, data: pub };
+  },
+
+  async hidePackageVersion(
+    packageVersionId: string,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2ManagedPackageVersion>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      (auth.data.role !== 'LENDER_OWNER' &&
+        auth.data.role !== 'LENDER_MANAGER') ||
+      !auth.data.organizationId
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Chủ tổ chức hoặc Quản lý được ẩn phiên bản gói vay.',
+        },
+      };
+    }
+    const state = loadState();
+    const org = state.organizations.find((o) => o.id === auth.data.organizationId);
+    const idemKey = `pkg-hide:${packageVersionId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2ManagedPackageVersion };
+    }
+    const version = state.packageVersions.find(
+      (v) =>
+        v.packageVersionId === packageVersionId &&
+        v.organizationId === auth.data.organizationId,
+    );
+    if (!version) {
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Không tìm thấy phiên bản gói vay.' },
+      };
+    }
+    version.status = 'HIDDEN';
+    const hidden: V2ManagedPackageVersion = {
+      id: version.resolvedPackageId,
+      organizationId: version.organizationId,
+      organizationName: org?.name ?? version.organizationId,
+      packageVersionId: version.packageVersionId,
+      name: version.name,
+      productType: version.productType ?? null,
+      minAmountVnd: version.minAmountVnd,
+      maxAmountVnd: version.maxAmountVnd,
+      minTermMonths: version.minTermMonths,
+      maxTermMonths: version.maxTermMonths,
+      annualInterestPct: version.annualInterestPct,
+      repaymentMethod: version.repaymentMethod,
+      conditions: version.conditions ?? null,
+      expectations: version.expectations ?? null,
+      minFhs: version.minFhs ?? null,
+      disbursementMode: version.disbursementMode ?? 'MANUAL',
+      rules: version.rules,
+      policySyncStatus: version.policySyncStatus ?? null,
+      policy: version.policy ?? null,
+      versionNumber: version.versionNumber,
+      status: 'HIDDEN',
+    };
+    state.idempotency[idemKey] = hidden;
+    saveState(state);
+    return { ok: true, data: hidden };
   },
 
   async listPublicPackages(

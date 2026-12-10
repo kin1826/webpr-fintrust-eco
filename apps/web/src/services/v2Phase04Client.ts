@@ -9,10 +9,13 @@ import type {
   V2MemberPatchInput,
   V2Membership,
   V2OrganizationDetail,
+  V2OrganizationLendingStatus,
   V2OrganizationReviewAction,
+  V2PackagePolicy,
   V2PackageVersionInput,
   V2PublicCatalogQuery,
   V2PublicPackage,
+  V2PublishPackageInput,
 } from '../types/v2Phase04';
 import { getAuthV2Mode, httpRequestV2 } from './v2AuthClient';
 import {
@@ -99,26 +102,32 @@ export const v2HttpPhase04Client = {
     async suggestFhsFloor(
       input: V2FhsFloorSuggestionInput,
     ): Promise<V2Result<V2FhsFloorSuggestion>> {
+      const body: Record<string, unknown> = {
+        name: input.name.trim(),
+        productType: input.productType?.trim()
+          ? input.productType.trim()
+          : null,
+        minAmountVnd: Math.round(input.minAmountVnd),
+        maxAmountVnd: Math.round(input.maxAmountVnd),
+        minTermMonths: Math.round(input.minTermMonths),
+        maxTermMonths: Math.round(input.maxTermMonths),
+        annualInterestPct: Number(input.annualInterestPct),
+        repaymentMethod: input.repaymentMethod,
+        conditions: input.conditions?.trim()
+          ? input.conditions.trim()
+          : null,
+      };
+      if (input.expectations !== undefined) {
+        body.expectations = input.expectations?.trim()
+          ? input.expectations.trim()
+          : null;
+      }
       const { result } = await httpRequestV2<V2FhsFloorSuggestion>(
         '/lender/fhs-floor/suggestions',
         {
           method: 'POST',
           token: tokenOrEmpty(),
-          body: {
-            name: input.name.trim(),
-            productType: input.productType?.trim()
-              ? input.productType.trim()
-              : null,
-            minAmountVnd: Math.round(input.minAmountVnd),
-            maxAmountVnd: Math.round(input.maxAmountVnd),
-            minTermMonths: Math.round(input.minTermMonths),
-            maxTermMonths: Math.round(input.maxTermMonths),
-            annualInterestPct: Number(input.annualInterestPct),
-            repaymentMethod: input.repaymentMethod,
-            conditions: input.conditions?.trim()
-              ? input.conditions.trim()
-              : null,
-          },
+          body,
         },
       );
       return result;
@@ -154,6 +163,17 @@ export const v2HttpPhase04Client = {
           ? input.conditions.trim()
           : null;
       }
+      if (input.expectations !== undefined) {
+        body.expectations = input.expectations?.trim()
+          ? input.expectations.trim()
+          : null;
+      }
+      if (input.disbursementMode !== undefined) {
+        body.disbursementMode = input.disbursementMode;
+      }
+      if (input.rules !== undefined) {
+        body.rules = input.rules;
+      }
       if (input.minFhs !== undefined) {
         if (input.minFhs === null) {
           body.minFhs = null;
@@ -177,12 +197,105 @@ export const v2HttpPhase04Client = {
       );
       return result;
     },
+    async updatePackageVersion(
+      packageVersionId: string,
+      input: V2PackageVersionInput,
+      idempotencyKey = makeIdempotencyKey('pkgpatch'),
+    ): Promise<V2Result<V2ManagedPackageVersion>> {
+      const body: Record<string, unknown> = {
+        packageId: input.packageId,
+        name: input.name.trim(),
+        minAmountVnd: Math.round(input.minAmountVnd),
+        maxAmountVnd: Math.round(input.maxAmountVnd),
+        minTermMonths: Math.round(input.minTermMonths),
+        maxTermMonths: Math.round(input.maxTermMonths),
+        annualInterestPct: Number(input.annualInterestPct),
+        repaymentMethod: input.repaymentMethod,
+      };
+      if (input.productType !== undefined) {
+        body.productType = input.productType?.trim()
+          ? input.productType.trim()
+          : null;
+      }
+      if (input.conditions !== undefined) {
+        body.conditions = input.conditions?.trim()
+          ? input.conditions.trim()
+          : null;
+      }
+      if (input.expectations !== undefined) {
+        body.expectations = input.expectations?.trim()
+          ? input.expectations.trim()
+          : null;
+      }
+      if (input.disbursementMode !== undefined) {
+        body.disbursementMode = input.disbursementMode;
+      }
+      if (input.rules !== undefined) {
+        body.rules = input.rules;
+      }
+      if (input.minFhs !== undefined) {
+        if (input.minFhs === null) {
+          body.minFhs = null;
+        } else {
+          body.minFhs = Math.round(input.minFhs);
+          body.floorConfirmed = Boolean(input.floorConfirmed);
+          if (input.suggestionFingerprint?.trim()) {
+            body.suggestionFingerprint = input.suggestionFingerprint.trim();
+          }
+        }
+      }
+
+      const { result } = await httpRequestV2<V2ManagedPackageVersion>(
+        `/lender/package-versions/${encodeURIComponent(packageVersionId)}`,
+        {
+          method: 'PATCH',
+          token: tokenOrEmpty(),
+          idempotencyKey,
+          body,
+        },
+      );
+      return result;
+    },
+    async getPackageVersionPolicy(
+      packageVersionId: string,
+    ): Promise<V2Result<V2PackagePolicy>> {
+      const { result } = await httpRequestV2<V2PackagePolicy>(
+        `/lender/package-versions/${encodeURIComponent(packageVersionId)}/policy`,
+        { method: 'GET', token: tokenOrEmpty() },
+      );
+      return result;
+    },
     async publishPackageVersion(
       packageVersionId: string,
-      idempotencyKey = makeIdempotencyKey('publish'),
+      idempotencyKeyOrInput?: string | V2PublishPackageInput,
+      maybeIdempotencyKey?: string,
     ): Promise<V2Result<V2PublicPackage>> {
+      const publishInput =
+        typeof idempotencyKeyOrInput === 'object'
+          ? idempotencyKeyOrInput
+          : undefined;
+      const idempotencyKey =
+        typeof idempotencyKeyOrInput === 'string'
+          ? idempotencyKeyOrInput
+          : (maybeIdempotencyKey ?? makeIdempotencyKey('publish'));
+
       const { result } = await httpRequestV2<V2PublicPackage>(
         `/lender/package-versions/${encodeURIComponent(packageVersionId)}/publish`,
+        {
+          method: 'POST',
+          token: tokenOrEmpty(),
+          idempotencyKey,
+          body: publishInput,
+        },
+      );
+      return result;
+    },
+    async hidePackageVersion(
+      packageVersionId: string,
+      idempotencyKey = makeIdempotencyKey('hide'),
+    ): Promise<V2Result<V2ManagedPackageVersion>> {
+      const { result } = await httpRequestV2<V2ManagedPackageVersion>(
+        `/lender/package-versions/${encodeURIComponent(packageVersionId)}/hide`,
         {
           method: 'POST',
           token: tokenOrEmpty(),
@@ -213,6 +326,23 @@ export const v2HttpPhase04Client = {
           token: tokenOrEmpty(),
           idempotencyKey,
           body: { action, reason: reason.trim() },
+        },
+      );
+      return result;
+    },
+    async updateOrganizationLendingStatus(
+      organizationId: string,
+      lendingStatus: V2OrganizationLendingStatus,
+      reason: string,
+      idempotencyKey = makeIdempotencyKey('orglend'),
+    ): Promise<V2Result<V2OrganizationDetail>> {
+      const { result } = await httpRequestV2<V2OrganizationDetail>(
+        `/admin/organizations/${encodeURIComponent(organizationId)}/lending-status`,
+        {
+          method: 'POST',
+          token: tokenOrEmpty(),
+          idempotencyKey,
+          body: { lendingStatus, reason: reason.trim() },
         },
       );
       return result;
@@ -311,11 +441,36 @@ export function createV2Phase04Client(
         input: V2PackageVersionInput,
         idempotencyKey = makeIdempotencyKey('pkgver'),
       ) => v2Phase04Fixture.createPackageVersion(input, idempotencyKey),
+      updatePackageVersion: (
+        packageVersionId: string,
+        input: V2PackageVersionInput,
+        idempotencyKey = makeIdempotencyKey('pkgpatch'),
+      ) =>
+        v2Phase04Fixture.updatePackageVersion(
+          packageVersionId,
+          input,
+          idempotencyKey,
+        ),
+      getPackageVersionPolicy: (packageVersionId: string) =>
+        v2Phase04Fixture.getPackageVersionPolicy(packageVersionId),
       publishPackageVersion: (
         packageVersionId: string,
-        idempotencyKey = makeIdempotencyKey('publish'),
+        idempotencyKeyOrInput?: string | V2PublishPackageInput,
+        maybeIdempotencyKey?: string,
       ) =>
-        v2Phase04Fixture.publishPackageVersion(packageVersionId, idempotencyKey),
+        v2Phase04Fixture.publishPackageVersion(
+          packageVersionId,
+          typeof idempotencyKeyOrInput === 'string'
+            ? idempotencyKeyOrInput
+            : (maybeIdempotencyKey ?? makeIdempotencyKey('publish')),
+          typeof idempotencyKeyOrInput === 'object'
+            ? idempotencyKeyOrInput
+            : undefined,
+        ),
+      hidePackageVersion: (
+        packageVersionId: string,
+        idempotencyKey = makeIdempotencyKey('hide'),
+      ) => v2Phase04Fixture.hidePackageVersion(packageVersionId, idempotencyKey),
     },
     admin: {
       listOrganizations: () => v2Phase04Fixture.listAdminOrganizations(),
@@ -328,6 +483,18 @@ export function createV2Phase04Client(
         v2Phase04Fixture.decideOrganization(
           organizationId,
           action,
+          reason,
+          idempotencyKey,
+        ),
+      updateOrganizationLendingStatus: (
+        organizationId: string,
+        lendingStatus: V2OrganizationLendingStatus,
+        reason: string,
+        idempotencyKey = makeIdempotencyKey('orglend'),
+      ) =>
+        v2Phase04Fixture.updateOrganizationLendingStatus(
+          organizationId,
+          lendingStatus,
           reason,
           idempotencyKey,
         ),
