@@ -111,20 +111,32 @@ struct ApplicationDetailView: View {
                 .accessibilityIdentifier("refresh-application-detail")
             }
         }
-        .task(id: liveApplication.id) {
-            if !appState.isPreview {
-                _ = await appState.refreshApplicationDetail(id: liveApplication.id)
-                if liveApplication.status == .disbursed || liveApplication.loanId != nil {
+        .task(id: "\(liveApplication.id)-\(appState.currentSession?.token ?? "guest")") {
+            guard !appState.isPreview, appState.currentSession != nil else { return }
+            let previousStatus = liveApplication.status
+            if case .success(let refreshed) = await appState.refreshApplicationDetail(id: liveApplication.id) {
+                if refreshed.status != previousStatus {
+                    await appState.refreshNotifications()
+                }
+                if refreshed.status == .disbursed || refreshed.loanId != nil {
                     await appState.refreshLoans()
                     await appState.refreshAssessment()
                 }
             }
+            if AppState.shouldAutoPollApplication(liveApplication) {
+                await appState.pollAutoApplicationDetail(id: liveApplication.id)
+            }
         }
         .refreshable {
-            _ = await appState.refreshApplicationDetail(id: liveApplication.id)
-            if liveApplication.status == .disbursed || liveApplication.loanId != nil {
-                await appState.refreshLoans()
-                await appState.refreshAssessment()
+            let previousStatus = liveApplication.status
+            if case .success(let refreshed) = await appState.refreshApplicationDetail(id: liveApplication.id) {
+                if refreshed.status != previousStatus {
+                    await appState.refreshNotifications()
+                }
+                if refreshed.status == .disbursed || refreshed.loanId != nil {
+                    await appState.refreshLoans()
+                    await appState.refreshAssessment()
+                }
             }
         }
     }
@@ -362,9 +374,15 @@ struct ApplicationDetailView: View {
                                 accepting = true
                                 termsError = nil
                                 defer { accepting = false }
-                                if case .failure(let error) = await appState.acceptLoanTerms(id: application.id, versionId: terms.id) {
+                                switch await appState.acceptLoanTerms(id: application.id, versionId: terms.id) {
+                                case .failure(let error):
                                     termsError = error.message
                                     _ = await appState.refreshApplicationDetail(id: application.id)
+                                case .success(let detail):
+                                    await appState.refreshNotifications()
+                                    if AppState.shouldAutoPollApplication(liveApplication) || detail.application.status == .payoutPending || detail.application.status == .payoutUnknown {
+                                        await appState.pollAutoApplicationDetail(id: application.id)
+                                    }
                                 }
                             }
                         }
