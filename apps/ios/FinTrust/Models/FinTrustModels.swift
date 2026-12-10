@@ -811,13 +811,20 @@ enum AutopayFeeStatus: String, Codable, Sendable, Equatable, Hashable {
     case pending = "PENDING"
     case unknown = "UNKNOWN"
     case failed = "FAILED"
+    case insufficientFunds = "INSUFFICIENT_FUNDS"
     case success = "SUCCESS"
+
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "UNKNOWN"
+        self = AutopayFeeStatus(rawValue: raw) ?? .unknown
+    }
 
     var labelVi: String {
         switch self {
         case .pending: return "Đang xử lý phí"
         case .unknown: return "Đang đối soát phí"
         case .failed: return "Thu phí chưa thành công"
+        case .insufficientFunds: return "Tài khoản không đủ số dư thanh toán phí 19.000 ₫"
         case .success: return "Đã thanh toán phí 19.000 ₫"
         }
     }
@@ -836,6 +843,19 @@ struct BorrowerLoanDTO: Codable, Sendable, Equatable, Hashable, Identifiable {
     let settledAt: String?
     let packageName: String?
     let organizationName: String?
+    let termMonths: Int?
+    let annualInterestPct: Double?
+    let installmentCount: Int?
+    let paidCount: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, applicationId, packageVersionId, status
+        case amountVnd, principalVnd, outstandingPrincipalVnd
+        case nextDueOn, nextDueDate
+        case autopayStatus, disbursedAt, settledAt
+        case packageName, organizationName
+        case termMonths, annualInterestPct, installmentCount, paidCount
+    }
 
     init(
         id: String,
@@ -849,7 +869,11 @@ struct BorrowerLoanDTO: Codable, Sendable, Equatable, Hashable, Identifiable {
         disbursedAt: String,
         settledAt: String?,
         packageName: String? = nil,
-        organizationName: String? = nil
+        organizationName: String? = nil,
+        termMonths: Int? = nil,
+        annualInterestPct: Double? = nil,
+        installmentCount: Int? = nil,
+        paidCount: Int? = nil
     ) {
         self.id = id
         self.applicationId = applicationId
@@ -863,6 +887,75 @@ struct BorrowerLoanDTO: Codable, Sendable, Equatable, Hashable, Identifiable {
         self.settledAt = settledAt
         self.packageName = packageName
         self.organizationName = organizationName
+        self.termMonths = termMonths
+        self.annualInterestPct = annualInterestPct
+        self.installmentCount = installmentCount
+        self.paidCount = paidCount
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.applicationId = try c.decode(String.self, forKey: .applicationId)
+        self.packageVersionId = try c.decode(String.self, forKey: .packageVersionId)
+        self.status = try c.decode(LoanStatus.self, forKey: .status)
+        if let amount = try c.decodeIfPresent(Int.self, forKey: .amountVnd) {
+            self.amountVnd = amount
+        } else {
+            self.amountVnd = try c.decode(Int.self, forKey: .principalVnd)
+        }
+        self.outstandingPrincipalVnd = try c.decode(Int.self, forKey: .outstandingPrincipalVnd)
+        self.nextDueOn = try c.decodeIfPresent(String.self, forKey: .nextDueOn)
+            ?? (try c.decodeIfPresent(String.self, forKey: .nextDueDate))
+        self.autopayStatus = try c.decodeIfPresent(AutopayStatus.self, forKey: .autopayStatus) ?? .free
+        self.disbursedAt = try c.decode(String.self, forKey: .disbursedAt)
+        self.settledAt = try c.decodeIfPresent(String.self, forKey: .settledAt)
+        self.packageName = try c.decodeIfPresent(String.self, forKey: .packageName)
+        self.organizationName = try c.decodeIfPresent(String.self, forKey: .organizationName)
+        self.termMonths = try c.decodeIfPresent(Int.self, forKey: .termMonths)
+        self.annualInterestPct = try c.decodeIfPresent(Double.self, forKey: .annualInterestPct)
+        self.installmentCount = try c.decodeIfPresent(Int.self, forKey: .installmentCount)
+        self.paidCount = try c.decodeIfPresent(Int.self, forKey: .paidCount)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(applicationId, forKey: .applicationId)
+        try c.encode(packageVersionId, forKey: .packageVersionId)
+        try c.encode(status, forKey: .status)
+        try c.encode(amountVnd, forKey: .amountVnd)
+        try c.encode(outstandingPrincipalVnd, forKey: .outstandingPrincipalVnd)
+        try c.encodeIfPresent(nextDueOn, forKey: .nextDueOn)
+        try c.encode(autopayStatus, forKey: .autopayStatus)
+        try c.encode(disbursedAt, forKey: .disbursedAt)
+        try c.encodeIfPresent(settledAt, forKey: .settledAt)
+        try c.encodeIfPresent(packageName, forKey: .packageName)
+        try c.encodeIfPresent(organizationName, forKey: .organizationName)
+        try c.encodeIfPresent(termMonths, forKey: .termMonths)
+        try c.encodeIfPresent(annualInterestPct, forKey: .annualInterestPct)
+        try c.encodeIfPresent(installmentCount, forKey: .installmentCount)
+        try c.encodeIfPresent(paidCount, forKey: .paidCount)
+    }
+}
+
+struct BorrowerLoanDetailEnvelopeDTO: Decodable, Sendable, Equatable {
+    let loan: BorrowerLoanDTO
+    let installments: [LoanInstallmentDTO]?
+
+    private enum CodingKeys: String, CodingKey {
+        case loan
+        case installments
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let nested = try c.decodeIfPresent(BorrowerLoanDTO.self, forKey: .loan) {
+            self.loan = nested
+        } else {
+            self.loan = try BorrowerLoanDTO(from: decoder)
+        }
+        self.installments = try c.decodeIfPresent([LoanInstallmentDTO].self, forKey: .installments)
     }
 }
 
@@ -884,13 +977,20 @@ enum PaymentProcessingStatus: String, Codable, Sendable, Equatable, Hashable {
     case pending = "PENDING"
     case unknown = "UNKNOWN"
     case failed = "FAILED"
+    case insufficientFunds = "INSUFFICIENT_FUNDS"
     case success = "SUCCESS"
+
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "UNKNOWN"
+        self = PaymentProcessingStatus(rawValue: raw) ?? .unknown
+    }
 
     var labelVi: String {
         switch self {
         case .pending: return "Đang xử lý thanh toán"
         case .unknown: return "Đang đối soát giao dịch"
         case .failed: return "Thanh toán chưa thành công"
+        case .insufficientFunds: return "Tài khoản không đủ số dư"
         case .success: return "Thanh toán thành công"
         }
     }
@@ -899,6 +999,11 @@ enum PaymentProcessingStatus: String, Codable, Sendable, Equatable, Hashable {
 enum PaymentMethod: String, Codable, Sendable, Equatable, Hashable {
     case manual = "MANUAL"
     case autopay = "AUTOPAY"
+
+    init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? "MANUAL"
+        self = PaymentMethod(rawValue: raw) ?? .manual
+    }
 
     var labelVi: String {
         switch self {
@@ -922,6 +1027,74 @@ struct InstallmentPaymentDTO: Codable, Sendable, Equatable, Hashable, Identifiab
     let amountVnd: Int
     let method: PaymentMethod
     let receipt: InstallmentPaymentReceiptDTO?
+    let failureCode: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, installmentId, status, amountVnd, method, kind, receipt, failureCode
+    }
+
+    init(
+        id: String,
+        installmentId: String,
+        status: PaymentProcessingStatus,
+        amountVnd: Int,
+        method: PaymentMethod,
+        receipt: InstallmentPaymentReceiptDTO?,
+        failureCode: String? = nil
+    ) {
+        self.id = id
+        self.installmentId = installmentId
+        self.status = status
+        self.amountVnd = amountVnd
+        self.method = method
+        self.receipt = receipt
+        self.failureCode = failureCode
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.installmentId = try c.decode(String.self, forKey: .installmentId)
+        self.status = try c.decode(PaymentProcessingStatus.self, forKey: .status)
+        self.amountVnd = try c.decode(Int.self, forKey: .amountVnd)
+        self.method = try c.decodeIfPresent(PaymentMethod.self, forKey: .method)
+            ?? (try c.decodeIfPresent(PaymentMethod.self, forKey: .kind))
+            ?? .manual
+        self.receipt = try c.decodeIfPresent(InstallmentPaymentReceiptDTO.self, forKey: .receipt)
+        self.failureCode = try c.decodeIfPresent(String.self, forKey: .failureCode)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(installmentId, forKey: .installmentId)
+        try c.encode(status, forKey: .status)
+        try c.encode(amountVnd, forKey: .amountVnd)
+        try c.encode(method, forKey: .method)
+        try c.encodeIfPresent(receipt, forKey: .receipt)
+        try c.encodeIfPresent(failureCode, forKey: .failureCode)
+    }
+}
+
+struct InstallmentPaymentResponseEnvelopeDTO: Decodable, Sendable, Equatable {
+    let payment: InstallmentPaymentDTO
+    let installment: LoanInstallmentDTO?
+    let loanStatus: LoanStatus?
+
+    private enum CodingKeys: String, CodingKey {
+        case payment, installment, loanStatus
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let nested = try c.decodeIfPresent(InstallmentPaymentDTO.self, forKey: .payment) {
+            self.payment = nested
+        } else {
+            self.payment = try InstallmentPaymentDTO(from: decoder)
+        }
+        self.installment = try c.decodeIfPresent(LoanInstallmentDTO.self, forKey: .installment)
+        self.loanStatus = try c.decodeIfPresent(LoanStatus.self, forKey: .loanStatus)
+    }
 }
 
 struct LoanInstallmentDTO: Codable, Sendable, Equatable, Hashable, Identifiable {
@@ -935,6 +1108,84 @@ struct LoanInstallmentDTO: Codable, Sendable, Equatable, Hashable, Identifiable 
     let status: InstallmentStatus
     let paidAt: String?
     let payment: InstallmentPaymentDTO?
+    let overdueDays: Int?
+    let paidAmountVnd: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, loanId
+        case sequence, installmentNo
+        case dueOn, dueDate
+        case amountVnd, principalVnd, interestVnd
+        case status, paidAt, payment, overdueDays, paidAmountVnd
+    }
+
+    init(
+        id: String,
+        loanId: String,
+        sequence: Int,
+        dueOn: String,
+        amountVnd: Int,
+        principalVnd: Int,
+        interestVnd: Int,
+        status: InstallmentStatus,
+        paidAt: String?,
+        payment: InstallmentPaymentDTO?,
+        overdueDays: Int? = nil,
+        paidAmountVnd: Int? = nil
+    ) {
+        self.id = id
+        self.loanId = loanId
+        self.sequence = sequence
+        self.dueOn = dueOn
+        self.amountVnd = amountVnd
+        self.principalVnd = principalVnd
+        self.interestVnd = interestVnd
+        self.status = status
+        self.paidAt = paidAt
+        self.payment = payment
+        self.overdueDays = overdueDays
+        self.paidAmountVnd = paidAmountVnd
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.loanId = try c.decode(String.self, forKey: .loanId)
+        if let seq = try c.decodeIfPresent(Int.self, forKey: .sequence) {
+            self.sequence = seq
+        } else {
+            self.sequence = try c.decode(Int.self, forKey: .installmentNo)
+        }
+        if let due = try c.decodeIfPresent(String.self, forKey: .dueOn) {
+            self.dueOn = due
+        } else {
+            self.dueOn = try c.decode(String.self, forKey: .dueDate)
+        }
+        self.amountVnd = try c.decode(Int.self, forKey: .amountVnd)
+        self.principalVnd = try c.decode(Int.self, forKey: .principalVnd)
+        self.interestVnd = try c.decode(Int.self, forKey: .interestVnd)
+        self.status = try c.decode(InstallmentStatus.self, forKey: .status)
+        self.paidAt = try c.decodeIfPresent(String.self, forKey: .paidAt)
+        self.payment = try c.decodeIfPresent(InstallmentPaymentDTO.self, forKey: .payment)
+        self.overdueDays = try c.decodeIfPresent(Int.self, forKey: .overdueDays)
+        self.paidAmountVnd = try c.decodeIfPresent(Int.self, forKey: .paidAmountVnd)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(loanId, forKey: .loanId)
+        try c.encode(sequence, forKey: .sequence)
+        try c.encode(dueOn, forKey: .dueOn)
+        try c.encode(amountVnd, forKey: .amountVnd)
+        try c.encode(principalVnd, forKey: .principalVnd)
+        try c.encode(interestVnd, forKey: .interestVnd)
+        try c.encode(status, forKey: .status)
+        try c.encodeIfPresent(paidAt, forKey: .paidAt)
+        try c.encodeIfPresent(payment, forKey: .payment)
+        try c.encodeIfPresent(overdueDays, forKey: .overdueDays)
+        try c.encodeIfPresent(paidAmountVnd, forKey: .paidAmountVnd)
+    }
 }
 
 struct LoanAutopayDTO: Codable, Sendable, Equatable, Hashable {
@@ -944,6 +1195,25 @@ struct LoanAutopayDTO: Codable, Sendable, Equatable, Hashable {
     let feeStatus: AutopayFeeStatus?
     let authorizationVersion: String?
     let authorizedAt: String?
+    let cancelledAt: String?
+
+    init(
+        loanId: String,
+        status: AutopayStatus,
+        feeVnd: Int,
+        feeStatus: AutopayFeeStatus?,
+        authorizationVersion: String?,
+        authorizedAt: String?,
+        cancelledAt: String? = nil
+    ) {
+        self.loanId = loanId
+        self.status = status
+        self.feeVnd = feeVnd
+        self.feeStatus = feeStatus
+        self.authorizationVersion = authorizationVersion
+        self.authorizedAt = authorizedAt
+        self.cancelledAt = cancelledAt
+    }
 }
 
 struct LoanRoute: Hashable, Sendable {
@@ -1370,6 +1640,8 @@ struct V2InboxItem: Decodable, Sendable {
     let loanId: String?
     let installmentId: String?
     let event: String
+    let reminderCode: String?
+    let businessDay: String?
     let message: String?
     let createdAt: String
     let readAt: String?
@@ -1384,9 +1656,11 @@ struct V2InboxItem: Decodable, Sendable {
                 return "Hồ sơ vay đã được tiếp nhận."
             case "APPLICATION_ANALYZING":
                 return "FinTrust đang phân tích hồ sơ vay của bạn."
+            case "FINTRUST_APPROVED":
+                return "FinTrust đã phê duyệt hồ sơ vay của bạn."
             case "FINTRUST_DECLINED", "BANK_DECLINED":
                 return "Hồ sơ vay đã có kết quả xét duyệt."
-            case "AWAITING_TERMS_ACCEPTANCE":
+            case "AWAITING_TERMS_ACCEPTANCE", "LOAN_TERMS_READY":
                 return "Điều khoản khoản vay đã sẵn sàng để xem và xác nhận."
             case "TERMS_ACCEPTED":
                 return "Điều khoản khoản vay đã được xác nhận."
@@ -1396,8 +1670,10 @@ struct V2InboxItem: Decodable, Sendable {
                 return "Lệnh giải ngân đang được đối soát với ngân hàng."
             case "PAYOUT_FAILED":
                 return "Lệnh giải ngân chưa thành công."
-            case "PAYOUT_SUCCEEDED":
+            case "PAYOUT_SUCCEEDED", "LOAN_DISBURSED":
                 return "Khoản vay đã được giải ngân."
+            case "LOAN_PAYMENT_SUCCEEDED":
+                return "Đã xác nhận thanh toán kỳ trả nợ thành công."
             case "INSTALLMENT_REMINDER_3D":
                 return "Nhắc lịch trả nợ: còn 3 ngày đến hạn thanh toán kỳ này."
             case "INSTALLMENT_REMINDER_1D":
@@ -1412,6 +1688,8 @@ struct V2InboxItem: Decodable, Sendable {
                 return "AutoPay: còn 3 ngày tới lịch trích nợ tự động."
             case "AUTOPAY_REMINDER_1D":
                 return "AutoPay: ngày mai hệ thống sẽ tự động trích nợ kỳ này."
+            case "AUTOPAY_DUE":
+                return "AutoPay: hôm nay đến hạn trích nợ tự động cho kỳ trả nợ của bạn."
             case "AUTOPAY_INSUFFICIENT_BALANCE":
                 return "AutoPay cảnh báo thiếu số dư: tài khoản liên kết không đủ tiền cho kỳ trích nợ sắp tới."
             case "AUTOPAY_ACTIVATED":

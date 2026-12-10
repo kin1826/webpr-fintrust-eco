@@ -2495,23 +2495,31 @@ final class AppState {
             return .failure(FinTrustAppError(code: .notFound, message: "Không tìm thấy khoản vay."))
         }
         let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
-        let result: Result<BorrowerLoanDTO, FinTrustAppError> = await api.request(
+        let result: Result<BorrowerLoanDetailEnvelopeDTO, FinTrustAppError> = await api.request(
             "borrower/loans/\(encoded)",
             token: session.token
         )
         guard currentSession?.token == session.token else {
             return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
         }
-        if case .success(let loan) = result {
+        switch result {
+        case .success(let envelope):
+            let loan = envelope.loan
             if let idx = borrowerLoans.firstIndex(where: { $0.id == loan.id }) {
                 borrowerLoans[idx] = loan
             } else {
                 borrowerLoans.insert(loan, at: 0)
             }
-        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
-            await handleExpiredOrInvalidSession()
+            if let embeddedInstallments = envelope.installments {
+                installmentsByLoanId[loan.id] = embeddedInstallments.sorted { $0.sequence < $1.sequence }
+            }
+            return .success(loan)
+        case .failure(let error):
+            if error.code == .unauthenticated || error.code == .forbidden {
+                await handleExpiredOrInvalidSession()
+            }
+            return .failure(error)
         }
-        return result
     }
 
     func fetchLoanInstallments(loanId: String) async -> Result<[LoanInstallmentDTO], FinTrustAppError> {
@@ -2615,7 +2623,7 @@ final class AppState {
 
         let encLoan = loanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? loanId
         let encInst = installmentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? installmentId
-        let result: Result<InstallmentPaymentDTO, FinTrustAppError> = await api.request(
+        let result: Result<InstallmentPaymentResponseEnvelopeDTO, FinTrustAppError> = await api.request(
             "borrower/loans/\(encLoan)/installments/\(encInst)/payments",
             method: "POST",
             token: session.token,
@@ -2626,7 +2634,8 @@ final class AppState {
             return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
         }
         switch result {
-        case .success(let payment):
+        case .success(let envelope):
+            let payment = envelope.payment
             // Refresh authoritative loan & installment schedule from server; only API-confirmed SUCCESS marks PAID
             _ = await fetchLoanDetail(id: loanId)
             _ = await fetchLoanInstallments(loanId: loanId)

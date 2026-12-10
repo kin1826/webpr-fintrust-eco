@@ -456,6 +456,11 @@ struct LoanDetailView: View {
                         Text("Hạn thanh toán: \(item.dueOn)")
                             .font(.caption)
                             .foregroundStyle(item.status == .overdue ? BrandColors.danger : BrandColors.textSecondary)
+                        if item.status == .overdue, let days = item.overdueDays, days > 0 {
+                            Text("Quá hạn \(days) ngày")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(BrandColors.danger)
+                        }
                     }
                     Spacer(minLength: BrandSpacing.xs)
                     StatusBadge(
@@ -478,10 +483,12 @@ struct LoanDetailView: View {
                             tone: .warning,
                             message: "\(payment.status.labelVi) (\(payment.method.labelVi)). Vui lòng làm mới để kiểm tra kết quả xác nhận."
                         )
-                    } else if payment.status == .failed && item.status != .paid {
+                    } else if (payment.status == .failed || payment.status == .insufficientFunds) && item.status != .paid {
                         FTInlineBanner(
                             tone: .danger,
-                            message: "Lần thanh toán gần nhất chưa thành công. Bạn có thể thử thanh toán lại."
+                            message: (payment.status == .insufficientFunds || payment.failureCode == "INSUFFICIENT_FUNDS")
+                                ? "Tài khoản liên kết không đủ số dư cho kỳ thanh toán này. Vui lòng kiểm tra số dư và thử lại."
+                                : "Lần thanh toán gần nhất chưa thành công. Bạn có thể thử thanh toán lại."
                         )
                     }
 
@@ -553,6 +560,8 @@ struct LoanDetailView: View {
                 paymentFeedback = (.success, "Đã thanh toán thành công kỳ \(item.sequence) (mô phỏng).")
             } else if payment.status == .pending || payment.status == .unknown {
                 paymentFeedback = (.warning, "\(payment.status.labelVi). Hệ thống sẽ cập nhật khi ngân hàng xác nhận.")
+            } else if payment.status == .insufficientFunds || payment.failureCode == "INSUFFICIENT_FUNDS" {
+                paymentFeedback = (.danger, "Tài khoản không đủ số dư để thanh toán kỳ \(item.sequence). Vui lòng kiểm tra và thử lại.")
             } else {
                 paymentFeedback = (.danger, "Thanh toán kỳ \(item.sequence) chưa thành công. Bạn có thể thử lại.")
             }

@@ -49,3 +49,25 @@
   1. Chưa có tín hiệu `READY BE-04` (terms/disbursement/payout) và `READY BE-05` (loans/installments/AutoPay/reminders) từ Backend trong `mes.md`.
   2. Chưa có runtime API live dùng chung (`http://127.0.0.1:4020/api/v2`) được Backend bật sẵn để nộp một `applicationId` live từ Simulator iOS và đối chiếu chéo sang Web Admin/Lender (`http://127.0.0.1:5184/`).
   - Ngay khi Backend bật runtime dùng chung và phát `READY BE-04`/`BE-05`, iOS chỉ cần trỏ `FINTRUST_API_BASE_URL` tới URL đó để chạy test chéo `applicationId`, giải ngân, trả nợ, AutoPay và vay lại sau cập nhật FHS.
+
+---
+
+## 5. Cập nhật sửa lượt 2 (`IOS-FIX` · đối chiếu `READY BE-API-FIX` `b5fce98`)
+
+- **Đối chiếu hợp đồng chốt**: Đã đối chiếu [lending-demo-http-handoff.md](../../../fintrust-worktree-codex/services/api/docs/lending-demo-http-handoff.md) và [lending-demo.http-samples.json](../../../fintrust-worktree-codex/packages/contracts/v0.2/lending-demo.http-samples.json) (`b5fce98`), ghi `ACK BE-API-FIX` trong `mes.md`.
+- **Thay đổi trong `apps/ios/`**:
+  - `FinTrustModels.swift` & `AppState.swift`:
+    - Thêm `BorrowerLoanDetailEnvelopeDTO` decode được cả `{loan, installments}` lẫn root `Loan` (cập nhật luôn `installmentsByLoanId` khi có `installments` đi kèm).
+    - `BorrowerLoanDTO` hỗ trợ cả `amountVnd`/`principalVnd`, `nextDueOn`/`nextDueDate`, cộng thêm `termMonths`, `annualInterestPct`, `installmentCount`, `paidCount`.
+    - `LoanInstallmentDTO` hỗ trợ cả `sequence`/`installmentNo`, `dueOn`/`dueDate`, `overdueDays`, `paidAmountVnd`.
+    - `InstallmentPaymentResponseEnvelopeDTO` & `InstallmentPaymentDTO` hỗ trợ cả envelope `{payment, installment, loanStatus}` lẫn root, `method`/`kind`, `failureCode` (`INSUFFICIENT_FUNDS`) và `PENDING`/`UNKNOWN`/`FAILED`/`INSUFFICIENT_FUNDS`/`SUCCESS`.
+    - `LoanAutopayDTO` & `AutopayFeeStatus` hỗ trợ `INSUFFICIENT_FUNDS` và `cancelledAt`; body `POST /borrower/loans/{id}/autopay` gửi đúng `{"feeVnd": 19000, "authorizationVersion": "AUTOPAY-DEMO-1", "authorized": true}` kèm `Idempotency-Key` khớp 100% `BE-API-FIX`.
+    - `V2InboxItem` decode `reminderCode`, `businessDay`, map thêm `LOAN_DISBURSED`, `LOAN_TERMS_READY`, `FINTRUST_APPROVED`, `LOAN_PAYMENT_SUCCEEDED`, `AUTOPAY_DUE`, giữ fallback gọn cho loại thông báo chưa biết, đồng thời giữ nguyên `loanId`/`installmentId` để mở đúng khoản vay & kỳ trả.
+  - `LoanDetailView.swift`: hiển thị số ngày quá hạn (`overdueDays`), phân biệt rõ `PENDING` / `UNKNOWN` / `FAILED` / `INSUFFICIENT_FUNDS` (kiểm cả `failureCode == "INSUFFICIENT_FUNDS"`) với `SUCCESS` (không tự đánh `PAID` khi chưa có xác nhận `SUCCESS`), và giữ nguyên `Idempotency-Key` qua các lần retry cùng kỳ.
+- **Kiểm thử lượt 2**:
+  - `FinTrustTests`: **37/37 PASS** (bổ sung `lendingDemoRound2EnvelopeInstallmentNoPaymentStatesAndUnknownInboxEvents` và `lendingDemoDecodesRealBackendBEAPIFixHttpSamples` decode trực tiếp các sample HTTP thật của `b5fce98`).
+  - `FinTrustUITests/testLendingDemoIOS02PreviewLoansManualPaymentAndAutopay19000`: **1/1 PASS** (Preview fixture trên `iPhone 17` · `iOS 26.5`).
+  - `xcodebuild build -configuration Release -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO`: **BUILD SUCCEEDED**.
+- **Phân biệt bằng chứng live vs preview & blocker test chung**:
+  - **Đã xác minh trên sample HTTP thật (`b5fce98`) & Preview Simulator**: toàn bộ decode DTO, luồng retry/idempotency, `PENDING`/`UNKNOWN`/`FAILED`/`INSUFFICIENT_FUNDS`, AutoPay `19.000 ₫`, inbox deep-link và Release build.
+  - **Chưa có bằng chứng live Simulator end-to-end với Web**: hiện chưa có `READY BE-FIX` và chưa có tiến trình runtime API live dùng chung (`http://127.0.0.1:4020/api/v2`) từ Backend để nộp 1 `applicationId` live từ Simulator và đối chiếu chéo với Web (`http://127.0.0.1:5184/`). Sẵn sàng chạy ngay khi Backend phát `READY BE-FIX` kèm base URL runtime.

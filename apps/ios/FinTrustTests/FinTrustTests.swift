@@ -2682,4 +2682,245 @@ struct FinTrustTests {
         #expect(state.installmentsByLoanId.isEmpty)
         #expect(state.autopayByLoanId.isEmpty)
     }
+
+    @Test
+    @MainActor
+    func lendingDemoRound2EnvelopeInstallmentNoPaymentStatesAndUnknownInboxEvents() async throws {
+        let loanId = "c0000000-0000-4000-8000-000000000091"
+        let instId = "c0000000-0000-4000-8000-000000000101"
+        var paymentStep = 0
+        var recordedKeys: [String] = []
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            if path.hasSuffix("/borrower/loans/\(loanId)") && method == "GET" {
+                let status = paymentStep >= 4 ? "PAID" : "OVERDUE"
+                let payStatus: String = switch paymentStep {
+                case 1: "PENDING"
+                case 2: "UNKNOWN"
+                case 3: "FAILED"
+                case 4: "SUCCESS"
+                default: "PENDING"
+                }
+                let paymentJson = paymentStep == 0 ? "null" : """
+                {
+                  "id": "pay-r2-1",
+                  "loanId": "\(loanId)",
+                  "installmentId": "\(instId)",
+                  "kind": "MANUAL",
+                  "amountVnd": 1100000,
+                  "status": "\(payStatus)",
+                  "receipt": \(paymentStep >= 4 ? #"{"paymentId":"pay-r2-1","reference":"SIM-R2-001","amountVnd":1100000,"confirmedAt":"2026-12-10T15:00:00.000Z","simulation":true}"# : "null"),
+                  "failureCode": \(paymentStep == 3 ? "\"INSUFFICIENT_FUNDS\"" : "null")
+                }
+                """
+                let json = """
+                {
+                  "ok": true,
+                  "data": {
+                    "loan": {
+                      "id": "\(loanId)",
+                      "applicationId": "c0000000-0000-4000-8000-00000000001f",
+                      "packageVersionId": "c0000000-0000-4000-8000-00000000000b",
+                      "packageName": "Gói Demo Hải Đăng",
+                      "organizationName": "Hải Đăng",
+                      "principalVnd": 10000000,
+                      "outstandingPrincipalVnd": \(paymentStep >= 4 ? 9000000 : 10000000),
+                      "termMonths": 10,
+                      "annualInterestPct": 12,
+                      "status": "ACTIVE",
+                      "autopayStatus": "FREE",
+                      "disbursedAt": "2026-12-10T03:00:00.000Z",
+                      "settledAt": null,
+                      "nextDueDate": "2026-12-20"
+                    },
+                    "installments": [
+                      {
+                        "id": "\(instId)",
+                        "loanId": "\(loanId)",
+                        "installmentNo": 1,
+                        "dueDate": "2026-12-20",
+                        "principalVnd": 1000000,
+                        "interestVnd": 100000,
+                        "amountVnd": 1100000,
+                        "status": "\(status)",
+                        "overdueDays": 4,
+                        "paidAt": \(paymentStep >= 4 ? "\"2026-12-10T15:00:00.000Z\"" : "null"),
+                        "payment": \(paymentJson)
+                      }
+                    ]
+                  }
+                }
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans/\(loanId)/installments") && method == "GET" {
+                let status = paymentStep >= 4 ? "PAID" : "OVERDUE"
+                let json = """
+                {"ok":true,"data":[{
+                  "id":"\(instId)","loanId":"\(loanId)","installmentNo":1,"dueDate":"2026-12-20",
+                  "principalVnd":1000000,"interestVnd":100000,"amountVnd":1100000,
+                  "status":"\(status)","overdueDays":4,"paidAt":null,"payment":null
+                }]}
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            if path.hasSuffix("/borrower/loans/\(loanId)/installments/\(instId)/payments") && method == "POST" {
+                recordedKeys.append(request.value(forHTTPHeaderField: "Idempotency-Key") ?? "")
+                paymentStep += 1
+                let payStatus: String = switch paymentStep {
+                case 1: "PENDING"
+                case 2: "UNKNOWN"
+                case 3: "FAILED"
+                default: "SUCCESS"
+                }
+                let receiptJson = paymentStep >= 4
+                    ? #"{"paymentId":"pay-r2-1","reference":"SIM-R2-001","amountVnd":1100000,"confirmedAt":"2026-12-10T15:00:00.000Z","simulation":true}"#
+                    : "null"
+                let json = """
+                {
+                  "ok": true,
+                  "data": {
+                    "payment": {
+                      "id": "pay-r2-1",
+                      "loanId": "\(loanId)",
+                      "installmentId": "\(instId)",
+                      "kind": "MANUAL",
+                      "amountVnd": 1100000,
+                      "status": "\(payStatus)",
+                      "receipt": \(receiptJson)
+                    },
+                    "loanStatus": "ACTIVE",
+                    "receipt": \(receiptJson)
+                  }
+                }
+                """
+                return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+            }
+
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"ok":true,"data":{}}"#.utf8))
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: InMemorySessionStore())
+        state.currentSession = DemoSession(userId: "u-r2", displayName: "Minh An", role: "BORROWER", orgId: nil, token: "tok-r2")
+
+        // 1. Loan detail decodes {loan, installments} envelope + principalVnd/nextDueDate/installmentNo/dueDate
+        guard case .success(let loan) = await state.fetchLoanDetail(id: loanId) else {
+            Issue.record("Expected envelope loan detail to decode")
+            return
+        }
+        #expect(loan.amountVnd == 10_000_000)
+        #expect(loan.nextDueOn == "2026-12-20")
+        let embedded = try #require(state.installmentsByLoanId[loanId]?.first)
+        #expect(embedded.sequence == 1)
+        #expect(embedded.dueOn == "2026-12-20")
+        #expect(embedded.overdueDays == 4)
+
+        // 2. PENDING, UNKNOWN, FAILED keep installment unpaid & reuse exact Idempotency-Key until SUCCESS
+        let stableKey = "ios-r2-stable-key-1"
+        for expected in [PaymentProcessingStatus.pending, .unknown, .failed] {
+            guard case .success(let p) = await state.payInstallment(loanId: loanId, installmentId: instId, idempotencyKey: stableKey) else {
+                Issue.record("Expected payment call to return status \(expected)")
+                return
+            }
+            #expect(p.status == expected)
+            #expect(p.receipt == nil)
+            #expect(state.installmentsByLoanId[loanId]?.first?.status != .paid)
+        }
+
+        guard case .success(let finalPay) = await state.payInstallment(loanId: loanId, installmentId: instId, idempotencyKey: stableKey) else {
+            Issue.record("Expected final payment call to succeed")
+            return
+        }
+        #expect(finalPay.status == .success)
+        #expect(finalPay.receipt?.reference == "SIM-R2-001")
+        #expect(recordedKeys == [stableKey, stableKey, stableKey, stableKey])
+        #expect(state.installmentsByLoanId[loanId]?.first?.status == .paid)
+
+        // 3. Unknown inbox event falls back gracefully while preserving loanId + installmentId deep-link
+        let inboxJson = """
+        [
+          {"id":"i1","applicationId":"c0000000-0000-4000-8000-00000000001f","loanId":"\(loanId)","installmentId":"\(instId)","event":"AUTOPAY_DUE","reminderCode":"AUTOPAY_DUE","businessDay":"2026-12-20","createdAt":"2026-12-10T03:00:00Z","readAt":null},
+          {"id":"i2","applicationId":"c0000000-0000-4000-8000-00000000001f","loanId":"\(loanId)","installmentId":"\(instId)","event":"FUTURE_UNKNOWN_EVENT","createdAt":"2026-12-10T04:00:00Z","readAt":null}
+        ]
+        """
+        let decoded = try JSONDecoder().decode([V2InboxItem].self, from: Data(inboxJson.utf8))
+        let mapped = decoded.map { $0.notification(for: "u-r2") }
+        #expect(mapped[0].message.contains("hôm nay đến hạn"))
+        #expect(mapped[1].message == "Hồ sơ hoặc khoản vay của bạn có cập nhật mới.")
+        #expect(mapped[1].loanId == loanId)
+        #expect(mapped[1].installmentId == instId)
+    }
+
+    @Test
+    func lendingDemoDecodesRealBackendBEAPIFixHttpSamples() throws {
+        // Real HTTP response samples from Backend BE-API-FIX (commit b5fce98, lending-demo.http-samples.json)
+        let decoder = JSONDecoder()
+
+        let loanListJson = """
+        [{"id":"2eb79be4-478b-4c9a-964d-b04f216a79a4","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","packageVersionId":"635bdc39-3fcb-4c23-a4c5-9e0301afba1a","packageName":"QA reviewed TH1","organizationName":"Lending QA lender","principalVnd":10000000,"amountVnd":10000000,"outstandingPrincipalVnd":10000000,"termMonths":12,"annualInterestPct":12,"repaymentMethod":"EQUAL_PRINCIPAL","status":"ACTIVE","autopayStatus":"FREE","disbursedAt":"2026-12-10T14:59:44.694Z","settledAt":null,"installmentCount":12,"paidCount":0,"nextDueOn":"2027-01-10","nextDueDate":"2027-01-10"}]
+        """
+        let loanList = try decoder.decode([BorrowerLoanDTO].self, from: Data(loanListJson.utf8))
+        #expect(loanList.count == 1)
+        #expect(loanList[0].id == "2eb79be4-478b-4c9a-964d-b04f216a79a4")
+        #expect(loanList[0].amountVnd == 10_000_000)
+        #expect(loanList[0].nextDueOn == "2027-01-10")
+        #expect(loanList[0].installmentCount == 12)
+
+        let loanDetailJson = """
+        {"id":"2eb79be4-478b-4c9a-964d-b04f216a79a4","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","packageVersionId":"635bdc39-3fcb-4c23-a4c5-9e0301afba1a","packageName":"QA reviewed TH1","organizationName":"Lending QA lender","principalVnd":10000000,"amountVnd":10000000,"outstandingPrincipalVnd":10000000,"termMonths":12,"annualInterestPct":12,"repaymentMethod":"EQUAL_PRINCIPAL","status":"ACTIVE","autopayStatus":"FREE","disbursedAt":"2026-12-10T14:59:44.694Z","settledAt":null,"installmentCount":12,"paidCount":0,"nextDueOn":"2027-01-10","nextDueDate":"2027-01-10","loan":{"id":"2eb79be4-478b-4c9a-964d-b04f216a79a4","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","packageVersionId":"635bdc39-3fcb-4c23-a4c5-9e0301afba1a","packageName":"QA reviewed TH1","organizationName":"Lending QA lender","principalVnd":10000000,"amountVnd":10000000,"outstandingPrincipalVnd":10000000,"termMonths":12,"annualInterestPct":12,"repaymentMethod":"EQUAL_PRINCIPAL","status":"ACTIVE","autopayStatus":"FREE","disbursedAt":"2026-12-10T14:59:44.694Z","settledAt":null,"installmentCount":12,"paidCount":0,"nextDueOn":"2027-01-10","nextDueDate":"2027-01-10"},"installments":[{"id":"48e8ae2f-6438-474a-8c78-547a71e99809","loanId":"2eb79be4-478b-4c9a-964d-b04f216a79a4","sequence":1,"dueOn":"2027-01-10","payment":null,"installmentNo":1,"dueDate":"2027-01-10","principalVnd":833334,"interestVnd":100000,"amountVnd":933334,"status":"DUE","overdueDays":0,"paidAt":null,"paidAmountVnd":null}]}
+        """
+        let loanDetail = try decoder.decode(BorrowerLoanDetailEnvelopeDTO.self, from: Data(loanDetailJson.utf8))
+        #expect(loanDetail.loan.id == "2eb79be4-478b-4c9a-964d-b04f216a79a4")
+        #expect(loanDetail.installments?.count == 1)
+        #expect(loanDetail.installments?[0].sequence == 1)
+        #expect(loanDetail.installments?[0].dueOn == "2027-01-10")
+
+        let paymentJson = """
+        {"id":"d18c69c1-ae0e-443a-828a-574d61a6afe3","loanId":"2eb79be4-478b-4c9a-964d-b04f216a79a4","installmentId":"48e8ae2f-6438-474a-8c78-547a71e99809","kind":"MANUAL","amountVnd":933334,"status":"SUCCESS","method":"MANUAL","receipt":{"paymentId":"d18c69c1-ae0e-443a-828a-574d61a6afe3","reference":"FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881","amountVnd":933334,"confirmedAt":"2026-12-10T14:59:44.725Z","simulation":true},"providerReference":"FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881","failureCode":null,"attemptedAt":"2026-12-10T14:59:44.724Z","confirmedAt":"2026-12-10T14:59:44.725Z","payment":{"id":"d18c69c1-ae0e-443a-828a-574d61a6afe3","loanId":"2eb79be4-478b-4c9a-964d-b04f216a79a4","installmentId":"48e8ae2f-6438-474a-8c78-547a71e99809","kind":"MANUAL","amountVnd":933334,"status":"SUCCESS","method":"MANUAL","receipt":{"paymentId":"d18c69c1-ae0e-443a-828a-574d61a6afe3","reference":"FT-LENDING-SIM-f05009dc790b8f7af5254b32d3827668e6720f37eb7730a0e8bab324350c3881","amountVnd":933334,"confirmedAt":"2026-12-10T14:59:44.725Z","simulation":true}},"loanStatus":"ACTIVE"}
+        """
+        let paymentResp = try decoder.decode(InstallmentPaymentResponseEnvelopeDTO.self, from: Data(paymentJson.utf8))
+        #expect(paymentResp.payment.status == .success)
+        #expect(paymentResp.payment.receipt?.reference.hasPrefix("FT-LENDING-SIM-") == true)
+        #expect(paymentResp.loanStatus == .active)
+
+        let autopayEnableJson = """
+        {"loanId":"2eb79be4-478b-4c9a-964d-b04f216a79a4","feeVnd":19000,"status":"ACTIVE","feeStatus":"SUCCESS","authorizationVersion":"AUTOPAY-DEMO-1","authorizedAt":"2026-12-10T14:59:44.740Z","cancelledAt":null,"createdAt":"2026-12-10T14:59:44.739Z"}
+        """
+        let apEnable = try decoder.decode(LoanAutopayDTO.self, from: Data(autopayEnableJson.utf8))
+        #expect(apEnable.status == .active)
+        #expect(apEnable.feeVnd == 19_000)
+        #expect(apEnable.feeStatus == .success)
+
+        let autopayCancelJson = """
+        {"loanId":"2eb79be4-478b-4c9a-964d-b04f216a79a4","feeVnd":19000,"status":"CANCELLED","feeStatus":"SUCCESS","authorizationVersion":"AUTOPAY-DEMO-1","authorizedAt":"2026-12-10T14:59:44.740Z","cancelledAt":"2026-12-10T14:59:44.745Z","createdAt":"2026-12-10T14:59:44.739Z"}
+        """
+        let apCancel = try decoder.decode(LoanAutopayDTO.self, from: Data(autopayCancelJson.utf8))
+        #expect(apCancel.status == .cancelled)
+        #expect(apCancel.cancelledAt == "2026-12-10T14:59:44.745Z")
+
+        let inboxJson = """
+        [
+          {"id":"dbc7b6f8-42fe-49f1-b3e1-90d0fa65415d","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","event":"INSTALLMENT_REMINDER_3D","reportId":null,"loanId":"2eb79be4-478b-4c9a-964d-b04f216a79a4","installmentId":"475f1c87-b368-468c-aa40-efe636a90fa9","reminderCode":"FREE_T3","businessDay":"2027-02-07","createdAt":"2026-12-10T14:59:44.752Z","readAt":null},
+          {"id":"04138296-7888-43ff-9ae2-d583b6b91394","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","event":"LOAN_PAYMENT_SUCCEEDED","reportId":null,"createdAt":"2026-12-10T14:59:44.725Z","readAt":null},
+          {"id":"b25c3247-16ab-4a46-81f5-2d8998a847fc","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","event":"LOAN_DISBURSED","reportId":null,"createdAt":"2026-12-10T14:59:44.692Z","readAt":null},
+          {"id":"e5f21dbf-90e9-4c88-af7e-33bcc192a4dc","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","event":"LOAN_TERMS_READY","reportId":null,"createdAt":"2026-12-10T14:59:44.668Z","readAt":null},
+          {"id":"64307419-10b3-49f6-ae22-c692e2822732","applicationId":"bf16857d-1912-45d8-b2c2-8509b1f0174a","event":"FINTRUST_APPROVED","reportId":null,"createdAt":"2026-12-10T14:59:43.978Z","readAt":null}
+        ]
+        """
+        let inbox = try decoder.decode([V2InboxItem].self, from: Data(inboxJson.utf8))
+        #expect(inbox.count == 5)
+        let n0 = inbox[0].notification(for: "u-1")
+        #expect(n0.loanId == "2eb79be4-478b-4c9a-964d-b04f216a79a4")
+        #expect(n0.installmentId == "475f1c87-b368-468c-aa40-efe636a90fa9")
+        #expect(n0.message.contains("3 ngày"))
+        #expect(inbox[2].notification(for: "u-1").message == "Khoản vay đã được giải ngân.")
+        #expect(inbox[3].notification(for: "u-1").message.contains("Điều khoản"))
+        #expect(inbox[4].notification(for: "u-1").message.contains("phê duyệt"))
+    }
 }
