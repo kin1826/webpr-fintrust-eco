@@ -132,11 +132,14 @@ function startFakeAuth() {
 async function startApi(databaseUrl, authPort) {
   apiLogs = '';
   apiPort = 41000 + Math.floor(Math.random() * 10000);
-  apiProcess = spawn(process.execPath, [path.join(root, 'services/api/src/v02-server.mjs')], {
+  const lendingSmoke = process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE === '1';
+  const preload = lendingSmoke ? ['--import', path.join(root, 'services/api/test/lending-gemini-smoke-stub.mjs')] : [];
+  apiProcess = spawn(process.execPath, [...preload, path.join(root, 'services/api/src/v02-server.mjs')], {
     cwd: root,
     env: {
       ...process.env,
       FINTRUST_ENV: 'demo',
+      ...(lendingSmoke ? { FINTRUST_LENDING_GEMINI_KEY: 'local-smoke-stub', FINTRUST_LENDING_GEMINI_MODEL: 'gemini-smoke' } : {}),
       FINTRUST_DEBUG_ERRORS: '1',
       FINTRUST_INVITATION_SECRET: 'local-smoke-invitation-key-only-32-bytes',
       DATABASE_URL: databaseUrl,

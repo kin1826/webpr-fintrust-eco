@@ -1,8 +1,10 @@
-import { audit, fail, first, idempotent, missing, state, transaction, uuid } from './phase04-db.mjs';
+import { audit, digest, fail, first, idempotent, missing, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, reviewAccess } from './application-access-v02.mjs';
 import { renderReportPdf } from './report-pdf-v02.mjs';
 import { reportTemplate, reportTemplateVersion } from './report-template-v02.mjs';
 import { issueLendingPdf, notifyLendingReport } from './lending-review-worker.mjs';
+
+import { renderLendingReport } from './lending-report-demo.mjs';
 
 export const staleReport = () => fail(409,'REPORT_VERSION_STALE','Báo cáo đã đổi phiên bản. Hãy mở lại PDF hiện hành.');
 const readRequired = () => fail(409,'REPORT_VIEW_REQUIRED','Cần xác nhận đã xem PDF hiện hành trước khi quyết định.');
@@ -66,14 +68,14 @@ function reportDto(report,pdf,viewed,scope,role) {
   return {
     id:report.id, applicationId:report.application_id, version:report.version, modelVersion:report.model_version,
     score:reduced || report.score === null ? null : Number(report.score), components:reduced ? null : report.components,
-    summary:reduced || (report.narrative && scope === 'lender') ? report.staff_summary : report.reviewer_summary,
+    summary:reduced ? report.staff_summary : report.reviewer_summary,
     generatedAt:report.generated_at.toISOString(),
     pdfVersionId:pdf.id, pdfVersion:pdf.version_no,
     pdfPath:`/api/v2/${scope}/applications/${report.application_id}/report/versions/${pdf.id}/pdf`,
     viewedAt:viewed?.viewed_at.toISOString() ?? null,
     ...(report.narrative ? {audience:scope.toUpperCase(),templateVersion:report.version,
-      source:scope==='admin'?report.narrative.source:'TEMPLATE_FALLBACK',
-      narrativeModel:scope==='admin'?report.narrative.narrativeModel:null} : {})
+      source:reduced ? 'TEMPLATE_FALLBACK' : report.narrative.source,
+      narrativeModel:reduced ? null : report.narrative.narrativeModel} : {})
   };
 }
 
@@ -104,13 +106,22 @@ export function createApplicationReports(pool) {
     binary(session,scope,id,versionId) {
       if (!uuid(versionId)) missing();
       return transaction(pool,async db=>{
-        await reviewAccess(db,session,scope,id);
+        const access = await reviewAccess(db,session,scope,id);
         await requireHandoff(db,scope,id);
         const row = await first(db,`SELECT
-          CASE WHEN $3='lender' THEN coalesce(lender_pdf_bytes,pdf_bytes) ELSE pdf_bytes END AS pdf_bytes,
-          CASE WHEN $3='lender' THEN coalesce(lender_pdf_checksum,pdf_checksum) ELSE pdf_checksum END AS pdf_checksum,
-          version_no FROM fintrust.report_pdf_versions WHERE application_id=$1 AND id=$2`,[id,versionId,scope]);
+          CASE WHEN $3 THEN coalesce(p.lender_pdf_bytes,p.pdf_bytes) ELSE p.pdf_bytes END AS pdf_bytes,
+          CASE WHEN $3 THEN coalesce(p.lender_pdf_checksum,p.pdf_checksum) ELSE p.pdf_checksum END AS pdf_checksum,
+          p.version_no,p.generated_at,li.facts,li.narrative
+          FROM fintrust.report_pdf_versions p
+          LEFT JOIN fintrust.lending_report_inputs li ON li.application_id=p.application_id
+          WHERE p.application_id=$1 AND p.id=$2`,[id,versionId,access.role==='LENDER_STAFF']);
         if (!row) missing();
+        // Every version can use the pinned assessment, including PDFs issued before the lender report fix.
+        if (scope === 'lender' && access.role !== 'LENDER_STAFF' && row.narrative) {
+          const pdfBytes = renderLendingReport({assessment:row.facts,narrative:row.narrative,audience:'LENDER',
+            applicationId:id.toLowerCase(),versionNumber:row.version_no,generatedAt:row.generated_at});
+          return {version_no:row.version_no,pdf_bytes:pdfBytes,pdf_checksum:digest(pdfBytes)};
+        }
         return row;
       });
     },

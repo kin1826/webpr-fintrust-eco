@@ -473,7 +473,7 @@ components:
     InboxItem:
       type: "object"
       required: ["id", "applicationId", "event", "reportId", "createdAt", "readAt"]
-      properties: {"id": {"type": "string"}, "applicationId": {"type": "string"}, "event": {"type": "string"}, "reportId": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "createdAt": {"type": "string", "format": "date-time"}, "readAt": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}}
+      properties: {"id": {"type": "string"}, "applicationId": {"type": "string"}, "event": {"type": "string"}, "status": {"const": "ANALYZING"}, "reportId": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "createdAt": {"type": "string", "format": "date-time"}, "readAt": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}}
       additionalProperties: false
     LenderLoan:
       type: object

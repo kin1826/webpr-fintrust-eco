@@ -76,6 +76,19 @@ try {
   await db.query("UPDATE fintrust.organizations SET status='ACTIVE' WHERE id=$1 AND status='DRAFT'",[lender.organization.id]);
   const owner=await login(lender.credentials);
   const admin=await adminLogin();
+  async function addMember(role) {
+    const user=await register('LENDER','Lending QA '+role);
+    const {rows:[member]}=await db.query(`INSERT INTO fintrust.members(organization_id,user_id,role)
+      VALUES($1,$2,$3) RETURNING id`,[lender.organization.id,user.userId,role]);
+    await db.query('DELETE FROM fintrust.members WHERE organization_id=$1 AND user_id=$2',
+      [user.organization.id,user.userId]);
+    return {token:await login(user.credentials),memberId:member.id,userId:user.userId};
+  }
+  const manager=await addMember('LENDER_MANAGER');
+  const staff=await addMember('LENDER_STAFF');
+  const outsider=await register('LENDER','Lending QA other tenant');
+  await db.query("UPDATE fintrust.organizations SET status='ACTIVE' WHERE id=$1",[outsider.organization.id]);
+  const other=await login(outsider.credentials);
   async function offer(label,minCashFlow) {
     const draftBody={...fixture.wizard.draftInput,name:'QA '+label,disbursementMode:'MANUAL',
       rules:{...fixture.wizard.draftInput.rules,minCashFlow}};
@@ -130,6 +143,23 @@ try {
     body:applicationInput(th1Borrower,failOffer),status:409,code:'IDEMPOTENCY_CONFLICT'});
   const th2=await submit(fail,failOffer);
   const th3=await submit(low,passOffer);
+  const th2Approve=await submit(await borrower('0000000001'),failOffer);
+  const th3Decline=await submit(await borrower('0000000003'),passOffer);
+  const inboxFor=async (token,id)=>(await call('/inbox',{token})).filter(item=>item.applicationId===id);
+  for (const token of [owner,manager.token]) {
+    const inbox=await inboxFor(token,th1.id);
+    const intake=inbox.filter(item=>item.event==='APPLICATION_ANALYZING');
+    assert.equal(intake.length,1);
+    assert.deepEqual(Object.keys(intake[0]).sort(),['applicationId','createdAt','event','id','readAt','reportId','status']);
+    assert.equal(intake[0].status,'ANALYZING');
+    assert.equal(intake[0].reportId,null);
+  }
+  for (const token of [staff.token,other,admin,th1Borrower.token]) {
+    assert.ok(!(await inboxFor(token,th1.id)).some(item=>item.event==='APPLICATION_ANALYZING'));
+  }
+  const {rows:intakeRecipients}=await db.query(`SELECT user_id FROM fintrust.notifications
+    WHERE application_id=$1 AND event_key=$2 ORDER BY user_id`,[th1.id,'APPLICATION_ANALYZING:'+th1.id]);
+  assert.deepEqual(intakeRecipients.map(row=>row.user_id),[lender.userId,manager.userId].sort());
   assert.equal(th1.status,'ANALYZING');
   const adminApp=id=>call('/admin/applications/'+id,{token:admin});
   const lenderApp=id=>'/lender/applications/'+id;
@@ -153,7 +183,12 @@ try {
   const queue=await call('/admin/review-queue',{token:admin});
   assert.ok(queue.some(row=>row.id===th2.id) && queue.some(row=>row.id===th3.id));
   assert.ok(!queue.some(row=>row.id===th1.id));
-  for (const app of [th2,th3]) {
+  for (const [app,outcome,decision] of [
+    [th2,'CONTRACT_FAIL','DECLINE'],[th3,'FLOOR_NOT_MET','APPROVE'],
+    [th2Approve,'CONTRACT_FAIL','APPROVE'],[th3Decline,'FLOOR_NOT_MET','DECLINE']
+  ]) {
+    await wait(app.id,outcome);
+    assert.ok(!(await inboxFor(owner,app.id)).some(item=>item.event==='REPORT_READY'));
     assert.deepEqual(await call(lenderApp(app.id),{token:owner}),
       {id:app.id,status:'ANALYZING',message:'FinTrust đang phân tích hồ sơ.'});
     await call(lenderApp(app.id)+'/report',{token:owner,status:404,code:'NOT_FOUND'});
@@ -164,29 +199,64 @@ try {
     const viewed=reportPath.replace(/\/pdf$/,'/viewed');
     await call(viewed.replace('/admin/','/lender/'),{method:'PUT',token:owner,status:404,code:'NOT_FOUND'});
     const pdf=await call(reportPath,{token:admin});
-    const decision=app===th2?'DECLINE':'APPROVE';
     const body={decision,reason:'Kiểm thử xét duyệt có lý do',reportVersionId:report.pdfVersionId};
     await post('/admin/applications/'+app.id+'/decision',admin,body,{status:409,code:'REPORT_VIEW_REQUIRED'});
     await call(viewed,{method:'PUT',token:admin});
     const decided=await post('/admin/applications/'+app.id+'/decision',admin,body);
     assert.equal(decided.decisions.fintrust.reason,body.reason);
     if (decision==='APPROVE') {
-      const metadata=await call(lenderApp(app.id)+'/report',{token:owner});
-      assert.equal(metadata.audience,'LENDER');
-      assert.notDeepEqual(await call(lenderPdf,{token:owner}),pdf);
+      const metadataPath=lenderApp(app.id)+'/report';
+      const lenderViewed=viewed.replace('/admin/','/lender/');
+      const expectedSource=outcome==='FLOOR_NOT_MET'?'TEMPLATE_FALLBACK':'GEMINI';
+      for (const token of [owner,manager.token]) {
+        const metadata=await call(metadataPath,{token});
+        assert.equal(metadata.audience,'LENDER');
+        assert.equal(metadata.source,expectedSource);
+        assert.equal(metadata.narrativeModel,expectedSource==='GEMINI'?'gemini-smoke':null);
+        assert.equal(metadata.score,outcome==='FLOOR_NOT_MET'?32:84);
+        const binary=await call(lenderPdf,{token});
+        assert.notDeepEqual(binary,pdf);
+        assert.match(binary.toString(),/LENDER ASSESSMENT/);
+        assert.match(binary.toString(),/Package floor: 84/);
+        assert.match(binary.toString(),new RegExp(expectedSource));
+        if (expectedSource==='GEMINI') {
+          assert.equal(metadata.summary,'Đã phân tích hồ sơ mô phỏng.');
+          assert.match(binary.toString(),/da phan tich ho so mo phong/i);
+        }
+        else assert.match(binary.toString(),/FHS was below the package floor/);
+        const notices=await inboxFor(token,app.id);
+        assert.equal(notices.filter(item=>item.event==='APPLICATION_ANALYZING').length,1);
+        assert.equal(notices.filter(item=>item.event==='REPORT_READY' && item.reportId===metadata.id).length,1);
+      }
+      for (const token of [staff.token,other]) {
+        await call(metadataPath,{token,status:404,code:'NOT_FOUND'});
+        await call(lenderPdf,{token,status:404,code:'NOT_FOUND'});
+        await call(lenderViewed,{method:'PUT',token,status:404,code:'NOT_FOUND'});
+      }
+      await call(lenderApp(app.id)+'/assignment',{method:'PUT',token:owner,body:{memberId:staff.memberId}});
+      const reduced=await call(metadataPath,{token:staff.token});
+      assert.equal(reduced.score,null);
+      assert.equal(reduced.components,null);
+      assert.equal(reduced.source,'TEMPLATE_FALLBACK');
+      const staffPdf=(await call(lenderPdf,{token:staff.token})).toString();
+      assert.match(staffPdf,/TEMPLATE_FALLBACK/);
+      assert.doesNotMatch(staffPdf,/Package floor|CASH_FLOW|da phan tich ho so mo phong/i);
+      await call(lenderViewed,{method:'PUT',token:staff.token});
+      await call(lenderPdf,{token:other,status:404,code:'NOT_FOUND'});
     } else {
       assert.equal(decided.status,'FINTRUST_DECLINED');
       await call(lenderPdf,{token:owner,status:404,code:'NOT_FOUND'});
+      assert.ok(!(await inboxFor(owner,app.id)).some(item=>item.event==='REPORT_READY'));
     }
   }
   const proof=await db.query(`SELECT a.application_id,a.deployment_ref,a.fingerprint,a.decision
     FROM fintrust.lending_evaluation_attempts a WHERE a.application_id=ANY($1::uuid[])`,
-  [[th1.id,th2.id,th3.id]]);
-  assert.equal(proof.rows.length,2,'TH3 has zero evaluate attempts');
+  [[th1.id,th2.id,th3.id,th2Approve.id,th3Decline.id]]);
+  assert.equal(proof.rows.length,3,'TH3 has zero evaluate attempts');
   assert.ok(proof.rows.every(row=>row.fingerprint===row.decision.fingerprint));
   assert.equal(proof.rows.find(row=>row.application_id===th1.id)?.decision.outcome,1);
   assert.equal(proof.rows.find(row=>row.application_id===th2.id)?.decision.outcome,2);
-  assert.ok(!proof.rows.some(row=>row.application_id===th3.id));
+  assert.ok(!proof.rows.some(row=>[th3.id,th3Decline.id].includes(row.application_id)));
   const hidden=await post('/lender/package-versions/'+failOffer.packageVersionId+'/hide',owner);
   assert.equal(hidden.status,'HIDDEN');
   await call('/public/packages/'+failOffer.id,{status:404,code:'NOT_FOUND'});
@@ -194,7 +264,8 @@ try {
   console.log(JSON.stringify({engine,TH1:{id:th1.id,outcome:'CONTRACT_PASS',fingerprint:proof.rows.find(row=>row.application_id===th1.id).fingerprint},
     TH2:{id:th2.id,outcome:'CONTRACT_FAIL',fingerprint:proof.rows.find(row=>row.application_id===th2.id).fingerprint},
     TH3:{id:th3.id,outcome:'FLOOR_NOT_MET',evaluateCalls:0},contractAttempts:proof.rows.length,
-    concurrency:'one application',preHandoff:'PDF denied',admin:'approved and declined',publishHide:'PASS'}));
+    concurrency:'one application',preHandoff:'PDF denied',admin:{TH2Approve:th2Approve.id,TH3Decline:th3Decline.id},reports:['GEMINI','TEMPLATE_FALLBACK'],
+    inbox:'one analysis notice per active owner/manager and separate handoff notice',publishHide:'PASS'}));
 } finally {
   await db.end();
 }

@@ -83,7 +83,7 @@ export function createLendingNarrative(env, fetchImpl = fetch) {
 }
 
 export function renderLendingReport({ assessment, narrative, audience, applicationId, versionNumber, generatedAt }) {
-  if (audience !== 'ADMIN' && audience !== 'LENDER') throw new TypeError('Invalid lending report audience.');
+  if (!['ADMIN', 'LENDER', 'STAFF'].includes(audience)) throw new TypeError('Invalid lending report audience.');
   const facts = demoFacts(assessment);
   const amount = new Intl.NumberFormat('en-US').format(facts.amountVnd);
   const reference = {
@@ -91,8 +91,9 @@ export function renderLendingReport({ assessment, narrative, audience, applicati
     lines: [`Application: ${applicationId}`, `Report version: ${versionNumber}`,
       `Generated at (UTC): ${generatedAt.toISOString()}`, `Requested: ${amount} VND over ${facts.termMonths} months`]
   };
-  const review = audience === 'ADMIN' ? {
-    heading: 'FINTRUST REVIEW',
+  const reduced = audience === 'STAFF';
+  const review = !reduced ? {
+    heading: audience === 'ADMIN' ? 'FINTRUST REVIEW' : 'LENDER ASSESSMENT',
     lines: [
       `Model: ${facts.modelVersion}. FHS: ${facts.score}. Package floor: ${facts.minFhs}.`,
       `Cash flow: ${facts.components.cashFlow ?? 'unavailable'}. Repayment capacity: ${facts.components.repaymentCapacity ?? 'unavailable'}.`,
@@ -105,12 +106,10 @@ export function renderLendingReport({ assessment, narrative, audience, applicati
       'Use the authorized application workflow to continue.']
   };
   const sections = [reference, review];
-  // Model-generated narrative is confined to Admin. The shared lender PDF
-  // also serves assigned Staff, so it uses the scoped template only.
-  if (audience === 'ADMIN') sections.push({ heading: 'NARRATIVE', lines: [narrative.summary] });
+  if (!reduced) sections.push({ heading: 'NARRATIVE', lines: [narrative.summary] });
   return renderReportPdf({
     title: 'FinTrust | Simulated loan assessment',
     sections,
-    footer: `FINTRUST DEMO | SYNTHETIC DATA | ${audience === 'ADMIN' ? narrative.source : 'TEMPLATE_FALLBACK'} | 1 / 1`
+    footer: `FINTRUST DEMO | SYNTHETIC DATA | ${reduced ? 'TEMPLATE_FALLBACK' : narrative.source} | 1 / 1`
   });
 }

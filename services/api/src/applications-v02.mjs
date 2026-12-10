@@ -9,6 +9,7 @@ import { latestFinancialState, pinLendingFinancialState } from './lending-financ
 import { scheduledPayments } from './lending-schedule-demo.mjs';
 import { analysisNotice } from './lending-review-dto.mjs';
 import { notifyLendingReport } from './lending-review-worker.mjs';
+import { notifyLendingIntake } from './application-inbox-v02.mjs';
 import { AuthApiError } from './auth-v02.mjs';
 
 const precondition = message => fail(422,'PRECONDITION_FAILED',message);
@@ -183,6 +184,7 @@ export function createApplicationsService(pool, blockchain = null) {
             await db.query(`INSERT INTO fintrust.lending_application_states
               (application_id,borrower_id,package_version_id,policy_id,borrower_revision,proposed_monthly_payment_vnd)
               VALUES($1,$2,$3,$4,$5,$6)`,[inserted.id,actor,versionId,policy.id,pinned.revision,payment.amountVnd]);
+            await notifyLendingIntake(db,inserted.id,offer.organization_id);
           } else {
             const report = await first(db,`INSERT INTO fintrust.assessment_reports
               (application_id,version,reviewer_summary,staff_summary) VALUES($1,'demo-report-v1',$2,$3) RETURNING id`,

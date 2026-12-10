@@ -47,7 +47,7 @@ node scripts/smoke-auth-v02.mjs
 
 The auth harness creates a disposable local PostgreSQL DB, starts a local Auth stub and the API, applies the v0.2/v0.4 and `202612100001`–`202612100003` migrations, then runs the lending review API smoke with new borrowers. It checks precheck, concurrent submit, idempotent replay/conflict, TH1/TH2/TH3, real local WASM evaluation/readback, zero TH3 evaluations, Admin decisions, PDF scope and lender handoff. The same Auth regression also exercises the v0.4 and identity API paths.
 
-The Gemini adapter uses the REST generate-content method with a scoped structured synthetic payload. Unit tests inject a 429 and a valid structured response; they assert fallback metadata and separate Admin/lender PDF contents. No live Gemini request is needed for the local smoke. [Gemini REST method](https://aistudio.google.com/api-reference/generate-content)
+The combined smoke preloads a Gemini HTTP stub only in the test API process. TH2 approval checks the successful narrative and `GEMINI` source in lender metadata and PDF. TH3 approval forces a 429 and checks the fallback. The smoke also runs separate TH2 and TH3 declines, checks PDF access before handoff and for unassigned Staff and other tenants, checks assigned manual Staff redaction, and verifies one initial inbox notice per Owner/Manager plus a separate notice at handoff. Production PDF generation uses the pinned assessment and narrative. The demo PDF renderer displays Vietnamese narrative without diacritics, while JSON metadata retains them.
 
 ## Tests that run without PostgreSQL
 

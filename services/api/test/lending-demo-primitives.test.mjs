@@ -91,12 +91,13 @@ test('a simulated Gemini HTTP 429 renders both scoped PDFs with the pinned outco
     assert.match(pdf,/startxref\n[0-9]+\n%%EOF/);
   }
   assert.match(admin,/CASH_FLOW/);
-  assert.doesNotMatch(lender,/CASH_FLOW|Package floor|Repayment capacity/);
+  assert.match(lender,/CASH_FLOW/);
+  assert.match(lender,/Package floor: 84/);
   await assert.rejects(createNarrative({ ...assessment,source:'REAL' }),TypeError);
   assert.equal(calls,1);
 });
 
-test('valid Gemini narrative stays confined to the Admin PDF', async () => {
+test('valid Gemini narrative reaches Admin and Lender PDFs while Staff receives the reduced PDF', async () => {
   const createNarrative = createLendingNarrative(env,async ()=>Response.json({
     candidates:[{ finishReason:'STOP',content:{ parts:[{ text:'{"summary":"Cần xem xét hồ sơ."}' }] } }]
   }));
@@ -105,7 +106,11 @@ test('valid Gemini narrative stays confined to the Admin PDF', async () => {
   const admin = renderLendingReport({ ...options,narrative,audience:'ADMIN' }).toString();
   const lender = renderLendingReport({ ...options,narrative,audience:'LENDER' }).toString();
   assert.match(admin,/Can xem xet ho so/);
-  assert.doesNotMatch(lender,/Can xem xet ho so/);
+  assert.match(lender,/Can xem xet ho so/);
+  assert.match(lender,/GEMINI/);
+  const staff = renderLendingReport({...options,narrative,audience:'STAFF'}).toString();
+  assert.match(staff,/TEMPLATE_FALLBACK/);
+  assert.doesNotMatch(staff,/Can xem xet ho so|CASH_FLOW|Package floor|Repayment capacity/);
 });
 
 test('an uncertain RPC enters reconciliation and retry reads back without a second evaluate', async () => {

@@ -135,7 +135,7 @@ export async function issueLendingPdf(db,id,reportId,prior=null) {
     (report_id,application_id,version_no,template_version,generated_at,pdf_bytes,lender_pdf_bytes)
     VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,version_no,generated_at`,
   [reportId,id,options.versionNumber,lendingReportTemplateVersion,generatedAt,
-    renderLendingReport({...options,audience:'ADMIN'}),renderLendingReport({...options,audience:'LENDER'})]);
+    renderLendingReport({...options,audience:'ADMIN'}),renderLendingReport({...options,audience:'STAFF'})]);
 }
 
 export async function processLendingReview(pool,{adapter,narrative=createLendingNarrative({})}={}) {
