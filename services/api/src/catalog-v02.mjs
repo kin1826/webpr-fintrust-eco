@@ -27,7 +27,7 @@ function managed(row) {
 }
 const from = `FROM fintrust.package_versions v JOIN fintrust.organizations o ON o.id=v.organization_id ${lendingCatalogJoins}`;
 const selected = `SELECT v.*,o.name AS organization_name,${lendingCatalogFields} ${from}`;
-const visible = `o.status='ACTIVE' AND v.status='PUBLISHED' AND v.published_at<=statement_timestamp()
+const visible = `o.status='ACTIVE' AND o.lending_status='ACTIVE' AND v.status='PUBLISHED' AND v.published_at<=statement_timestamp()
   AND (v.expires_at IS NULL OR v.expires_at>statement_timestamp())
   AND (lp.id IS NULL OR ls.status='SYNCED')`;
 const within = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;

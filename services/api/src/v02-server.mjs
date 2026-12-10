@@ -15,6 +15,7 @@ import { blockchainConfig, createMockProofAdapter, createStellarProofAdapter } f
 import { startProofWorker } from './blockchain-worker-v03.mjs';
 import { createLendingFixtureAdapter } from './lending-fixture-adapter.mjs';
 import { createLendingSorobanLocal } from './lending-soroban-local.mjs';
+import { createLendingBankSimulator } from './lending-bank-simulator.mjs';
 import { processLendingPolicySync } from './lending-policy-demo.mjs';
 import { processLendingReview } from './lending-review-worker.mjs';
 import { createLendingNarrative } from './lending-report-demo.mjs';
@@ -44,7 +45,11 @@ const bankLinks = createBankLinkService(pool);
 const scores = createScoreService(pool, createScoreEngine(process.env), borrowers);
 const floors = createLenderFloorService(pool, process.env);
 const blockchain = blockchainConfig(process.env);
-const phase06 = createPhase06Routes(pool, service, readJson, blockchain);
+const demoControls = process.env.FINTRUST_LENDING_DEMO_CONTROLS === '1';
+const localDatabase = ['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.DATABASE_URL).hostname);
+const lendingSimulator = localDatabase ? createLendingBankSimulator(pool) : null;
+const phase06 = createPhase06Routes(pool, service, readJson, blockchain,
+  { simulator: lendingSimulator, demoControls });
 const fixtureMode=process.env.FINTRUST_LENDING_FIXTURE==='1';
 const localSoroban=process.env.FINTRUST_LENDING_MODE==='soroban-local';
 if ((fixtureMode || localSoroban) && !['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.DATABASE_URL).hostname)) {
@@ -79,7 +84,9 @@ const errorStatus = {
   APPLICATION_IN_PROGRESS: 409,
   POLICY_SYNC_PENDING: 409,
   RATE_LIMITED: 429,
-  TEMPORARILY_UNAVAILABLE: 503
+  TEMPORARILY_UNAVAILABLE: 503,
+  ORGANIZATION_INTAKE_PAUSED: 409,
+  ORGANIZATION_OBLIGATIONS_OPEN: 409
 };
 
 function send(res, status, data) {
@@ -125,7 +132,7 @@ async function dispatch(req, res) {
       await pool.query('SELECT 1');
       send(res, 200, { ok: true, data: { status: 'ok', mode: 'postgres', contractVersion: 'fintrust-v0.2-auth.1',
         ...(lendingAdapter ? {lendingDemo:{contractVersion:'lending-demo-api-v1',
-          profiles:[localSoroban?'soroban-local':'fixture']}} : {}) } });
+          profiles:[localSoroban?'soroban-local':'fixture'],demoControls}} : {}) } });
       return;
     }
     if (req.method === 'POST' && route === '/auth/register') {
@@ -306,6 +313,10 @@ async function verifyStartup() {
            to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready,
            to_regclass('fintrust.demo_bank_links') IS NOT NULL AS bank_link_ready,
            to_regclass('fintrust.lending_review_jobs') IS NOT NULL AS lending_intake_ready,
+           to_regclass('fintrust.lending_loans') IS NOT NULL AS lending_lifecycle_ready,
+           to_regclass('fintrust.lending_bank_simulator_operations') IS NOT NULL AS lending_simulator_ready,
+           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
+             AND table_name='organizations' AND column_name='lending_status') AS lending_org_status_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
              AND table_name='fhs_assessments' AND column_name='engine_source') AS score_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
@@ -326,6 +337,9 @@ async function verifyStartup() {
   if (!role.score_ready) throw new Error('Apply the v0.4 FHS migration first.');
   if (!role.lending_score_ready) throw new Error('Apply the lending demo FHS components migration first.');
   if (!role.lending_intake_ready) throw new Error('Apply the lending demo intake migration first.');
+  if (!role.lending_lifecycle_ready) throw new Error('Apply the lending demo lifecycle migration first.');
+  if (!role.lending_simulator_ready) throw new Error('Apply the lending demo bank simulator migration first.');
+  if (!role.lending_org_status_ready) throw new Error('Apply the lending demo organization intake migration first.');
   if (!role.floor_ready) throw new Error('Apply the v0.4 floor manual review migration first.');
   if (blockchain) {
     const { rows } = await pool.query("SELECT to_regclass('fintrust.blockchain_proofs') IS NOT NULL AS ready");

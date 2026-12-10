@@ -668,6 +668,236 @@
       "expectedEvaluateCalls": 0
     }
   ],
+  "lifecycle": {
+    "note": "Additive examples. Application objects show lifecycle-relevant fields; full application DTOs are in cases.",
+    "applicationId": "b0000000-0000-4000-8000-00000000001f",
+    "terms": {
+      "id": "b0000000-0000-4000-8000-0000000000c1",
+      "applicationId": "b0000000-0000-4000-8000-00000000001f",
+      "version": 1,
+      "amountVnd": 10000000,
+      "termMonths": 12,
+      "annualInterestPct": 12,
+      "repaymentMethod": "EQUAL_PRINCIPAL",
+      "documentRef": "LENDING-DEMO-TERMS-1",
+      "accountMask": "•••• 0029",
+      "offeredAt": "2026-12-10T03:00:00.000Z",
+      "expiresAt": "2026-12-11T03:00:00.000Z",
+      "acceptedAt": null
+    },
+    "accept": {
+      "request": { "termsVersionId": "b0000000-0000-4000-8000-0000000000c1" },
+      "response": {
+        "ok": true,
+        "data": {
+          "application": {
+            "id": "b0000000-0000-4000-8000-00000000001f",
+            "status": "DISBURSED",
+            "amountVnd": 10000000,
+            "termMonths": 12,
+            "payout": {
+              "status": "SUCCESS",
+              "amountVnd": 10000000,
+              "providerReference": "SIM-PAYOUT-0001",
+              "confirmedAt": "2026-12-10T03:01:00.000Z"
+            },
+            "loanId": "b0000000-0000-4000-8000-0000000000d1"
+          },
+          "receipt": {
+            "applicationId": "b0000000-0000-4000-8000-00000000001f",
+            "reference": "SIM-PAYOUT-0001",
+            "amountVnd": 10000000,
+            "accountMask": "•••• 0029",
+            "payoutAccountId": "b0000000-0000-4000-8000-000000000029",
+            "confirmedAt": "2026-12-10T03:01:00.000Z",
+            "simulation": true
+          }
+        }
+      }
+    },
+    "unknownPayout": {
+      "response": {
+        "ok": true,
+        "data": {
+          "application": { "id": "b0000000-0000-4000-8000-00000000001f", "status": "PAYOUT_UNKNOWN" },
+          "receipt": null
+        }
+      },
+      "reconcileResponse": {
+        "ok": true,
+        "data": {
+          "application": { "id": "b0000000-0000-4000-8000-00000000001f", "status": "DISBURSED" },
+          "receipt": { "amountVnd": 10000000, "simulation": true }
+        }
+      }
+    },
+    "loans": [
+      {
+        "id": "b0000000-0000-4000-8000-0000000000d1",
+        "applicationId": "b0000000-0000-4000-8000-00000000001f",
+        "packageName": "FinTrust Demo Hải Đăng",
+        "organizationName": "Hải Đăng Finance",
+        "principalVnd": 10000000,
+        "termMonths": 12,
+        "annualInterestPct": 12,
+        "repaymentMethod": "EQUAL_PRINCIPAL",
+        "status": "ACTIVE",
+        "disbursedAt": "2026-12-10T03:01:00.000Z",
+        "settledAt": null,
+        "installmentCount": 12,
+        "paidCount": 1,
+        "nextDueDate": "2027-02-10"
+      }
+    ],
+    "loan": {
+      "loan": {
+        "id": "b0000000-0000-4000-8000-0000000000d1",
+        "applicationId": "b0000000-0000-4000-8000-00000000001f",
+        "packageName": "FinTrust Demo Hải Đăng",
+        "organizationName": "Hải Đăng Finance",
+        "principalVnd": 10000000,
+        "termMonths": 12,
+        "annualInterestPct": 12,
+        "repaymentMethod": "EQUAL_PRINCIPAL",
+        "status": "ACTIVE",
+        "disbursedAt": "2026-12-10T03:01:00.000Z",
+        "settledAt": null
+      },
+      "installments": [
+        {
+          "id": "b0000000-0000-4000-8000-0000000000e1",
+          "installmentNo": 1,
+          "dueDate": "2027-01-10",
+          "principalVnd": 833334,
+          "interestVnd": 100000,
+          "amountVnd": 933334,
+          "status": "PAID",
+          "overdueDays": 0,
+          "paidAt": "2027-01-10T05:00:00.000Z",
+          "paidAmountVnd": 933334
+        },
+        {
+          "id": "b0000000-0000-4000-8000-0000000000e2",
+          "installmentNo": 2,
+          "dueDate": "2027-02-10",
+          "principalVnd": 833334,
+          "interestVnd": 91667,
+          "amountVnd": 925001,
+          "status": "DUE",
+          "overdueDays": 0,
+          "paidAt": null,
+          "paidAmountVnd": null
+        }
+      ]
+    },
+    "manualPayment": {
+      "request": { "header": { "Idempotency-Key": "lifecycle-pay-1" }, "body": {} },
+      "response": {
+        "ok": true,
+        "data": {
+          "payment": {
+            "id": "b0000000-0000-4000-8000-0000000000f1",
+            "loanId": "b0000000-0000-4000-8000-0000000000d1",
+            "installmentId": "b0000000-0000-4000-8000-0000000000e1",
+            "kind": "MANUAL",
+            "amountVnd": 933334,
+            "status": "SUCCESS",
+            "providerReference": "SIM-PAYMENT-0001",
+            "failureCode": null,
+            "attemptedAt": "2027-01-10T05:00:00.000Z",
+            "confirmedAt": "2027-01-10T05:00:01.000Z"
+          },
+          "installment": {
+            "id": "b0000000-0000-4000-8000-0000000000e1",
+            "installmentNo": 1,
+            "dueDate": "2027-01-10",
+            "principalVnd": 833334,
+            "interestVnd": 100000,
+            "amountVnd": 933334,
+            "status": "PAID",
+            "overdueDays": 0,
+            "paidAt": "2027-01-10T05:00:01.000Z",
+            "paidAmountVnd": 933334
+          },
+          "loanStatus": "ACTIVE",
+          "receipt": {
+            "paymentId": "b0000000-0000-4000-8000-0000000000f1",
+            "reference": "SIM-PAYMENT-0001",
+            "amountVnd": 933334,
+            "confirmedAt": "2027-01-10T05:00:01.000Z",
+            "simulation": true
+          }
+        }
+      }
+    },
+    "autopay": {
+      "none": {
+        "loanId": "b0000000-0000-4000-8000-0000000000d1",
+        "feeVnd": 19000,
+        "status": "NONE",
+        "authorizedAt": null,
+        "cancelledAt": null,
+        "createdAt": null
+      },
+      "enableRequest": { "authorizationAccepted": true, "feeConfirmed": true },
+      "active": {
+        "loanId": "b0000000-0000-4000-8000-0000000000d1",
+        "feeVnd": 19000,
+        "status": "ACTIVE",
+        "authorizedAt": "2026-12-10T05:10:00.000Z",
+        "cancelledAt": null,
+        "createdAt": "2026-12-10T05:10:00.000Z"
+      }
+    },
+    "reminders": {
+      "free": [
+        { "code": "FREE_T3", "businessDay": "2027-02-07", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "FREE_T1", "businessDay": "2027-02-09", "installmentId": "b0000000-0000-4000-8000-0000000000e2" }
+      ],
+      "autopay": [
+        { "code": "AUTOPAY_T10", "businessDay": "2027-01-31", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_T5", "businessDay": "2027-02-05", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_T3", "businessDay": "2027-02-07", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_T1", "businessDay": "2027-02-09", "installmentId": "b0000000-0000-4000-8000-0000000000e2" },
+        { "code": "AUTOPAY_INSUFFICIENT", "businessDay": "2027-02-10", "installmentId": "b0000000-0000-4000-8000-0000000000e2" }
+      ],
+      "overdueProofs": [
+        { "businessDay": "2027-02-11", "overdueDays": 1 },
+        { "businessDay": "2027-02-12", "overdueDays": 2 }
+      ]
+    },
+    "dashboard": {
+      "from": "2026-12-01",
+      "to": "2027-01-01",
+      "applications": { "total": 3, "byStatus": { "DISBURSED": 2, "PAYOUT_UNKNOWN": 1 } },
+      "payouts": { "confirmedCount": 2, "confirmedVnd": 20000000 },
+      "loans": { "activeCount": 2, "settledCount": 0, "overdueInstallments": 0, "lateInstallments": 0 },
+      "ledger": { "accruedVnd": 100000, "receivedVnd": 0, "outstandingVnd": 100000, "reversedVnd": 0 },
+      "commissionBps": 50,
+      "autopayFeeVnd": 19000
+    },
+    "demoClock": {
+      "offsetDays": 0,
+      "businessDate": "2026-12-10",
+      "updatedAt": "2026-12-10T03:00:00.000Z",
+      "controlsEnabled": true
+    },
+    "demoJobRequest": { "businessDay": "2027-01-10", "autopayScenario": "SUCCESS" },
+    "errors": {
+      "unknownPayout": {
+        "httpStatus": 200,
+        "body": { "ok": true, "data": { "application": { "status": "PAYOUT_UNKNOWN" }, "receipt": null } }
+      },
+      "pausedIntake": {
+        "httpStatus": 409,
+        "body": { "ok": false, "error": { "code": "ORGANIZATION_INTAKE_PAUSED", "message": "Tổ chức đang tạm dừng nhận hồ sơ mới." } }
+      },
+      "stopWithObligations": {
+        "httpStatus": 409,
+        "body": { "ok": false, "error": { "code": "ORGANIZATION_OBLIGATIONS_OPEN", "message": "Tổ chức còn hồ sơ hoặc khoản vay đang mở." } }
+      }
+    }
+  },
   "errors": {
     "applicationInProgress": {
       "httpStatus": 409,

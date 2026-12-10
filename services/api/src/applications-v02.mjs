@@ -9,6 +9,7 @@ import { latestFinancialState, pinLendingFinancialState } from './lending-financ
 import { scheduledPayments } from './lending-schedule-demo.mjs';
 import { analysisNotice } from './lending-review-dto.mjs';
 import { notifyLendingReport } from './lending-review-worker.mjs';
+import { authorizeLendingBank } from './lending-terms.mjs';
 import { notifyLendingIntake } from './application-inbox-v02.mjs';
 import { AuthApiError } from './auth-v02.mjs';
 
@@ -84,10 +85,13 @@ async function pinPackage(db,versionId,amountVnd,termMonths) {
   const packageRef = await first(db,'SELECT organization_id FROM fintrust.package_versions WHERE id=$1',[versionId]);
   if (!packageRef) missing();
   // Match the catalog writer's org-first lock order.
-  const org = await first(db,'SELECT status FROM fintrust.organizations WHERE id=$1 FOR SHARE',[packageRef.organization_id]);
+  const org = await first(db,'SELECT status,lending_status FROM fintrust.organizations WHERE id=$1 FOR SHARE',[packageRef.organization_id]);
   const row = await first(db,`SELECT *,published_at<=statement_timestamp() AND
       (expires_at IS NULL OR expires_at>statement_timestamp()) AS available
     FROM fintrust.package_versions WHERE id=$1 FOR SHARE`,[versionId]);
+  if (org?.status === 'ACTIVE' && org?.lending_status !== 'ACTIVE') {
+    fail(409,'ORGANIZATION_INTAKE_PAUSED','Tổ chức đang tạm dừng tiếp nhận hồ sơ vay mới.');
+  }
   if (!row || org?.status !== 'ACTIVE' || row.status !== 'PUBLISHED' || !row.available
     || amountVnd<Number(row.min_vnd) || amountVnd>Number(row.max_vnd)
     || termMonths<row.min_months || termMonths>row.max_months) precondition('Phiên bản gói hoặc điều kiện khoản vay không còn phù hợp.');
@@ -315,6 +319,10 @@ export function createApplicationsService(pool, blockchain = null) {
             await db.query(`UPDATE fintrust.lending_application_states SET status=$2,updated_at=clock_timestamp(),
               handed_off_at=CASE WHEN $3 THEN clock_timestamp() END,closed_at=CASE WHEN NOT $3 THEN clock_timestamp() END
               WHERE application_id=$1`,[id,approve?'PENDING_BANK_CONFIRMATION':'FINTRUST_DECLINED',approve]);
+            if (approve && app.disbursement_mode==='AUTO') {
+              await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'CONTRACT_AUTOMATION',
+                reason:'FinTrust phê duyệt ngoại lệ; ngân hàng ủy quyền giải ngân tự động.'});
+            }
             if (approve) await notifyLendingReport(db,id,'LENDER');
           }
           const event = input.decision === 'APPROVE' ? 'FINTRUST_APPROVED' : 'FINTRUST_DECLINED';

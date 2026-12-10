@@ -3,14 +3,18 @@ import { createApplicationReports } from './application-reports-v02.mjs';
 import { createApplicationInbox } from './application-inbox-v02.mjs';
 
 import { createDisbursementService } from './disbursements-v02.mjs';
+import { createLendingLifecycle } from './lending-lifecycle.mjs';
+import { createLendingDashboard } from './lending-dashboard.mjs';
 
 const path = suffix => new RegExp('^'+suffix+'$');
 
-export function createPhase06Routes(pool, auth, readJson, blockchain) {
+export function createPhase06Routes(pool, auth, readJson, blockchain, lending = {}) {
   const apps = createApplicationsService(pool, blockchain);
   const reports = createApplicationReports(pool);
   const inbox = createApplicationInbox(pool);
   const payout = createDisbursementService(pool);
+  const lifecycle = createLendingLifecycle(pool, lending);
+  const dashboard = createLendingDashboard(pool);
   const routes = [
     ['GET', '/borrower/applications', s=>apps.borrowerList(s)],
     ['GET', '/borrower/application-eligibility', (s,_,r,url)=>apps.eligibility(s,url.searchParams.get('packageVersionId'))],
@@ -26,13 +30,29 @@ export function createPhase06Routes(pool, auth, readJson, blockchain) {
     ['POST', path('/admin/applications/([^/]+)/report/versions'), (s,[id],r)=>reports.reissue(s,id,r.headers['idempotency-key']),201],
     ['GET', path('/(admin|lender)/applications/([^/]+)/report/versions/([^/]+)/pdf'), (s,[scope,id,v])=>reports.binary(s,scope,id,v),200,'pdf'],
     ['PUT', path('/(admin|lender)/applications/([^/]+)/report/versions/([^/]+)/viewed'), (s,[scope,id,v])=>reports.confirm(s,scope,id,v)],
-    ['POST', path('/lender/applications/([^/]+)/decision'), async (s,[id],r)=>payout.decide(s,id,await readJson(r),r.headers['idempotency-key'])],
-    ['POST', path('/lender/applications/([^/]+)/bank-decision'), async (s,[id],r)=>payout.decide(s,id,await readJson(r),r.headers['idempotency-key'])],
-    ['GET', path('/lender/applications/([^/]+)/receipt'), (s,[id])=>payout.lenderReceipt(s,id)],
-    ['GET', path('/borrower/applications/([^/]+)/terms'), (s,[id])=>payout.terms(s,id)],
-    ['POST', path('/borrower/applications/([^/]+)/terms/accept'), async (s,[id],r)=>payout.accept(s,id,await readJson(r),r.headers['idempotency-key'])],
+    ['POST', path('/lender/applications/([^/]+)/decision'), async (s,[id],r)=>lifecycle.bankDecide(s,id,await readJson(r),r.headers['idempotency-key'])],
+    ['POST', path('/lender/applications/([^/]+)/bank-decision'), async (s,[id],r)=>lifecycle.bankDecide(s,id,await readJson(r),r.headers['idempotency-key'])],
+    ['GET', path('/lender/applications/([^/]+)/receipt'), (s,[id])=>lifecycle.lenderReceipt(s,id)],
+    ['GET', path('/borrower/applications/([^/]+)/terms'), (s,[id])=>lifecycle.terms(s,id)],
+    ['POST', path('/borrower/applications/([^/]+)/terms/accept'), async (s,[id],r)=>lifecycle.accept(s,id,await readJson(r),r.headers['idempotency-key'])],
+    ['GET', '/borrower/loans', s=>lifecycle.loans(s)],
+    ['GET', path('/borrower/loans/([^/]+)'), (s,[id])=>lifecycle.loan(s,id)],
+    ['GET', path('/borrower/loans/([^/]+)/installments'), (s,[id])=>lifecycle.installments(s,id)],
+    ['POST', path('/borrower/loans/([^/]+)/installments/([^/]+)/payments'), async (s,[loanId,installmentId],r)=>lifecycle.pay(s,loanId,installmentId,await readJson(r),r.headers['idempotency-key'])],
+    ['GET', path('/borrower/loans/([^/]+)/autopay'), (s,[id])=>lifecycle.autopay(s,id)],
+    ['POST', path('/borrower/loans/([^/]+)/autopay'), async (s,[id],r)=>lifecycle.enableAutopay(s,id,await readJson(r),r.headers['idempotency-key'])],
+    ['POST', path('/borrower/loans/([^/]+)/autopay/cancel'), (s,[id])=>lifecycle.cancelAutopay(s,id)],
     ['GET', '/borrower/disbursement-summary', s=>payout.summary(s)],
     ['GET', '/borrower/disbursements/summary', s=>payout.summary(s)],
+    ['GET', '/lender/dashboard', (s,_,r,url)=>dashboard.report(s,url.searchParams,false)],
+    ['GET', '/lender/dashboard.xlsx', (s,_,r,url)=>dashboard.report(s,url.searchParams,true),200,'xlsx'],
+    ['GET', '/admin/dashboard', (s,_,r,url)=>dashboard.report(s,url.searchParams,false)],
+    ['GET', '/admin/dashboard.xlsx', (s,_,r,url)=>dashboard.report(s,url.searchParams,true),200,'xlsx'],
+    ['POST', path('/admin/applications/([^/]+)/payout/reconcile'), (s,[id])=>lifecycle.reconcile(s,id)],
+    ['POST', path('/admin/organizations/([^/]+)/lending-status'), async (s,[id],r)=>lifecycle.setOrganizationLendingStatus(s,id,await readJson(r))],
+    ['GET', '/admin/demo/clock', s=>lifecycle.clock(s)],
+    ['POST', '/admin/demo/clock', async (s,_,r)=>lifecycle.setClock(s,await readJson(r))],
+    ['POST', '/admin/demo/jobs', async (s,_,r)=>lifecycle.runJobs(s,await readJson(r))],
     ['GET', '/inbox', s=>inbox.list(s)],
     ['PUT', path('/inbox/([^/]+)/read'), (s,[id])=>inbox.read(s,id)]
   ];
@@ -54,6 +74,15 @@ export function createPhase06Routes(pool, auth, readJson, blockchain) {
           ETag:`"${data.pdf_checksum.toString('hex')}"`
         });
         res.end(data.pdf_bytes);
+      } else if (format === 'xlsx') {
+        res.writeHead(200,{
+          'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition':`attachment; filename="${data.filename}"`,
+          'Content-Length':data.bytes.length,
+          'Cache-Control':'private, no-store',
+          'X-Content-Type-Options':'nosniff'
+        });
+        res.end(data.bytes);
       } else {
         send(res,status,{ok:true,data});
       }

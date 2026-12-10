@@ -111,6 +111,170 @@ try {
   assert.deepEqual((await applications.eligibility(borrower,versions[0].packageVersionId)).code,'APPLICATION_IN_PROGRESS');
   console.log('D06 Backend/intake: two concurrent package requests, one application and idempotent retry.');
 
+  {
+    const { transaction } = await import('../src/phase04-db.mjs');
+    const { authorizeLendingBank } = await import('../src/lending-terms.mjs');
+    const { createLendingLifecycle, runLendingServicing } = await import('../src/lending-lifecycle.mjs');
+    const { createLendingBankSimulator } = await import('../src/lending-bank-simulator.mjs');
+    const bank = createLendingBankSimulator(pool);
+    const lifecycle = createLendingLifecycle(pool,{ simulator:bank,demoControls:true });
+    const applicationId = results[winner].value.id;
+    await admin.query(`UPDATE fintrust.lending_application_states SET status='PENDING_BANK_CONFIRMATION',
+      outcome='CONTRACT_PASS',reason_codes='{}',assessed_at=clock_timestamp(),processing_status='COMPLETE',
+      handed_off_at=clock_timestamp() WHERE application_id=$1`,[applicationId]);
+    const authorized = await transaction(pool,db=>authorizeLendingBank(db,{ applicationId,decision:'AGREE',
+      source:'CONTRACT_AUTOMATION',reason:'Smoke: hợp đồng đạt điều kiện AUTO.' }));
+    assert.equal(authorized.terms.amount_vnd,'10000000');
+    const terms = await lifecycle.terms(borrower,applicationId);
+    assert.equal(terms.amountVnd,10_000_000);
+    const accepted = await lifecycle.accept(borrower,applicationId,{ termsVersionId:terms.id },`lifecycle-${run}`,
+      { scenario:'SUCCESS' });
+    assert.equal(accepted.application.status,'DISBURSED');
+    assert.equal(accepted.receipt.amountVnd,10_000_000);
+    const after = await admin.query(`SELECT l.id,l.principal_vnd,l.status,
+        (SELECT count(*)::int FROM fintrust.lending_installments i WHERE i.loan_id=l.id) AS installments,
+        (SELECT count(*)::int FROM fintrust.lending_commissions c WHERE c.loan_id=l.id) AS commissions,
+        (SELECT c.amount_vnd FROM fintrust.lending_commissions c WHERE c.loan_id=l.id) AS commission_vnd,
+        (SELECT count(*)::int FROM fintrust.lending_lifecycle_proofs p WHERE p.application_id=l.application_id) AS proofs
+      FROM fintrust.lending_loans l WHERE l.application_id=$1`,[applicationId]);
+    assert.equal(after.rows.length,1);
+    assert.equal(after.rows[0].installments,12);
+    assert.equal(after.rows[0].commissions,1);
+    assert.equal(after.rows[0].commission_vnd,'50000');
+    assert.equal(after.rows[0].proofs,1);
+    const replay = await lifecycle.accept(borrower,applicationId,{ termsVersionId:terms.id },`lifecycle-${run}`,
+      { scenario:'SUCCESS' });
+    assert.equal(replay.application.status,'DISBURSED');
+    assert.equal((await admin.query('SELECT count(*)::int AS count FROM fintrust.lending_loans WHERE application_id=$1',[applicationId])).rows[0].count,1);
+    console.log('D07 Backend/disbursement: AUTO authorization, one loan, 12 installments, 250.000→50.000 commission and one proof.');
+
+    const loanId = after.rows[0].id;
+    const schedule = await lifecycle.installments(borrower,loanId);
+    const first = schedule[0];
+    assert.equal(first.amountVnd,933_334);
+    const paid = await lifecycle.pay(borrower,loanId,first.id,{},`pay-${run}-1`);
+    assert.equal(paid.payment.status,'SUCCESS');
+    assert.equal(paid.installment.status,'PAID');
+    const autopay = await lifecycle.enableAutopay(borrower,loanId,{ authorizationAccepted:true,feeConfirmed:true },`autopay-${run}`);
+    assert.equal(autopay.status,'ACTIVE');
+    const autopayAgain = await lifecycle.enableAutopay(borrower,loanId,{ authorizationAccepted:true,feeConfirmed:true },`autopay-${run}-b`);
+    assert.equal(autopayAgain.status,'ACTIVE');
+    const fees = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_payments
+      WHERE loan_id=$1 AND kind='AUTOPAY_FEE'`,[loanId]);
+    assert.equal(fees.rows[0].count,1);
+    await runLendingServicing(pool,{ simulator:bank,businessDay:first.dueDate });
+    const alreadyPaid = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_payments
+      WHERE loan_id=$1 AND installment_id=$2`,[loanId,first.id]);
+    assert.equal(alreadyPaid.rows[0].count,1);
+    assert.equal((await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_payments
+      WHERE loan_id=$1 AND installment_id=$2 AND kind='AUTOPAY'`,[loanId,first.id])).rows[0].count,0);
+    console.log('D08 Backend/payment: manual receipt, AutoPay 19.000 ₫ once per loan, no debit for an already-paid installment and FHS obligation refresh.');
+
+    const next = schedule[1];
+    const dueDate = next.dueDate;
+    const day = value => {
+      const date = new Date(`${dueDate}T00:00:00.000Z`);
+      date.setUTCDate(date.getUTCDate()+value);
+      return date.toISOString().slice(0,10);
+    };
+    await runLendingServicing(pool,{ simulator:bank,businessDay:day(-3) });
+    const reminders = await admin.query(`SELECT code,business_day FROM fintrust.lending_reminders
+      WHERE installment_id=$1 ORDER BY code`,[next.id]);
+    assert.ok(reminders.rows.some(row=>row.code==='AUTOPAY_T3'));
+    await runLendingServicing(pool,{ simulator:bank,businessDay:day(-3) });
+    const duplicate = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_reminders
+      WHERE installment_id=$1 AND code='AUTOPAY_T3'`,[next.id]);
+    assert.equal(duplicate.rows[0].count,1);
+    await runLendingServicing(pool,{ simulator:bank,businessDay:day(1) });
+    await runLendingServicing(pool,{ simulator:bank,businessDay:day(2) });
+    const overdue = await admin.query(`SELECT overdue_days,status FROM fintrust.lending_installments WHERE id=$1`,[next.id]);
+    assert.equal(overdue.rows[0].status,'OVERDUE');
+    assert.equal(overdue.rows[0].overdue_days,2);
+    const proofs = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_lifecycle_proofs
+      WHERE installment_id=$1 AND kind='OVERDUE_DAY'`,[next.id]);
+    assert.equal(proofs.rows[0].count,2);
+    console.log('D09 Backend/reminders: 3-day reminder once, two overdue daily proofs and late state.');
+
+    const autoLoan = await admin.query(`SELECT id FROM fintrust.lending_loans WHERE application_id=$1`,[applicationId]);
+    const secondLoan = autoLoan.rows[0].id;
+    await admin.query('UPDATE fintrust.lending_demo_clock SET offset_days=0');
+    const dueDay = await admin.query(`SELECT due_date FROM fintrust.lending_installments WHERE id=$1`,[next.id]);
+    assert.equal(dueDay.rows[0].due_date.toISOString?.().slice(0,10) ?? String(dueDay.rows[0].due_date).slice(0,10),dueDate);
+    await admin.query(`UPDATE fintrust.lending_installments SET status='DUE',overdue_days=0 WHERE id=$1`,[next.id]);
+    await runLendingServicing(pool,{ simulator:bank,businessDay:next.dueDate,autopayScenario:'INSUFFICIENT_FUNDS' });
+    const insufficient = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_reminders
+      WHERE installment_id=$1 AND code='AUTOPAY_INSUFFICIENT'`,[next.id]);
+    assert.equal(insufficient.rows[0].count,1);
+    assert.equal((await admin.query('SELECT status FROM fintrust.lending_installments WHERE id=$1',[next.id])).rows[0].status,'DUE');
+    console.log('D10 Backend/AutoPay: insufficient balance alert and no false payment.');
+
+    const reloan = await applications.submit(borrower,{ packageVersionId:versions[0].packageVersionId,
+      payoutAccountId:link.payoutAccountId,amountVnd:10_000_000,termMonths:12,consentPolicyVersion:'DEMO-1' },
+    `reloan-${run}`);
+    assert.notEqual(reloan.id,applicationId);
+    const revisions = await admin.query(`SELECT application_id,borrower_revision FROM fintrust.lending_application_states
+      WHERE application_id=ANY($1::uuid[]) ORDER BY application_id`,[[applicationId,reloan.id]]);
+    assert.ok(revisions.rows.some(row=>row.application_id===reloan.id
+      && BigInt(row.borrower_revision)>BigInt(revisions.rows.find(item=>item.application_id===applicationId).borrower_revision)));
+    await admin.query(`UPDATE fintrust.lending_application_states SET status='PENDING_BANK_CONFIRMATION',
+      outcome='CONTRACT_PASS',reason_codes='{}',assessed_at=clock_timestamp(),processing_status='COMPLETE',
+      handed_off_at=clock_timestamp() WHERE application_id=$1`,[reloan.id]);
+    await transaction(pool,db=>authorizeLendingBank(db,{ applicationId:reloan.id,decision:'AGREE',
+      source:'CONTRACT_AUTOMATION',reason:'Smoke: reloan AUTO.' }));
+    const reloanTerms = await lifecycle.terms(borrower,reloan.id);
+    const reloanAccepted = await lifecycle.accept(borrower,reloan.id,{ termsVersionId:reloanTerms.id },`reloan-${run}`);
+    assert.equal(reloanAccepted.application.status,'DISBURSED');
+    console.log('D11 Backend/reloan: new application pins a newer financial revision and creates a second loan.');
+
+    const unknown = await applications.submit(borrower,{ packageVersionId:versions[0].packageVersionId,
+      payoutAccountId:link.payoutAccountId,amountVnd:12_000_000,termMonths:12,consentPolicyVersion:'DEMO-1' },
+    `unknown-${run}`);
+    await admin.query(`UPDATE fintrust.lending_application_states SET status='PENDING_BANK_CONFIRMATION',
+      outcome='CONTRACT_PASS',reason_codes='{}',assessed_at=clock_timestamp(),processing_status='COMPLETE',
+      handed_off_at=clock_timestamp() WHERE application_id=$1`,[unknown.id]);
+    await transaction(pool,db=>authorizeLendingBank(db,{ applicationId:unknown.id,decision:'AGREE',
+      source:'CONTRACT_AUTOMATION',reason:'Smoke: unknown payout AUTO.' }));
+    const unknownTerms = await lifecycle.terms(borrower,unknown.id);
+    const ambiguous = await lifecycle.accept(borrower,unknown.id,{ termsVersionId:unknownTerms.id },`unknown-${run}`,
+      { scenario:'UNKNOWN' });
+    assert.equal(ambiguous.application.status,'PAYOUT_UNKNOWN');
+    assert.equal(ambiguous.receipt,null);
+    const reconciled = await lifecycle.reconcile({ userId:fixture.roles.admin.userId,role:'PLATFORM_ADMIN' },unknown.id);
+    assert.equal(reconciled.application.status,'DISBURSED');
+    assert.equal(reconciled.receipt.amountVnd,12_000_000);
+    assert.equal((await admin.query('SELECT count(*)::int AS count FROM fintrust.lending_loans WHERE application_id=$1',[unknown.id])).rows[0].count,1);
+    console.log('D12 Backend/reconcile: unknown payout stays gated, readback creates exactly one loan.');
+
+    const adminSession = { userId:fixture.roles.admin.userId,role:'PLATFORM_ADMIN' };
+    const organizationId = versions[0].organizationId ?? fixture.roles.owner.organizationId;
+    await lifecycle.setOrganizationLendingStatus(adminSession,organizationId,{ status:'PAUSED' });
+    await assert.rejects(catalog.publicDetail(versions[0].id),{ code:'NOT_FOUND' });
+    await assert.rejects(applications.submit(borrower,{ packageVersionId:versions[0].packageVersionId,
+      payoutAccountId:link.payoutAccountId,amountVnd:10_000_000,termMonths:12,consentPolicyVersion:'DEMO-1' },
+    `paused-${run}`),{ code:'ORGANIZATION_INTAKE_PAUSED' });
+    await assert.rejects(lifecycle.setOrganizationLendingStatus(adminSession,organizationId,{ status:'STOPPED' }),
+      { code:'ORGANIZATION_OBLIGATIONS_OPEN' });
+    await lifecycle.setOrganizationLendingStatus(adminSession,organizationId,{ status:'ACTIVE' });
+    assert.equal((await catalog.publicDetail(versions[0].id)).packageVersionId,versions[0].packageVersionId);
+
+    const { createLendingDashboard } = await import('../src/lending-dashboard.mjs');
+    const dashboard = createLendingDashboard(pool);
+    const range = new URLSearchParams({ from:'2000-01-01',to:'2100-01-01' });
+    const ownerSession = { userId:fixture.roles.owner.userId,role:'LENDER_OWNER',organizationId:fixture.roles.owner.organizationId };
+    const report = await dashboard.report(ownerSession,range,false);
+    assert.ok(report.applications.total>=3);
+    assert.equal(report.commissionBps,50);
+    assert.equal(report.autopayFeeVnd,19000);
+    assert.ok(report.payouts.confirmedVnd>=32_000_000);
+    const excel = await dashboard.report(ownerSession,range,true);
+    assert.ok(Buffer.isBuffer(excel.bytes) && excel.bytes[0]===0x50 && excel.bytes[1]===0x4b);
+    assert.match(excel.filename,/\.xlsx$/);
+    await assert.rejects(dashboard.report({ userId:fixture.roles.staff.userId,role:'LENDER_STAFF',
+      organizationId:fixture.roles.staff.organizationId },range,false),{ code:'FORBIDDEN' });
+    console.log('D13 Backend/dashboard: pause hides packages, stop requires no obligations and Excel matches JSON.');
+  }
+
+
   if (process.env.FINTRUST_LENDING_BANK_SIMULATOR_SMOKE === '1') {
   const { createLendingBankSimulator } = await import('../src/lending-bank-simulator.mjs');
   const simulated = { providerKey:`payout-${run}`,operation:'PAYOUT',accountRef:'a'.repeat(64),

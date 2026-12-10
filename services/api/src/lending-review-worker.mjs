@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { audit, first, transaction } from './phase04-db.mjs';
 import { createLendingNarrative, lendingReportTemplateVersion, renderLendingReport } from './lending-report-demo.mjs';
+import { authorizeLendingBank } from './lending-terms.mjs';
 import { encodeRequest, fingerprint, opaqueRef, policyProjection, reasonCodes } from './lending-wire.mjs';
 
 async function claim(pool) {
@@ -185,6 +186,10 @@ export async function processLendingReview(pool,{adapter,narrative=createLending
         handed_off_at=CASE WHEN $3 THEN clock_timestamp() END,updated_at=clock_timestamp() WHERE application_id=$1`,
       [id,pass?'PENDING_BANK_CONFIRMATION':'WAITING_FINTRUST_ADMIN',pass]);
       await audit(db,row.borrower_id,row.organization_id,pass?'LENDING_CONTRACT_APPROVED':'LENDING_EXCEPTION_READY',id);
+      if (pass && row.disbursement_mode==='AUTO') {
+        await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'CONTRACT_AUTOMATION',
+          reason:'Hợp đồng đạt điều kiện; ngân hàng ủy quyền giải ngân tự động.'});
+      }
       await notifyLendingReport(db,id,pass?'LENDER':'ADMIN');
       await db.query(`UPDATE fintrust.lending_review_jobs SET completed_at=clock_timestamp(),
         lease_token=NULL,lease_expires_at=NULL,last_error=NULL WHERE application_id=$1`,[id]);
