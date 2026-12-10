@@ -10,6 +10,10 @@ Worktree `fintrust-worktree-codex` · Nhánh `feat/lending-demo-backend` · Comm
 2. Chạy `pwd`, `git status --short --branch` và `git log -5 --oneline`. Đọc diff chưa commit trước khi sửa. Nếu HEAD đã tiến thêm, đối chiếu report và tín hiệu READY mới nhất, tiếp tục từ phần đã được xác minh.
 3. Đọc [prompt đúng vai trò trong file theo lượt](../fintrust-pr/docs/prompts/lending-demo/GUI-THEO-LUOT.md#lượt-2--codex-backend--be-04-đến-be-06) ở dòng 40 và [kế hoạch nghiệm thu](../fintrust-pr/docs/leader/fintrust-lending-demo-plan.md).
 
+## Checkpoint AUTO-01
+
+- [READY AUTO-01-API và AUTO-01-BE, runtime và lệnh chạy](reports/codex/fintrust-auto-01-backend.md).
+
 ## Checkpoint lượt 2
 
 - [READY BE-TERMINAL-FIX, probe và lệnh bật lại API UI](reports/codex/fintrust-lending-demo-01-be-terminal-fix.md).
