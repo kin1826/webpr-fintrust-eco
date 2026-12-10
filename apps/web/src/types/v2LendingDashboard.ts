@@ -4,12 +4,64 @@ import type {
 } from './v2Phase06';
 
 export interface V2DashboardFilterQuery {
-  /** Inclusive ISO date (YYYY-MM-DD) */
+  /** Inclusive ISO date (YYYY-MM-DD, Asia/Ho_Chi_Minh business day) */
   from?: string;
-  /** Exclusive ISO date (YYYY-MM-DD) */
+  /** Exclusive ISO date (YYYY-MM-DD, Asia/Ho_Chi_Minh business day) */
   to?: string;
   /** Optional organization filter (Admin only) */
   organizationId?: string;
+}
+
+/** Raw JSON payload returned by Backend GET /api/v2/{lender|admin}/dashboard */
+export interface V2RawBackendDashboardResponse {
+  organizationId?: string | null;
+  organizationName?: string | null;
+  organizations?: Array<{ id: string; name: string }>;
+  from: string;
+  to: string;
+  range?: { from?: string | null; to?: string | null };
+  applications?: {
+    total?: number;
+    byStatus?: Record<string, number>;
+  };
+  payouts?: {
+    confirmedCount?: number;
+    confirmedVnd?: number;
+  };
+  loans?: {
+    activeCount?: number;
+    settledCount?: number;
+    overdueInstallments?: number;
+    lateInstallments?: number;
+  };
+  ledger?: {
+    accruedVnd?: number;
+    receivedVnd?: number;
+    outstandingVnd?: number;
+    reversedVnd?: number;
+  };
+  commission?: Partial<V2CommissionSummary>;
+  commissionBps?: number;
+  autopayFeeVnd?: number;
+  totals?: Partial<V2DashboardTotals>;
+  items?: V2DisbursementTrackingRow[];
+}
+
+export interface V2DashboardApplicationsSummary {
+  total: number;
+  byStatus: Record<string, number>;
+}
+
+export interface V2DashboardPayoutsSummary {
+  confirmedCount: number;
+  confirmedVnd: number;
+}
+
+export interface V2DashboardLoansSummary {
+  activeCount: number;
+  settledCount: number;
+  overdueInstallments: number;
+  lateInstallments: number;
 }
 
 export interface V2CommissionSummary {
@@ -52,19 +104,30 @@ export interface V2LenderDashboardData {
   source: 'api' | 'fixture';
   organizationId: string;
   organizationName: string;
-  range: { from: string | null; to: string | null };
+  range: { from: string; to: string };
+  applications: V2DashboardApplicationsSummary;
+  payouts: V2DashboardPayoutsSummary;
+  loans: V2DashboardLoansSummary;
+  ledger: V2CommissionSummary;
+  autopayFeeVnd: number;
   totals: V2DashboardTotals;
   items: V2DisbursementTrackingRow[];
+  itemsSource: 'dashboard' | 'applications_api' | 'fixture';
 }
 
 export interface V2AdminDashboardData {
   source: 'api' | 'fixture';
-  range: { from: string | null; to: string | null };
+  range: { from: string; to: string };
   organizationId: string | null;
   organizations: Array<{ id: string; name: string }>;
-  totals: V2DashboardTotals;
+  applications: V2DashboardApplicationsSummary;
+  payouts: V2DashboardPayoutsSummary;
+  loans: V2DashboardLoansSummary;
   commission: V2CommissionSummary;
+  autopayFeeVnd: number;
+  totals: V2DashboardTotals;
   items: V2DisbursementTrackingRow[];
+  itemsSource: 'dashboard' | 'review_queue_api' | 'fixture';
 }
 
 export interface V2ExcelExportPayload {

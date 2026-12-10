@@ -446,10 +446,11 @@ function LenderApplicationDetailView({
 
   const statusMeta = APP_STATUS_META[app.status];
   const isAutoDisbursement = app.disbursementMode === 'AUTO';
+  const isAssignedToStaff = Boolean(app.assignedMemberId);
   const canDecideManual =
     !isAutoDisbursement &&
     app.status === 'PENDING_BANK_CONFIRMATION' &&
-    (canAssign || isStaff);
+    (canAssign || (isStaff && isAssignedToStaff));
 
   return (
     <div className="ft-stack-lg">

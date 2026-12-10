@@ -164,11 +164,11 @@ describe('WEB-03 Disbursement tracking, 50 bps commission, dashboard filters, an
       organizationId: 'org-1',
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[0][0]).toBe(
+    const calledUrls = fetchMock.mock.calls.map((c) => c[0]);
+    expect(calledUrls).toContain(
       '/api/v2/lender/dashboard?from=2026-12-01&to=2026-12-11',
     );
-    expect(fetchMock.mock.calls[1][0]).toBe(
+    expect(calledUrls).toContain(
       '/api/v2/admin/dashboard?from=2026-12-01&to=2026-12-11&organizationId=org-1',
     );
   });
