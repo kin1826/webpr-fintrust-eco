@@ -54,3 +54,19 @@
   - `npm run build -w @fintrust/web`: PASS (2.07s)
   - Headless Chrome CDP (`http://127.0.0.1:5184/`): **12/12 checks PASS**, 0 lỗi console, 0 tràn ngang 390px.
 - **Phần chưa chạy live:** Hiện chưa có runtime Backend live lắng nghe trên `127.0.0.1:4020`, chưa có `READY BE-FIX` (sửa `bankDecide` cho Staff trên server), và chưa có `applicationId` live từ iOS cho mốc test chung. Khi Backend bật runtime live + `READY BE-FIX`, chỉ cần chạy Web ở `VITE_FINTRUST_AUTH_MODE=api` để kiểm E2E live trên cùng `applicationId`.
+
+## 6. Triển khai & Kiểm thử Live `AUTO-01` (commit `e3a8def` trên `1ab6bb6`)
+
+- **Phạm vi đã hoàn thành (`apps/web/`):**
+  - Component [AutoDisbursementProgress.tsx](../../apps/web/src/components/AutoDisbursementProgress.tsx): hiển thị `"FinTrust tự động duyệt"` khi `CONTRACT_PASS` / `CONTRACT_AUTOMATION`, nguồn quyết định `Contract (CONTRACT_AUTOMATION)`, nhãn chế độ `"Giải ngân tự động"`, thanh tiến trình 5 bước (`Đang phân tích` → `FinTrust tự động duyệt` → `Chờ người vay chấp thuận` → `Đang giải ngân` / `Đang đối soát` → `Đã giải ngân` / `Giải ngân thất bại`), card kết quả giải ngân thành công bền vững và lịch sử sự kiện nghiệp vụ đọc lại từ server + `/api/v2/inbox`.
+  - [LenderApplicationsPanel.tsx](../../apps/web/src/pages/portal/LenderApplicationsPanel.tsx) & [V2InboxPanel.tsx](../../apps/web/src/pages/portal/V2InboxPanel.tsx): Owner/Manager thấy hồ sơ đang phân tích cả ở hộp thông báo lẫn danh sách hồ sơ, bấm mở đúng `applicationId`, chặn gọi/mở báo cáo PDF trước khi FinTrust chuyển giao; ẩn hoàn toàn nút duyệt tay & phân công Staff đối với hồ sơ `AUTO`; `LENDER_STAFF` không nhận hồ sơ `AUTO` vào danh sách duyệt tay.
+  - [AdminApplicationsPanel.tsx](../../apps/web/src/pages/portal/AdminApplicationsPanel.tsx): loại hồ sơ `CONTRACT_PASS` khỏi hàng chờ xét ngoại lệ `/admin/review-queue`; Admin theo dõi đầy đủ kết quả, tiến trình và hoa hồng 50 bps tại `/admin/monitoring` & `/admin/applications/:id`.
+- **Kiểm thử Live trên trình duyệt Chrome (CDP) kết nối API PostgreSQL thật (`http://127.0.0.1:5185/` → `http://127.0.0.1:4020/api/v2/`):**
+  - `applicationId` live do iOS nộp: `bc8e271b-45b5-4336-8406-bb9b64b3b066`
+  - **12/12 LIVE checks PASS** (`0` lỗi console):
+    - Lender Owner: Live Dashboard (`Live API`, không `NaN`), Inbox chứa `bc8e271b-45b5-4336-8406-bb9b64b3b066` và giữ nguyên sau `Page.reload()`, Danh sách hồ sơ chứa đúng mã, Chi tiết hiển thị `pre-handoff AnalysisNotice` (`"FinTrust đang phân tích hồ sơ."`, không có nút xem PDF).
+    - Platform Admin: Hàng chờ xét ngoại lệ chứa `bc8e271b-45b5-4336-8406-bb9b64b3b066` (loại `CONTRACT_PASS`), Chi tiết hiển thị tiến trình & đối chiếu điểm sàn, Màn theo dõi `/admin/monitoring` hiển thị `Live API` & hoa hồng 50 bps.
+    - Lender Staff: Danh sách hồ sơ không chứa hồ sơ `Giải ngân tự động`.
+  - Ảnh chụp live: `reports/gemini-web/screenshots/auto01-live-*.png` (6 ảnh).
+- **Kiểm thử tự động:** `typecheck` PASS, `vitest` **24/24 file (86/86 test)** PASS, `vite build` PASS.
+- **Lưu ý phối hợp:** `READY AUTO-01-API` chưa có trong `mes.md` tại thời điểm chạy; hồ sơ live hiện có từ iOS (`bc8e271b-45b5-4336-8406-bb9b64b3b066`) là ca điểm 32 (TH3 chờ Admin) nên luồng `AUTO` `CONTRACT_PASS` → `DISBURSED` đã được kiểm bằng unit test (`v2Auto01.test.tsx`) và sẵn sàng đối chiếu live ngay khi Backend/iOS nộp 1 ca `AUTO` `CONTRACT_PASS` trên runtime `4020`.
