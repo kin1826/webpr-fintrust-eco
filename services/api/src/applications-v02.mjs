@@ -5,10 +5,25 @@ import { currentPdf, issuePdf, notifyReport, requirePdfView } from './applicatio
 import { payoutReceipt } from './disbursements-v02.mjs';
 import { blockchainProofDto, enqueueProof } from './blockchain-proof-v03.mjs';
 import { activeScoreSnapshot, storedScore } from './score-v04.mjs';
+import { latestFinancialState, pinLendingFinancialState } from './lending-financial-demo.mjs';
+import { scheduledPayments } from './lending-schedule-demo.mjs';
+import { analysisNotice } from './lending-review-dto.mjs';
+import { notifyLendingReport } from './lending-review-worker.mjs';
+import { AuthApiError } from './auth-v02.mjs';
 
 const precondition = message => fail(422,'PRECONDITION_FAILED',message);
 const order = ' ORDER BY a.submitted_at DESC NULLS LAST,a.id';
 const fhsReady = row => row?.readiness === 'READY' && row.score !== null && (row.is_fixture || row.active);
+const inProgress = () => fail(409,'APPLICATION_IN_PROGRESS','Bạn đang có gói vay cần xử lý, vui lòng đợi');
+
+async function checkGate(db,actor,includeLegacy) {
+  if (await first(db,`SELECT 1 FROM fintrust.lending_application_states
+    WHERE borrower_id=$1 AND closed_at IS NULL LIMIT 1`,[actor])) inProgress();
+  if (includeLegacy && await first(db,`SELECT 1 FROM (${applicationQuery}) current
+    WHERE borrower_id=$1 AND lending_application_id IS NULL AND status IN
+      ('ANALYZING','WAITING_FINTRUST_ADMIN','PENDING_BANK_CONFIRMATION','AWAITING_TERMS_ACCEPTANCE',
+       'PAYOUT_PENDING','PAYOUT_UNKNOWN','PAYOUT_FAILED') LIMIT 1`,[actor])) inProgress();
+}
 
 function submitInput(input) {
   const {packageVersionId,amountVnd,termMonths,payoutAccountId,consentPolicyVersion} = input;
@@ -26,8 +41,9 @@ async function borrowerEligibility(db,userId,offer,accountId,consentPolicyVersio
   if (!borrower || !account) missing();
   if (borrower.identity_status !== 'VERIFIED' || !account.linked) precondition('Cần CCCD đã xác minh và tài khoản nhận đã liên kết.');
   let fhs;
+  let snapshot;
   if (offer.min_fhs != null || account.demo_account_ref) {
-    const snapshot = await activeScoreSnapshot(db,userId);
+    snapshot = await activeScoreSnapshot(db,userId);
     if (snapshot?.account_id !== accountId) precondition('Cần tài khoản nhận có liên kết và consent ngân hàng còn hiệu lực.');
     fhs = await storedScore(db,userId,snapshot.id);
     if (fhs?.readiness !== 'READY' || fhs.score == null) {
@@ -60,7 +76,7 @@ async function borrowerEligibility(db,userId,offer,accountId,consentPolicyVersio
   const assessment = rows.find(row=>row.purpose==='ASSESSMENT');
   const sharing = rows.find(row=>row.purpose==='LENDER_SHARE');
   if (!assessment || !sharing) precondition('Cần consent xét duyệt và chia sẻ còn hiệu lực cho đúng tổ chức.');
-  return {fhs:fhs.id,assessment:assessment.id,sharing:sharing.id};
+  return {fhs:fhs.id,score:fhs,snapshot,assessment:assessment.id,sharing:sharing.id};
 }
 
 async function pinPackage(db,versionId,amountVnd,termMonths) {
@@ -84,6 +100,39 @@ export function createApplicationsService(pool, blockchain = null) {
   }
 
   return {
+    eligibility(session,versionId) {
+      requireApplicationRole(session,'BORROWER');
+      if (!uuid(versionId)) missing();
+      return transaction(pool,async db=>{
+        const offer=await first(db,`SELECT v.*,o.status AS organization_status
+          FROM fintrust.package_versions v JOIN fintrust.organizations o ON o.id=v.organization_id WHERE v.id=$1`,[versionId]);
+        if (!offer) missing();
+        let floor=null;
+        try {
+          const policy=await first(db,`SELECT s.status FROM fintrust.lending_policies p
+            JOIN fintrust.lending_policy_sync s ON s.policy_id=p.id WHERE p.package_version_id=$1`,[versionId]);
+          await checkGate(db,session.userId,Boolean(policy));
+          if (policy && policy.status!=='SYNCED') fail(409,'POLICY_SYNC_PENDING','Chính sách đang đồng bộ.');
+          await pinPackage(db,versionId,Number(offer.min_vnd),offer.min_months);
+          const user=await first(db,'SELECT identity_status FROM fintrust.borrowers WHERE user_id=$1',[session.userId]);
+          const active=await activeScoreSnapshot(db,session.userId);
+          const score=active && await storedScore(db,session.userId,active.id);
+          if (user?.identity_status!=='VERIFIED' || score?.readiness!=='READY') {
+            precondition('Cần CCCD đã xác minh, liên kết ngân hàng và điểm FHS hợp lệ.');
+          }
+          if (offer.min_fhs!=null) {
+            const financial = policy && await latestFinancialState(db,session.userId,active.id);
+            const total = financial?.assessment_id===score.id ? financial.fhs_total : Number(score.score);
+            floor={score:total,minFhs:offer.min_fhs,meetsFloor:total>=offer.min_fhs};
+          }
+          return {canSubmit:true,code:null,message:null,floor};
+        } catch(error) {
+          if (!(error instanceof AuthApiError) || ![409,422].includes(error.status)) throw error;
+          return {canSubmit:false,code:error.code,message:error.message,floor};
+        }
+      });
+    },
+
     submit(session,input,key) {
       requireApplicationRole(session,'BORROWER');
       const normalized = submitInput(input);
@@ -91,12 +140,30 @@ export function createApplicationsService(pool, blockchain = null) {
       const actor = session.userId;
       return transaction(pool,db=>idempotent(db,
         {actor,scope:actor,operation:'application.submit',key,input:normalized},async()=>{
+          const policy = await first(db,`SELECT p.id,s.status FROM fintrust.lending_policies p
+            JOIN fintrust.lending_policy_sync s ON s.policy_id=p.id WHERE p.package_version_id=$1`,[versionId]);
+          if (policy && policy.status!=='SYNCED') fail(409,'POLICY_SYNC_PENDING','Chính sách đang đồng bộ.');
           const offer = await pinPackage(db,versionId,amountVnd,termMonths);
+          await first(db,'SELECT user_id FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE',[actor]);
+          await checkGate(db,actor,Boolean(policy));
           const prerequisites = await borrowerEligibility(db,actor,offer,accountId,consentPolicyVersion);
-          const duplicate = await first(db,`SELECT id FROM fintrust.applications
+          let pinned;
+          let payment;
+          if (policy) {
+            pinned = await pinLendingFinancialState(db,actor,prerequisites.snapshot,prerequisites.score);
+            try {
+              [payment]=scheduledPayments({amountVnd,termMonths,annualInterestPct:offer.annual_interest_pct,
+                repaymentMethod:offer.repayment_method});
+            } catch (error) {
+              if (!(error instanceof RangeError)) throw error;
+              precondition('Các điều khoản đề xuất chưa có lịch trả hợp lệ.');
+            }
+          }
+          if (!policy && await first(db,`SELECT id FROM fintrust.applications
             WHERE borrower_id=$1 AND package_version_id=$2 AND amount_vnd=$3 AND term_months=$4
-              AND payout_account_id=$5 AND submitted_at IS NOT NULL LIMIT 1`,[actor,versionId,amountVnd,termMonths,accountId]);
-          if (duplicate) fail(409,'CONFLICT','Đã nộp hồ sơ với cùng thông tin.');
+              AND payout_account_id=$5 AND submitted_at IS NOT NULL LIMIT 1`,[actor,versionId,amountVnd,termMonths,accountId])) {
+            fail(409,'CONFLICT','Đã nộp hồ sơ với cùng thông tin.');
+          }
           let inserted;
           try {
             inserted = await first(db,`INSERT INTO fintrust.applications
@@ -110,14 +177,21 @@ export function createApplicationsService(pool, blockchain = null) {
             throw error;
           }
           if (blockchain) await enqueueProof(db, blockchain, inserted.id, offer, amountVnd, termMonths);
-          const report = await first(db,`INSERT INTO fintrust.assessment_reports
-            (application_id,version,reviewer_summary,staff_summary) VALUES($1,'demo-report-v1',$2,$3) RETURNING id`,
-          [inserted.id,'Phân tích mô phỏng, phục vụ xét duyệt thủ công.','Báo cáo mô phỏng đã sẵn sàng.']);
           await db.query(`INSERT INTO fintrust.admin_review_scopes(application_id,admin_id)
             SELECT $1,id FROM fintrust.users WHERE kind='PLATFORM_ADMIN' AND status='ACTIVE'`,[inserted.id]);
+          if (pinned) {
+            await db.query(`INSERT INTO fintrust.lending_application_states
+              (application_id,borrower_id,package_version_id,policy_id,borrower_revision,proposed_monthly_payment_vnd)
+              VALUES($1,$2,$3,$4,$5,$6)`,[inserted.id,actor,versionId,policy.id,pinned.revision,payment.amountVnd]);
+          } else {
+            const report = await first(db,`INSERT INTO fintrust.assessment_reports
+              (application_id,version,reviewer_summary,staff_summary) VALUES($1,'demo-report-v1',$2,$3) RETURNING id`,
+            [inserted.id,'Phân tích mô phỏng, phục vụ xét duyệt thủ công.','Báo cáo mô phỏng đã sẵn sàng.']);
+            const row = await first(db,applicationQuery+' WHERE a.id=$1',[inserted.id]);
+            await issuePdf(db,applicationDto(row,{hideAssignment:true}),report.id,null,actor);
+          }
           const dto = applicationDto(await first(db,applicationQuery+' WHERE a.id=$1',[inserted.id]),{hideAssignment:true});
           await audit(db,actor,offer.organization_id,'APPLICATION_SUBMITTED',inserted.id);
-          await issuePdf(db,dto,report.id,null,actor);
           return dto;
         }));
     },
@@ -141,7 +215,8 @@ export function createApplicationsService(pool, blockchain = null) {
       requireApplicationRole(session,'PLATFORM_ADMIN');
       const {rows} = await pool.query(applicationQuery+`
         JOIN fintrust.admin_review_scopes s ON s.application_id=a.id
-        WHERE s.admin_id=$1 AND a.submitted_at IS NOT NULL AND r.id IS NOT NULL AND d.application_id IS NULL`+order,[session.userId]);
+        WHERE s.admin_id=$1 AND a.submitted_at IS NOT NULL AND r.id IS NOT NULL AND d.application_id IS NULL
+          AND (fresh.application_id IS NULL OR fresh.status='WAITING_FINTRUST_ADMIN')`+order,[session.userId]);
       return rows.map(row=>applicationDto(row));
     },
 
@@ -166,16 +241,19 @@ export function createApplicationsService(pool, blockchain = null) {
         const actor = await lenderActor(db,session);
         const {rows} = await db.query(applicationQuery+`
           WHERE a.organization_id=$1 AND a.submitted_at IS NOT NULL
-            AND ($2::uuid IS NULL OR x.member_id=$2)`+order,[actor.id,actor.staff ? actor.memberId : null]);
-        return rows.map(row=>applicationDto(row,{hideFhsFloor:actor.staff}));
+            AND ($2::uuid IS NULL OR (x.member_id=$2 AND (fresh.application_id IS NULL OR
+              (fresh.handed_off_at IS NOT NULL AND policy.disbursement_mode='MANUAL'))))`+order,[actor.id,actor.staff ? actor.memberId : null]);
+        return rows.map(row=>row.lending_application_id && !row.handed_off_at
+          ? analysisNotice(row.id) : applicationDto(row,{hideFhsFloor:actor.staff}));
       });
     },
 
     lenderDetail(session,id) {
       return transaction(pool,async db=>{
         const access = await reviewAccess(db,session,'lender',id);
-        const dto = applicationDto(await first(db,applicationQuery+' WHERE a.id=$1',[id]),
-          {hideFhsFloor:access.role === 'LENDER_STAFF'});
+        const row = await first(db,applicationQuery+' WHERE a.id=$1',[id]);
+        if (row.lending_application_id && !row.handed_off_at) return analysisNotice(row.id);
+        const dto = applicationDto(row,{hideFhsFloor:access.role === 'LENDER_STAFF'});
         return detailWithProof(db,dto);
       });
     },
@@ -185,6 +263,8 @@ export function createApplicationsService(pool, blockchain = null) {
       const memberId = input.memberId?.toLowerCase() ?? null;
       return transaction(pool,async db=>{
         const access = await reviewAccess(db,session,'lender',id,{lock:true,operator:true});
+        const row = await first(db,applicationQuery+' WHERE a.id=$1',[id]);
+        if (row.lending_application_id && (!row.handed_off_at || row.disbursement_mode!=='MANUAL')) missing();
         const old = await first(db,'SELECT member_id FROM fintrust.assignments WHERE application_id=$1',[id]);
         if (old?.member_id === memberId || (!old && memberId === null)) {
           return applicationDto(await first(db,applicationQuery+' WHERE a.id=$1',[id]));
@@ -228,6 +308,13 @@ export function createApplicationsService(pool, blockchain = null) {
           const report = await first(db,'SELECT id FROM fintrust.assessment_reports WHERE application_id=$1',[id]);
           await db.query(`INSERT INTO fintrust.admin_decisions(application_id,report_id,actor_id,decision,reason,pdf_version_id)
             VALUES($1,$2,$3,$4,$5,$6)`,[id,report.id,session.userId,input.decision,reason,pdfId]);
+          if (app.lending_application_id) {
+            const approve=input.decision==='APPROVE';
+            await db.query(`UPDATE fintrust.lending_application_states SET status=$2,updated_at=clock_timestamp(),
+              handed_off_at=CASE WHEN $3 THEN clock_timestamp() END,closed_at=CASE WHEN NOT $3 THEN clock_timestamp() END
+              WHERE application_id=$1`,[id,approve?'PENDING_BANK_CONFIRMATION':'FINTRUST_DECLINED',approve]);
+            if (approve) await notifyLendingReport(db,id,'LENDER');
+          }
           const event = input.decision === 'APPROVE' ? 'FINTRUST_APPROVED' : 'FINTRUST_DECLINED';
           await audit(db,session.userId,app.organization_id,event,id);
           await db.query(`INSERT INTO fintrust.notifications(user_id,application_id,event_key) VALUES($1,$2,$3)

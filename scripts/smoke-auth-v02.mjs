@@ -180,12 +180,15 @@ function assertOk(result, status, label) {
 }
 
 try {
-  run(path.join(pgBin, 'initdb'), ['-D', data, '-U', 'fintrust_test_admin', '-A', 'trust', '--no-locale', '-E', 'UTF8']);
+  run(path.join(pgBin, 'initdb'), ['-D', data, '-U', 'fintrust_test_admin', '-A', 'trust', '--no-locale', '-E', 'UTF8',
+    '--set', 'shared_memory_type=mmap', '--set', 'dynamic_shared_memory_type=mmap']);
   await startPostgres();
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
   for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
-    if (/^\d+_(v02|v04)_.*\.sql$/.test(file)) applySqlFile(path.join(root, 'supabase/migrations', file), true);
+    if (/^\d+_(v02|v04)_.*\.sql$/.test(file) || /^20261210000[1-3]_lending_/.test(file)) {
+      applySqlFile(path.join(root, 'supabase/migrations', file), true);
+    }
   }
   applySqlFile(path.join(root, 'supabase/seed.sql'), true);
   applySqlFile(path.join(root, 'supabase/seed_v04_financial_scenarios.sql'), true);
@@ -412,6 +415,31 @@ try {
     lender: await loginForPhase06('user-hd-owner-phase06-local@gmail.com'),
     outsider: await loginForPhase06(ownerBEmail)
   });
+  if (process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE === '1') {
+    const authProbe = await fetch(`http://127.0.0.1:${authPort}/auth/v1/settings`,
+      { headers: { apikey: 'test-publishable-key' } });
+    assert.equal(authProbe.status, 200, 'fake Auth server should remain available for lending smoke');
+    const lendingDatabaseUrl = new URL(`postgresql://fintrust_test_admin@localhost:${pgPort}/postgres`);
+    lendingDatabaseUrl.searchParams.set('host', cluster);
+    const lendingSmoke = spawn(process.execPath, [path.join(root, 'services/api/test/smoke-lending-review.mjs')], {
+      env: { ...process.env,
+        FINTRUST_LENDING_SMOKE_API: base,
+        FINTRUST_LENDING_SMOKE_DB: lendingDatabaseUrl.href,
+        FINTRUST_LENDING_SMOKE_AUTH: `http://127.0.0.1:${authPort}`,
+        FINTRUST_LENDING_SMOKE_AUTH_KEY: 'test-publishable-key'
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let lendingStdout = '';
+    let lendingStderr = '';
+    lendingSmoke.stdout.on('data', chunk => { lendingStdout += chunk.toString(); });
+    lendingSmoke.stderr.on('data', chunk => { lendingStderr += chunk.toString(); });
+    const [lendingStatus] = await once(lendingSmoke, 'exit');
+    if (lendingStatus !== 0) {
+      throw new Error(`Lending review smoke failed:\n${lendingStdout}\n${lendingStderr}\n${apiLogs}`);
+    }
+    console.log(lendingStdout.trim());
+  }
   if (process.env.FINTRUST_UI_SIMULATOR_ID) {
     const lender = await loginForPhase06('user-hd-owner-phase06-local@gmail.com');
     const packages = assertOk(await request(base,'GET','/public/packages'),200,'public catalog');

@@ -1,10 +1,11 @@
 import { borrowerId, lockBorrower, requireVerified } from './borrower-v02.mjs';
 import { bankPolicy } from './bank-link-v04.mjs';
 import { audit, fail, first, invalid, transaction } from './phase04-db.mjs';
+import { latestFinancialState } from './lending-financial-demo.mjs';
 import { scoreModel } from './score-engine-v04.mjs';
 
 export function activeScoreSnapshot(db, userId) {
-  return first(db, `SELECT s.id,s.synthetic_inputs,l.account_id
+  return first(db, `SELECT s.id,s.synthetic_inputs,s.captured_at,l.account_id,c.expires_at
     FROM fintrust.demo_bank_links l
     JOIN fintrust.financial_snapshots s ON s.id=l.snapshot_id AND s.borrower_id=l.borrower_id
     JOIN fintrust.consents c ON c.id=l.consent_id AND c.borrower_id=l.borrower_id
@@ -17,7 +18,7 @@ export function activeScoreSnapshot(db, userId) {
 }
 
 export function storedScore(db, userId, snapshotId) {
-  return first(db, `SELECT id,score,readiness,assessed_at,engine_source
+  return first(db, `SELECT id,score,readiness,assessed_at,engine_source,cash_flow_score,repayment_capacity_score
     FROM fintrust.fhs_assessments WHERE borrower_id=$1 AND snapshot_id=$2 AND model_version=$3`,
   [userId, snapshotId, scoreModel]);
 }
@@ -34,6 +35,16 @@ function scoreDto(snapshot, result) {
   };
 }
 
+async function scoreWithRevision(db,userId,snapshot,assessment) {
+  if (assessment?.readiness !== 'READY') return scoreDto(snapshot,assessment);
+  const current = await latestFinancialState(db,userId,snapshot.id);
+  if (!current || current.assessment_id !== assessment.id) return scoreDto(snapshot,assessment);
+  return {
+    ...scoreDto(snapshot,{ ...assessment,score:current.fhs_total,assessed_at:current.recorded_at }),
+    borrowerRevision:Number(current.revision)
+  };
+}
+
 export function createScoreService(pool, engine, legacy) {
   return {
     get(session) {
@@ -41,7 +52,7 @@ export function createScoreService(pool, engine, legacy) {
       return transaction(pool, async db => {
         const borrower = await lockBorrower(db, userId, 'FOR SHARE');
         const snapshot = await activeScoreSnapshot(db, userId);
-        if (snapshot) return scoreDto(snapshot, await storedScore(db, userId, snapshot.id));
+        if (snapshot) return scoreWithRevision(db,userId,snapshot,await storedScore(db,userId,snapshot.id));
         if (borrower.legacy_identity_allowed && !(await first(db,
           'SELECT 1 FROM fintrust.demo_bank_links WHERE borrower_id=$1 LIMIT 1', [userId]))) {
           return { ...scoreDto(), ...await legacy.score(session, db) };
@@ -58,7 +69,7 @@ export function createScoreService(pool, engine, legacy) {
         const snapshot = await activeScoreSnapshot(db, userId);
         if (!snapshot) fail(422, 'PRECONDITION_FAILED', 'Cần liên kết ngân hàng mẫu với consent còn hiệu lực.');
         const cached = await storedScore(db, userId, snapshot.id);
-        if (cached) return scoreDto(snapshot, cached);
+        if (cached) return scoreWithRevision(db,userId,snapshot,cached);
         let result;
         try {
           result = await engine.calculate(snapshot.synthetic_inputs);
@@ -71,9 +82,10 @@ export function createScoreService(pool, engine, legacy) {
         const current = await activeScoreSnapshot(db, userId);
         if (current?.id !== snapshot.id) fail(422, 'PRECONDITION_FAILED', 'Consent của nguồn dữ liệu đã hết hiệu lực.');
         const saved = await first(db, `INSERT INTO fintrust.fhs_assessments
-          (borrower_id,snapshot_id,model_version,readiness,score,assessed_at,engine_source)
-          VALUES($1,$2,$3,$4,$5,statement_timestamp(),$6) RETURNING id,score,readiness,assessed_at,engine_source`,
-        [userId, snapshot.id, scoreModel, result.status, result.score, engine.engineSource]);
+          (borrower_id,snapshot_id,model_version,readiness,score,assessed_at,engine_source,cash_flow_score,repayment_capacity_score)
+          VALUES($1,$2,$3,$4,$5,statement_timestamp(),$6,$7,$8) RETURNING id,score,readiness,assessed_at,engine_source`,
+        [userId, snapshot.id, scoreModel, result.status, result.score, engine.engineSource,
+          result.components?.cashFlow ?? null, result.components?.repaymentCapacity ?? null]);
         await audit(db, userId, null, 'DEMO_FHS_ASSESSED', saved.id);
         return scoreDto(snapshot, saved);
       });

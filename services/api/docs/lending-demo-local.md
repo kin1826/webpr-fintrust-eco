@@ -1,0 +1,65 @@
+# FinTrust lending demo Backend · checkpoint runbook
+
+Run `fintrust-lending-demo-01`. Use an isolated PostgreSQL instance or cluster for this run. The original v2 endpoints are under `/api/v2`. The default API port is `4020` on loopback. Set `PORT` to a free local port when running other demos.
+
+## PostgreSQL verification
+
+From the repository root, with a local PostgreSQL bin directory available:
+
+```sh
+PG_BIN=/absolute/path/to/postgresql/bin bash services/api/test/smoke-lending-postgres-demo.sh
+```
+
+The harness starts a disposable Unix-socket PostgreSQL cluster. It creates two databases, applies migrations `202612100001`–`202612100003` as the schema owner, and uses `fintrust_runtime` for application operations. The clean path applies the lending migrations before seeds. The upgrade path installs the v0.4 seeds and a score captured before lending, then verifies that the score of 84 gains the expected 88/73 components and a historical application retains its floor result. Both databases run the Backend intake smoke. Each run prints its data directory and stops the instance at exit.
+
+The intake smoke covers synthetic FHS inputs and model, manual/AI suggestion staleness, policy consent and sync, public visibility, tenant and Staff policy access, two concurrent package requests for one borrower, and idempotent replay. It runs on both the clean and v0.4 upgrade database. The optional Bank simulator test belongs to the later provider phase and is disabled by default.
+
+To run this smoke on an already-prepared disposable database, set `FINTRUST_LENDING_SMOKE_ADMIN_URL` and `FINTRUST_LENDING_SMOKE_RUNTIME_URL` in the terminal and run `node services/api/test/smoke-lending-intake-demo.mjs`. Both URLs must use the same local database with a `fintrust_lending_smoke_` name. The runtime connection uses the restricted runtime role.
+
+## API and ledger profiles
+
+Run `node services/api/src/v02-server.mjs` directly. Supply:
+
+| Environment | Purpose |
+| --- | --- |
+| `FINTRUST_ENV`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `FINTRUST_INVITATION_SECRET` | v2 local API, restricted PostgreSQL runtime, local Auth demo and server invitation signing |
+| `PORT` | Loopback API port, default 4020 |
+| `FINTRUST_FLOOR_DEMO_FALLBACK=1` | Deterministic wizard suggestion fixtures |
+| `FINTRUST_SCORE_ENGINE=backend-local` | Versioned integer FHS inputs and outputs. `soroban-local` uses the existing score WASM and corresponding score runner and WASM variables. |
+| `FINTRUST_LENDING_MODE=soroban-local`, `FINTRUST_LENDING_RUNNER`, `FINTRUST_LENDING_WASM` | Actual LendingRules WASM inside the local runner, using absolute paths from BC-03 |
+| `FINTRUST_LENDING_FIXTURE=1` | Alternative, explicit local fixture profile for exercising workflow with deterministic decisions |
+| `FINTRUST_LENDING_GEMINI_KEY`, `FINTRUST_LENDING_GEMINI_MODEL` | Optional server-only narrative generation. Without these the PDF uses template fallback. |
+| `FINTRUST_BLOCKCHAIN_MODE` | Existing application proof settings. Use `off` or `mock` for local smoke. |
+
+The lending review API smoke expects loopback `FINTRUST_LENDING_SMOKE_API` (default 4519), `FINTRUST_LENDING_SMOKE_DB` for an isolated test database owner, and `FINTRUST_LENDING_SMOKE_AUTH` for local demo Auth. Run `node services/api/test/smoke-lending-review.mjs` after local services are available. Use disposable data because this smoke provisions actors and changes fixture organizations. Server secrets belong in environment variables.
+
+For the combined local review proof, use the same PostgreSQL bin and the Blockchain worktree's local runner and WASM:
+
+```sh
+bc_root="$(cd ../fintrust-worktree-blockchain && pwd)"
+PG_BIN=/absolute/path/to/postgresql/bin \
+FINTRUST_RUN_LENDING_REVIEW_SMOKE=1 \
+FINTRUST_LENDING_MODE=soroban-local \
+FINTRUST_LENDING_RUNNER="$bc_root/blockchain/target/debug/fintrust-lending-local" \
+FINTRUST_LENDING_WASM="$bc_root/blockchain/target/wasm32v1-none/release/fintrust_lending.wasm" \
+node scripts/smoke-auth-v02.mjs
+```
+
+The auth harness creates a disposable local PostgreSQL DB, starts a local Auth stub and the API, applies the v0.2/v0.4 and `202612100001`–`202612100003` migrations, then runs the lending review API smoke with new borrowers. It checks precheck, concurrent submit, idempotent replay/conflict, TH1/TH2/TH3, real local WASM evaluation/readback, zero TH3 evaluations, Admin decisions, PDF scope and lender handoff. The same Auth regression also exercises the v0.4 and identity API paths.
+
+The Gemini adapter uses the REST generate-content method with a scoped structured synthetic payload. Unit tests inject a 429 and a valid structured response; they assert fallback metadata and separate Admin/lender PDF contents. No live Gemini request is needed for the local smoke. [Gemini REST method](https://aistudio.google.com/api-reference/generate-content)
+
+## Tests that run without PostgreSQL
+
+```sh
+bc_root="$(cd ../fintrust-worktree-blockchain && pwd)"
+FINTRUST_LENDING_RUNNER="$bc_root/blockchain/target/debug/fintrust-lending-local" \
+FINTRUST_LENDING_WASM="$bc_root/blockchain/target/wasm32v1-none/release/fintrust_lending.wasm" \
+node --test services/api/test/lending-demo-primitives.test.mjs \
+  services/api/test/blockchain-proof-v03.test.mjs services/api/test/lender-floor-v04.test.mjs
+
+FINTRUST_LENDING_SDK_ROOT="$PWD" \
+node ../fintrust-worktree-blockchain/blockchain/lending/check-vectors.mjs --wasm
+```
+
+Local Soroban runner executions verify XDR, contract output, replay, event data and lookup. They generate zero Stellar network transactions. A Testnet proof needs a separate transaction hash and network record.
