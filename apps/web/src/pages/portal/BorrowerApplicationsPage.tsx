@@ -6,6 +6,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Button } from '../../components/Button';
+import {
+  FhsFloorAssessmentBanner,
+  FhsFloorBadge,
+} from '../../components/FhsFloorBadge';
 import { PortalGuard } from '../../components/PortalGuard';
 import { StellarProofSection } from '../../components/StellarProofSection';
 import { Badge } from '../../components/StatusBadge';
@@ -144,6 +148,8 @@ function BorrowerApplicationDetailView({
           </div>
         </div>
 
+        <FhsFloorAssessmentBanner assessment={app.fhsFloorAssessment} />
+
         {app.publicReason && (
           <div className="ft-alert ft-alert-info" role="status">
             <span>
@@ -252,6 +258,7 @@ function BorrowerApplicationsListView() {
                     <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
                       <code>{app.id}</code>
                       <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                      <FhsFloorBadge assessment={app.fhsFloorAssessment} />
                     </div>
                     <div style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
                       <strong className="tabular-nums">{formatVnd(app.amountVnd)}</strong> ·{' '}

@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { FhsFloorBadge } from '../../../components/FhsFloorBadge';
 import { Badge, RoleBadge } from '../../../components/StatusBadge';
 import type { V2Session } from '../../../types/v2Auth';
 import {
@@ -297,7 +298,10 @@ export function PendingApplicationsTable({
                       {row.submittedAt ? formatDate(row.submittedAt) : '—'}
                     </td>
                     <td>
-                      <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                      <div className="ft-stack-sm" style={{ gap: 4 }}>
+                        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                        <FhsFloorBadge assessment={row.fhsFloorAssessment} />
+                      </div>
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <Link

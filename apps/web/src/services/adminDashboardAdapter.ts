@@ -3,6 +3,7 @@ import type { V2OrganizationDetail } from '../types/v2Phase04';
 import type {
   V2Application,
   V2ApplicationStatus,
+  V2FhsFloorAssessment,
   V2InboxItem,
   V2Report,
 } from '../types/v2Phase06';
@@ -102,6 +103,7 @@ export interface PendingApplicationRow {
   submittedAt: string | null;
   status: V2ApplicationStatus;
   termMonths: number;
+  fhsFloorAssessment?: V2FhsFloorAssessment | null;
 }
 
 export interface RecentActivityItem {
@@ -314,32 +316,24 @@ function buildDateBuckets(
 export function buildFhsSummary(reports: V2Report[]): FhsAnalyticsSummary {
   const buckets: FhsBucket[] = [
     {
-      rangeLabel: '0–39',
-      tierLabel: 'Rủi ro cao',
+      rangeLabel: '0–49',
+      tierLabel: 'Yếu',
       min: 0,
-      max: 39,
+      max: 49,
       count: 0,
       color: '#DC2626',
     },
     {
-      rangeLabel: '40–54',
-      tierLabel: 'Dưới TB',
-      min: 40,
-      max: 54,
+      rangeLabel: '50–69',
+      tierLabel: 'Trung bình',
+      min: 50,
+      max: 69,
       count: 0,
       color: '#F59E0B',
     },
     {
-      rangeLabel: '55–69',
-      tierLabel: 'Trung bình',
-      min: 55,
-      max: 69,
-      count: 0,
-      color: '#94A3B8',
-    },
-    {
       rangeLabel: '70–84',
-      tierLabel: 'Tốt',
+      tierLabel: 'Khá',
       min: 70,
       max: 84,
       count: 0,
@@ -347,7 +341,7 @@ export function buildFhsSummary(reports: V2Report[]): FhsAnalyticsSummary {
     },
     {
       rangeLabel: '85–100',
-      tierLabel: 'Rất tốt',
+      tierLabel: 'Tốt',
       min: 85,
       max: 100,
       count: 0,
@@ -574,6 +568,7 @@ export async function fetchAdminDashboardData(
         submittedAt: app.submittedAt,
         status: app.status,
         termMonths: app.termMonths,
+        fhsFloorAssessment: app.fhsFloorAssessment ?? null,
       };
     },
   );

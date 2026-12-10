@@ -67,7 +67,8 @@ describe('AdminControlCenter & adminDashboardAdapter', () => {
     expect(summary.scaleMax).toBe(100);
     expect(summary.evaluatedCount).toBe(3);
     expect(summary.averageScore).toBe(67);
-    expect(summary.buckets.map((b) => b.count)).toEqual([1, 0, 0, 1, 1]);
+    expect(summary.buckets.map((b) => b.count)).toEqual([1, 0, 1, 1]);
+    expect(summary.buckets[0].tierLabel).toBe('Yếu');
   });
 
   it('distinguishes Admin review workflow from Lender decision workflow', () => {

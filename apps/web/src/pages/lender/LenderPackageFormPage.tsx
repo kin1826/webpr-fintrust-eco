@@ -387,8 +387,8 @@ export function LenderPackageFormPage() {
                 </FormField>
 
                 <FormField
-                  label="Điểm FHS tối thiểu (tùy chọn)"
-                  helpText="Để trống hoặc 0–1000."
+                  label="Điểm sàn FHS (tùy chọn)"
+                  helpText="Hồ sơ dưới ngưỡng vẫn được nộp và chuyển sang xét duyệt thủ công."
                   error={fieldErrors.minFhs}
                 >
                   {(props) => (

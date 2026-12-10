@@ -21,6 +21,14 @@ export type V2AdminDecisionAction = 'APPROVE' | 'DECLINE';
 
 export type V2BlockchainProofStatus = 'PENDING' | 'CONFIRMED' | 'FAILED';
 
+export type V2FhsFloorOutcome = 'NO_FLOOR' | 'MEETS_FLOOR' | 'BELOW_FLOOR';
+
+export interface V2FhsFloorAssessment {
+  score: number;
+  minFhs: number | null;
+  outcome: V2FhsFloorOutcome;
+}
+
 export interface V2BlockchainProof {
   status: V2BlockchainProofStatus;
   network: string;
@@ -57,6 +65,8 @@ export interface V2Application {
   packageName?: string;
   organizationName?: string;
   assignedMemberName?: string | null;
+  /** v0.4 FLOOR-MANUAL-REVIEW: FHS score vs package version floor at submission (null when hidden by role or unset) */
+  fhsFloorAssessment?: V2FhsFloorAssessment | null;
   /** BE-05 Stellar blockchain proof (null for legacy, omitted when integration disabled) */
   blockchainProof?: V2BlockchainProof | null;
   /** Present when Admin without review scope reads /admin/applications/:id */

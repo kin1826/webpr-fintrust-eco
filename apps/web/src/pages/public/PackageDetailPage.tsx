@@ -213,6 +213,9 @@ export function PackageDetailPage() {
                             >
                               ({getFhsBand(pkg.minFhs).label})
                             </span>
+                            <div style={{ fontSize: '0.8125rem', color: 'var(--ed-muted)' }}>
+                              Dưới điểm sàn vẫn được nộp và cần xét duyệt thủ công.
+                            </div>
                           </>
                         ) : (
                           formatMinFhsLabel(null)

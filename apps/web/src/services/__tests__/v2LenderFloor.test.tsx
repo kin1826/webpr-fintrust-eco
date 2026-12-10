@@ -63,7 +63,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
     expect(getFhsBand(85).label).toBe('Tốt');
     expect(getFhsBand(70).label).toBe('Khá');
     expect(getFhsBand(55).label).toBe('Trung bình');
-    expect(getFhsBand(40).label).toBe('Xấu');
+    expect(getFhsBand(40).label).toBe('Yếu');
     expect(formatMinFhsLabel(70)).toBe('≥ 70/100');
     expect(formatMinFhsLabel(null)).toBe('Không đặt điểm sàn');
     expect(formatMinFhsLabel(undefined)).toBe('Không đặt điểm sàn');

@@ -507,18 +507,17 @@ export function PartnerBenefitsBentoSection({
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(5, 1fr)',
-                    gap: 6,
+                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gap: 8,
                     alignItems: 'end',
                     height: 48,
                   }}
                 >
                   {[
-                    { label: '0–39', h: 12, color: '#DC2626' },
-                    { label: '40–54', h: 22, color: '#F59E0B' },
-                    { label: '55–69', h: 32, color: '#94A3B8' },
-                    { label: '70–84', h: 44, color: '#10B981' },
-                    { label: '85–100', h: 28, color: '#047857' },
+                    { label: '0–49 (Yếu)', h: 14, color: '#DC2626' },
+                    { label: '50–69', h: 28, color: '#F59E0B' },
+                    { label: '70–84', h: 44, color: '#2563EB' },
+                    { label: '85–100', h: 30, color: '#047857' },
                   ].map((bar) => (
                     <div
                       key={bar.label}
@@ -579,8 +578,9 @@ export function TechnologyShowcaseSection() {
                 Financial Health Score
               </h3>
               <p style={{ margin: 0, fontSize: '0.84375rem', color: '#475569', lineHeight: 1.55 }}>
-                Đánh giá sức khỏe tài chính người vay trên thang điểm 0–100 dựa
-                trên 4 nhóm chỉ số D · A · R · I, xuất báo cáo PDF phục vụ thẩm định.
+                Đánh giá sức khỏe tài chính người vay trên thang điểm 0–100 (Tốt,
+                Khá, Trung bình, Yếu) dựa trên thu nhập, chi tiêu thiết yếu và dữ liệu nợ. Hồ sơ
+                dưới ngưỡng điểm sàn vẫn được nộp và chuyển sang xét duyệt thủ công.
               </p>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

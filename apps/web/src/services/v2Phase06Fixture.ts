@@ -105,6 +105,11 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: HD_STAFF_MEMBER_ID,
         assignedMemberName: 'Hải Đăng Demo Staff',
+        fhsFloorAssessment: {
+          score: 32,
+          minFhs: 70,
+          outcome: 'BELOW_FLOOR',
+        },
         blockchainProof: {
           status: 'CONFIRMED',
           network: 'testnet',
@@ -130,6 +135,11 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
+        fhsFloorAssessment: {
+          score: 74,
+          minFhs: 70,
+          outcome: 'MEETS_FLOOR',
+        },
         blockchainProof: {
           status: 'PENDING',
           network: 'testnet',
@@ -406,7 +416,14 @@ export const v2Phase06Fixture = {
       };
     }
     // Remains accessible even after leaving WAITING_FINTRUST_ADMIN queue (e.g. from inbox)
-    return { ok: true, data: { ...app } };
+    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    return {
+      ok: true,
+      data: {
+        ...app,
+        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+      },
+    };
   },
 
   async listLenderApplications(): Promise<V2Result<V2Application[]>> {
@@ -429,7 +446,14 @@ export const v2Phase06Fixture = {
     const visible = state.applications.filter((a) =>
       canLenderAccessApp(auth.data, a),
     );
-    return { ok: true, data: visible.map((a) => ({ ...a })) };
+    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    return {
+      ok: true,
+      data: visible.map((a) => ({
+        ...a,
+        fhsFloorAssessment: hideFhsFloor ? null : (a.fhsFloorAssessment ?? null),
+      })),
+    };
   },
 
   async getLenderApplication(
@@ -462,7 +486,14 @@ export const v2Phase06Fixture = {
         },
       };
     }
-    return { ok: true, data: { ...app } };
+    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    return {
+      ok: true,
+      data: {
+        ...app,
+        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+      },
+    };
   },
 
   async assignLenderApplication(
@@ -537,7 +568,14 @@ export const v2Phase06Fixture = {
     }
 
     saveState(state);
-    return { ok: true, data: { ...app } };
+    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    return {
+      ok: true,
+      data: {
+        ...app,
+        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+      },
+    };
   },
 
   async getApplicationReport(
@@ -916,7 +954,14 @@ export const v2Phase06Fixture = {
 
     state.idempotency[idemKey] = { ...app };
     saveState(state);
-    return { ok: true, data: { ...app } };
+    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    return {
+      ok: true,
+      data: {
+        ...app,
+        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+      },
+    };
   },
 
   async listInbox(): Promise<V2Result<V2InboxItem[]>> {

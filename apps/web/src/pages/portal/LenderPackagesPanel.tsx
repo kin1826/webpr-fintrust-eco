@@ -604,7 +604,8 @@ export function LenderPackagesPanel() {
                     }}
                   >
                     Đặt ngưỡng FHS tối thiểu (0–100) cho phiên bản gói này bằng
-                    gợi ý hoặc nhập tay. Để trống nếu không đặt điểm sàn.
+                    gợi ý hoặc nhập tay. Hồ sơ dưới điểm sàn vẫn được gửi và
+                    cần xét duyệt thủ công. Để trống nếu không đặt điểm sàn.
                   </p>
                 </div>
               </div>
@@ -727,7 +728,7 @@ export function LenderPackagesPanel() {
             <div className="ft-grid ft-grid-2" style={{ alignItems: 'start' }}>
               <FormField
                 label="Ngưỡng điểm sàn FHS áp dụng (0–100)"
-                helpText="Mốc tham khảo: 85–100 Tốt · 70–84 Khá · 50–69 Trung bình · 0–49 Xấu. Để trống nếu không đặt ngưỡng."
+                helpText="Mốc tham khảo: 85–100 Tốt · 70–84 Khá · 50–69 Trung bình · 0–49 Yếu. Để trống nếu không đặt ngưỡng."
                 error={
                   hasMinFhs && !isMinFhsValid
                     ? 'Điểm sàn FHS phải là số nguyên từ 0 đến 100.'

@@ -390,7 +390,7 @@ export function RegisterOrganizationPage() {
                     vụ trả nợ. Các mốc tham khảo:{' '}
                     <strong>85–100 Tốt</strong>, <strong>70–84 Khá</strong>,{' '}
                     <strong>50–69 Trung bình</strong>,{' '}
-                    <strong>0–49 Xấu</strong>.
+                    <strong>0–49 Yếu</strong>.
                   </p>
                   <p
                     style={{
@@ -404,8 +404,8 @@ export function RegisterOrganizationPage() {
                     bấm <strong>Gợi ý điểm sàn</strong> để nhận ngưỡng tham
                     khảo kèm lý do, hoặc <strong>nhập tay</strong> và chỉnh sửa
                     theo khẩu vị rủi ro của đơn vị. Mọi ngưỡng điểm sàn đều cần
-                    được xác nhận trước khi lưu và công bố; gói để trống điểm
-                    sàn sẽ không lọc hồ sơ theo ngưỡng FHS.
+                    được xác nhận trước khi lưu và công bố. Hồ sơ dưới điểm
+                    sàn vẫn được gửi và cần xét duyệt thủ công.
                   </p>
                 </div>
 

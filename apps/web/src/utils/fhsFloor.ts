@@ -1,7 +1,7 @@
 import type { V2FhsFloorSource } from '../types/v2Phase04';
 
 export interface FhsBandInfo {
-  label: 'Tốt' | 'Khá' | 'Trung bình' | 'Xấu';
+  label: 'Tốt' | 'Khá' | 'Trung bình' | 'Yếu';
   tone: 'success' | 'info' | 'warning' | 'danger';
   range: string;
 }
@@ -16,7 +16,7 @@ export function getFhsBand(score: number): FhsBandInfo {
   if (score >= 50) {
     return { label: 'Trung bình', tone: 'warning', range: '50–69' };
   }
-  return { label: 'Xấu', tone: 'danger', range: '0–49' };
+  return { label: 'Yếu', tone: 'danger', range: '0–49' };
 }
 
 export function getFloorSourceLabel(source: V2FhsFloorSource): string {

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
+import { FhsFloorAssessmentBanner, FhsFloorBadge } from '../../components/FhsFloorBadge';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
 import { StellarProofSection } from '../../components/StellarProofSection';
 import { Badge } from '../../components/StatusBadge';
@@ -196,7 +197,10 @@ function LenderApplicationsList() {
                         ))}
                     </td>
                     <td>
-                      <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                      <div className="ft-stack-sm" style={{ gap: 6 }}>
+                        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                        <FhsFloorBadge assessment={app.fhsFloorAssessment} />
+                      </div>
                     </td>
                     <td>
                       <Link
@@ -419,6 +423,8 @@ function LenderApplicationDetailView({
             <span>{app.submittedAt ? formatDateTime(app.submittedAt) : '—'}</span>
           </div>
         </div>
+
+        <FhsFloorAssessmentBanner assessment={app.fhsFloorAssessment} />
 
         {app.publicReason && (
           <div className="ft-alert ft-alert-info" role="status">
