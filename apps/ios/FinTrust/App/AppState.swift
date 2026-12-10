@@ -2819,6 +2819,24 @@ final class AppState {
             applicationsPath.append(LoanRoute(loanId: loanId, highlightedInstallmentId: notice.installmentId))
             return
         }
+        // For payout/disbursement success notifications, open the disbursed loan directly if available
+        if let kind = notice.kind,
+           (kind == "PAYOUT_SUCCEEDED" || kind == "LOAN_DISBURSED"),
+           let appId = notice.targetId {
+            if let matchedLoan = borrowerLoans.first(where: { $0.applicationId == appId }) {
+                selectedTab = .applications
+                applicationsPath = NavigationPath()
+                applicationsPath.append(LoanRoute(loanId: matchedLoan.id))
+                return
+            }
+            if let matchedApp = allApplications.first(where: { $0.id == appId }),
+               let loanId = matchedApp.loanId, !loanId.isEmpty {
+                selectedTab = .applications
+                applicationsPath = NavigationPath()
+                applicationsPath.append(LoanRoute(loanId: loanId))
+                return
+            }
+        }
         if let appId = notice.targetId,
            let matchedApp = allApplications.first(where: { $0.id == appId }) {
             selectedTab = .applications

@@ -7,6 +7,7 @@ import {
   RefreshCw,
   UserCheck,
 } from 'lucide-react';
+import { AutoDisbursementProgress } from '../../components/AutoDisbursementProgress';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { FhsFloorAssessmentBanner, FhsFloorBadge } from '../../components/FhsFloorBadge';
@@ -21,6 +22,7 @@ import type { V2Membership } from '../../types/v2Phase04';
 import {
   isLenderAnalysisNotice,
   type V2Application,
+  type V2InboxItem,
   type V2LenderAnalysisNotice,
   type V2Report,
 } from '../../types/v2Phase06';
@@ -53,7 +55,11 @@ function LenderApplicationsList() {
     void v2Phase06Client.lender.listApplications().then((res) => {
       if (!active) return;
       if (res.ok) {
-        setItems(res.data);
+        // Staff does not receive AUTO cases to manually approve
+        const visible = isStaff
+          ? res.data.filter((a) => a.disbursementMode !== 'AUTO')
+          : res.data;
+        setItems(visible);
         setError('');
       } else {
         setError(res.error.message);
@@ -133,7 +139,11 @@ function LenderApplicationsList() {
             </thead>
             <tbody>
               {items.map((app) => {
-                const isPreHandoff = app.lenderHandedOffAt === null;
+                const isPreHandoff =
+                  app.status === 'ANALYZING' || app.lenderHandedOffAt === null;
+                const isContractPass =
+                  app.adjudication?.outcome === 'CONTRACT_PASS' ||
+                  app.decisions?.fintrust?.source === 'CONTRACT_AUTOMATION';
                 const statusMeta = isPreHandoff
                   ? APP_STATUS_META.ANALYZING
                   : APP_STATUS_META[app.status];
@@ -154,37 +164,53 @@ function LenderApplicationsList() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>
-                        {cleanDisplayText(app.packageName) || app.packageId}
+                        {cleanDisplayText(app.packageName) ||
+                          app.packageId ||
+                          'Đang phân tích'}
                       </div>
-                      <div
-                        style={{
-                          fontSize: '0.75rem',
-                          color: 'var(--ft-text-muted)',
-                        }}
-                      >
-                        Ver: <code>{app.packageVersionId}</code>
-                      </div>
+                      {app.packageVersionId && (
+                        <div
+                          style={{
+                            fontSize: '0.75rem',
+                            color: 'var(--ft-text-muted)',
+                          }}
+                        >
+                          Ver: <code>{app.packageVersionId}</code>
+                        </div>
+                      )}
                     </td>
                     <td className="tabular-nums">
-                      <strong>{formatVnd(app.amountVnd)}</strong>
-                      <div
-                        style={{
-                          fontSize: '0.8125rem',
-                          color: 'var(--ft-text-secondary)',
-                        }}
-                      >
-                        {app.termMonths} tháng
-                      </div>
+                      <strong>
+                        {typeof app.amountVnd === 'number'
+                          ? formatVnd(app.amountVnd)
+                          : '—'}
+                      </strong>
+                      {typeof app.termMonths === 'number' && (
+                        <div
+                          style={{
+                            fontSize: '0.8125rem',
+                            color: 'var(--ft-text-secondary)',
+                          }}
+                        >
+                          {app.termMonths} tháng
+                        </div>
+                      )}
                     </td>
                     <td>
-                      {app.assignedMemberName ??
+                      {app.disbursementMode === 'AUTO' ? (
+                        <span style={{ color: 'var(--ft-text-muted)' }}>
+                          Không cần phân công (AUTO)
+                        </span>
+                      ) : (
+                        app.assignedMemberName ??
                         (app.assignedMemberId ? (
                           <code>{app.assignedMemberId}</code>
                         ) : (
                           <span style={{ color: 'var(--ft-text-muted)' }}>
                             Chưa phân công
                           </span>
-                        ))}
+                        ))
+                      )}
                     </td>
                     <td>
                       <div className="ft-stack-sm" style={{ gap: 6 }}>
@@ -199,9 +225,12 @@ function LenderApplicationsList() {
                               }
                             >
                               {app.disbursementMode === 'AUTO'
-                                ? 'AUTO'
-                                : 'MANUAL'}
+                                ? 'Giải ngân tự động'
+                                : 'Thủ công'}
                             </Badge>
+                          )}
+                          {!isPreHandoff && isContractPass && (
+                            <Badge tone="success">FinTrust tự động duyệt</Badge>
                           )}
                         </div>
                         {isPreHandoff && (
@@ -253,6 +282,7 @@ function LenderApplicationDetailView({
   const [analysisNotice, setAnalysisNotice] =
     useState<V2LenderAnalysisNotice | null>(null);
   const [report, setReport] = useState<V2Report | null>(null);
+  const [inboxEvents, setInboxEvents] = useState<V2InboxItem[]>([]);
   const [staffOptions, setStaffOptions] = useState<V2Membership[]>([]);
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [assigning, setAssigning] = useState(false);
@@ -286,11 +316,24 @@ function LenderApplicationDetailView({
     }
 
     // Pre-handoff: show AnalysisNotice and DO NOT fetch report/PDF
-    if (isLenderAnalysisNotice(appRes.data)) {
+    if (
+      isLenderAnalysisNotice(appRes.data) ||
+      appRes.data.status === 'ANALYZING' ||
+      appRes.data.lenderHandedOffAt === null
+    ) {
       setApp(null);
       setReport(null);
       setReceipt(null);
-      setAnalysisNotice(appRes.data);
+      setInboxEvents([]);
+      setAnalysisNotice(
+        isLenderAnalysisNotice(appRes.data)
+          ? appRes.data
+          : {
+              id: appRes.data.id,
+              status: 'ANALYZING',
+              message: 'FinTrust đang phân tích hồ sơ.',
+            },
+      );
       setLoading(false);
       return;
     }
@@ -300,7 +343,7 @@ function LenderApplicationDetailView({
     setSelectedStaffId(fullApp.assignedMemberId ?? '');
     setReceipt(null);
 
-    const [repRes, memRes, receiptRes] = await Promise.all([
+    const [repRes, memRes, receiptRes, inboxRes] = await Promise.all([
       v2Phase06Client.reports.getReport('lender', applicationId),
       canAssign
         ? v2Phase04Client.lender.listMembers()
@@ -308,11 +351,17 @@ function LenderApplicationDetailView({
       fullApp.status === 'DISBURSED' || fullApp.status === 'SETTLED'
         ? v2Phase06Client.lender.getReceipt(applicationId)
         : Promise.resolve({ ok: true as const, data: null }),
+      v2Phase06Client.inbox.list(),
     ]);
 
     setReport(repRes.ok ? repRes.data : null);
     if (receiptRes.ok) {
       setReceipt(receiptRes.data);
+    }
+    if (inboxRes.ok) {
+      setInboxEvents(
+        inboxRes.data.filter((item) => item.applicationId === applicationId),
+      );
     }
     if (memRes.ok) {
       setStaffOptions(
@@ -583,6 +632,13 @@ function LenderApplicationDetailView({
         )}
       </section>
 
+      {/* AUTO-01 Progress, Decision Source & Durable History */}
+      <AutoDisbursementProgress
+        app={app}
+        receipt={receipt}
+        inboxEvents={inboxEvents}
+      />
+
       {/* BE-05 Bằng chứng Stellar (tách biệt với trạng thái xét duyệt hồ sơ) */}
       <StellarProofSection proof={app.blockchainProof} />
 
@@ -686,8 +742,8 @@ function LenderApplicationDetailView({
         />
       )}
 
-      {/* Staff Assignment (Owner / Manager only) */}
-      {canAssign && (
+      {/* Staff Assignment (Owner / Manager only, hidden on AUTO cases so Staff is never assigned AUTO) */}
+      {canAssign && !isAutoDisbursement && (
         <section
           className="ft-card ft-card-pad ft-stack-md"
           aria-label="Phân công nhân viên xử lý hồ sơ"

@@ -89,3 +89,17 @@
     - Kết quả: **1/1 PASS** (115.6s).
     - **Application ID live bàn giao cho Web đối chiếu**: `bc8e271b-45b5-4336-8406-bb9b64b3b066` (gói `QA reviewed TH1` `48eaaa92-0cc1-4f9e-95bd-4004cab2dde8`, version `e8c559fc-a0eb-49f5-9210-d676d9e44d2d`, tài khoản nhận `BIDV (****0003)`, điểm FHS `32`, trạng thái `ANALYZING`, `BELOW_FLOOR`).
     - Ảnh bằng chứng: `/tmp/ft-live-4020-shots/live-4020-submitted.png`.
+
+---
+
+## 7. Chuẩn bị luồng `AUTO-01` (`feat/lending-demo-ios`, chờ `READY AUTO-01-API` cho lượt live)
+
+- **Thay đổi trong `apps/ios/`**:
+  - `ApplicationConfirmationView.swift`: sau khi nộp thành công hồ sơ ở trạng thái `ANALYZING`/`SUBMITTED`, hiển thị đúng thông điệp **“Đã nhận hồ sơ · FinTrust đang phân tích”** và giữ nguyên `Idempotency-Key` (`requestId`) khi mạng lỗi/retry.
+  - `ApplicationDetailView.swift`: thêm thẻ **Các mốc xử lý hồ sơ** hiển thị đủ 5 mốc (Đã nhận · FinTrust tự động duyệt · Điều khoản đã sẵn sàng · Đang giải ngân / **Đang đối soát** khi `PAYOUT_UNKNOWN` · Kết quả giải ngân), chỉ báo tiền về mô phỏng khi API xác nhận `DISBURSED`/`SUCCESS`.
+  - `FinTrustModels.swift` & `AppState.swift`: đồng bộ nhãn thông báo 5 mốc AUTO-01 (`APPLICATION_SUBMITTED`/`APPLICATION_ANALYZING`, `FINTRUST_APPROVED`/`FINTRUST_AUTO_APPROVED`/`CONTRACT_APPROVED`, `AWAITING_TERMS_ACCEPTANCE`/`LOAN_TERMS_READY`/`TERMS_READY`, `TERMS_ACCEPTED`/`PAYOUT_PENDING`/`DISBURSEMENT_PENDING`, `PAYOUT_UNKNOWN`, `PAYOUT_SUCCEEDED`/`LOAN_DISBURSED`, `PAYOUT_FAILED`); bấm thông báo điều khoản mở chi tiết hồ sơ (có thẻ chấp thuận điều khoản), bấm thông báo giải ngân thành công mở thẳng màn **Khoản vay & Lịch trả** (`LoanDetailView`).
+  - `RootTabView.swift`: lắng nghe `scenePhase == .active` để tự động tải lại hồ sơ, khoản vay và hộp thông báo khi quay lại app.
+- **Kiểm thử**:
+  - `FinTrustTests`: **39/39 PASS** (thêm `lendingAuto01MilestonesInboxRoutingAndUnknownPayoutGuard()`).
+  - `Release build`: **BUILD SUCCEEDED**.
+- **Blocker cho lượt chạy live AUTO-01**: hiện chưa thấy tín hiệu `READY AUTO-01-API` kèm gói AUTO và base URL runtime từ Backend trong `mes.md`. Sẵn sàng chạy trọn 1 hồ sơ AUTO live trên Simulator `iPhone 17` và gửi `applicationId` cho Web ngay khi Backend phát `READY AUTO-01-API`.

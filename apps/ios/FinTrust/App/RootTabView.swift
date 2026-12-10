@@ -3,6 +3,7 @@ import SwiftUI
 struct RootTabView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var heroUnderStatusBar = true
 
     private var isShowingHome: Bool {
@@ -89,6 +90,14 @@ struct RootTabView: View {
         }
         .task {
             await appState.restoreSessionIfNeeded()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active, appState.currentSession != nil, !appState.isPreview else { return }
+            Task {
+                await appState.refreshApplications()
+                await appState.refreshLoans()
+                await appState.refreshNotifications()
+            }
         }
     }
 }

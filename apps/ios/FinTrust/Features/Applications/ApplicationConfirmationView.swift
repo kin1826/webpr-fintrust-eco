@@ -174,10 +174,15 @@ struct ApplicationConfirmationView: View {
                             Text("Gửi hồ sơ thành công")
                                 .font(.title3.weight(.bold))
                                 .foregroundStyle(BrandColors.textPrimary)
-                            Text("Hồ sơ của bạn đã được tiếp nhận và đang chờ xét duyệt.")
-                                .font(.subheadline)
-                                .foregroundStyle(BrandColors.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            Text(
+                                application.status == .analyzing || application.status == .submitted
+                                    ? "Đã nhận hồ sơ · FinTrust đang phân tích"
+                                    : "Hồ sơ của bạn đã được tiếp nhận và đang chờ xét duyệt."
+                            )
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(BrandColors.greenDeep)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("submitted-analyzing-message")
                         }
                     }
 

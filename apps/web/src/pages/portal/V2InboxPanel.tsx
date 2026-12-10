@@ -6,6 +6,7 @@ import { Badge } from '../../components/StatusBadge';
 import { v2Phase06Client } from '../../services/v2Phase06Client';
 import type { V2InboxItem, V2ReviewScope } from '../../types/v2Phase06';
 import { formatDateTime } from '../../utils/format';
+import { getInboxEventMeta } from '../../utils/lendingDemoMeta';
 
 export function V2InboxPanel({ scope }: { scope: V2ReviewScope }) {
   const [items, setItems] = useState<V2InboxItem[]>([]);
@@ -95,6 +96,7 @@ export function V2InboxPanel({ scope }: { scope: V2ReviewScope }) {
                 ? `/admin/applications/${encodeURIComponent(item.applicationId)}`
                 : `/lender/applications/${encodeURIComponent(item.applicationId)}`;
             const isUnread = !item.readAt;
+            const eventMeta = getInboxEventMeta(item.event);
             return (
               <article
                 key={item.id}
@@ -109,20 +111,8 @@ export function V2InboxPanel({ scope }: { scope: V2ReviewScope }) {
               >
                 <div className="ft-stack-sm" style={{ gap: 4 }}>
                   <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                    <strong>
-                      {item.title ??
-                        (item.event === 'APPLICATION_ANALYZING'
-                          ? 'FinTrust đang phân tích hồ sơ.'
-                          : item.event === 'REPORT_READY'
-                            ? 'Báo cáo thẩm định đã sẵn sàng'
-                            : item.event)}
-                    </strong>
-                    {item.event === 'APPLICATION_ANALYZING' && (
-                      <Badge tone="warning">Đang phân tích</Badge>
-                    )}
-                    {item.event === 'REPORT_READY' && (
-                      <Badge tone="success">Đã bàn giao PDF</Badge>
-                    )}
+                    <strong>{item.title ?? eventMeta.title}</strong>
+                    <Badge tone={eventMeta.tone}>{eventMeta.badge}</Badge>
                     <Badge tone={isUnread ? 'info' : 'neutral'}>
                       {isUnread ? 'Chưa đọc' : 'Đã đọc'}
                     </Badge>

@@ -2,6 +2,7 @@
 
 `lending-demo-api-v1` · `fintrust-lending-demo-01` · BE-01 contract for Web and iOS · baseline `6ee7f27`.
 
+- [AUTO-01 · trạng thái, inbox và mẫu HTTP](AUTO-01-API.md)
 - [OpenAPI](lending-demo.openapi.yaml) · [role and response fixtures](lending-demo.fixture.json)
 - [Base v2 contract](openapi.yaml) · [FHS](SCORE-API.md) · [bank link](BANK-LINK-API.md) · [legacy floor assessment](FLOOR-MANUAL-REVIEW.md)
 

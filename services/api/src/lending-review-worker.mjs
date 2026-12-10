@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { audit, first, transaction } from './phase04-db.mjs';
 import { createLendingNarrative, lendingReportTemplateVersion, renderLendingReport } from './lending-report-demo.mjs';
+import { notifyLendingEvent } from './application-inbox-v02.mjs';
 import { authorizeLendingBank } from './lending-terms.mjs';
 import { encodeRequest, fingerprint, opaqueRef, policyProjection, reasonCodes } from './lending-wire.mjs';
 
@@ -187,7 +188,9 @@ export async function processLendingReview(pool,{adapter,narrative=createLending
       [id,pass?'PENDING_BANK_CONFIRMATION':'WAITING_FINTRUST_ADMIN',pass]);
       await audit(db,row.borrower_id,row.organization_id,pass?'LENDING_CONTRACT_APPROVED':'LENDING_EXCEPTION_READY',id);
       if (pass && row.disbursement_mode==='AUTO') {
-        await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'CONTRACT_AUTOMATION',
+        await audit(db,null,row.organization_id,'FINTRUST_APPROVED',id);
+        await notifyLendingEvent(db,id,'FINTRUST_APPROVED',['BORROWER','LENDER','ADMIN']);
+        await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'BANK_DELEGATION',
           reason:'Hợp đồng đạt điều kiện; ngân hàng ủy quyền giải ngân tự động.'});
       }
       await notifyLendingReport(db,id,pass?'LENDER':'ADMIN');
