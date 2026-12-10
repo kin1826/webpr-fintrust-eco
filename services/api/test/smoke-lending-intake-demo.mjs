@@ -127,8 +127,32 @@ try {
     assert.equal(authorized.terms.amount_vnd,'10000000');
     const terms = await lifecycle.terms(borrower,applicationId);
     assert.equal(terms.amountVnd,10_000_000);
-    const accepted = await lifecycle.accept(borrower,applicationId,{ termsVersionId:terms.id },`lifecycle-${run}`,
-      { scenario:'SUCCESS' });
+    function interrupt(when) {
+      return createLendingLifecycle(pool,{demoControls:true,simulator:{...bank,async submit(input) {
+        if (when==='after') await bank.submit(input);
+        throw Error('SIMULATED_PROCESS_STOP');
+      }}});
+    }
+    const before=interrupt('before');
+    const afterProvider=interrupt('after');
+    const acceptTerms={termsVersionId:terms.id};
+    const payoutKey=`lifecycle-${run}`;
+    await assert.rejects(before.accept(borrower,applicationId,acceptTerms,payoutKey),/SIMULATED_PROCESS_STOP/);
+    let pending=(await admin.query('SELECT provider_key,status FROM fintrust.lending_payouts WHERE application_id=$1',[applicationId])).rows[0];
+    assert.equal(pending.status,'PENDING');
+    assert.equal(await bank.reconcile(pending.provider_key),null);
+    await assert.rejects(afterProvider.accept(borrower,applicationId,acceptTerms,payoutKey),/SIMULATED_PROCESS_STOP/);
+    assert.equal((await bank.reconcile(pending.provider_key)).status,'SUCCESS');
+    assert.equal((await admin.query('SELECT status FROM fintrust.lending_payouts WHERE application_id=$1',[applicationId])).rows[0].status,'PENDING');
+    await assert.rejects(lifecycle.accept(borrower,applicationId,{termsVersionId:randomUUID()},payoutKey),
+      {code:'IDEMPOTENCY_CONFLICT'});
+    const adminActor={userId:fixture.roles.admin.userId,role:'PLATFORM_ADMIN'};
+    const [accepted,callback,repeatedCallback]=await Promise.all([
+      lifecycle.accept(borrower,applicationId,acceptTerms,payoutKey),
+      lifecycle.reconcile(adminActor,applicationId),lifecycle.reconcile(adminActor,applicationId)
+    ]);
+    assert.deepEqual(accepted.receipt,callback.receipt);
+    assert.deepEqual(callback.receipt,repeatedCallback.receipt);
     assert.equal(accepted.application.status,'DISBURSED');
     assert.equal(accepted.receipt.amountVnd,10_000_000);
     const after = await admin.query(`SELECT l.id,l.principal_vnd,l.status,
@@ -152,7 +176,17 @@ try {
     const schedule = await lifecycle.installments(borrower,loanId);
     const first = schedule[0];
     assert.equal(first.amountVnd,933_334);
-    const paid = await lifecycle.pay(borrower,loanId,first.id,{},`pay-${run}-1`);
+    const debitKey=`pay-${run}-1`;
+    await assert.rejects(before.pay(borrower,loanId,first.id,{},debitKey),/SIMULATED_PROCESS_STOP/);
+    const pendingDebit=(await admin.query('SELECT provider_key,status FROM fintrust.lending_payments WHERE installment_id=$1',
+      [first.id])).rows[0];
+    assert.equal(pendingDebit.status,'PENDING');
+    assert.equal(await bank.reconcile(pendingDebit.provider_key),null);
+    await assert.rejects(afterProvider.pay(borrower,loanId,first.id,{},debitKey),/SIMULATED_PROCESS_STOP/);
+    assert.equal((await bank.reconcile(pendingDebit.provider_key)).status,'SUCCESS');
+    const [paid,paidAgain]=await Promise.all([lifecycle.pay(borrower,loanId,first.id,{},debitKey),
+      lifecycle.pay(borrower,loanId,first.id,{},debitKey)]);
+    assert.equal(paid.payment.id,paidAgain.payment.id);
     assert.equal(paid.payment.status,'SUCCESS');
     assert.equal(paid.installment.status,'PAID');
     const autopay = await lifecycle.enableAutopay(borrower,loanId,{ authorizationAccepted:true,feeConfirmed:true },`autopay-${run}`);
@@ -198,7 +232,7 @@ try {
     const autoLoan = await admin.query(`SELECT id FROM fintrust.lending_loans WHERE application_id=$1`,[applicationId]);
     const secondLoan = autoLoan.rows[0].id;
     await admin.query('UPDATE fintrust.lending_demo_clock SET offset_days=0');
-    const dueDay = await admin.query(`SELECT due_date FROM fintrust.lending_installments WHERE id=$1`,[next.id]);
+    const dueDay = await admin.query(`SELECT due_date::text AS due_date FROM fintrust.lending_installments WHERE id=$1`,[next.id]);
     assert.equal(dueDay.rows[0].due_date.toISOString?.().slice(0,10) ?? String(dueDay.rows[0].due_date).slice(0,10),dueDate);
     await admin.query(`UPDATE fintrust.lending_installments SET status='DUE',overdue_days=0 WHERE id=$1`,[next.id]);
     await runLendingServicing(pool,{ simulator:bank,businessDay:next.dueDate,autopayScenario:'INSUFFICIENT_FUNDS' });
@@ -207,6 +241,57 @@ try {
     assert.equal(insufficient.rows[0].count,1);
     assert.equal((await admin.query('SELECT status FROM fintrust.lending_installments WHERE id=$1',[next.id])).rows[0].status,'DUE');
     console.log('D10 Backend/AutoPay: insufficient balance alert and no false payment.');
+
+    // A prepared AutoPay debit survives an ambiguous provider result. Manual retry
+    // reconciles that exact debit, even after the agreement is cancelled.
+    const ambiguousInstallment=schedule[2];
+    await runLendingServicing(pool,{simulator:bank,businessDay:ambiguousInstallment.dueOn,autopayScenario:'UNKNOWN'});
+    const lookupDebit=async installment=>(await admin.query(`SELECT id,status,kind,failure_code
+      FROM fintrust.lending_payments WHERE installment_id=$1 ORDER BY attempted_at`,[installment.id])).rows;
+    const [unknownDebit]=await lookupDebit(ambiguousInstallment);
+    assert.equal(unknownDebit.status,'UNKNOWN');
+    await lifecycle.cancelAutopay(borrower,loanId);
+    const reconciledPayment=await lifecycle.pay(borrower,loanId,ambiguousInstallment.id,{},`unknown-manual-${run}`);
+    assert.equal(reconciledPayment.id,unknownDebit.id);
+    assert.equal(reconciledPayment.status,'SUCCESS');
+    assert.equal((await lookupDebit(ambiguousInstallment)).length,1);
+
+    const cancelledInstallment=schedule[3];
+    await lifecycle.enableAutopay(borrower,loanId,{authorizationAccepted:true,feeConfirmed:true},`reenable-${run}`);
+    await assert.rejects(runLendingServicing(pool,{simulator:{...bank,async submit(){throw Error('SIMULATED_PROCESS_STOP');}},
+      businessDay:cancelledInstallment.dueOn}),/SIMULATED_PROCESS_STOP/);
+    await lifecycle.cancelAutopay(borrower,loanId);
+    await lifecycle.recoverPending();
+    const [cancelledDebit]=await lookupDebit(cancelledInstallment);
+    assert.equal(cancelledDebit.failure_code,'AUTOPAY_CANCELLED');
+    const cancelledProvider=(await admin.query(`SELECT 1 FROM fintrust.lending_bank_simulator_operations s
+      JOIN fintrust.lending_payments p ON p.provider_key=s.provider_key WHERE p.id=$1`,[cancelledDebit.id])).rowCount;
+    assert.equal(cancelledProvider,0);
+
+    const raced=schedule[4];
+    await lifecycle.enableAutopay(borrower,loanId,{authorizationAccepted:true,feeConfirmed:true},`race-enable-${run}`);
+    await Promise.all([lifecycle.pay(borrower,loanId,raced.id,{},`race-pay-${run}`),
+      runLendingServicing(pool,{simulator:bank,businessDay:raced.dueOn})]);
+    assert.equal((await lookupDebit(raced)).length,1);
+    assert.equal((await lookupDebit(raced))[0].status,'SUCCESS');
+    console.log('Recovery: payout and payment interruption before/after provider, repeated callback/replay, AutoPay cancel/UNKNOWN and concurrent manual debit.');
+
+    const expiredInput={packageVersionId:versions[0].packageVersionId,payoutAccountId:link.payoutAccountId,
+      amountVnd:10_000_000,termMonths:12,consentPolicyVersion:'DEMO-1'};
+    const expired=await applications.submit(borrower,expiredInput,`expire-${run}`);
+    await admin.query(`UPDATE fintrust.lending_application_states SET status='PENDING_BANK_CONFIRMATION',
+      outcome='CONTRACT_PASS',reason_codes='{}',assessed_at=clock_timestamp(),processing_status='COMPLETE',
+      handed_off_at=clock_timestamp() WHERE application_id=$1`,[expired.id]);
+    const expiredBank=await transaction(pool,db=>authorizeLendingBank(db,{applicationId:expired.id,decision:'AGREE',
+      source:'CONTRACT_AUTOMATION',reason:'Smoke: expiry'}));
+    await admin.query(`UPDATE fintrust.lending_terms_versions SET offered_at=clock_timestamp()-interval '2 days',
+      expires_at=clock_timestamp()-interval '1 day' WHERE id=$1`,[expiredBank.terms.id]);
+    await assert.rejects(lifecycle.accept(borrower,expired.id,{termsVersionId:expiredBank.terms.id},`expired-${run}`),
+      {code:'INVALID_STATE'});
+    const closed=(await admin.query('SELECT closed_at,status FROM fintrust.lending_application_states WHERE application_id=$1',
+      [expired.id])).rows[0];
+    assert.equal(closed.status,'TERMS_EXPIRED');
+    assert.ok(closed.closed_at);
 
     const reloan = await applications.submit(borrower,{ packageVersionId:versions[0].packageVersionId,
       payoutAccountId:link.payoutAccountId,amountVnd:10_000_000,termMonths:12,consentPolicyVersion:'DEMO-1' },

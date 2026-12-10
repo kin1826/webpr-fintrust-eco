@@ -1,5 +1,6 @@
 import { audit, fail, first, idempotent, invalid, missing, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, hasAdminScope, lenderActor, requireApplicationRole, reviewAccess } from './application-access-v02.mjs';
+import { expireLendingTerms } from './lending-lifecycle.mjs';
 import { currentPdf, issuePdf, notifyReport, requirePdfView } from './application-reports-v02.mjs';
 
 import { payoutReceipt } from './disbursements-v02.mjs';
@@ -150,6 +151,7 @@ export function createApplicationsService(pool, blockchain = null) {
           if (policy && policy.status!=='SYNCED') fail(409,'POLICY_SYNC_PENDING','Chính sách đang đồng bộ.');
           const offer = await pinPackage(db,versionId,amountVnd,termMonths);
           await first(db,'SELECT user_id FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE',[actor]);
+          await expireLendingTerms(db,actor);
           await checkGate(db,actor,Boolean(policy));
           const prerequisites = await borrowerEligibility(db,actor,offer,accountId,consentPolicyVersion);
           let pinned;

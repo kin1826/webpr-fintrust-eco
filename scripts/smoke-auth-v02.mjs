@@ -139,7 +139,7 @@ async function startApi(databaseUrl, authPort) {
     env: {
       ...process.env,
       FINTRUST_ENV: 'demo',
-      ...(lendingSmoke ? { FINTRUST_LENDING_GEMINI_KEY: 'local-smoke-stub', FINTRUST_LENDING_GEMINI_MODEL: 'gemini-smoke' } : {}),
+      ...(lendingSmoke ? { FINTRUST_LENDING_GEMINI_KEY: 'local-smoke-stub', FINTRUST_LENDING_GEMINI_MODEL: 'gemini-smoke', FINTRUST_LENDING_DEMO_CONTROLS: '1' } : {}),
       FINTRUST_DEBUG_ERRORS: '1',
       FINTRUST_INVITATION_SECRET: 'local-smoke-invitation-key-only-32-bytes',
       DATABASE_URL: databaseUrl,
@@ -189,7 +189,7 @@ try {
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
   for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
-    if (/^\d+_(v02|v04)_.*\.sql$/.test(file) || /^2026121000(0[1-3]|1[01])_lending_/.test(file)) {
+    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^2026121000(0[1-3]|1[012])_lending_/.test(file)) {
       applySqlFile(path.join(root, 'supabase/migrations', file), true);
     }
   }

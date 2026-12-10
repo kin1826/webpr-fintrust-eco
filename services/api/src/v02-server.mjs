@@ -15,6 +15,8 @@ import { blockchainConfig, createMockProofAdapter, createStellarProofAdapter } f
 import { startProofWorker } from './blockchain-worker-v03.mjs';
 import { createLendingFixtureAdapter } from './lending-fixture-adapter.mjs';
 import { createLendingSorobanLocal } from './lending-soroban-local.mjs';
+import { createLendingLifecycle, expireLendingTerms, runLendingServicing } from './lending-lifecycle.mjs';
+import { enqueueLifecycleProofs } from './blockchain-proof-v03.mjs';
 import { createLendingBankSimulator } from './lending-bank-simulator.mjs';
 import { processLendingPolicySync } from './lending-policy-demo.mjs';
 import { processLendingReview } from './lending-review-worker.mjs';
@@ -45,14 +47,24 @@ const bankLinks = createBankLinkService(pool);
 const scores = createScoreService(pool, createScoreEngine(process.env), borrowers);
 const floors = createLenderFloorService(pool, process.env);
 const blockchain = blockchainConfig(process.env);
-const demoControls = process.env.FINTRUST_LENDING_DEMO_CONTROLS === '1';
-const localDatabase = ['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.DATABASE_URL).hostname);
-const lendingSimulator = localDatabase ? createLendingBankSimulator(pool) : null;
+const dbLocation = new URL(process.env.DATABASE_URL);
+const loopback = ['localhost','127.0.0.1','[::1]'];
+const dbHost = dbLocation.searchParams.get('host');
+const localDatabase = loopback.includes(dbLocation.hostname)
+  && (!dbHost || loopback.includes(dbHost) || dbHost.startsWith('/'));
+const demoControls = localDatabase && process.env.FINTRUST_LENDING_DEMO_CONTROLS === '1';
+// A payment holds its loan lock during provider dispatch. An independent
+// provider pool prevents concurrent business transactions exhausting its connections.
+const simulatorPool = localDatabase
+  ? new Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:8000}) : null;
+simulatorPool?.on('error',error=>console.error('FinTrust simulator database:',error.code ?? error.name));
+const lendingSimulator = simulatorPool ? createLendingBankSimulator(simulatorPool) : null;
+const lendingLifecycle = createLendingLifecycle(pool,{simulator:lendingSimulator,demoControls});
 const phase06 = createPhase06Routes(pool, service, readJson, blockchain,
   { simulator: lendingSimulator, demoControls });
 const fixtureMode=process.env.FINTRUST_LENDING_FIXTURE==='1';
 const localSoroban=process.env.FINTRUST_LENDING_MODE==='soroban-local';
-if ((fixtureMode || localSoroban) && !['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.DATABASE_URL).hostname)) {
+if ((fixtureMode || localSoroban) && !localDatabase) {
   throw new Error('The lending demo adapter requires a localhost database.');
 }
 const lendingAdapter=localSoroban ? createLendingSorobanLocal(process.env) : fixtureMode ? createLendingFixtureAdapter() : null;
@@ -318,6 +330,8 @@ async function verifyStartup() {
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
              AND table_name='organizations' AND column_name='lending_status') AS lending_org_status_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
+             AND table_name='lending_payments' AND column_name='scenario') AS lending_recovery_ready,
+           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
              AND table_name='fhs_assessments' AND column_name='engine_source') AS score_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
              AND table_name='fhs_assessments' AND column_name='cash_flow_score') AS lending_score_ready,
@@ -339,6 +353,7 @@ async function verifyStartup() {
   if (!role.lending_intake_ready) throw new Error('Apply the lending demo intake migration first.');
   if (!role.lending_lifecycle_ready) throw new Error('Apply the lending demo lifecycle migration first.');
   if (!role.lending_simulator_ready) throw new Error('Apply the lending demo bank simulator migration first.');
+  if (!role.lending_recovery_ready) throw new Error('Apply the lending demo recovery migration first.');
   if (!role.lending_org_status_ready) throw new Error('Apply the lending demo organization intake migration first.');
   if (!role.floor_ready) throw new Error('Apply the v0.4 floor manual review migration first.');
   if (blockchain) {
@@ -353,7 +368,7 @@ try {
   if (blockchain?.network === 'testnet') adapter = await createStellarProofAdapter(blockchain, process.env);
   if (blockchain?.network === 'mock') adapter = createMockProofAdapter();
 } catch (error) {
-  await pool.end();
+  await Promise.all([pool.end(),simulatorPool?.end()]);
   console.error('FinTrust v0.2 startup blocked:', error?.message || 'configuration error');
   process.exit(1);
 }
@@ -362,6 +377,8 @@ const server = http.createServer((req, res) => { void dispatch(req, res); });
 let stopProofWorker;
 let lendingTimer;
 let lendingWork;
+let servicingWork;
+let servicingTimer;
 server.listen(port, '127.0.0.1', () => {
   if (adapter) stopProofWorker = startProofWorker(pool, blockchain, adapter);
   lendingTimer=setInterval(()=>{
@@ -372,14 +389,29 @@ server.listen(port, '127.0.0.1', () => {
     })().catch(error=>console.error('FinTrust lending worker:',error.code??error.name))
       .finally(()=>{lendingWork=null;});
   },250);
+  const serviceLending = () => {
+    if (servicingWork) return;
+    servicingWork = (async()=>{
+      await expireLendingTerms(pool);
+      if (lendingSimulator) {
+        await lendingLifecycle.recoverPending();
+        await runLendingServicing(pool,{simulator:lendingSimulator});
+      }
+      if (adapter) await enqueueLifecycleProofs(pool,blockchain);
+    })().catch(error=>console.error('FinTrust lending servicing:',error.code ?? error.name))
+      .finally(()=>{ servicingWork=null; });
+  };
+  servicingTimer=setInterval(serviceLending,5000);
+  serviceLending();
   console.log(`FinTrust API v0.2 listening at http://127.0.0.1:${port}/api/v2`);
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => server.close(async () => {
     clearInterval(lendingTimer);
-    await lendingWork;
+    clearInterval(servicingTimer);
+    await Promise.all([lendingWork,servicingWork]);
     await stopProofWorker?.();
-    await pool.end();
+    await Promise.all([pool.end(),simulatorPool?.end()]);
     process.exit(0);
   }));
 }

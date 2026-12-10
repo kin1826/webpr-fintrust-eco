@@ -6,7 +6,7 @@ import { latestFinancialState, pinLendingFinancialState } from './lending-financ
 import { disbursementProof } from './lending-lifecycle-proof.mjs';
 import { commissionVnd, scheduledPayments } from './lending-schedule-demo.mjs';
 import { authorizeLendingBank, lendingTermsDto } from './lending-terms.mjs';
-import { audit, fail, first, idempotent, invalid, missing, state, transaction, transaction as tx, uuid } from './phase04-db.mjs';
+import { audit, fail, first, idempotent, invalid, missing, requireKey, state, transaction, uuid } from './phase04-db.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const opaque = value => sha('fintrust/lending-demo/ref/v1/' + value);
@@ -106,6 +106,7 @@ async function applicationDtoFor(db, id, borrowerId = null) {
 }
 
 async function recomputeFinancialState(db, borrowerId) {
+  await first(db,'SELECT user_id FROM fintrust.borrowers WHERE user_id=$1 FOR UPDATE',[borrowerId]);
   const current = await first(db,
     'SELECT * FROM fintrust.lending_financial_states WHERE borrower_id=$1 ORDER BY revision DESC LIMIT 1',
     [borrowerId]);
@@ -139,7 +140,11 @@ async function refreshLoanObligation(db, loanId) {
     ON CONFLICT (borrower_id,source,source_ref) DO UPDATE SET
       outstanding_vnd=excluded.outstanding_vnd,monthly_obligation_vnd=excluded.monthly_obligation_vnd,
       scoring_payment_vnd=excluded.scoring_payment_vnd,active_overdue_days=excluded.active_overdue_days,
-      late_installments=excluded.late_installments,observed_at=excluded.observed_at`,
+      late_installments=excluded.late_installments,observed_at=excluded.observed_at
+    WHERE (lending_obligation_sources.outstanding_vnd,lending_obligation_sources.monthly_obligation_vnd,
+      lending_obligation_sources.active_overdue_days,lending_obligation_sources.late_installments)
+      IS DISTINCT FROM (excluded.outstanding_vnd,excluded.monthly_obligation_vnd,
+      excluded.active_overdue_days,excluded.late_installments)`,
   [loan.borrower_id, loan.id, `fintrust:${loan.id}`, outstanding, monthly, activeOverdue, late]);
   return recomputeFinancialState(db, loan.borrower_id);
 }
@@ -191,7 +196,7 @@ async function settleConfirmedPayout(db, applicationId, receipt, payout) {
   [`DISBURSEMENT:${applicationId}`, applicationId, loan.id, proof.proofRef, proof.digest]);
   await db.query(`UPDATE fintrust.lending_payouts SET status='SUCCESS',provider_reference=$2,
     confirmed_at=clock_timestamp() WHERE application_id=$1`, [applicationId, receipt.providerReference]);
-  await refreshLoanObligation(db, loan.id);
+  if (!(await refreshLoanObligation(db, loan.id))) throw new Error('LENDING_REVISION_UNAVAILABLE');
   await db.query(`UPDATE fintrust.lending_application_states SET status='DISBURSED',
     processing_status='COMPLETE',closed_at=clock_timestamp(),updated_at=clock_timestamp()
     WHERE application_id=$1`, [applicationId]);
@@ -205,7 +210,7 @@ async function finalizePayout(pool, applicationId, receipt) {
     const payout = await first(db, 'SELECT * FROM fintrust.lending_payouts WHERE application_id=$1 FOR UPDATE',
       [applicationId]);
     if (!payout) missing();
-    if (payout.status === 'SUCCESS') return { status: 'SUCCESS' };
+    if (!['PENDING','UNKNOWN'].includes(payout.status)) return {status:payout.status};
     if (receipt.status === 'UNKNOWN') {
       await db.query(`UPDATE fintrust.lending_payouts SET status='UNKNOWN' WHERE application_id=$1`,
         [applicationId]);
@@ -229,6 +234,109 @@ async function payoutsEnabled(db, applicationId) {
   return first(db, 'SELECT 1 FROM fintrust.lending_application_states WHERE application_id=$1', [applicationId]);
 }
 
+async function finalizePayment(db, payment, receipt) {
+  const paymentId = payment.id;
+  if (['SUCCESS', 'FAILED', 'INSUFFICIENT_FUNDS'].includes(payment.status)) return payment;
+  if (receipt.status === 'UNKNOWN') {
+    await db.query("UPDATE fintrust.lending_payments SET status='UNKNOWN' WHERE id=$1", [paymentId]);
+    return payment;
+  }
+  if (receipt.status !== 'SUCCESS') {
+    const code = receipt.status === 'INSUFFICIENT_FUNDS' ? 'INSUFFICIENT_FUNDS' : 'FAILED';
+    await db.query(`UPDATE fintrust.lending_payments SET status=$2,failure_code=$3 WHERE id=$1`,
+      [paymentId, code, receipt.status]);
+    return payment;
+  }
+  const businessDate = dateString((await first(db, 'SELECT fintrust.lending_business_date() AS day')).day);
+  await db.query(`UPDATE fintrust.lending_payments SET status='SUCCESS',provider_reference=$2,
+    confirmed_at=clock_timestamp() WHERE id=$1`, [paymentId, receipt.providerReference]);
+  if (payment.kind==='AUTOPAY_FEE') {
+    const enabled=await first(db,`UPDATE fintrust.lending_autopay_agreements SET status='ACTIVE',
+      authorized_at=clock_timestamp() WHERE loan_id=$1 AND fee_payment_id=$2 AND status='PENDING' RETURNING loan_id`,
+    [payment.loan_id,paymentId]);
+    if (enabled) await audit(db,payment.borrower_id,payment.organization_id,'LENDING_AUTOPAY_ACTIVATED',payment.application_id);
+  }
+  if (payment.installment_id) {
+    const installment = await first(db, 'SELECT * FROM fintrust.lending_installments WHERE id=$1 FOR UPDATE',
+      [payment.installment_id]);
+    const overdue = Math.max(0, daysBetween(installment.due_date, businessDate));
+    await db.query(`UPDATE fintrust.lending_installments SET status='PAID',paid_at=clock_timestamp(),
+      paid_amount_vnd=$2,payment_id=$3,overdue_days=greatest(overdue_days,$4) WHERE id=$1`,
+    [installment.id, payment.amount_vnd, payment.id, overdue]);
+    const remaining = await first(db, `SELECT count(*)::int AS count FROM fintrust.lending_installments
+      WHERE loan_id=$1 AND status<>'PAID'`, [payment.loan_id]);
+    if (remaining.count === 0) {
+      await db.query(`UPDATE fintrust.lending_loans SET status='SETTLED',settled_at=clock_timestamp()
+        WHERE id=$1 AND status='ACTIVE'`, [payment.loan_id]);
+    }
+    await refreshLoanObligation(db, payment.loan_id);
+    await audit(db, null, payment.organization_id, 'LENDING_PAYMENT_SUCCEEDED', payment.application_id);
+    await notify(db, payment.borrower_id ?? null, payment.application_id, payment.kind==='AUTOPAY' ? 'AUTOPAY_PAYMENT_SUCCEEDED' : 'LOAN_PAYMENT_SUCCEEDED');
+  }
+  return payment;
+}
+
+async function resumePayment(pool, simulator, paymentId) {
+  if (!simulator) fail(503,'TEMPORARILY_UNAVAILABLE','Ngân hàng mô phỏng chưa sẵn sàng.');
+  return transaction(pool,async db=>{
+    const owner = await first(db,'SELECT loan_id FROM fintrust.lending_payments WHERE id=$1',[paymentId]);
+    if (!owner) missing();
+    await first(db,'SELECT id FROM fintrust.lending_loans WHERE id=$1 FOR UPDATE',[owner.loan_id]);
+    const payment = await first(db,'SELECT * FROM fintrust.lending_payments WHERE id=$1 FOR UPDATE',[paymentId]);
+    if (!['PENDING','UNKNOWN'].includes(payment.status)) return payment.status;
+    let receipt = await simulator.reconcile(payment.provider_key);
+    if (!receipt && payment.status==='UNKNOWN') return 'UNKNOWN';
+    if (!receipt && payment.installment_id) {
+      const installment = await first(db,'SELECT status FROM fintrust.lending_installments WHERE id=$1 FOR UPDATE',
+        [payment.installment_id]);
+      const agreement = payment.kind==='AUTOPAY' && await first(db,
+        'SELECT status FROM fintrust.lending_autopay_agreements WHERE loan_id=$1',[payment.loan_id]);
+      if (installment.status==='PAID' || (payment.kind==='AUTOPAY' && agreement?.status!=='ACTIVE')) {
+        await db.query("UPDATE fintrust.lending_payments SET status='FAILED',failure_code=$2 WHERE id=$1",
+          [payment.id,installment.status==='PAID'?'INSTALLMENT_ALREADY_PAID':'AUTOPAY_CANCELLED']);
+        return 'FAILED';
+      }
+    }
+    if (!receipt && payment.kind==='AUTOPAY_FEE' && !(await first(db,
+      "SELECT 1 FROM fintrust.lending_autopay_agreements WHERE loan_id=$1 AND status='PENDING'",[payment.loan_id]))) {
+      return 'PENDING';
+    }
+    receipt ??= await simulator.submit({providerKey:payment.provider_key,
+      operation:payment.kind==='AUTOPAY_FEE'?'AUTOPAY_FEE':'PAYMENT',
+      accountRef:opaque('borrower:'+payment.borrower_id),amountVnd:number(payment.amount_vnd),scenario:payment.scenario});
+    await finalizePayment(db,payment,receipt);
+    return receipt.status;
+  });
+}
+
+async function prepareInstallmentDebit(pool, borrowerId, loanId, installmentId, kind, providerKey, scenario) {
+  return transaction(pool,async db=>{
+    const loan = await first(db,'SELECT * FROM fintrust.lending_loans WHERE id=$1 AND borrower_id=$2 FOR UPDATE',
+      [loanId,borrowerId]);
+    if (!loan) missing();
+    const installment = await first(db,'SELECT * FROM fintrust.lending_installments WHERE loan_id=$1 AND id=$2 FOR UPDATE',
+      [loanId,installmentId]);
+    if (!installment) missing();
+    const previous = await first(db,'SELECT * FROM fintrust.lending_payments WHERE provider_key=$1',[providerKey]);
+    if (previous) return {payment:previous,created:false};
+    if (installment.status==='PAID') return {payment:await first(db,
+      'SELECT * FROM fintrust.lending_payments WHERE id=$1',[installment.payment_id]),created:false};
+    const inflight = await first(db,`SELECT * FROM fintrust.lending_payments
+      WHERE installment_id=$1 AND status IN ('PENDING','UNKNOWN')`,[installmentId]);
+    if (inflight) return {payment:inflight,created:false};
+    if (kind==='AUTOPAY') {
+      const agreement = await first(db,'SELECT status FROM fintrust.lending_autopay_agreements WHERE loan_id=$1',[loanId]);
+      if (agreement?.status!=='ACTIVE') return {payment:null,created:false};
+    }
+    const payment = await first(db,`INSERT INTO fintrust.lending_payments
+      (loan_id,application_id,borrower_id,organization_id,installment_id,kind,provider_key,amount_vnd,scenario)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [loanId,loan.application_id,borrowerId,loan.organization_id,installmentId,kind,providerKey,installment.amount_vnd,scenario]);
+    if (kind==='MANUAL') await audit(db,borrowerId,loan.organization_id,'LENDING_PAYMENT_REQUESTED',loan.application_id);
+    return {payment,created:true};
+  });
+}
+
 export function createLendingLifecycle(pool, { simulator, demoControls = false } = {}) {
   const payout = createDisbursementService(pool);
 
@@ -237,52 +345,47 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
     if (!uuid(id)) missing();
     if (!(await payoutsEnabled(pool, id))) return payout.accept(session, id, input, key);
     if (Object.keys(input).length !== 1 || !uuid(input.termsVersionId)) invalid('Cần phiên bản điều khoản hợp lệ.');
+    id = id.toLowerCase();
     const versionId = input.termsVersionId.toLowerCase();
     const prepared = await transaction(pool, async db => {
       const owner = await first(db, `SELECT id,payout_account_id,amount_vnd FROM fintrust.applications
         WHERE id=$1 AND borrower_id=$2 AND submitted_at IS NOT NULL FOR UPDATE`, [id, session.userId]);
       if (!owner) missing();
-      const stateRow = await lendingState(db, id, true);
-      const accepted = await first(db, `SELECT t.*,a.accepted_at,b.account_mask FROM fintrust.lending_terms_versions t
-        JOIN fintrust.applications app ON app.id=t.application_id
-        JOIN fintrust.bank_accounts b ON b.id=app.payout_account_id
-        LEFT JOIN fintrust.lending_terms_acceptances a ON a.terms_version_id=t.id
-        WHERE t.application_id=$1`, [id]);
-      if (accepted?.accepted_at) {
-        return { existing: true, version: accepted.id };
-      }
-      if (!accepted || accepted.id !== versionId) state('Điều khoản đã thay đổi. Hãy tải lại hồ sơ.');
-      if (new Date(accepted.expires_at).getTime() <= Date.now()) {
-        await db.query(`UPDATE fintrust.lending_application_states SET status='TERMS_EXPIRED',
-          closed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE application_id=$1`, [id]);
-        state('Điều khoản đã hết hiệu lực. Hãy tải lại hồ sơ.');
-      }
-      if (stateRow.status !== 'AWAITING_TERMS_ACCEPTANCE') {
-        state('Hồ sơ không còn chờ chấp nhận điều khoản.');
-      }
-      const account = await first(db, 'SELECT linked FROM fintrust.bank_accounts WHERE id=$1 FOR SHARE',
-        [owner.payout_account_id]);
-      if (!account?.linked) fail(422, 'PRECONDITION_FAILED', 'Cần kết nối lại tài khoản nhận đã khóa.');
-      await db.query(`INSERT INTO fintrust.lending_terms_acceptances(application_id,terms_version_id,borrower_id)
-        VALUES($1,$2,$3)`, [id, versionId, session.userId]);
-      const providerKey = `lending-payout:${id}`;
-      await db.query(`INSERT INTO fintrust.lending_payouts
-        (application_id,terms_version_id,recipient_account_id,amount_vnd,provider_key,scenario)
-        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (application_id) DO NOTHING`,
-      [id, versionId, owner.payout_account_id, owner.amount_vnd, providerKey, options.scenario ?? 'SUCCESS']);
-      await db.query(`UPDATE fintrust.lending_application_states SET status='PAYOUT_PENDING',
-        updated_at=clock_timestamp() WHERE application_id=$1`, [id]);
-      await audit(db, session.userId, stateRow.organization_id, 'LENDING_TERMS_ACCEPTED', id);
-      return { existing: false, providerKey, amountVnd: number(owner.amount_vnd), accountId: owner.payout_account_id };
-    });
-    if (!prepared.existing) {
-      const scenario = demoControls ? options.scenario ?? 'SUCCESS' : 'SUCCESS';
-      const receipt = await simulator.submit({
-        providerKey: prepared.providerKey, operation: 'PAYOUT',
-        accountRef: opaque('account:' + prepared.accountId), amountVnd: prepared.amountVnd, scenario
+      return idempotent(db,{actor:session.userId,scope:id,operation:'lending.accept',key,input:[versionId]},async ()=>{
+        const stateRow = await lendingState(db, id, true);
+        const accepted = await first(db, `SELECT t.*,a.accepted_at,t.expires_at<=clock_timestamp() AS expired FROM fintrust.lending_terms_versions t
+          JOIN fintrust.applications app ON app.id=t.application_id
+          JOIN fintrust.bank_accounts b ON b.id=app.payout_account_id
+          LEFT JOIN fintrust.lending_terms_acceptances a ON a.terms_version_id=t.id
+          WHERE t.application_id=$1`, [id]);
+        if (!accepted || accepted.id !== versionId) state('Điều khoản đã thay đổi. Hãy tải lại hồ sơ.');
+        if (accepted.accepted_at) return {expired:false};
+        if (accepted.expired) {
+          await db.query(`UPDATE fintrust.lending_application_states SET status='TERMS_EXPIRED',
+            closed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE application_id=$1`, [id]);
+          return {expired:true};
+        }
+        if (stateRow.status !== 'AWAITING_TERMS_ACCEPTANCE') {
+          state('Hồ sơ không còn chờ chấp nhận điều khoản.');
+        }
+        const account = await first(db, 'SELECT linked FROM fintrust.bank_accounts WHERE id=$1 FOR SHARE',
+          [owner.payout_account_id]);
+        if (!account?.linked) fail(422, 'PRECONDITION_FAILED', 'Cần kết nối lại tài khoản nhận đã khóa.');
+        await db.query(`INSERT INTO fintrust.lending_terms_acceptances(application_id,terms_version_id,borrower_id)
+          VALUES($1,$2,$3)`, [id, versionId, session.userId]);
+        const providerKey = `lending-payout:${id}`;
+        await db.query(`INSERT INTO fintrust.lending_payouts
+          (application_id,terms_version_id,recipient_account_id,amount_vnd,provider_key,scenario)
+          VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (application_id) DO NOTHING`,
+        [id, versionId, owner.payout_account_id, owner.amount_vnd, providerKey, demoControls ? options.scenario ?? 'SUCCESS' : 'SUCCESS']);
+        await db.query(`UPDATE fintrust.lending_application_states SET status='PAYOUT_PENDING',
+          updated_at=clock_timestamp() WHERE application_id=$1`, [id]);
+        await audit(db, session.userId, stateRow.organization_id, 'LENDING_TERMS_ACCEPTED', id);
+        return {expired:false};
       });
-      await finalizePayout(pool, id, receipt);
-    }
+    });
+    if (prepared.expired) state('Điều khoản đã hết hiệu lực. Hãy tải lại hồ sơ.');
+    await resumePayout(id);
     return transaction(pool, async db => ({
       application: await applicationDtoFor(db, id, session.userId),
       receipt: await lendingReceipt(db, id)
@@ -312,10 +415,11 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
       invalid('Cần quyết định, lý do và phiên bản PDF hợp lệ.');
     }
     return transaction(pool, async db => {
-      const access = await reviewAccess(db, session, 'lender', id, { lock: true, operator: true });
+      const access = await reviewAccess(db, session, 'lender', id, { lock: true });
       return idempotent(db, { actor: session.userId, scope: access.applicationId, operation: 'lending.bank-decision', key,
         input: [input.decision, reason, input.reportVersionId.toLowerCase()] }, async () => {
         const row = await lendingState(db, id, true);
+        if (!row.handed_off_at || row.disbursement_mode !== 'MANUAL') missing();
         if (row.status !== 'PENDING_BANK_CONFIRMATION') state('Hồ sơ không còn chờ ngân hàng xác nhận.');
         await requirePdfView(db, access, input.reportVersionId.toLowerCase());
         await authorizeLendingBank(db, {
@@ -388,42 +492,15 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
     requireBorrower(session);
     if (!uuid(loanId) || !uuid(installmentId)) missing();
     if (Object.keys(input ?? {}).length) invalid('Nội dung thanh toán phải rỗng.');
-    if (typeof key !== 'string' || !key.trim() || key.length > 120) invalid('Thiếu hoặc sai Idempotency-Key.');
-    const prepared = await transaction(pool, async db => {
-      const row = await first(db, `SELECT l.id AS loan_id,l.application_id,l.borrower_id,l.organization_id,
-          i.id AS installment_id,i.status,i.amount_vnd
-        FROM fintrust.lending_loans l
-        JOIN fintrust.lending_installments i ON i.loan_id=l.id AND i.id=$3
-        WHERE l.id=$1 AND l.borrower_id=$2 FOR UPDATE OF l,i`, [loanId, session.userId, installmentId]);
-      if (!row) missing();
-      if (row.status === 'PAID') return { alreadyPaid: true };
-      const inflight = await first(db, `SELECT * FROM fintrust.lending_payments
-        WHERE installment_id=$1 AND status IN ('PENDING','UNKNOWN')`, [installmentId]);
-      if (inflight) return { existing: inflight };
-      const providerKey = `lending-payment:${sha(`${loanId}:${installmentId}:${key}`).slice(0,48)}`;
-      const previous = await first(db, 'SELECT * FROM fintrust.lending_payments WHERE provider_key=$1', [providerKey]);
-      if (previous) return { existing: previous };
-      const payment = await first(db, `INSERT INTO fintrust.lending_payments
-        (loan_id,application_id,borrower_id,organization_id,installment_id,kind,provider_key,amount_vnd)
-        VALUES($1,$2,$3,$4,$5,'MANUAL',$6,$7) RETURNING *`,
-      [loanId, row.application_id, row.borrower_id, row.organization_id, installmentId, providerKey, row.amount_vnd]);
-      await audit(db, session.userId, row.organization_id, 'LENDING_PAYMENT_REQUESTED', row.application_id);
-      return { payment, amountVnd: number(row.amount_vnd) };
-    });
-    if (prepared.payment) {
-      const scenario = demoControls ? options?.scenario ?? 'SUCCESS' : 'SUCCESS';
-      const receipt = await simulator.submit({
-        providerKey: prepared.payment.provider_key, operation: 'PAYMENT',
-        accountRef: opaque('borrower:' + session.userId), amountVnd: prepared.amountVnd, scenario
-      });
-      await finalizePayment(prepared.payment.id, receipt);
-    } else if (prepared.existing?.status === 'UNKNOWN') {
-      const receipt = await simulator.reconcile(prepared.existing.provider_key);
-      if (receipt) await finalizePayment(prepared.existing.id, receipt);
-    }
+    requireKey(key);
+    loanId=loanId.toLowerCase();
+    installmentId=installmentId.toLowerCase();
+    const providerKey = `lending-payment:${sha(`${loanId}:${installmentId}:${key}`).slice(0,48)}`;
+    const {payment:prepared} = await prepareInstallmentDebit(pool,session.userId,loanId,installmentId,
+      'MANUAL',providerKey,demoControls ? options.scenario ?? 'SUCCESS' : 'SUCCESS');
+    if (prepared && ['PENDING','UNKNOWN'].includes(prepared.status)) await resumePayment(pool,simulator,prepared.id);
     return transaction(pool, async db => {
-      const payment = await first(db, 'SELECT * FROM fintrust.lending_payments WHERE loan_id=$1 AND installment_id=$2 ORDER BY attempted_at DESC,id DESC LIMIT 1',
-        [loanId, installmentId]);
+      const payment = prepared && await first(db,'SELECT * FROM fintrust.lending_payments WHERE id=$1',[prepared.id]);
       const installment = await first(db, 'SELECT * FROM fintrust.lending_installments WHERE id=$1', [installmentId]);
       const currentLoan = await first(db, 'SELECT status FROM fintrust.lending_loans WHERE id=$1', [loanId]);
       const dto = payment ? paymentDto(payment) : null;
@@ -431,45 +508,6 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
         installment: installment ? installmentDto({...installment,payment}) : null,
         loanStatus: currentLoan?.status ?? null, receipt: dto?.receipt ?? null
       };
-    });
-  }
-
-  async function finalizePayment(paymentId, receipt) {
-    return transaction(pool, async db => {
-      const payment = await first(db, 'SELECT * FROM fintrust.lending_payments WHERE id=$1 FOR UPDATE', [paymentId]);
-      if (!payment) missing();
-      if (['SUCCESS', 'FAILED', 'INSUFFICIENT_FUNDS'].includes(payment.status)) return payment;
-      if (receipt.status === 'UNKNOWN') {
-        await db.query("UPDATE fintrust.lending_payments SET status='UNKNOWN' WHERE id=$1", [paymentId]);
-        return payment;
-      }
-      if (receipt.status !== 'SUCCESS') {
-        const code = receipt.status === 'INSUFFICIENT_FUNDS' ? 'INSUFFICIENT_FUNDS' : 'FAILED';
-        await db.query(`UPDATE fintrust.lending_payments SET status=$2,failure_code=$3 WHERE id=$1`,
-          [paymentId, code, receipt.status]);
-        return payment;
-      }
-      const businessDate = dateString((await first(db, 'SELECT fintrust.lending_business_date() AS day')).day);
-      await db.query(`UPDATE fintrust.lending_payments SET status='SUCCESS',provider_reference=$2,
-        confirmed_at=clock_timestamp() WHERE id=$1`, [paymentId, receipt.providerReference]);
-      if (payment.installment_id) {
-        const installment = await first(db, 'SELECT * FROM fintrust.lending_installments WHERE id=$1 FOR UPDATE',
-          [payment.installment_id]);
-        const overdue = Math.max(0, daysBetween(installment.due_date, businessDate));
-        await db.query(`UPDATE fintrust.lending_installments SET status='PAID',paid_at=clock_timestamp(),
-          paid_amount_vnd=$2,payment_id=$3,overdue_days=greatest(overdue_days,$4) WHERE id=$1`,
-        [installment.id, payment.amount_vnd, payment.id, overdue]);
-        const remaining = await first(db, `SELECT count(*)::int AS count FROM fintrust.lending_installments
-          WHERE loan_id=$1 AND status<>'PAID'`, [payment.loan_id]);
-        if (remaining.count === 0) {
-          await db.query(`UPDATE fintrust.lending_loans SET status='SETTLED',settled_at=clock_timestamp()
-            WHERE id=$1 AND status='ACTIVE'`, [payment.loan_id]);
-        }
-        await refreshLoanObligation(db, payment.loan_id);
-        await audit(db, null, payment.organization_id, 'LENDING_PAYMENT_SUCCEEDED', payment.application_id);
-        await notify(db, payment.borrower_id ?? null, payment.application_id, 'LOAN_PAYMENT_SUCCEEDED');
-      }
-      return payment;
     });
   }
 
@@ -517,9 +555,9 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
       }
       if (!payment) {
         payment = await first(db, `INSERT INTO fintrust.lending_payments
-          (loan_id,application_id,borrower_id,organization_id,kind,provider_key,amount_vnd)
-          VALUES($1,$2,$3,$4,'AUTOPAY_FEE',$5,19000) RETURNING *`,
-        [loanId, row.application_id, row.borrower_id, row.organization_id, providerKey]);
+          (loan_id,application_id,borrower_id,organization_id,kind,provider_key,amount_vnd,scenario)
+          VALUES($1,$2,$3,$4,'AUTOPAY_FEE',$5,19000,$6) RETURNING *`,
+        [loanId, row.application_id, row.borrower_id, row.organization_id, providerKey,demoControls ? options.scenario ?? 'SUCCESS' : 'SUCCESS']);
       }
       await db.query(`INSERT INTO fintrust.lending_autopay_agreements
         (loan_id,borrower_id,organization_id,status,fee_payment_id)
@@ -529,27 +567,8 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
       [loanId, row.borrower_id, row.organization_id, payment.id]);
       return { payment };
     });
-    if (prepared.payment) {
-      const scenario = demoControls ? options?.scenario ?? 'SUCCESS' : 'SUCCESS';
-      const receipt = await simulator.submit({
-        providerKey: prepared.payment.provider_key, operation: 'AUTOPAY_FEE',
-        accountRef: opaque('borrower:' + session.userId), amountVnd: 19000, scenario
-      });
-      if (receipt.status === 'SUCCESS') {
-        await transaction(pool, async db => {
-          await db.query(`UPDATE fintrust.lending_payments SET status='SUCCESS',provider_reference=$2,
-            confirmed_at=clock_timestamp() WHERE id=$1`, [prepared.payment.id, receipt.providerReference]);
-          await db.query(`UPDATE fintrust.lending_autopay_agreements SET status='ACTIVE',
-            authorized_at=clock_timestamp(),cancelled_at=NULL,fee_payment_id=$2 WHERE loan_id=$1`,
-          [loanId, prepared.payment.id]);
-          await audit(db, session.userId, null, 'LENDING_AUTOPAY_ACTIVATED', prepared.payment.application_id);
-        });
-      } else {
-        await transaction(pool, async db => {
-          await db.query(`UPDATE fintrust.lending_payments SET status=$2,failure_code=$3 WHERE id=$1`,
-            [prepared.payment.id, receipt.status === 'INSUFFICIENT_FUNDS' ? 'INSUFFICIENT_FUNDS' : 'FAILED', receipt.status]);
-        });
-      }
+    if (prepared.payment && ['PENDING','UNKNOWN'].includes(prepared.payment.status)) {
+      await resumePayment(pool,simulator,prepared.payment.id);
     }
     return autopay(session, loanId);
   }
@@ -569,20 +588,51 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
     return autopay(session, loanId);
   }
 
+  async function resumePayout(applicationId) {
+    const row = await first(pool,'SELECT * FROM fintrust.lending_payouts WHERE application_id=$1',[applicationId]);
+    if (!row || !['PENDING','UNKNOWN'].includes(row.status)) return;
+    if (!simulator) fail(503,'TEMPORARILY_UNAVAILABLE','Ngân hàng mô phỏng chưa sẵn sàng.');
+    let receipt = await simulator.reconcile(row.provider_key);
+    if (!receipt && row.status === 'PENDING') {
+      receipt = await simulator.submit({providerKey:row.provider_key,operation:'PAYOUT',
+        accountRef:opaque('account:'+row.recipient_account_id),amountVnd:number(row.amount_vnd),scenario:row.scenario ?? 'SUCCESS'});
+    }
+    if (receipt) await finalizePayout(pool,applicationId,receipt);
+  }
+
   async function reconcile(session, applicationId) {
     requireAdmin(session);
     if (!uuid(applicationId)) missing();
     const access = await reviewAccess(pool, session, 'admin', applicationId);
-    const payoutRow = await first(pool, 'SELECT * FROM fintrust.lending_payouts WHERE application_id=$1',
-      [access.applicationId]);
-    if (!payoutRow) missing();
-    const receipt = await simulator.reconcile(payoutRow.provider_key);
-    if (!receipt) fail(409, 'INVALID_STATE', 'Chưa có kết quả từ ngân hàng mô phỏng.');
-    await finalizePayout(pool, access.applicationId, receipt);
+    if (!(await first(pool,'SELECT 1 FROM fintrust.lending_payouts WHERE application_id=$1',[access.applicationId]))) missing();
+    await resumePayout(access.applicationId);
     return transaction(pool, async db => ({
       application: await applicationDtoFor(db, access.applicationId),
       receipt: await lendingReceipt(db, access.applicationId)
     }));
+  }
+
+  async function recoverPending() {
+    if (!simulator) return;
+    const {rows:payouts} = await pool.query(`WITH ready AS (
+      SELECT application_id FROM fintrust.lending_payouts WHERE status IN ('PENDING','UNKNOWN')
+        AND recovery_after<=clock_timestamp() ORDER BY recovery_after,application_id LIMIT 20 FOR UPDATE SKIP LOCKED
+    ) UPDATE fintrust.lending_payouts p SET recovery_after=clock_timestamp()+interval '15 seconds'
+      FROM ready WHERE p.application_id=ready.application_id RETURNING p.application_id`);
+    const {rows:payments} = await pool.query(`WITH ready AS (
+      SELECT p.id FROM fintrust.lending_payments p WHERE p.status IN ('PENDING','UNKNOWN')
+        AND p.recovery_after<=clock_timestamp() AND (p.kind<>'AUTOPAY_FEE' OR p.status='UNKNOWN'
+        OR EXISTS (SELECT 1 FROM fintrust.lending_autopay_agreements a WHERE a.fee_payment_id=p.id AND a.status='PENDING'))
+      ORDER BY p.recovery_after,p.id LIMIT 20 FOR UPDATE SKIP LOCKED
+    ) UPDATE fintrust.lending_payments p SET recovery_after=clock_timestamp()+interval '15 seconds'
+      FROM ready WHERE p.id=ready.id RETURNING p.id`);
+    for (const job of [
+      ...payouts.map(row=>()=>resumePayout(row.application_id)),
+      ...payments.map(row=>()=>resumePayment(pool,simulator,row.id))
+    ]) {
+      try { await job(); }
+      catch (error) { console.error('FinTrust lending recovery:',error.code ?? error.name); }
+    }
   }
 
   async function clock() {
@@ -594,6 +644,7 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
 
   async function setClock(session, input) {
     requireAdmin(session);
+    if (!demoControls) fail(403,'FORBIDDEN','Đồng hồ demo chỉ khả dụng khi bật cấu hình local.');
     if (Object.keys(input).length !== 1 || !Number.isInteger(input.offsetDays)
       || input.offsetDays < -3650 || input.offsetDays > 3650) invalid('Độ lệch đồng hồ demo không hợp lệ.');
     const row = await first(pool, `UPDATE fintrust.lending_demo_clock SET offset_days=$1,updated_at=clock_timestamp()
@@ -604,11 +655,12 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
 
   async function runJobs(session, input = {}) {
     requireAdmin(session);
+    if (!demoControls) fail(403,'FORBIDDEN','Điều khiển job demo chỉ khả dụng khi bật cấu hình local.');
     if (Object.keys(input).some(key => !['businessDay','autopayScenario'].includes(key))
       || (input.businessDay !== undefined
       && (typeof input.businessDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.businessDay)))
       || (input.autopayScenario !== undefined
-      && !['SUCCESS','FAILED','INSUFFICIENT_FUNDS'].includes(input.autopayScenario))) {
+      && !['SUCCESS','FAILED','UNKNOWN','INSUFFICIENT_FUNDS'].includes(input.autopayScenario))) {
       invalid('Ngày chạy job demo không hợp lệ.');
     }
     return runLendingServicing(pool, { simulator, businessDay: input.businessDay, autopayScenario: input.autopayScenario });
@@ -643,10 +695,18 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
   }
 
   return {
-    terms, accept, bankDecide, lenderReceipt, loans, loan, installments, pay,
+    terms, accept, bankDecide, lenderReceipt, loans, loan, installments, pay, recoverPending,
     autopay, enableAutopay, cancelAutopay, reconcile, clock, setClock, runJobs,
     setOrganizationLendingStatus
   };
+}
+
+export async function expireLendingTerms(db, borrowerId = null) {
+  return db.query(`UPDATE fintrust.lending_application_states s SET status='TERMS_EXPIRED',
+    closed_at=clock_timestamp(),updated_at=clock_timestamp()
+    FROM fintrust.lending_terms_versions t WHERE t.application_id=s.application_id
+      AND s.status='AWAITING_TERMS_ACCEPTANCE' AND t.expires_at<=clock_timestamp()
+      AND ($1::uuid IS NULL OR s.borrower_id=$1)`,[borrowerId]);
 }
 
 export async function runLendingServicing(pool, { simulator, businessDay = null, autopayScenario = 'SUCCESS' } = {}) {
@@ -666,22 +726,25 @@ export async function runLendingServicing(pool, { simulator, businessDay = null,
         : { 3: 'FREE_T3', 1: 'FREE_T1' };
       const code = codes[days];
       if (code) counts.reminders += await createReminder(pool, loan, installment, code, day);
-      if (days < 0 && installment.status !== 'OVERDUE') {
-        await pool.query(`UPDATE fintrust.lending_installments SET status='OVERDUE',overdue_days=greatest(1,$2)
-          WHERE id=$1 AND status='DUE'`, [installment.id, -days]);
-      } else if (days < 0) {
-        await pool.query(`UPDATE fintrust.lending_installments SET overdue_days=greatest(overdue_days,$2)
-          WHERE id=$1`, [installment.id, -days]);
-      }
       if (days < 0) {
-        counts.overdueProofs += await createOverdueProof(pool, loan, installment, day, -days);
-        counts.reminders += await createReminder(pool, loan, installment, 'LATE', day);
+        const overdue = await transaction(pool,async db=>{
+          await first(db,'SELECT id FROM fintrust.lending_loans WHERE id=$1 FOR UPDATE',[loan.id]);
+          const updated=await first(db,`UPDATE fintrust.lending_installments
+            SET status='OVERDUE',overdue_days=greatest(overdue_days,$2)
+            WHERE id=$1 AND status<>'PAID' RETURNING id`,[installment.id,-days]);
+          if (!updated) return null;
+          await refreshLoanObligation(db,loan.id);
+          return createOverdueProof(db,loan,installment,day,-days);
+        });
+        if (overdue!==null) {
+          counts.overdueProofs += overdue;
+          counts.reminders += await createReminder(pool,loan,installment,'LATE',day);
+        }
       }
       if (auto && days === 0) {
-        counts.autopayAttempts += await attemptAutopay(pool, simulator, loan, installment, agreement, autopayScenario);
+        counts.autopayAttempts += await attemptAutopay(pool, simulator, loan, installment, autopayScenario);
       }
     }
-    await refreshLoanObligationStandalone(pool, loan.id);
   }
   await pool.query(`INSERT INTO fintrust.lending_daily_runs(business_day,reminders,overdue_proofs,autopay_attempts)
     VALUES($1,$2,$3,$4) ON CONFLICT (business_day) DO UPDATE SET processed_at=clock_timestamp(),
@@ -693,15 +756,19 @@ export async function runLendingServicing(pool, { simulator, businessDay = null,
 }
 
 async function createReminder(pool, loan, installment, code, day) {
-  const result = await pool.query(`INSERT INTO fintrust.lending_reminders
-    (loan_id,installment_id,application_id,user_id,code,business_day)
-    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (installment_id,code,business_day) DO NOTHING RETURNING id`,
-  [loan.id, installment.id, loan.application_id, loan.borrower_id, code, day]);
-  if (!result.rowCount) return 0;
-  await pool.query(`INSERT INTO fintrust.notifications(user_id,application_id,event_key)
-    VALUES($1,$2,$3) ON CONFLICT (user_id,event_key) DO NOTHING`,
-  [loan.borrower_id, loan.application_id, `LENDING_REMINDER:${installment.id}:${code}:${day}`]);
-  return 1;
+  return transaction(pool,async db=>{
+    await first(db,'SELECT id FROM fintrust.lending_loans WHERE id=$1 FOR UPDATE',[loan.id]);
+    const current=await first(db,'SELECT status FROM fintrust.lending_installments WHERE id=$1 FOR UPDATE',[installment.id]);
+    if (current?.status==='PAID') return 0;
+    const result = await db.query(`INSERT INTO fintrust.lending_reminders
+      (loan_id,installment_id,application_id,user_id,code,business_day)
+      VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (installment_id,code,business_day) DO NOTHING RETURNING id`,
+    [loan.id, installment.id, loan.application_id, loan.borrower_id, code, day]);
+    await db.query(`INSERT INTO fintrust.notifications(user_id,application_id,event_key)
+      VALUES($1,$2,$3) ON CONFLICT (user_id,event_key) DO NOTHING`,
+    [loan.borrower_id, loan.application_id, `LENDING_REMINDER:${installment.id}:${code}:${day}`]);
+    return result.rowCount;
+  });
 }
 
 async function createOverdueProof(pool, loan, installment, day, overdueDays) {
@@ -721,71 +788,14 @@ async function createOverdueProof(pool, loan, installment, day, overdueDays) {
   return result.rowCount ? 1 : 0;
 }
 
-async function attemptAutopay(pool, simulator, loan, installment, agreement, scenario = 'SUCCESS') {
+async function attemptAutopay(pool, simulator, loan, installment, scenario) {
   if (!simulator) return 0;
-  const providerKey = `lending-autopay-payment:${installment.id}:${installment.due_date}`;
-  const existing = await first(pool, 'SELECT * FROM fintrust.lending_payments WHERE provider_key=$1', [providerKey]);
-  if (existing) return 0;
-  const payment = await first(pool, `INSERT INTO fintrust.lending_payments
-    (loan_id,application_id,borrower_id,organization_id,installment_id,kind,provider_key,amount_vnd)
-    VALUES($1,$2,$3,$4,$5,'AUTOPAY',$6,$7) RETURNING *`,
-  [loan.id, loan.application_id, loan.borrower_id, loan.organization_id, installment.id, providerKey, installment.amount_vnd]);
-  const receipt = await simulator.submit({
-    providerKey, operation: 'PAYMENT', accountRef: opaque('borrower:' + loan.borrower_id),
-    amountVnd: Number(installment.amount_vnd), scenario
-  });
-  if (receipt.status === 'SUCCESS') {
-    await transaction(pool, async db => {
-      await db.query(`UPDATE fintrust.lending_payments SET status='SUCCESS',provider_reference=$2,
-        confirmed_at=clock_timestamp() WHERE id=$1`, [payment.id, receipt.providerReference]);
-      await db.query(`UPDATE fintrust.lending_installments SET status='PAID',paid_at=clock_timestamp(),
-        paid_amount_vnd=$2,payment_id=$3 WHERE id=$1`, [installment.id, payment.amount_vnd, payment.id]);
-      const remaining = await first(db, `SELECT count(*)::int AS count FROM fintrust.lending_installments
-        WHERE loan_id=$1 AND status<>'PAID'`, [loan.id]);
-      if (remaining.count === 0) {
-        await db.query("UPDATE fintrust.lending_loans SET status='SETTLED',settled_at=clock_timestamp() WHERE id=$1",
-          [loan.id]);
-      }
-      await audit(db, null, loan.organization_id, 'LENDING_AUTOPAY_PAYMENT_SUCCEEDED', loan.application_id);
-      await notify(db, loan.borrower_id, loan.application_id, 'LOAN_AUTOPAY_SUCCEEDED');
-    });
-    return 1;
-  }
-  await pool.query(`UPDATE fintrust.lending_payments SET status=$2,failure_code=$3 WHERE id=$1`,
-    [payment.id, receipt.status === 'INSUFFICIENT_FUNDS' ? 'INSUFFICIENT_FUNDS' : 'FAILED', receipt.status]);
-  if (receipt.status === 'INSUFFICIENT_FUNDS') {
-    await createReminder(pool, loan, installment, 'AUTOPAY_INSUFFICIENT', installment.due_date);
-  }
-  return 1;
-}
-
-async function refreshLoanObligationStandalone(pool, loanId) {
-  const loan = await first(pool, 'SELECT * FROM fintrust.lending_loans WHERE id=$1', [loanId]);
-  if (!loan) return null;
-  const totals = await first(pool, `SELECT
-      coalesce(sum(principal_vnd) FILTER (WHERE status<>'PAID'),0)::bigint AS outstanding,
-      coalesce(max(overdue_days) FILTER (WHERE status<>'PAID'),0)::bigint AS active_overdue_days,
-      count(*) FILTER (WHERE overdue_days>0)::bigint AS late_installments,
-      coalesce(max(amount_vnd) FILTER (WHERE status<>'PAID'),0)::bigint AS monthly
-    FROM fintrust.lending_installments WHERE loan_id=$1`, [loanId]);
-  const settled = loan.status === 'SETTLED';
-  await pool.query(`INSERT INTO fintrust.lending_obligation_sources
-      (borrower_id,source,source_ref,canonical_ref,outstanding_vnd,monthly_obligation_vnd,scoring_payment_vnd,
-       active_overdue_days,late_installments,observed_at)
-    VALUES($1,'FINTRUST',$2,$3,$4,$5,$5,$6,$7,clock_timestamp())
-    ON CONFLICT (borrower_id,source,source_ref) DO UPDATE SET
-      outstanding_vnd=excluded.outstanding_vnd,monthly_obligation_vnd=excluded.monthly_obligation_vnd,
-      scoring_payment_vnd=excluded.scoring_payment_vnd,active_overdue_days=excluded.active_overdue_days,
-      late_installments=excluded.late_installments,observed_at=excluded.observed_at`,
-  [loan.borrower_id, loan.id, `fintrust:${loan.id}`,
-    settled ? 0 : number(totals.outstanding), settled ? 0 : number(totals.monthly),
-    settled ? 0 : number(totals.active_overdue_days), number(totals.late_installments)]);
-  const current = await first(pool,
-    'SELECT * FROM fintrust.lending_financial_states WHERE borrower_id=$1 ORDER BY revision DESC LIMIT 1',
-    [loan.borrower_id]);
-  if (!current) return null;
-  const snapshot = await first(pool, 'SELECT * FROM fintrust.financial_snapshots WHERE id=$1', [current.bank_snapshot_id]);
-  const assessment = await first(pool, 'SELECT * FROM fintrust.fhs_assessments WHERE id=$1', [current.assessment_id]);
-  if (!snapshot || !assessment) return null;
-  return tx(pool, db => pinLendingFinancialState(db, loan.borrower_id, snapshot, assessment));
+  const dueDay = dateString(installment.due_date);
+  const providerKey = `lending-autopay-payment:${installment.id}:${dueDay}`;
+  const {payment,created} = await prepareInstallmentDebit(pool,loan.borrower_id,loan.id,installment.id,
+    'AUTOPAY',providerKey,scenario);
+  if (!payment || payment.kind!=='AUTOPAY' || !['PENDING','UNKNOWN'].includes(payment.status)) return 0;
+  const status = await resumePayment(pool,simulator,payment.id);
+  if (status==='INSUFFICIENT_FUNDS') await createReminder(pool,loan,installment,'AUTOPAY_INSUFFICIENT',dueDay);
+  return created ? 1 : 0;
 }

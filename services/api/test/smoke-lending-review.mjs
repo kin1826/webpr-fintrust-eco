@@ -247,7 +247,7 @@ try {
       const staffPdf=(await call(lenderPdf,{token:staff.token})).toString();
       assert.match(staffPdf,/TEMPLATE_FALLBACK/);
       assert.doesNotMatch(staffPdf,/Package floor|CASH_FLOW|da phan tich ho so mo phong/i);
-      await call(lenderViewed,{method:'PUT',token:staff.token});
+      if (app.id!==th3.id) await call(lenderViewed,{method:'PUT',token:staff.token});
       await call(lenderPdf,{token:other,status:404,code:'NOT_FOUND'});
     } else {
       assert.equal(decided.status,'FINTRUST_DECLINED');
@@ -264,9 +264,13 @@ try {
   assert.equal(proof.rows.find(row=>row.application_id===th2.id)?.decision.outcome,2);
   assert.ok(!proof.rows.some(row=>[th3.id,th3Decline.id].includes(row.application_id)));
   const lenderReport=await call(lenderApp(th3.id)+'/report',{token:owner});
-  await call(lenderReport.pdfPath.replace('/api/v2','').replace(/\/pdf$/,'/viewed'),{method:'PUT',token:owner});
-  await post(lenderApp(th3.id)+'/decision',owner,{decision:'AGREE',reason:'HTTP sample',
-    reportVersionId:lenderReport.pdfVersionId});
+  const bankDecision={decision:'AGREE',reason:'HTTP sample',reportVersionId:lenderReport.pdfVersionId};
+  const bankDecisionPath=lenderApp(th3.id)+'/decision';
+  await post(bankDecisionPath,other,bankDecision,{status:404,code:'NOT_FOUND'});
+  await post(lenderApp(th1.id)+'/decision',staff.token,bankDecision,{status:404,code:'NOT_FOUND'});
+  await post(bankDecisionPath,staff.token,bankDecision,{status:409,code:'REPORT_VIEW_REQUIRED'});
+  await call(lenderReport.pdfPath.replace('/api/v2','').replace(/\/pdf$/,'/viewed'),{method:'PUT',token:staff.token});
+  await post(bankDecisionPath,staff.token,bankDecision);
   const termsPath='/borrower/applications/'+th3.id+'/terms';
   const terms=await call(termsPath,{token:low.token});
   await post(termsPath+'/accept',low.token,{termsVersionId:terms.id});
@@ -332,6 +336,28 @@ try {
     assert.match(sheet,/totalDisbursedVnd.*10000000/);
     samples[audience+'Excel']={method:'GET',path,status:200,contentType:headers['content-type'],
       contentDisposition:headers['content-disposition'],sheet};
+  }
+  if (process.env.FINTRUST_BLOCKCHAIN_MODE==='mock') {
+    const targetDay=new Date(Date.parse(secondDue.dueOn)+86400000).toISOString().slice(0,10);
+    const today=(await call('/admin/demo/clock',{token:admin})).businessDate;
+    const offsetDays=Math.round((Date.parse(targetDay)-Date.parse(today))/86400000);
+    await post('/admin/demo/clock',admin,{offsetDays});
+    const proofRows=async ()=>(await db.query(`SELECT lp.kind,lp.proof_key,bp.status,bp.tx_hash,j.status AS job_status
+      FROM fintrust.lending_lifecycle_proofs lp
+      LEFT JOIN fintrust.blockchain_proofs bp ON bp.job_id=lp.outbox_job_id
+      LEFT JOIN fintrust.outbox_jobs j ON j.id=bp.job_id WHERE lp.application_id=$1 ORDER BY lp.kind`,[th3.id])).rows;
+    let proofs=[];
+    for(let i=0;i<200;i++) {
+      proofs=await proofRows();
+      if (proofs.length===2 && proofs.every(row=>row.status==='CONFIRMED')) break;
+      await delay(250);
+    }
+    assert.deepEqual(proofs.map(row=>row.kind),['DISBURSEMENT','OVERDUE_DAY']);
+    assert.ok(proofs.every(row=>row.status==='CONFIRMED' && row.job_status==='DONE' && /^[0-9a-f]{64}$/.test(row.tx_hash)));
+    await post('/admin/demo/jobs',admin,{businessDay:targetDay});
+    assert.deepEqual(await proofRows(),proofs);
+    await post('/admin/demo/clock',admin,{offsetDays:0});
+    console.log(JSON.stringify({lifecycleProofAdapter:'mock',proofs}));
   }
   const samplesPath=process.env.FINTRUST_LENDING_SMOKE_SAMPLES;
   if (samplesPath) await writeFile(samplesPath,JSON.stringify(samples,null,2)+'\n');

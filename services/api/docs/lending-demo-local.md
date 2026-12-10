@@ -62,12 +62,13 @@ bc_root="$(cd ../fintrust-worktree-blockchain && pwd)"
 PG_BIN=/absolute/path/to/postgresql/bin \
 FINTRUST_RUN_LENDING_REVIEW_SMOKE=1 \
 FINTRUST_LENDING_MODE=soroban-local \
+FINTRUST_BLOCKCHAIN_MODE=mock \
 FINTRUST_LENDING_RUNNER="$bc_root/blockchain/target/debug/fintrust-lending-local" \
 FINTRUST_LENDING_WASM="$bc_root/blockchain/target/wasm32v1-none/release/fintrust_lending.wasm" \
 node scripts/smoke-auth-v02.mjs
 ```
 
-The auth harness creates a disposable local PostgreSQL DB, starts a local Auth stub and the API, applies the v0.2/v0.4 and `202612100001`–`202612100003` plus `202612100010`–`202612100011` migrations, then runs the lending review API smoke with new borrowers. It checks precheck, concurrent submit, idempotent replay/conflict, TH1/TH2/TH3, real local WASM evaluation/readback, zero TH3 evaluations, Admin decisions, PDF scope and lender handoff. The same Auth regression also exercises the v0.4 and identity API paths.
+The auth harness creates a disposable local PostgreSQL DB, starts a local Auth stub and the API, applies the v0.2/v0.4 and `202612100001`–`202612100003` plus `202612100010`–`202612100011` migrations, then runs the lending review API smoke with new borrowers. It checks precheck, concurrent submit, idempotent replay/conflict, TH1/TH2/TH3, real local WASM evaluation/readback, zero TH3 evaluations, Admin decisions, PDF scope and lender handoff. It also checks a Staff bank decision after PDF acknowledgement, borrower loan/payment/AutoPay/inbox and dashboard JSON/XLSX over HTTP. In proof mock mode it waits for disbursement and overdue proofs to reach `CONFIRMED` with outbox `DONE`. The same Auth regression also exercises the v0.4 and identity API paths.
 
 The combined smoke preloads a Gemini HTTP stub only in the test API process. TH2 approval checks the successful narrative and `GEMINI` source in lender metadata and PDF. TH3 approval forces a 429 and checks the fallback. The smoke also runs separate TH2 and TH3 declines, checks PDF access before handoff and for unassigned Staff and other tenants, checks assigned manual Staff redaction, and verifies one initial inbox notice per Owner/Manager plus a separate notice at handoff. Production PDF generation uses the pinned assessment and narrative. The demo PDF renderer displays Vietnamese narrative without diacritics, while JSON metadata retains them.
 
@@ -85,3 +86,9 @@ node ../fintrust-worktree-blockchain/blockchain/lending/check-vectors.mjs --wasm
 ```
 
 Local Soroban runner executions verify XDR, contract output, replay, event data and lookup. They generate zero Stellar network transactions. A Testnet proof needs a separate transaction hash and network record.
+
+## Lượt 2
+
+Use [HTTP handoff](lending-demo-http-handoff.md) for live response samples and contract fields. Set `FINTRUST_LENDING_SMOKE_SAMPLES` to a writable path to capture fresh samples. The smoke uses disposable actors and IDs and shuts down its API and Auth stub after verification. The standalone local API defaults to `http://127.0.0.1:4020/api/v2` with an independently configured local DB and Auth.
+
+Apply `202612100012_lending_demo_recovery.sql` after the v0.3 blockchain proof migration and lending migrations through `011`. The normal API starts servicing and recovery automatically. `FINTRUST_LENDING_DEMO_CONTROLS=1` enables the Admin clock and manual job controls on a local DB. The two provider interruption cases in the PostgreSQL smoke inject an exception just before and after the local simulator records a request. Its deterministic provider key is preserved across retry. Proof delivery in the combined smoke uses the local mock proof adapter. TH1/TH2 use the Soroban WASM lending adapter.
