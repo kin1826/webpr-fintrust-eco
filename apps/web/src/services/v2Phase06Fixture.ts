@@ -3,8 +3,10 @@ import type {
   V2AdminDecisionAction,
   V2Application,
   V2InboxItem,
+  V2LenderAnalysisNotice,
   V2Report,
   V2ReportPdfPayload,
+  V2ReportSource,
   V2ReportViewConfirmation,
   V2ReviewScope,
 } from '../types/v2Phase06';
@@ -28,11 +30,18 @@ interface StoredReportRecord {
   modelVersion: string;
   score: number | null;
   components: {
-    D: number | null;
-    A: number | null;
-    R: number | null;
-    I: number | null;
+    D?: number | null;
+    A?: number | null;
+    R?: number | null;
+    I?: number | null;
+    cashFlow?: number | null;
+    repaymentCapacity?: number | null;
+    savings?: number | null;
+    reserve?: number | null;
+    incomeStability?: number | null;
   } | null;
+  source?: V2ReportSource;
+  narrativeModel?: string | null;
   versions: StoredPdfVersionRecord[];
 }
 
@@ -66,6 +75,14 @@ export const FIXTURE_P06_APP_IDS = {
   hdWaitingAssigned: '06000000-0000-4000-8000-000000000101',
   hdWaitingUnassigned: '06000000-0000-4000-8000-000000000102',
   maWaitingOtherTenant: '06000000-0000-4000-8000-000000000103',
+} as const;
+
+export const FIXTURE_LENDING_DEMO_IDS = {
+  th1AutoDisbursed: 'b0000000-0000-4000-8000-00000000001f',
+  th2ContractFailPreHandoff: 'b0000000-0000-4000-8000-000000000020',
+  th3FloorNotMetAuto: 'b0000000-0000-4000-8000-000000000021',
+  manualStaffHandedOff: 'b0000000-0000-4000-8000-000000000022',
+  payoutUnknownCase: 'b0000000-0000-4000-8000-000000000023',
 } as const;
 
 function ss(): Storage | null {
@@ -172,6 +189,229 @@ function defaultState(): Phase06FixtureState {
           txHash: null,
           confirmedAt: null,
         },
+        disbursementMode: 'MANUAL',
+        lenderHandedOffAt: '2026-12-05T20:06:00Z',
+      },
+      {
+        id: FIXTURE_LENDING_DEMO_IDS.th1AutoDisbursed,
+        organizationId: HD_ORG_ID,
+        organizationName: 'Hải Đăng Demo',
+        packageId: 'b0000000-0000-4000-8000-000000000001',
+        packageVersionId: 'b0000000-0000-4000-8000-00000000000b',
+        packageName: 'FinTrust Demo Hải Đăng (AUTO)',
+        borrowerName: 'Nguyễn Minh Quân (TH1)',
+        amountVnd: 10_000_000,
+        termMonths: 12,
+        status: 'DISBURSED',
+        submittedAt: '2026-12-10T03:00:00Z',
+        publicReason: null,
+        assignedMemberId: null,
+        assignedMemberName: null,
+        fhsFloorAssessment: { score: 84, minFhs: 84, outcome: 'MEETS_FLOOR' },
+        adjudication: {
+          processingStatus: 'COMPLETE',
+          outcome: 'CONTRACT_PASS',
+          source: 'CONTRACT',
+          reasonCodes: [],
+          policyId: 'b0000000-0000-4000-8000-000000000015',
+          policyVersion: 1,
+          borrowerRevision: 1,
+          assessedAt: '2026-12-10T03:00:05Z',
+        },
+        decisions: {
+          fintrust: {
+            stage: 'FINTRUST',
+            decision: 'APPROVE',
+            source: 'CONTRACT_AUTOMATION',
+            actorId: null,
+            reason: null,
+            decidedAt: '2026-12-10T03:00:05Z',
+          },
+          bank: {
+            stage: 'BANK',
+            decision: 'AGREE',
+            source: 'BANK_DELEGATION',
+            actorId: null,
+            reason: null,
+            decidedAt: '2026-12-10T03:00:06Z',
+          },
+        },
+        disbursementMode: 'AUTO',
+        lenderHandedOffAt: '2026-12-10T03:00:06Z',
+        payout: {
+          status: 'DISBURSED',
+          disbursedAmountVnd: 10_000_000,
+          reference: 'FT-PAY-20261210-TH1',
+          accountMask: 'BIDV ****0001',
+          confirmedAt: '2026-12-10T03:05:00Z',
+        },
+        loanId: 'loan-demo-th1-001',
+        updatedAt: '2026-12-10T03:05:00Z',
+      },
+      {
+        id: FIXTURE_LENDING_DEMO_IDS.th2ContractFailPreHandoff,
+        organizationId: HD_ORG_ID,
+        organizationName: 'Hải Đăng Demo',
+        packageId: 'b0000000-0000-4000-8000-000000000002',
+        packageVersionId: 'b0000000-0000-4000-8000-00000000000c',
+        packageName: 'FinTrust Demo Hải Đăng (TH2)',
+        borrowerName: 'Trần Gia Huy (TH2)',
+        amountVnd: 10_000_000,
+        termMonths: 12,
+        status: 'WAITING_FINTRUST_ADMIN',
+        submittedAt: '2026-12-10T04:10:00Z',
+        publicReason: null,
+        assignedMemberId: null,
+        assignedMemberName: null,
+        fhsFloorAssessment: { score: 84, minFhs: 84, outcome: 'MEETS_FLOOR' },
+        adjudication: {
+          processingStatus: 'COMPLETE',
+          outcome: 'CONTRACT_FAIL',
+          source: 'CONTRACT',
+          reasonCodes: ['CASH_FLOW'],
+          policyId: 'b0000000-0000-4000-8000-000000000016',
+          policyVersion: 1,
+          borrowerRevision: 1,
+          assessedAt: '2026-12-10T04:10:05Z',
+        },
+        decisions: { fintrust: null, bank: null },
+        disbursementMode: 'MANUAL',
+        lenderHandedOffAt: null,
+        payout: null,
+        loanId: null,
+        updatedAt: '2026-12-10T04:10:05Z',
+      },
+      {
+        id: FIXTURE_LENDING_DEMO_IDS.th3FloorNotMetAuto,
+        organizationId: HD_ORG_ID,
+        organizationName: 'Hải Đăng Demo',
+        packageId: 'b0000000-0000-4000-8000-000000000003',
+        packageVersionId: 'b0000000-0000-4000-8000-00000000000d',
+        packageName: 'FinTrust Demo Hải Đăng (TH3)',
+        borrowerName: 'Lê Thu Trang (TH3)',
+        amountVnd: 10_000_000,
+        termMonths: 12,
+        status: 'WAITING_FINTRUST_ADMIN',
+        submittedAt: '2026-12-10T04:20:00Z',
+        publicReason: null,
+        assignedMemberId: null,
+        assignedMemberName: null,
+        fhsFloorAssessment: { score: 32, minFhs: 84, outcome: 'BELOW_FLOOR' },
+        adjudication: {
+          processingStatus: 'COMPLETE',
+          outcome: 'FLOOR_NOT_MET',
+          source: 'BACKEND_FLOOR',
+          reasonCodes: ['FHS_FLOOR'],
+          policyId: 'b0000000-0000-4000-8000-000000000017',
+          policyVersion: 1,
+          borrowerRevision: 1,
+          assessedAt: '2026-12-10T04:20:02Z',
+        },
+        decisions: { fintrust: null, bank: null },
+        disbursementMode: 'AUTO',
+        lenderHandedOffAt: null,
+        payout: null,
+        loanId: null,
+        updatedAt: '2026-12-10T04:20:02Z',
+      },
+      {
+        id: FIXTURE_LENDING_DEMO_IDS.manualStaffHandedOff,
+        organizationId: HD_ORG_ID,
+        organizationName: 'Hải Đăng Demo',
+        packageId: 'b0000000-0000-4000-8000-000000000002',
+        packageVersionId: 'b0000000-0000-4000-8000-00000000000c',
+        packageName: 'FinTrust Demo Hải Đăng (Thủ công)',
+        borrowerName: 'Phạm Quốc Bảo (Manual)',
+        amountVnd: 30_000_000,
+        termMonths: 18,
+        status: 'PENDING_BANK_CONFIRMATION',
+        submittedAt: '2026-12-10T05:00:00Z',
+        publicReason: null,
+        assignedMemberId: null,
+        assignedMemberName: null,
+        fhsFloorAssessment: { score: 84, minFhs: 75, outcome: 'MEETS_FLOOR' },
+        adjudication: {
+          processingStatus: 'COMPLETE',
+          outcome: 'CONTRACT_FAIL',
+          source: 'CONTRACT',
+          reasonCodes: ['REPAYMENT_CAPACITY'],
+          policyId: 'b0000000-0000-4000-8000-000000000016',
+          policyVersion: 1,
+          borrowerRevision: 1,
+          assessedAt: '2026-12-10T05:00:08Z',
+        },
+        decisions: {
+          fintrust: {
+            stage: 'FINTRUST',
+            decision: 'APPROVE',
+            source: 'FINTRUST_ADMIN',
+            actorId: '55aeadd0-3095-5b80-8744-9ba9c07c9370',
+            reason: 'Thu nhập ổn định, đủ điều kiện chuyển tổ chức xem xét thủ công.',
+            decidedAt: '2026-12-10T05:15:00Z',
+          },
+          bank: null,
+        },
+        disbursementMode: 'MANUAL',
+        lenderHandedOffAt: '2026-12-10T05:15:00Z',
+        payout: null,
+        loanId: null,
+        updatedAt: '2026-12-10T05:15:00Z',
+      },
+      {
+        id: FIXTURE_LENDING_DEMO_IDS.payoutUnknownCase,
+        organizationId: HD_ORG_ID,
+        organizationName: 'Hải Đăng Demo',
+        packageId: 'b0000000-0000-4000-8000-000000000001',
+        packageVersionId: 'b0000000-0000-4000-8000-00000000000b',
+        packageName: 'FinTrust Demo Hải Đăng (AUTO)',
+        borrowerName: 'Đỗ Hải Yến (Đối soát)',
+        amountVnd: 25_000_000,
+        termMonths: 12,
+        status: 'PAYOUT_UNKNOWN',
+        submittedAt: '2026-12-10T06:00:00Z',
+        publicReason: null,
+        assignedMemberId: null,
+        assignedMemberName: null,
+        fhsFloorAssessment: { score: 86, minFhs: 84, outcome: 'MEETS_FLOOR' },
+        adjudication: {
+          processingStatus: 'COMPLETE',
+          outcome: 'CONTRACT_PASS',
+          source: 'CONTRACT',
+          reasonCodes: [],
+          policyId: 'b0000000-0000-4000-8000-000000000015',
+          policyVersion: 1,
+          borrowerRevision: 1,
+          assessedAt: '2026-12-10T06:00:05Z',
+        },
+        decisions: {
+          fintrust: {
+            stage: 'FINTRUST',
+            decision: 'APPROVE',
+            source: 'CONTRACT_AUTOMATION',
+            actorId: null,
+            reason: null,
+            decidedAt: '2026-12-10T06:00:05Z',
+          },
+          bank: {
+            stage: 'BANK',
+            decision: 'AGREE',
+            source: 'BANK_DELEGATION',
+            actorId: null,
+            reason: null,
+            decidedAt: '2026-12-10T06:00:06Z',
+          },
+        },
+        disbursementMode: 'AUTO',
+        lenderHandedOffAt: '2026-12-10T06:00:06Z',
+        payout: {
+          status: 'PAYOUT_UNKNOWN',
+          disbursedAmountVnd: null,
+          reference: 'FT-PAY-20261210-UNK',
+          accountMask: 'BIDV ****0002',
+          confirmedAt: null,
+        },
+        loanId: null,
+        updatedAt: '2026-12-10T06:12:00Z',
       },
     ],
     reports: [
@@ -226,6 +466,100 @@ function defaultState(): Phase06FixtureState {
           },
         ],
       },
+      {
+        id: 'b0000000-0000-4000-8000-000000000033',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.th1AutoDisbursed,
+        version: 'lending-demo-report-v1',
+        modelVersion: 'FHS-DEMO-5-V1',
+        score: 84,
+        components: {
+          cashFlow: 88,
+          repaymentCapacity: 73,
+          savings: null,
+          reserve: null,
+          incomeStability: null,
+        },
+        source: 'TEMPLATE_FALLBACK',
+        versions: [
+          {
+            pdfVersionId: 'b0000000-0000-4000-8000-00000000003d',
+            pdfVersion: 1,
+            summary: 'Kết quả TH1 dựa trên dữ liệu tài chính mô phỏng. Smart Contract đã tự động phê duyệt.',
+            generatedAt: '2026-12-10T03:00:05Z',
+          },
+        ],
+      },
+      {
+        id: 'b0000000-0000-4000-8000-000000000034',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.th2ContractFailPreHandoff,
+        version: 'lending-demo-report-v1',
+        modelVersion: 'FHS-DEMO-5-V1',
+        score: 84,
+        components: {
+          cashFlow: 88,
+          repaymentCapacity: 73,
+          savings: null,
+          reserve: null,
+          incomeStability: null,
+        },
+        source: 'GEMINI',
+        narrativeModel: 'gemini-2.5-flash',
+        versions: [
+          {
+            pdfVersionId: 'b0000000-0000-4000-8000-00000000003e',
+            pdfVersion: 1,
+            summary: 'Hồ sơ TH2 đạt điểm sàn 84/84 nhưng dòng tiền 88 thấp hơn ngưỡng gói 89 (CASH_FLOW). Cần FinTrust Admin xem xét ngoại lệ.',
+            generatedAt: '2026-12-10T04:10:06Z',
+          },
+        ],
+      },
+      {
+        id: 'b0000000-0000-4000-8000-000000000035',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.th3FloorNotMetAuto,
+        version: 'lending-demo-report-v1',
+        modelVersion: 'FHS-DEMO-5-V1',
+        score: 32,
+        components: {
+          cashFlow: 10,
+          repaymentCapacity: 84,
+          savings: null,
+          reserve: null,
+          incomeStability: null,
+        },
+        source: 'TEMPLATE_FALLBACK',
+        versions: [
+          {
+            pdfVersionId: 'b0000000-0000-4000-8000-00000000003f',
+            pdfVersion: 1,
+            summary: 'Hồ sơ TH3 có FHS 32/100 dưới điểm sàn 84/100 (FHS_FLOOR). Chuyển trực tiếp FinTrust Admin xét duyệt thủ công (0 lần gọi Contract).',
+            generatedAt: '2026-12-10T04:20:03Z',
+          },
+        ],
+      },
+      {
+        id: 'b0000000-0000-4000-8000-000000000036',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.manualStaffHandedOff,
+        version: 'lending-demo-report-v1',
+        modelVersion: 'FHS-DEMO-5-V1',
+        score: 84,
+        components: {
+          cashFlow: 88,
+          repaymentCapacity: 73,
+          savings: null,
+          reserve: null,
+          incomeStability: null,
+        },
+        source: 'GEMINI',
+        narrativeModel: 'gemini-2.5-flash',
+        versions: [
+          {
+            pdfVersionId: 'b0000000-0000-4000-8000-000000000040',
+            pdfVersion: 1,
+            summary: 'Báo cáo đã bàn giao cho Hải Đăng Demo. Owner/Manager xem bản đầy đủ Gemini AI; Staff được giao xem bản rút gọn.',
+            generatedAt: '2026-12-10T05:15:02Z',
+          },
+        ],
+      },
     ],
     acknowledgements: [],
     inbox: [
@@ -242,6 +576,31 @@ function defaultState(): Phase06FixtureState {
         organizationId: null,
       },
       {
+        id: 'b0000000-0000-4000-8000-000000000410',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.th2ContractFailPreHandoff,
+        event: 'APPLICATION_ANALYZING',
+        reportId: null,
+        createdAt: '2026-12-10T04:10:05Z',
+        readAt: null,
+        title: 'FinTrust đang phân tích hồ sơ.',
+        summary: 'Hồ sơ mới đang trong quá trình thẩm định tại FinTrust. Báo cáo PDF sẽ xuất hiện sau khi bàn giao.',
+        targetScope: 'lender',
+        organizationId: HD_ORG_ID,
+      },
+      {
+        id: 'b0000000-0000-4000-8000-000000000411',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.manualStaffHandedOff,
+        event: 'REPORT_READY',
+        reportId: 'b0000000-0000-4000-8000-000000000036',
+        createdAt: '2026-12-10T05:15:05Z',
+        readAt: null,
+        title: 'Báo cáo thẩm định đã bàn giao cho tổ chức',
+        summary: 'Hồ sơ thủ công đã sẵn sàng để xem PDF và xác nhận giải ngân.',
+        targetScope: 'lender',
+        organizationId: HD_ORG_ID,
+        assignedMemberId: HD_STAFF_MEMBER_ID,
+      },
+      {
         id: '06000000-0000-4000-8000-000000000402',
         applicationId: FIXTURE_P06_APP_IDS.hdWaitingUnassigned,
         event: 'REPORT_READY',
@@ -252,6 +611,31 @@ function defaultState(): Phase06FixtureState {
         summary: 'Báo cáo PDF v1 đã sẵn sàng để xem và xác nhận.',
         targetScope: 'admin',
         organizationId: null,
+      },
+      {
+        id: 'b0000000-0000-4000-8000-000000000410',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.th2ContractFailPreHandoff,
+        event: 'APPLICATION_ANALYZING',
+        reportId: null,
+        createdAt: '2026-12-10T04:10:05Z',
+        readAt: null,
+        title: 'FinTrust đang phân tích hồ sơ.',
+        summary: 'Hồ sơ mới đang trong quá trình thẩm định tại FinTrust. Báo cáo PDF sẽ xuất hiện sau khi bàn giao.',
+        targetScope: 'lender',
+        organizationId: HD_ORG_ID,
+      },
+      {
+        id: 'b0000000-0000-4000-8000-000000000411',
+        applicationId: FIXTURE_LENDING_DEMO_IDS.manualStaffHandedOff,
+        event: 'REPORT_READY',
+        reportId: 'b0000000-0000-4000-8000-000000000036',
+        createdAt: '2026-12-10T05:15:05Z',
+        readAt: null,
+        title: 'Báo cáo thẩm định đã bàn giao cho tổ chức',
+        summary: 'Hồ sơ thủ công đã sẵn sàng để xem PDF và xác nhận giải ngân.',
+        targetScope: 'lender',
+        organizationId: HD_ORG_ID,
+        assignedMemberId: HD_STAFF_MEMBER_ID,
       },
       {
         id: '06000000-0000-4000-8000-000000000403',
@@ -426,6 +810,22 @@ export const v2Phase06Fixture = {
     };
   },
 
+  async listAllAdminApplications(): Promise<V2Result<V2Application[]>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'PLATFORM_ADMIN') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Quản trị FinTrust được xem toàn bộ hồ sơ nền tảng.',
+        },
+      };
+    }
+    const state = loadState();
+    return { ok: true, data: state.applications.map((a) => ({ ...a })) };
+  },
+
   async listLenderApplications(): Promise<V2Result<V2Application[]>> {
     const auth = await requireActiveSession();
     if (!auth.ok) return auth;
@@ -458,7 +858,7 @@ export const v2Phase06Fixture = {
 
   async getLenderApplication(
     applicationId: string,
-  ): Promise<V2Result<V2Application>> {
+  ): Promise<V2Result<V2Application | V2LenderAnalysisNotice>> {
     const auth = await requireActiveSession();
     if (!auth.ok) return auth;
     if (
@@ -483,6 +883,25 @@ export const v2Phase06Fixture = {
           code: 'NOT_FOUND',
           message:
             'Không tìm thấy hồ sơ trong phạm vi tổ chức hoặc phân công của bạn.',
+        },
+      };
+    }
+    if (app.lenderHandedOffAt === null) {
+      if (auth.data.role === 'LENDER_STAFF') {
+        return {
+          ok: false,
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Không tìm thấy hồ sơ trong phạm vi phân công.',
+          },
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          id: app.id,
+          status: 'ANALYZING',
+          message: 'FinTrust đang phân tích hồ sơ.',
         },
       };
     }
@@ -610,6 +1029,14 @@ export const v2Phase06Fixture = {
           message: 'Không tìm thấy báo cáo trong phạm vi tổ chức hoặc phân công.',
         },
       };
+    } else if (app.lenderHandedOffAt === null) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Không tìm thấy tài nguyên.',
+        },
+      };
     }
 
     const report = state.reports.find((r) => r.applicationId === applicationId);
@@ -643,12 +1070,23 @@ export const v2Phase06Fixture = {
         modelVersion: report.modelVersion,
         score: isStaff ? null : report.score,
         components: isStaff ? null : report.components,
-        summary: isStaff ? 'Báo cáo mô phỏng đã sẵn sàng.' : currentVer.summary,
+        summary: isStaff
+          ? 'Báo cáo rút gọn dành cho nhân viên phụ trách (ẩn điểm số và diễn giải chi tiết).'
+          : currentVer.summary,
         generatedAt: currentVer.generatedAt,
         pdfVersionId: currentVer.pdfVersionId,
         pdfVersion: currentVer.pdfVersion,
         pdfPath: makePdfPath(scope, applicationId, currentVer.pdfVersionId),
         viewedAt: ack?.viewedAt ?? null,
+        audience:
+          scope === 'admin'
+            ? 'ADMIN'
+            : isStaff
+              ? 'LENDER_STAFF'
+              : 'LENDER',
+        source: isStaff ? 'TEMPLATE_FALLBACK' : (report.source ?? 'TEMPLATE_FALLBACK'),
+        templateVersion: report.version,
+        narrativeModel: isStaff ? null : (report.narrativeModel ?? null),
       },
     };
   },
@@ -716,7 +1154,26 @@ export const v2Phase06Fixture = {
       amountVnd: app.amountVnd,
       termMonths: app.termMonths,
       score: reportRes.data.score,
-      components: reportRes.data.components,
+      components: reportRes.data.components
+        ? {
+            D:
+              reportRes.data.components.D ??
+              reportRes.data.components.cashFlow ??
+              null,
+            A:
+              reportRes.data.components.A ??
+              reportRes.data.components.repaymentCapacity ??
+              null,
+            R:
+              reportRes.data.components.R ??
+              reportRes.data.components.savings ??
+              null,
+            I:
+              reportRes.data.components.I ??
+              reportRes.data.components.incomeStability ??
+              null,
+          }
+        : null,
       summary: targetVer.summary,
     });
 
@@ -927,24 +1384,51 @@ export const v2Phase06Fixture = {
       };
     }
 
+    const nowIso = new Date().toISOString();
+    const isAutoDelegated =
+      input.decision === 'APPROVE' && app.disbursementMode === 'AUTO';
     app.status =
       input.decision === 'APPROVE'
-        ? 'PENDING_BANK_CONFIRMATION'
+        ? isAutoDelegated
+          ? 'AWAITING_TERMS_ACCEPTANCE'
+          : 'PENDING_BANK_CONFIRMATION'
         : 'FINTRUST_DECLINED';
     app.publicReason =
-      input.decision === 'DECLINE' ? 'FinTrust từ chối hồ sơ mô phỏng.' : null;
+      input.decision === 'DECLINE' ? reason : null;
+    app.lenderHandedOffAt = nowIso;
+    app.updatedAt = nowIso;
+    app.decisions = {
+      fintrust: {
+        stage: 'FINTRUST',
+        decision: input.decision,
+        source: 'FINTRUST_ADMIN',
+        actorId: auth.data.userId,
+        reason,
+        decidedAt: nowIso,
+      },
+      bank: isAutoDelegated
+        ? {
+            stage: 'BANK',
+            decision: 'AGREE',
+            source: 'BANK_DELEGATION',
+            actorId: null,
+            reason: null,
+            decidedAt: nowIso,
+          }
+        : (app.decisions?.bank ?? null),
+    };
 
     state.inbox.unshift({
       id: `inb-dec-${Date.now()}`,
       applicationId: app.id,
       event:
-        input.decision === 'APPROVE' ? 'FINTRUST_APPROVED' : 'FINTRUST_DECLINED',
+        input.decision === 'APPROVE' ? 'REPORT_READY' : 'FINTRUST_DECLINED',
       reportId: report.id,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
       readAt: null,
       title:
         input.decision === 'APPROVE'
-          ? `Admin FinTrust đã duyệt hồ sơ ${app.id}`
+          ? `Admin FinTrust đã duyệt & bàn giao hồ sơ ${app.id}`
           : `Admin FinTrust đã từ chối hồ sơ ${app.id}`,
       summary: `Trạng thái mới: ${app.status}`,
       targetScope: 'lender',
@@ -962,6 +1446,216 @@ export const v2Phase06Fixture = {
         fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
       },
     };
+  },
+
+  async submitLenderDecision(
+    applicationId: string,
+    input: {
+      decision: 'AGREE' | 'DECLINE';
+      reason: string;
+      reportVersionId: string;
+    },
+    idempotencyKey: string,
+  ): Promise<V2Result<V2Application>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (
+      auth.data.role !== 'LENDER_OWNER' &&
+      auth.data.role !== 'LENDER_MANAGER' &&
+      auth.data.role !== 'LENDER_STAFF'
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Tài khoản không có quyền quyết định hồ sơ tại tổ chức.',
+        },
+      };
+    }
+    const reason = input.reason.trim();
+    if (!reason) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: 'Vui lòng nhập lý do quyết định.',
+        },
+      };
+    }
+    const state = loadState();
+    const idemKey = `bank-dec:${applicationId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2Application };
+    }
+    const app = state.applications.find((a) => a.id === applicationId);
+    if (!app || !canLenderAccessApp(auth.data, app)) {
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Không tìm thấy hồ sơ trong phạm vi quyền.' },
+      };
+    }
+    if (app.disbursementMode === 'AUTO') {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Hồ sơ giải ngân tự động (AUTO) không cần nhân sự tổ chức duyệt thủ công.',
+        },
+      };
+    }
+    if (app.status !== 'PENDING_BANK_CONFIRMATION') {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: `Hồ sơ đang ở trạng thái ${app.status}, chưa thể xác nhận phía tổ chức.`,
+        },
+      };
+    }
+    const report = state.reports.find((r) => r.applicationId === applicationId);
+    if (!report) {
+      return {
+        ok: false,
+        error: { code: 'REPORT_VIEW_REQUIRED', message: 'Chưa có báo cáo PDF.' },
+      };
+    }
+    const currentVer = currentVersionOf(report);
+    if (input.reportVersionId !== currentVer.pdfVersionId) {
+      return {
+        ok: false,
+        error: {
+          code: 'REPORT_VERSION_STALE',
+          message: 'Phiên bản báo cáo đã thay đổi. Vui lòng xem lại bản mới nhất.',
+        },
+      };
+    }
+    const ackKey = makeAckKey(
+      auth.data.userId,
+      'lender',
+      auth.data.organizationId,
+      applicationId,
+      currentVer.pdfVersionId,
+    );
+    if (!state.acknowledgements.some((a) => a.key === ackKey)) {
+      return {
+        ok: false,
+        error: {
+          code: 'REPORT_VIEW_REQUIRED',
+          message: 'Cần mở báo cáo PDF và xác nhận đã xem trước khi quyết định.',
+        },
+      };
+    }
+    const nowIso = new Date().toISOString();
+    app.status =
+      input.decision === 'AGREE'
+        ? 'AWAITING_TERMS_ACCEPTANCE'
+        : 'BANK_DECLINED';
+    app.publicReason = input.decision === 'DECLINE' ? reason : null;
+    app.updatedAt = nowIso;
+    app.decisions = {
+      fintrust: app.decisions?.fintrust ?? null,
+      bank: {
+        stage: 'BANK',
+        decision: input.decision,
+        source: 'BANK_MEMBER',
+        actorId: auth.data.userId,
+        reason,
+        decidedAt: nowIso,
+      },
+    };
+    state.idempotency[idemKey] = { ...app };
+    saveState(state);
+    const hideFhsFloor = auth.data.role === 'LENDER_STAFF';
+    return {
+      ok: true,
+      data: {
+        ...app,
+        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+      },
+    };
+  },
+
+  async getLenderReceipt(applicationId: string): Promise<
+    V2Result<{
+      reference: string;
+      amountVnd: number;
+      accountMask: string;
+      confirmedAt?: string;
+    } | null>
+  > {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    const state = loadState();
+    const app = state.applications.find((a) => a.id === applicationId);
+    if (!app || !canLenderAccessApp(auth.data, app)) {
+      return { ok: true, data: null };
+    }
+    if (
+      (app.status === 'DISBURSED' || app.status === 'SETTLED') &&
+      app.payout?.reference
+    ) {
+      return {
+        ok: true,
+        data: {
+          reference: app.payout.reference,
+          amountVnd: app.payout.disbursedAmountVnd ?? app.amountVnd,
+          accountMask: app.payout.accountMask ?? 'BIDV ****0001',
+          confirmedAt: app.payout.confirmedAt ?? undefined,
+        },
+      };
+    }
+    return { ok: true, data: null };
+  },
+
+  async reconcileAdminPayout(
+    applicationId: string,
+    idempotencyKey: string,
+  ): Promise<V2Result<V2Application>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (auth.data.role !== 'PLATFORM_ADMIN') {
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Chỉ Quản trị FinTrust được đối soát trạng thái giải ngân.',
+        },
+      };
+    }
+    const state = loadState();
+    const idemKey = `reconcile:${applicationId}:${idempotencyKey}`;
+    if (state.idempotency[idemKey]) {
+      return { ok: true, data: state.idempotency[idemKey] as V2Application };
+    }
+    const app = state.applications.find((a) => a.id === applicationId);
+    if (!app) {
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Không tìm thấy hồ sơ.' },
+      };
+    }
+    if (app.status !== 'PAYOUT_UNKNOWN') {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_STATE',
+          message: 'Chỉ đối soát hồ sơ đang ở trạng thái PAYOUT_UNKNOWN.',
+        },
+      };
+    }
+    const nowIso = new Date().toISOString();
+    app.status = 'DISBURSED';
+    app.updatedAt = nowIso;
+    app.payout = {
+      status: 'DISBURSED',
+      disbursedAmountVnd: app.amountVnd,
+      reference: app.payout?.reference ?? `FT-PAY-REC-${app.id.slice(-4)}`,
+      accountMask: app.payout?.accountMask ?? 'BIDV ****0002',
+      confirmedAt: nowIso,
+    };
+    state.idempotency[idemKey] = { ...app };
+    saveState(state);
+    return { ok: true, data: { ...app } };
   },
 
   async listInbox(): Promise<V2Result<V2InboxItem[]>> {

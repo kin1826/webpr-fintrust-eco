@@ -4,6 +4,7 @@ import type {
   V2Application,
   V2BorrowerApplicationDetail,
   V2InboxItem,
+  V2LenderAnalysisNotice,
   V2Report,
   V2ReportPdfPayload,
   V2ReportViewConfirmation,
@@ -99,6 +100,20 @@ export const v2HttpPhase06Client = {
       );
       return result;
     },
+    async reconcilePayout(
+      applicationId: string,
+      idempotencyKey = makeIdempotencyKey('reconcile'),
+    ): Promise<V2Result<V2Application>> {
+      const { result } = await httpRequestV2<V2Application>(
+        `/admin/applications/${encodeURIComponent(applicationId)}/payout/reconcile`,
+        {
+          method: 'POST',
+          token: tokenOrEmpty(),
+          idempotencyKey,
+        },
+      );
+      return result;
+    },
   },
   lender: {
     async listApplications(): Promise<V2Result<V2Application[]>> {
@@ -110,11 +125,13 @@ export const v2HttpPhase06Client = {
     },
     async getApplication(
       applicationId: string,
-    ): Promise<V2Result<V2Application>> {
-      const { result } = await httpRequestV2<V2Application>(
-        `/lender/applications/${encodeURIComponent(applicationId)}`,
-        { method: 'GET', token: tokenOrEmpty() },
-      );
+    ): Promise<V2Result<V2Application | V2LenderAnalysisNotice>> {
+      const { result } = await httpRequestV2<
+        V2Application | V2LenderAnalysisNotice
+      >(`/lender/applications/${encodeURIComponent(applicationId)}`, {
+        method: 'GET',
+        token: tokenOrEmpty(),
+      });
       return result;
     },
     async decide(
@@ -346,27 +363,31 @@ export function createV2Phase06Client(
           input,
           idempotencyKey,
         ),
+      reconcilePayout: (
+        applicationId: string,
+        idempotencyKey = makeIdempotencyKey('reconcile'),
+      ) => v2Phase06Fixture.reconcileAdminPayout(applicationId, idempotencyKey),
     },
     lender: {
       listApplications: () => v2Phase06Fixture.listLenderApplications(),
       getApplication: (applicationId: string) =>
         v2Phase06Fixture.getLenderApplication(applicationId),
-      decide: async (): Promise<V2Result<V2Application>> => ({
-        ok: false,
-        error: {
-          code: 'PRECONDITION_FAILED',
-          message: 'Dùng phiên kết nối API để xác nhận giải ngân.',
+      decide: (
+        applicationId: string,
+        input: {
+          decision: 'AGREE' | 'DECLINE';
+          reason: string;
+          reportVersionId: string;
         },
-      }),
-      getReceipt: async () => ({
-        ok: true as const,
-        data: null as {
-          reference: string;
-          amountVnd: number;
-          accountMask: string;
-          confirmedAt?: string;
-        } | null,
-      }),
+        idempotencyKey = makeIdempotencyKey('bank-dec'),
+      ) =>
+        v2Phase06Fixture.submitLenderDecision(
+          applicationId,
+          input,
+          idempotencyKey,
+        ),
+      getReceipt: (applicationId: string) =>
+        v2Phase06Fixture.getLenderReceipt(applicationId),
       assignStaff: (applicationId: string, memberId: string | null) =>
         v2Phase06Fixture.assignLenderApplication(applicationId, memberId),
     },

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
-import { OrgStatusBadge } from '../../components/StatusBadge';
+import { Badge, OrgStatusBadge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
 import { cleanDisplayText } from '../../utils/displayText';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
@@ -9,8 +9,18 @@ import { OrganizationBrandProfilePanel } from './OrganizationBrandProfilePanel';
 import type { V2OrganizationStatus } from '../../types/v2Auth';
 import type {
   V2OrganizationDetail,
+  V2OrganizationLendingStatus,
   V2OrganizationReviewAction,
 } from '../../types/v2Phase04';
+
+const LENDING_STATUS_META: Record<
+  V2OrganizationLendingStatus,
+  { label: string; tone: 'success' | 'warning' | 'danger' }
+> = {
+  ACTIVE: { label: 'Đang nhận hồ sơ vay', tone: 'success' },
+  PAUSED: { label: 'Tạm dừng nhận hồ sơ mới', tone: 'warning' },
+  STOPPED: { label: 'Đã ngừng nhận hồ sơ', tone: 'danger' },
+};
 
 const reviewActions: Partial<
   Record<
@@ -98,9 +108,18 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
         </p>
       ) : selected ? (
         <div className="ft-stack-md">
-          <div className="ft-row-between">
+          <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
             <strong>{cleanDisplayText(selected.name) || selected.name}</strong>
-            <OrgStatusBadge status={selected.status} />
+            <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <OrgStatusBadge status={selected.status} />
+              <Badge
+                tone={
+                  LENDING_STATUS_META[selected.lendingStatus ?? 'ACTIVE'].tone
+                }
+              >
+                {LENDING_STATUS_META[selected.lendingStatus ?? 'ACTIVE'].label}
+              </Badge>
+            </div>
           </div>
           {selected.submissionSummary && (
             <p style={{ margin: 0, overflowWrap: 'anywhere' }}>
@@ -134,6 +153,18 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
             />
           )}
           {scope === 'admin' && (
+            <LendingIntakeControlForm
+              organizationId={selected.id}
+              currentLendingStatus={selected.lendingStatus ?? 'ACTIVE'}
+              onSaved={(nextStatus) => {
+                setNotice(
+                  `Đã cập nhật trạng thái nhận hồ sơ vay → ${LENDING_STATUS_META[nextStatus].label}. Dữ liệu gói cũ và khoản vay đang mở vẫn đọc bình thường.`,
+                );
+                reload();
+              }}
+            />
+          )}
+          {scope === 'admin' && (
             <Link to="/admin/organizations">Về danh sách tổ chức</Link>
           )}
         </div>
@@ -143,11 +174,22 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
           style={{ listStyle: 'none', margin: 0, padding: 0 }}
         >
           {items.map((item) => (
-            <li className="ft-row-between" key={item.id}>
+            <li
+              className="ft-row-between"
+              key={item.id}
+              style={{ flexWrap: 'wrap', gap: 8 }}
+            >
               <Link to={`/admin/organizations/${item.id}`}>
                 {cleanDisplayText(item.name) || item.name}
               </Link>
-              <OrgStatusBadge status={item.status} />
+              <div className="ft-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <OrgStatusBadge status={item.status} />
+                {item.lendingStatus && item.lendingStatus !== 'ACTIVE' && (
+                  <Badge tone={LENDING_STATUS_META[item.lendingStatus].tone}>
+                    {LENDING_STATUS_META[item.lendingStatus].label}
+                  </Badge>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -253,5 +295,150 @@ function ReviewForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+function LendingIntakeControlForm({
+  organizationId,
+  currentLendingStatus,
+  onSaved,
+}: {
+  organizationId: string;
+  currentLendingStatus: V2OrganizationLendingStatus;
+  onSaved: (nextStatus: V2OrganizationLendingStatus) => void;
+}) {
+  const [targetStatus, setTargetStatus] = useState<V2OrganizationLendingStatus>(
+    currentLendingStatus === 'ACTIVE' ? 'PAUSED' : 'ACTIVE',
+  );
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [obligationsBlocked, setObligationsBlocked] = useState(false);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !reason.trim()) return;
+    setBusy(true);
+    setError('');
+    setObligationsBlocked(false);
+
+    const res = await v2Phase04Client.admin.updateOrganizationLendingStatus(
+      organizationId,
+      targetStatus,
+      reason.trim(),
+    );
+    setBusy(false);
+
+    if (!res.ok) {
+      if (res.error.code === 'ORGANIZATION_OBLIGATIONS_OPEN') {
+        setObligationsBlocked(true);
+      }
+      setError(res.error.message);
+      return;
+    }
+
+    setReason('');
+    onSaved(targetStatus);
+  }
+
+  return (
+    <section
+      className="ft-stack-sm"
+      aria-label="Kiểm soát nhận hồ sơ vay của tổ chức"
+      style={{
+        padding: '14px 16px',
+        borderRadius: 10,
+        border: '1px solid var(--ft-border)',
+        background: 'var(--ft-bg-subtle)',
+      }}
+    >
+      <div>
+        <strong style={{ fontSize: '0.9375rem' }}>
+          Tạm dừng / Ngừng hoạt động nhận hồ sơ vay (tách biệt trạng thái định danh)
+        </strong>
+        <p
+          style={{
+            margin: '4px 0 0',
+            fontSize: '0.8125rem',
+            color: 'var(--ft-text-secondary)',
+          }}
+        >
+          Tạm dừng ngăn nhận hồ sơ mới nhưng vẫn giữ nguyên quyền đọc phiên bản
+          gói cũ và tất toán khoản vay đang mở. Ngừng hoàn toàn chỉ thực hiện
+          khi không còn nghĩa vụ đang mở.
+        </p>
+      </div>
+
+      <form className="ft-stack-sm" onSubmit={handleSubmit}>
+        <label className="ft-stack-xs" style={{ fontSize: '0.8125rem' }}>
+          <span>Trạng thái nhận hồ sơ mới</span>
+          <select
+            className="ft-select"
+            value={targetStatus}
+            onChange={(e) =>
+              setTargetStatus(e.target.value as V2OrganizationLendingStatus)
+            }
+            disabled={busy}
+          >
+            <option value="ACTIVE">Mở lại nhận hồ sơ vay (ACTIVE)</option>
+            <option value="PAUSED">Tạm dừng nhận hồ sơ mới (PAUSED)</option>
+            <option value="STOPPED">Yêu cầu ngừng hoàn toàn (STOPPED)</option>
+          </select>
+        </label>
+
+        <label className="ft-stack-xs" style={{ fontSize: '0.8125rem' }}>
+          <span>Lý do kiểm toán (bắt buộc)</span>
+          <textarea
+            className="ft-input"
+            rows={2}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Ví dụ: Tạm dừng để rà soát hạn mức giải ngân Q4."
+            disabled={busy}
+            required
+          />
+        </label>
+
+        {error && (
+          <div
+            className={`ft-alert ${obligationsBlocked ? 'ft-alert-warning' : 'ft-alert-danger'}`}
+            role="alert"
+          >
+            <span>
+              {obligationsBlocked && (
+                <strong>[409 ORGANIZATION_OBLIGATIONS_OPEN] </strong>
+              )}
+              {error}
+            </span>
+          </div>
+        )}
+
+        <div className="ft-row" style={{ gap: 8 }}>
+          <Button
+            type="submit"
+            size="sm"
+            variant={targetStatus === 'STOPPED' ? 'danger' : 'primary'}
+            loading={busy}
+            disabled={!reason.trim()}
+          >
+            Cập nhật trạng thái nhận hồ sơ
+          </Button>
+          {obligationsBlocked && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setTargetStatus('PAUSED');
+                setObligationsBlocked(false);
+                setError('');
+              }}
+            >
+              Chuyển sang Tạm dừng (PAUSED)
+            </Button>
+          )}
+        </div>
+      </form>
+    </section>
   );
 }

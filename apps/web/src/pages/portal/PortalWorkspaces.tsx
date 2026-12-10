@@ -27,6 +27,7 @@ import { LenderMembersPanel } from './LenderMembersPanel';
 import { LenderPackagesPanel } from './LenderPackagesPanel';
 import { AdminApplicationsPanel } from './AdminApplicationsPanel';
 import { LenderApplicationsPanel } from './LenderApplicationsPanel';
+import { LendingDashboardPanel } from './LendingDashboardPanel';
 import { V2InboxPanel } from './V2InboxPanel';
 import { AdminControlCenter } from '../admin/control-center/AdminControlCenter';
 
@@ -350,9 +351,17 @@ export function LenderWorkspacePage({
         {section === 'staff' && <LenderMembersPanel />}
         {section === 'packages' && <LenderPackagesPanel />}
         {section === 'applications' && <LenderApplicationsPanel />}
-        {section === 'activity' && <V2InboxPanel scope="lender" />}
+        {section === 'activity' && (
+          <>
+            <LendingDashboardPanel scope="lender" />
+            <V2InboxPanel scope="lender" />
+          </>
+        )}
         {section === 'overview' && session?.role !== 'LENDER_STAFF' && (
-          <OrganizationReview scope="lender" />
+          <>
+            <LendingDashboardPanel scope="lender" />
+            <OrganizationReview scope="lender" />
+          </>
         )}
       </div>
     </PortalGuard>
@@ -521,12 +530,7 @@ export function AdminWorkspacePage({
         {section === 'inbox' && <V2InboxPanel scope="admin" />}
 
         {section === 'monitoring' && (
-          <div className="ft-alert ft-alert-info">
-            <span>
-              Mục <strong>{meta.breadcrumb}</strong> chỉ mở cho Quản trị viên
-              FinTrust; nhật ký kiểm toán chi tiết sẽ được đồng bộ tại đây.
-            </span>
-          </div>
+          <LendingDashboardPanel scope="admin" />
         )}
       </div>
     </PortalGuard>
