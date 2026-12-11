@@ -567,7 +567,6 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
 
         // Step 5: Confirmation
         fields["borrower_confirmed"] = .bool(borrowerConfirmed)
-        putText("borrower_signature_name", borrowerName)
 
         return LoanProfilePayload(fields: fields)
     }

@@ -42,6 +42,7 @@ test('loan profile rejects unsupported and inapplicable values',()=>{
     {repayment_autopay:'true'},
     {borrower_name:'a'.repeat(181)}
   ]) assert.throws(()=>validate(fields),{code:'VALIDATION'});
+  assert.equal(validate({borrower_signature_name:'Giá trị từ iOS cũ'}).borrower_signature_name,undefined);
   assert.equal(validate({borrower_name:'  Nguyễn Minh Ánh '}).borrower_name,'Nguyễn Minh Ánh');
 });
 

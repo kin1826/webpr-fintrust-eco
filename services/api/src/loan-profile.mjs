@@ -24,6 +24,8 @@ export function validateLoanProfile(input) {
   if (!plainObject(input) || Object.keys(input).length!==1 || !plainObject(input.fields)) invalid('Hồ sơ bổ sung không hợp lệ.');
   const result = {};
   for (const [name,value] of Object.entries(input.fields).sort(([a],[b])=>a.localeCompare(b))) {
+    // Older iOS builds submitted this PDF-only field. Derive it at save time.
+    if (name === 'borrower_signature_name') continue;
     const definition = allowed.get(name);
     if (!definition || locked.test(name)) invalid('Hồ sơ bổ sung chứa trường không được phép.');
     if (definition.type==='checkbox') {
@@ -73,7 +75,8 @@ export async function saveLoanProfile(db,id,fields,offer) {
   const values = {...fields,lender_name:row.name,loan_package:`${offer.name} · V${offer.version_no}`,
     loan_amount_vnd:String(row.amount_vnd),loan_term_months:String(row.term_months),
     loan_interest_rate:String(offer.annual_interest_pct),repayment_account_number:row.account_mask,
-    repayment_method:offer.repayment_method,confirmation_date:date,confirmation_ref:id};
+    repayment_method:offer.repayment_method,confirmation_date:date,confirmation_ref:id,
+    ...(fields.borrower_name ? {borrower_signature_name:fields.borrower_name} : {})};
   for (let page=1;page<=3;page++) {
     values[`form_number_p${page}`]=id;
     values[`form_date_p${page}`]=date;
