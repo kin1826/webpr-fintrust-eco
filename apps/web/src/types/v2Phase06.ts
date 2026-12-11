@@ -221,6 +221,12 @@ export interface V2ReportPdfPayload {
   contentType: string;
 }
 
+export interface V2LoanApplicationPdfPayload {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}
+
 export interface V2InboxItem {
   id: string;
   applicationId: string;

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
+import { LoanApplicationPdfAction } from '../../components/LoanApplicationPdfAction';
 import { CompareProvider } from '../../context/CompareContext';
 import { SessionProvider } from '../../context/SessionContext';
 import { ToastProvider } from '../../context/ToastContext';
@@ -15,6 +16,7 @@ import {
 import { resetPhase04FixtureForTest } from '../v2Phase04Fixture';
 import { v2HttpPhase06Client } from '../v2Phase06Client';
 import {
+  FIXTURE_LENDING_DEMO_IDS,
   FIXTURE_P06_APP_IDS,
   resetPhase06FixtureForTest,
   setSimulatedPdfErrorCountForTest,
@@ -131,6 +133,51 @@ describe('FinTrust v0.2 Phase 06 (fintrust-v0.2-phase06.1) — Fixture Flow', ()
     expect(previewText).toBe(downloadText);
     expect(previewText).toContain(appId);
     expect(previewPdf.data.pdfVersionId).toBe(repRes.data.pdfVersionId);
+  });
+
+  it('downloads the separate loan application PDF with the same application ID and scope access', async () => {
+    const appId = FIXTURE_P06_APP_IDS.hdWaitingAssigned;
+
+    await loginFixtureAs('user-admin+demo@gmail.com');
+    const adminPdf = await v2Phase06Fixture.fetchLoanApplicationPdf(
+      'admin',
+      appId,
+    );
+    expect(adminPdf.ok).toBe(true);
+    if (!adminPdf.ok) return;
+    expect(adminPdf.data.filename).toBe(
+      `fintrust-loan-application-${appId}.pdf`,
+    );
+    expect(await adminPdf.data.blob.text()).toContain(appId);
+    expect(await adminPdf.data.blob.text()).toContain('HO SO DE NGHI VAY');
+
+    await loginFixtureAs('user-hd-owner+demo@gmail.com');
+    const lenderPdf = await v2Phase06Fixture.fetchLoanApplicationPdf(
+      'lender',
+      FIXTURE_LENDING_DEMO_IDS.manualStaffHandedOff,
+    );
+    expect(lenderPdf.ok).toBe(true);
+
+    const preHandoffPdf = await v2Phase06Fixture.fetchLoanApplicationPdf(
+      'lender',
+      appId,
+    );
+    expect(preHandoffPdf.ok).toBe(false);
+    if (!preHandoffPdf.ok) expect(preHandoffPdf.error.code).toBe('NOT_FOUND');
+
+    const crossTenantPdf = await v2Phase06Fixture.fetchLoanApplicationPdf(
+      'lender',
+      FIXTURE_P06_APP_IDS.maWaitingOtherTenant,
+    );
+    expect(crossTenantPdf.ok).toBe(false);
+    if (!crossTenantPdf.ok) expect(crossTenantPdf.error.code).toBe('NOT_FOUND');
+
+    const legacyPdf = await v2Phase06Fixture.fetchLoanApplicationPdf(
+      'admin',
+      'missing-legacy-application',
+    );
+    expect(legacyPdf.ok).toBe(false);
+    if (!legacyPdf.ok) expect(legacyPdf.error.code).toBe('NOT_FOUND');
   });
 
   it('enforces REPORT_VIEW_REQUIRED, per-actor viewedAt, APPROVE/DECLINE, and Admin detail access after leaving queue', async () => {
@@ -480,6 +527,51 @@ describe('FinTrust v0.2 Phase 06 — HTTP Contract Client (fintrust-v0.2-phase06
     );
     expect(fetchMock.mock.calls[7][1].method).toBe('GET');
   });
+
+  it('uses the authenticated role-scoped loan application PDF endpoint and maps old or unauthorized records to 404', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({
+          'content-type': 'application/pdf',
+          'content-disposition': 'attachment; filename="loan-app-app-22.pdf"',
+        }),
+        blob: async () => new Blob(['%PDF-1.4 app-22'], { type: 'application/pdf' }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          ok: false,
+          error: { code: 'NOT_FOUND', message: 'Không tìm thấy hồ sơ.' },
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pdf = await v2HttpPhase06Client.loanApplications.fetchPdf(
+      'lender',
+      'app-22',
+    );
+    expect(pdf.ok).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      '/api/v2/lender/applications/app-22/loan-application/pdf',
+    );
+    expect(fetchMock.mock.calls[0][1].method).toBe('GET');
+    expect(
+      (fetchMock.mock.calls[0][1].headers as Headers).get('Authorization'),
+    ).toBe('Bearer phase06-bearer-token');
+    expect(pdf.ok && pdf.data.filename).toBe('loan-app-app-22.pdf');
+
+    const missing = await v2HttpPhase06Client.loanApplications.fetchPdf(
+      'admin',
+      'old-app',
+    );
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.code).toBe('NOT_FOUND');
+  });
 });
 
 describe('FinTrust v0.2 Phase 06 — SSR Render Checks', () => {
@@ -526,5 +618,13 @@ describe('FinTrust v0.2 Phase 06 — SSR Render Checks', () => {
     );
     expect(dialogHtml).toContain('<dialog class="ft-report-dialog"');
     expect(dialogHtml).toContain('Báo cáo thẩm định PDF');
+    expect(
+      wrap(
+        <LoanApplicationPdfAction
+          scope="admin"
+          applicationId={FIXTURE_P06_APP_IDS.hdWaitingAssigned}
+        />,
+      ),
+    ).toContain('Tải Hồ sơ đề nghị vay');
   });
 });

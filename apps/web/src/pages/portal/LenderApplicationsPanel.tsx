@@ -11,6 +11,7 @@ import { AutoDisbursementProgress } from '../../components/AutoDisbursementProgr
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { FhsFloorAssessmentBanner, FhsFloorBadge } from '../../components/FhsFloorBadge';
+import { LoanApplicationPdfAction } from '../../components/LoanApplicationPdfAction';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
 import { StellarProofSection } from '../../components/StellarProofSection';
 import { Badge } from '../../components/StatusBadge';
@@ -574,6 +575,7 @@ function LenderApplicationDetailView({
             <FileText size={16} aria-hidden="true" />
             {isStaff ? 'Xem báo cáo rút gọn (PDF)' : 'Xem báo cáo'}
           </Button>
+          <LoanApplicationPdfAction scope="lender" applicationId={app.id} />
           {report && (
             <>
               <Badge tone={report.viewedAt ? 'success' : 'warning'}>

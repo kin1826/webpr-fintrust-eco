@@ -13,6 +13,7 @@ import { AutoDisbursementProgress } from '../../components/AutoDisbursementProgr
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { FhsFloorAssessmentBanner, FhsFloorBadge } from '../../components/FhsFloorBadge';
+import { LoanApplicationPdfAction } from '../../components/LoanApplicationPdfAction';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
 import { StellarProofSection } from '../../components/StellarProofSection';
 import { Badge } from '../../components/StatusBadge';
@@ -617,6 +618,7 @@ function AdminApplicationDetailView({
             <FileText size={16} aria-hidden="true" />
             Xem báo cáo
           </Button>
+          <LoanApplicationPdfAction scope="admin" applicationId={app.id} />
           {report && (
             <>
               <Badge tone={isReportViewed ? 'success' : 'warning'}>

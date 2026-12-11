@@ -12,6 +12,7 @@ import type {
   V2OrganizationLendingStatus,
   V2OrganizationReviewAction,
   V2PackagePolicy,
+  V2PackageComparison,
   V2PackageVersionInput,
   V2PublicCatalogQuery,
   V2PublicPackage,
@@ -406,6 +407,15 @@ export const v2HttpPhase04Client = {
       );
       return result;
     },
+    async comparePackages(
+      packageIds: string[],
+    ): Promise<V2Result<V2PackageComparison>> {
+      const { result } = await httpRequestV2<V2PackageComparison>(
+        '/public/packages/compare',
+        { method: 'POST', body: { packageIds } },
+      );
+      return result;
+    },
   },
 };
 
@@ -510,6 +520,8 @@ export function createV2Phase04Client(
         v2Phase04Fixture.listPublicPackages(query),
       getPackage: (packageId: string) =>
         v2Phase04Fixture.getPublicPackage(packageId),
+      comparePackages: (packageIds: string[]) =>
+        v2Phase04Fixture.comparePublicPackages(packageIds),
     },
   };
 }

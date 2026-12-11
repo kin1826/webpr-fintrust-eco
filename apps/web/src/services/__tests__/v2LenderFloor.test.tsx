@@ -232,6 +232,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
     expect(sug.ok).toBe(true);
     if (!sug.ok) return;
     expect(sug.data.source).toBe('DEMO_FALLBACK');
+    expect(sug.data.reason).toContain('hạn mức');
     expect(sug.data.suggestedMinFhs).toBeGreaterThanOrEqual(0);
     expect(sug.data.suggestedMinFhs).toBeLessThanOrEqual(100);
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -7,6 +7,7 @@ import {
   Check,
   Plus,
   Scale,
+  Sparkles,
   Smartphone,
   Trash2,
   X,
@@ -15,7 +16,10 @@ import { PublicLayout } from '../../layouts/PublicLayout';
 import { useCompare } from '../../context/CompareContext';
 import { useEditorialReveal } from '../../hooks/useEditorialReveal';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
-import type { V2PublicPackage } from '../../types/v2Phase04';
+import type {
+  V2PackageComparison,
+  V2PublicPackage,
+} from '../../types/v2Phase04';
 import { formatCompactVnd, formatVnd } from '../../utils/format';
 import {
   REPAYMENT_LONG_LABEL,
@@ -27,6 +31,38 @@ import {
 import { filterComparePackages } from '../../utils/compare';
 import { estimateV2Payment } from '../../utils/v2Estimator';
 import { EmptyState, ErrorState, LoadingState } from '../../components/StateBlocks';
+import { Badge } from '../../components/StatusBadge';
+
+function isComparisonForPackageIds(
+  value: unknown,
+  requestedIds: string[],
+): value is V2PackageComparison {
+  if (!value || typeof value !== 'object') return false;
+  const comparison = value as Partial<V2PackageComparison>;
+  if (
+    !Array.isArray(comparison.packages) ||
+    comparison.packages.length !== requestedIds.length ||
+    typeof comparison.explanation !== 'string' ||
+    !comparison.explanation.trim() ||
+    (comparison.source !== 'AI_PROVIDER' && comparison.source !== 'RULE_BASED')
+  ) {
+    return false;
+  }
+
+  return comparison.packages.every((pkg, index) => {
+    if (!pkg || typeof pkg !== 'object') return false;
+    const item = pkg as V2PackageComparison['packages'][number];
+    return (
+      item.id === requestedIds[index] &&
+      typeof item.name === 'string' &&
+      Number.isFinite(item.annualInterestPct) &&
+      Number.isFinite(item.minAmountVnd) &&
+      Number.isFinite(item.maxAmountVnd) &&
+      Number.isFinite(item.minTermMonths) &&
+      Number.isFinite(item.maxTermMonths)
+    );
+  });
+}
 
 export function ComparePackagesPage() {
   const {
@@ -40,6 +76,13 @@ export function ComparePackagesPage() {
   const [removedCount, setRemovedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [aiComparisonState, setAiComparisonState] = useState<{
+    selectionKey: string;
+    status: 'idle' | 'loading' | 'success' | 'error';
+    result?: V2PackageComparison;
+    message?: string;
+  }>({ selectionKey: '', status: 'idle' });
+  const compareRequestIdRef = useRef(0);
 
   const pickerReveal = useEditorialReveal(!loading && publicPackages.length);
 
@@ -71,10 +114,40 @@ export function ComparePackagesPage() {
     }
   }, [loading, error, publicPackages, pruneToValidIds]);
 
-  const packages = useMemo(
+  const catalogPackages = useMemo(
     () => filterComparePackages(selectedIds, publicPackages).valid,
     [publicPackages, selectedIds],
   );
+  const selectionKey = catalogPackages.map((pkg) => pkg.id).join('\u001f');
+  const activeAiComparison =
+    aiComparisonState.selectionKey === selectionKey &&
+    aiComparisonState.status === 'success'
+      ? aiComparisonState.result ?? null
+      : null;
+  const aiComparisonLoading =
+    aiComparisonState.selectionKey === selectionKey &&
+    aiComparisonState.status === 'loading';
+  const aiComparisonError =
+    aiComparisonState.selectionKey === selectionKey &&
+    aiComparisonState.status === 'error'
+      ? aiComparisonState.message ?? null
+      : null;
+
+  useEffect(() => {
+    compareRequestIdRef.current += 1;
+    setAiComparisonState({ selectionKey, status: 'idle' });
+  }, [selectionKey]);
+
+  const packages = useMemo(() => {
+    if (!activeAiComparison) return catalogPackages;
+    const comparisonById = new Map(
+      activeAiComparison.packages.map((pkg) => [pkg.id, pkg]),
+    );
+    return catalogPackages.map((pkg) => {
+      const comparisonPackage = comparisonById.get(pkg.id);
+      return comparisonPackage ? { ...pkg, ...comparisonPackage } : pkg;
+    });
+  }, [activeAiComparison, catalogPackages]);
 
   const unselectedPackages = useMemo(() => {
     const chosen = new Set(packages.map((p) => p.id));
@@ -100,6 +173,79 @@ export function ComparePackagesPage() {
     }
     return null;
   }, [packages]);
+
+  const handleAiCompare = async () => {
+    const packageIds = catalogPackages.map((pkg) => pkg.id);
+    if (packageIds.length < 2 || packageIds.length > 3) return;
+
+    const requestId = ++compareRequestIdRef.current;
+    const requestSelectionKey = selectionKey;
+    setAiComparisonState({
+      selectionKey: requestSelectionKey,
+      status: 'loading',
+    });
+
+    let result: Awaited<
+      ReturnType<typeof v2Phase04Client.public.comparePackages>
+    >;
+    try {
+      result = await v2Phase04Client.public.comparePackages(packageIds);
+    } catch {
+      if (requestId === compareRequestIdRef.current) {
+        setAiComparisonState({
+          selectionKey: requestSelectionKey,
+          status: 'error',
+          message:
+            'Không kết nối được dịch vụ so sánh. Bảng hiện tại vẫn được giữ lại; vui lòng thử lại.',
+        });
+      }
+      return;
+    }
+    if (requestId !== compareRequestIdRef.current) return;
+
+    if (!result.ok) {
+      setAiComparisonState({
+        selectionKey: requestSelectionKey,
+        status: 'error',
+        message:
+          result.error.code === 'NOT_FOUND'
+            ? 'Một gói đã bị ẩn hoặc không còn khả dụng. Danh sách gói đang được cập nhật; bảng hiện tại vẫn được giữ lại.'
+            : result.error.message,
+      });
+
+      if (result.error.code === 'NOT_FOUND') {
+        const catalogResult = await v2Phase04Client.public.listPackages({
+          sort: 'RATE_ASC',
+        });
+        if (requestId !== compareRequestIdRef.current || !catalogResult.ok) {
+          return;
+        }
+        const validIds = new Set(catalogResult.data.map((pkg) => pkg.id));
+        const removed = pruneToValidIds(validIds);
+        setPublicPackages(catalogResult.data);
+        if (removed.length > 0) {
+          setRemovedCount((prev) => prev + removed.length);
+        }
+      }
+      return;
+    }
+
+    if (!isComparisonForPackageIds(result.data, packageIds)) {
+      setAiComparisonState({
+        selectionKey: requestSelectionKey,
+        status: 'error',
+        message:
+          'Phản hồi so sánh không khớp với các gói đã chọn. Vui lòng thử lại.',
+      });
+      return;
+    }
+
+    setAiComparisonState({
+      selectionKey: requestSelectionKey,
+      status: 'success',
+      result: result.data,
+    });
+  };
 
   return (
     <PublicLayout>
@@ -258,11 +404,87 @@ export function ComparePackagesPage() {
                 })}
               </div>
             ) : (
-              <div
-                className="ft-ed-compare-wrap"
-                tabIndex={0}
-                aria-label="Bảng đối chiếu chi tiết các gói vay"
-              >
+              <div className="ft-stack-md">
+                {packages.length <= 3 && (
+                  <section
+                    className="ft-ed-surface-card ft-stack-sm"
+                    aria-label="AI hỗ trợ so sánh gói vay"
+                    aria-busy={aiComparisonLoading}
+                  >
+                  <div
+                    className="ft-row-between"
+                    style={{ flexWrap: 'wrap', gap: 10 }}
+                  >
+                    <div className="ft-row" style={{ gap: 8 }}>
+                      <Sparkles
+                        size={17}
+                        color="var(--ft-primary)"
+                        aria-hidden="true"
+                      />
+                      <strong>AI hỗ trợ so sánh</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="ft-ed-btn ft-ed-btn-emerald ft-ed-btn-sm"
+                      disabled={aiComparisonLoading}
+                      onClick={() => void handleAiCompare()}
+                    >
+                      <Sparkles size={15} aria-hidden="true" />
+                      {aiComparisonLoading
+                        ? 'Đang phân tích...'
+                        : activeAiComparison
+                          ? 'Phân tích lại'
+                          : 'Tạo diễn giải'}
+                    </button>
+                  </div>
+
+                  {aiComparisonLoading && (
+                    <p role="status" style={{ margin: 0 }}>
+                      Đang phân tích {packages.length} gói đã chọn...
+                    </p>
+                  )}
+                  {aiComparisonError && (
+                    <div
+                      className="ft-alert ft-alert-warning"
+                      role="alert"
+                      style={{ margin: 0 }}
+                    >
+                      <AlertTriangle size={16} aria-hidden="true" />
+                      <span>{aiComparisonError}</span>
+                      <button
+                        type="button"
+                        className="ft-ed-btn ft-ed-btn-surface ft-ed-btn-sm"
+                        disabled={aiComparisonLoading}
+                        onClick={() => void handleAiCompare()}
+                      >
+                        Thử lại
+                      </button>
+                    </div>
+                  )}
+                  {activeAiComparison && (
+                    <div className="ft-stack-xs" role="status" aria-live="polite">
+                      <Badge
+                        tone={
+                          activeAiComparison.source === 'AI_PROVIDER'
+                            ? 'success'
+                            : 'neutral'
+                        }
+                      >
+                        {`Nguồn: ${activeAiComparison.source}`}
+                      </Badge>
+                      <p style={{ margin: 0 }}>
+                        {activeAiComparison.explanation}
+                      </p>
+                    </div>
+                  )}
+                  </section>
+                )}
+
+                <div
+                  className="ft-ed-compare-wrap"
+                  tabIndex={0}
+                  aria-label="Bảng đối chiếu chi tiết các gói vay"
+                >
                 <table className="ft-ed-compare-table">
                   <caption className="sr-only">
                     So sánh {packages.length} gói vay theo lãi suất, hạn mức, kỳ
@@ -455,6 +677,7 @@ export function ComparePackagesPage() {
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
           </div>

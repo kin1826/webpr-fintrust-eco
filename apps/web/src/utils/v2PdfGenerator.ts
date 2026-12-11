@@ -68,6 +68,36 @@ export function buildSimulatedReportPdfBytes(
     'Luu y: Tai lieu nay dung cho muc dich mo phong FinTrust v0.2.',
   ];
 
+  return buildSinglePagePdf(lines);
+}
+
+export interface SimulatedLoanApplicationPdfContent {
+  applicationId: string;
+  packageName: string;
+  packageVersionId: string;
+  amountVnd: number;
+  termMonths: number;
+}
+
+export function buildSimulatedLoanApplicationPdfBytes(
+  content: SimulatedLoanApplicationPdfContent,
+): Uint8Array {
+  return buildSinglePagePdf([
+    'FINTRUST - HO SO DE NGHI VAY (FIXTURE)',
+    '=======================================',
+    `Ma ho so (Application ID): ${content.applicationId}`,
+    `Goi vay:                   ${content.packageName}`,
+    `Phien ban goi vay:         ${content.packageVersionId}`,
+    `So tien de nghi:           ${content.amountVnd.toLocaleString('en-US')} VND`,
+    `Ky han:                    ${content.termMonths} thang`,
+    '---------------------------------------',
+    'Tai lieu minh hoa duoc tao tu fixture cua Web.',
+    'Du lieu chi tiet cua ho so duoc Backend quan ly va phan quyen.',
+  ]);
+}
+
+function buildSinglePagePdf(lines: string[]): Uint8Array {
+
   const textOps = [
     'BT',
     '/F1 10 Tf',

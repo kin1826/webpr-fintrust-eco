@@ -179,6 +179,24 @@ export interface V2PublicPackage {
   organizationName?: string;
 }
 
+export type V2PackageComparisonSource = 'AI_PROVIDER' | 'RULE_BASED';
+
+export interface V2PackageComparisonItem {
+  id: string;
+  name: string;
+  annualInterestPct: number;
+  minAmountVnd: number;
+  maxAmountVnd: number;
+  minTermMonths: number;
+  maxTermMonths: number;
+}
+
+export interface V2PackageComparison {
+  packages: V2PackageComparisonItem[];
+  explanation: string;
+  source: V2PackageComparisonSource;
+}
+
 export interface V2PublicCatalogQuery {
   q?: string;
   amountVnd?: number;

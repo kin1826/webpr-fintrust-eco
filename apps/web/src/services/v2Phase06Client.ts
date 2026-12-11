@@ -5,6 +5,7 @@ import type {
   V2BorrowerApplicationDetail,
   V2InboxItem,
   V2LenderAnalysisNotice,
+  V2LoanApplicationPdfPayload,
   V2Report,
   V2ReportPdfPayload,
   V2ReportViewConfirmation,
@@ -327,6 +328,74 @@ export const v2HttpPhase06Client = {
       return result;
     },
   },
+  loanApplications: {
+    async fetchPdf(
+      scope: V2ReviewScope,
+      applicationId: string,
+    ): Promise<V2Result<V2LoanApplicationPdfPayload>> {
+      const headers = new Headers({
+        Accept: 'application/pdf, application/json',
+      });
+      const token = tokenOrEmpty();
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+
+      try {
+        const response = await fetch(
+          `/api/v2/${scope}/applications/${encodeURIComponent(applicationId)}/loan-application/pdf`,
+          { method: 'GET', headers, cache: 'no-store' },
+        );
+        if (!response.ok) {
+          let code: V2ErrorCode =
+            response.status === 401
+              ? 'UNAUTHENTICATED'
+              : response.status === 403
+                ? 'FORBIDDEN'
+                : response.status === 404
+                  ? 'NOT_FOUND'
+                  : 'TEMPORARILY_UNAVAILABLE';
+          let message =
+            response.status === 404
+              ? 'Không tìm thấy hồ sơ đề nghị vay trong phạm vi được cấp quyền.'
+              : 'Không thể tải Hồ sơ đề nghị vay từ máy chủ.';
+          try {
+            const errJson = (await response.json()) as {
+              error?: { code?: string; message?: string };
+            };
+            if (errJson?.error?.message) message = errJson.error.message;
+            if (errJson?.error?.code) {
+              code = errJson.error.code as V2ErrorCode;
+            }
+          } catch {
+            // The API may return an empty or non-JSON error body.
+          }
+          return { ok: false, error: { code, message } };
+        }
+
+        const blob = await response.blob();
+        return {
+          ok: true,
+          data: {
+            blob,
+            filename: parseFilenameFromDisposition(
+              response.headers.get('content-disposition'),
+              `fintrust-loan-application-${applicationId}.pdf`,
+            ),
+            contentType:
+              response.headers.get('content-type') ?? 'application/pdf',
+          },
+        };
+      } catch {
+        return {
+          ok: false,
+          error: {
+            code: 'TEMPORARILY_UNAVAILABLE',
+            message:
+              'Mất kết nối khi tải Hồ sơ đề nghị vay. Vui lòng thử lại.',
+          },
+        };
+      }
+    },
+  },
 };
 
 export function createV2Phase06Client(
@@ -424,6 +493,10 @@ export function createV2Phase06Client(
     inbox: {
       list: () => v2Phase06Fixture.listInbox(),
       markRead: (inboxId: string) => v2Phase06Fixture.markInboxRead(inboxId),
+    },
+    loanApplications: {
+      fetchPdf: (scope: V2ReviewScope, applicationId: string) =>
+        v2Phase06Fixture.fetchLoanApplicationPdf(scope, applicationId),
     },
   };
 }

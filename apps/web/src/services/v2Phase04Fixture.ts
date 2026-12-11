@@ -12,6 +12,7 @@ import type {
   V2OrganizationLendingStatus,
   V2OrganizationReviewAction,
   V2PackagePolicy,
+  V2PackageComparison,
   V2PackageVersionInput,
   V2PackageVersionStatus,
   V2PublicCatalogQuery,
@@ -1473,6 +1474,64 @@ export const v2Phase04Fixture = {
       toPublicPackage(v, state.organizations),
     );
     return { ok: true, data: filterAndSortPublicPackages(published, query) };
+  },
+
+  async comparePublicPackages(
+    packageIds: string[],
+  ): Promise<V2Result<V2PackageComparison>> {
+    if (
+      !Array.isArray(packageIds) ||
+      packageIds.length < 2 ||
+      packageIds.length > 3 ||
+      new Set(packageIds).size !== packageIds.length ||
+      packageIds.some((id) => typeof id !== 'string' || !id.trim())
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: 'VALIDATION',
+          message: 'Chọn từ 2 đến 3 gói công khai khác nhau để so sánh.',
+        },
+      };
+    }
+
+    const catalog = await this.listPublicPackages();
+    if (!catalog.ok) return catalog;
+
+    const byId = new Map(catalog.data.map((pkg) => [pkg.id, pkg]));
+    const selected = packageIds.map((id) => byId.get(id));
+    if (selected.some((pkg) => !pkg)) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Một hoặc nhiều gói đã bị ẩn hoặc không còn khả dụng.',
+        },
+      };
+    }
+
+    const packages = selected.map((pkg) => ({
+      id: pkg!.id,
+      name: pkg!.name,
+      annualInterestPct: pkg!.annualInterestPct,
+      minAmountVnd: pkg!.minAmountVnd,
+      maxAmountVnd: pkg!.maxAmountVnd,
+      minTermMonths: pkg!.minTermMonths,
+      maxTermMonths: pkg!.maxTermMonths,
+    }));
+    const lowestRate = Math.min(...packages.map((pkg) => pkg.annualInterestPct));
+    const lowestRateNames = packages
+      .filter((pkg) => pkg.annualInterestPct === lowestRate)
+      .map((pkg) => pkg.name);
+    const explanation =
+      lowestRateNames.length === packages.length
+        ? `Các gói đang có cùng mức lãi suất thấp nhất ${lowestRate}%/năm. Hãy đối chiếu thêm hạn mức và kỳ hạn phù hợp với nhu cầu vay.`
+        : `${lowestRateNames.join(', ')} có mức lãi suất thấp nhất trong các gói được chọn (${lowestRate}%/năm). Hãy cân nhắc đồng thời hạn mức và kỳ hạn phù hợp.`;
+
+    return {
+      ok: true,
+      data: { packages, explanation, source: 'RULE_BASED' },
+    };
   },
 
   async getPublicPackage(packageId: string): Promise<V2Result<V2PublicPackage>> {

@@ -4,13 +4,17 @@ import type {
   V2Application,
   V2InboxItem,
   V2LenderAnalysisNotice,
+  V2LoanApplicationPdfPayload,
   V2Report,
   V2ReportPdfPayload,
   V2ReportSource,
   V2ReportViewConfirmation,
   V2ReviewScope,
 } from '../types/v2Phase06';
-import { buildSimulatedReportPdfBytes } from '../utils/v2PdfGenerator';
+import {
+  buildSimulatedLoanApplicationPdfBytes,
+  buildSimulatedReportPdfBytes,
+} from '../utils/v2PdfGenerator';
 import { v2AuthFixture } from './v2AuthFixture';
 import { v2Phase04Fixture } from './v2Phase04Fixture';
 
@@ -1087,6 +1091,49 @@ export const v2Phase06Fixture = {
         source: isStaff ? 'TEMPLATE_FALLBACK' : (report.source ?? 'TEMPLATE_FALLBACK'),
         templateVersion: report.version,
         narrativeModel: isStaff ? null : (report.narrativeModel ?? null),
+      },
+    };
+  },
+
+  async fetchLoanApplicationPdf(
+    scope: V2ReviewScope,
+    applicationId: string,
+  ): Promise<V2Result<V2LoanApplicationPdfPayload>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+
+    const app = loadState().applications.find((a) => a.id === applicationId);
+    const canAccess =
+      app &&
+      (scope === 'admin'
+        ? auth.data.role === 'PLATFORM_ADMIN'
+        : canLenderAccessApp(auth.data, app) && Boolean(app.lenderHandedOffAt));
+    if (!app || !canAccess) {
+      return {
+        ok: false,
+        error: {
+          code: 'NOT_FOUND',
+          message:
+            'Không tìm thấy hồ sơ đề nghị vay trong phạm vi được cấp quyền.',
+        },
+      };
+    }
+
+    const bytes = buildSimulatedLoanApplicationPdfBytes({
+      applicationId: app.id,
+      packageName: app.packageName ?? app.packageId,
+      packageVersionId: app.packageVersionId,
+      amountVnd: app.amountVnd,
+      termMonths: app.termMonths,
+    });
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return {
+      ok: true,
+      data: {
+        blob: new Blob([copy.buffer], { type: 'application/pdf' }),
+        filename: `fintrust-loan-application-${applicationId}.pdf`,
+        contentType: 'application/pdf',
       },
     };
   },
