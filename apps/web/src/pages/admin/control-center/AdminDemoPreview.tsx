@@ -63,7 +63,8 @@ function toPreviewEvent(raw: unknown, eventId?: string, eventName?: string): Pre
       reason: typeof check.reason === 'string' ? check.reason : typeof check.message === 'string' ? check.message : undefined,
     }];
   });
-  const processingStatus = String(adjudication.processingStatus ?? data.processingStatus ?? '').toUpperCase();
+  const liveProcessing = payload.phase === 'SUBMITTED' || payload.phase === 'EVALUATING' ? payload.status : undefined;
+  const processingStatus = String(adjudication.processingStatus ?? data.processingStatus ?? liveProcessing ?? '').toUpperCase();
   const status = String(payload.workflowStatus ?? payload.status ?? data.workflowStatus ?? eventName ?? '');
   return {
     id,
@@ -72,7 +73,7 @@ function toPreviewEvent(raw: unknown, eventId?: string, eventName?: string): Pre
     packageName: String(payload.packageName ?? (payload.package as { name?: string } | undefined)?.name ?? data.packageName ?? 'Gói vay đang được cập nhật'),
     status: status ? workflowLabel(status) : undefined,
     processing: ['QUEUED', 'EVALUATING', 'ANALYZING', 'PROCESSING', 'REPORT_PENDING'].includes(processingStatus),
-    technicalError: ['RPC_RETRY', 'ERROR', 'FAILED', 'UNAVAILABLE'].includes(processingStatus)
+    technicalError: ['RPC_RETRY', 'DATA_REQUIRED', 'ERROR', 'FAILED', 'UNAVAILABLE'].includes(processingStatus)
       ? String(adjudication.errorMessage ?? adjudication.error ?? 'Lỗi kỹ thuật khi nhận kết quả thẩm định')
       : undefined,
     checks: checks.length > 0 ? checks : undefined,
@@ -81,6 +82,14 @@ function toPreviewEvent(raw: unknown, eventId?: string, eventName?: string): Pre
 
 function workflowLabel(status: string): string {
   const labels: Record<string, string> = {
+    ANALYZING: 'Đã nhận hồ sơ',
+    EVALUATING: 'Smart Contract đang kiểm tra',
+    CONTRACT_PASS: 'Smart Contract đã duyệt',
+    CONTRACT_FAIL: 'Smart Contract chưa duyệt',
+    FINTRUST_APPROVED: 'Admin FinTrust đã duyệt',
+    ACCEPTED: 'Người vay đã xác nhận điều khoản',
+    DATA_REQUIRED: 'Thiếu dữ liệu để xét duyệt',
+    RPC_RETRY: 'Đang kết nối lại với Smart Contract',
     WAITING_FINTRUST_ADMIN: 'Chờ Admin tiếp nhận',
     PENDING_BANK_CONFIRMATION: 'Chờ ngân hàng xác nhận',
     AWAITING_TERMS_ACCEPTANCE: 'Chờ xác nhận điều khoản',
@@ -101,6 +110,8 @@ function workflowLabel(status: string): string {
 
 async function* streamEvents(signal: AbortSignal): AsyncGenerator<PreviewEvent> {
   let delayMs = 800;
+  let cursor: string | undefined;
+  const startedAt = Date.now();
   while (!signal.aborted) {
     const token = readStoredAuthToken()?.token;
     if (!token) {
@@ -110,7 +121,7 @@ async function* streamEvents(signal: AbortSignal): AsyncGenerator<PreviewEvent> 
     try {
       const response = await fetch('/api/v2/admin/demo-preview/events', {
         method: 'GET',
-        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
+        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}`, ...(cursor ? { 'Last-Event-ID': cursor } : {}) },
         cache: 'no-store',
         signal,
       });
@@ -133,8 +144,11 @@ async function* streamEvents(signal: AbortSignal): AsyncGenerator<PreviewEvent> 
           if (!line) {
             if (dataLines.length) {
               try {
-                const item = toPreviewEvent(JSON.parse(dataLines.join('\n')), eventId, eventName);
-                if (item) yield item;
+                const payload = JSON.parse(dataLines.join('\n'));
+                if (eventId) cursor = eventId;
+                const occurredAt = Date.parse(payload?.occurredAt ?? '');
+                const item = toPreviewEvent(payload, eventId, eventName);
+                if (item && (!Number.isFinite(occurredAt) || occurredAt >= startedAt)) yield item;
               } catch { /* Ignore malformed or heartbeat frames. */ }
             }
             eventId = undefined;
