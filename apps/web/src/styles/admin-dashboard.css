@@ -498,6 +498,158 @@
   color: #64748b;
 }
 
+/* ---------- FinTrust Revenue Card (Top of Admin Overview) ---------- */
+.ft-acc-revenue-card {
+  border-color: #d1fae5;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fffc 100%);
+}
+
+.ft-acc-revenue-header {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ft-acc-revenue-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ft-acc-revenue-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ft-acc-revenue-pill.is-live {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.ft-acc-revenue-pill.is-fixture {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.ft-acc-revenue-pill.is-unavailable {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.ft-acc-revenue-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ft-acc-revenue-metric {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ft-acc-revenue-metric.is-primary {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+}
+
+.ft-acc-revenue-metric.is-pending {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.ft-acc-revenue-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.ft-acc-revenue-metric.is-primary .ft-acc-revenue-label {
+  color: #065f46;
+}
+
+.ft-acc-revenue-value {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.ft-acc-revenue-metric.is-primary .ft-acc-revenue-value {
+  color: #047857;
+}
+
+.ft-acc-revenue-metric.is-pending .ft-acc-revenue-value {
+  color: #b45309;
+}
+
+.ft-acc-revenue-note {
+  font-size: 0.75rem;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.ft-acc-revenue-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.ft-acc-revenue-empty-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ft-acc-revenue-empty-main strong {
+  display: block;
+  font-size: 0.9rem;
+  margin-bottom: 2px;
+}
+
+.ft-acc-revenue-empty-main p {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #7f1d1d;
+}
+
+.ft-acc-revenue-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #fca5a5;
+  background: #ffffff;
+  color: #991b1b;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ft-acc-revenue-retry:hover {
+  background: #fff5f5;
+}
+
 /* ---------- KPI Row (4 columns desktop, 2 tablet, 1 mobile) ---------- */
 .ft-acc-kpi-grid {
   display: grid;
@@ -1127,7 +1279,8 @@
     display: inline-flex;
   }
 
-  .ft-acc-kpi-grid {
+  .ft-acc-kpi-grid,
+  .ft-acc-revenue-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1150,6 +1303,7 @@
   }
 
   .ft-acc-kpi-grid,
+  .ft-acc-revenue-grid,
   .ft-acc-blockchain-grid {
     grid-template-columns: 1fr;
   }

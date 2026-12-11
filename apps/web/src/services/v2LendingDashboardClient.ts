@@ -1,6 +1,7 @@
 import type { AuthV2TransportMode, V2ErrorCode, V2Result } from '../types/v2Auth';
 import type {
   V2AdminDashboardData,
+  V2AdminRevenueSummary,
   V2CommissionSummary,
   V2DashboardApplicationsSummary,
   V2DashboardFilterQuery,
@@ -12,6 +13,7 @@ import type {
   V2LenderDashboardData,
   V2RawBackendDashboardResponse,
 } from '../types/v2LendingDashboard';
+import { normalizeAdminRevenue } from '../utils/adminRevenue';
 import type { V2Application } from '../types/v2Phase06';
 import { getAuthV2Mode, httpRequestV2 } from './v2AuthClient';
 import { v2AuthFixture } from './v2AuthFixture';
@@ -163,6 +165,7 @@ export function normalizeBackendDashboardPayload(
   loans: V2DashboardLoansSummary;
   ledger: V2CommissionSummary;
   autopayFeeVnd: number;
+  revenue: V2AdminRevenueSummary | null;
   totals: V2DashboardTotals;
   items: V2DisbursementTrackingRow[];
   hasDashboardItems: boolean;
@@ -219,6 +222,9 @@ export function normalizeBackendDashboardPayload(
       ? toSafeNumber(raw.autopayFeeVnd)
       : DEFAULT_AUTOPAY_FEE_VND;
 
+  // Strictly parse `raw.revenue`; never fall back to unit price `autopayFeeVnd`.
+  const revenue = normalizeAdminRevenue(raw.revenue);
+
   const hasDashboardItems = Array.isArray(raw.items);
   const items = hasDashboardItems ? raw.items! : detailRows;
 
@@ -255,6 +261,7 @@ export function normalizeBackendDashboardPayload(
     loans,
     ledger,
     autopayFeeVnd,
+    revenue,
     totals,
     items,
     hasDashboardItems,
@@ -273,6 +280,7 @@ function buildFixtureRawMetrics(
   let settledCount = 0;
   let accruedVnd = 0;
   let receivedVnd = 0;
+  let autopayFeeReceivedVnd = 0;
 
   for (const r of rows) {
     byStatus[r.status] = (byStatus[r.status] ?? 0) + 1;
@@ -282,6 +290,9 @@ function buildFixtureRawMetrics(
       confirmedVnd += amount;
       const fee = calculateCommissionVnd(amount);
       accruedVnd += fee;
+      if (r.disbursementMode === 'AUTO') {
+        autopayFeeReceivedVnd += DEFAULT_AUTOPAY_FEE_VND;
+      }
       if (r.status === 'SETTLED') {
         settledCount += 1;
         receivedVnd += fee;
@@ -290,6 +301,8 @@ function buildFixtureRawMetrics(
       }
     }
   }
+
+  const outstandingVnd = Math.max(0, accruedVnd - receivedVnd);
 
   return {
     organizationId,
@@ -312,11 +325,17 @@ function buildFixtureRawMetrics(
     ledger: {
       accruedVnd,
       receivedVnd,
-      outstandingVnd: Math.max(0, accruedVnd - receivedVnd),
+      outstandingVnd,
       reversedVnd: 0,
     },
     commissionBps: COMMISSION_RATE_BPS,
     autopayFeeVnd: DEFAULT_AUTOPAY_FEE_VND,
+    revenue: {
+      totalCollectedVnd: receivedVnd + autopayFeeReceivedVnd,
+      commissionReceivedVnd: receivedVnd,
+      autopayFeeReceivedVnd,
+      commissionOutstandingVnd: outstandingVnd,
+    },
   };
 }
 
@@ -595,6 +614,7 @@ export const v2HttpLendingDashboardClient = {
         loans: normalized.loans,
         commission: normalized.ledger,
         autopayFeeVnd: normalized.autopayFeeVnd,
+        revenue: normalized.revenue,
         totals: normalized.totals,
         items: normalized.items,
         itemsSource: normalized.hasDashboardItems
@@ -754,6 +774,7 @@ export const v2FixtureLendingDashboardClient = {
         loans: normalized.loans,
         commission: normalized.ledger,
         autopayFeeVnd: normalized.autopayFeeVnd,
+        revenue: normalized.revenue,
         totals: normalized.totals,
         items: normalized.items,
         itemsSource: 'fixture',

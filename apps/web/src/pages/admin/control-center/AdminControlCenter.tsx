@@ -16,12 +16,19 @@ import {
   type AdminDateRangeKey,
 } from '../../../services/adminDashboardAdapter';
 import {
+  createV2LendingDashboardClient,
+  getDefaultDashboardDateRange,
+} from '../../../services/v2LendingDashboardClient';
+import type { V2AdminRevenueSummary } from '../../../types/v2LendingDashboard';
+import { daysForAdminRangeKey } from '../../../utils/adminRevenue';
+import {
   ApplicationStatusChart,
   CapitalOverviewCard,
   FHSDistributionChart,
   LoanActivityChart,
 } from './AdminCharts';
 import { AdminControlShell } from './AdminControlShell';
+import { FinTrustRevenueCard } from './FinTrustRevenueCard';
 import {
   BlockchainMonitorCard,
   PendingApplicationsTable,
@@ -69,6 +76,50 @@ export function AdminControlCenter() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [revenue, setRevenue] = useState<V2AdminRevenueSummary | null>(null);
+  const [revenueSource, setRevenueSource] = useState<'api' | 'fixture' | null>(
+    null,
+  );
+  const [revenueRange, setRevenueRange] = useState<{
+    from: string;
+    to: string;
+  } | null>(null);
+  const [revenueLoading, setRevenueLoading] = useState(true);
+  const [revenueError, setRevenueError] = useState<string | null>(null);
+
+  const loadRevenue = useCallback(async () => {
+    setRevenueLoading(true);
+    setRevenueError(null);
+    const queryRange = getDefaultDashboardDateRange(daysForAdminRangeKey(range));
+    setRevenueRange(queryRange);
+    try {
+      const client = createV2LendingDashboardClient(authMode);
+      const res = await client.getAdminDashboard(queryRange);
+      if (!res.ok) {
+        setRevenue(null);
+        setRevenueSource(null);
+        setRevenueError(res.error.message);
+        return;
+      }
+      setRevenueSource(res.data.source);
+      setRevenueRange(res.data.range);
+      if (!res.data.revenue) {
+        setRevenue(null);
+        setRevenueError(
+          'API Tổng quan Admin chưa trả về trường doanh thu (revenue) cho kỳ lọc hiện tại.',
+        );
+        return;
+      }
+      setRevenue(res.data.revenue);
+    } catch {
+      setRevenue(null);
+      setRevenueSource(null);
+      setRevenueError('Không thể kết nối máy chủ để tải doanh thu FinTrust.');
+    } finally {
+      setRevenueLoading(false);
+    }
+  }, [authMode, range]);
+
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -85,6 +136,10 @@ export function AdminControlCenter() {
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    void loadRevenue();
+  }, [loadRevenue]);
 
   const animatedUsers = useCountUp(data?.kpis.totalUsers ?? null);
   const animatedApps = useCountUp(data?.kpis.totalApplications ?? null);
@@ -127,7 +182,10 @@ export function AdminControlCenter() {
       <button
         type="button"
         className="ft-acc-icon-btn"
-        onClick={() => void loadDashboard()}
+        onClick={() => {
+          void loadDashboard();
+          void loadRevenue();
+        }}
         aria-label="Làm mới dữ liệu tổng quan"
         title="Làm mới dữ liệu"
       >
@@ -149,6 +207,15 @@ export function AdminControlCenter() {
         <ErrorState description={error} onRetry={() => void loadDashboard()} />
       ) : loading || !data ? (
         <>
+          <FinTrustRevenueCard
+            revenue={revenue}
+            loading={revenueLoading}
+            error={revenueError}
+            source={revenueSource}
+            rangeKey={range}
+            dateRange={revenueRange}
+            onRetry={() => void loadRevenue()}
+          />
           <div className="ft-acc-kpi-grid" aria-busy="true">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="ft-acc-skeleton" style={{ height: 112 }} />
@@ -167,6 +234,17 @@ export function AdminControlCenter() {
         </>
       ) : (
         <>
+          {/* FinTrust Revenue Card — Top of Admin Overview */}
+          <FinTrustRevenueCard
+            revenue={revenue}
+            loading={revenueLoading}
+            error={revenueError}
+            source={revenueSource}
+            rangeKey={range}
+            dateRange={revenueRange}
+            onRetry={() => void loadRevenue()}
+          />
+
           {/* 4 KPI Overview Cards */}
           <div className="ft-acc-kpi-grid ft-acc-enter">
             <article className="ft-acc-kpi-card">

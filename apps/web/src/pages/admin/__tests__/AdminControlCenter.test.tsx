@@ -108,6 +108,7 @@ describe('AdminControlCenter & adminDashboardAdapter', () => {
     );
 
     expect(html).toContain('Tổng quan nền tảng');
+    expect(html).toContain('Doanh thu FinTrust');
     expect(html).toContain('Bảng điều hành');
     expect(html).toContain('Quản trị nền tảng');
     expect(html).toContain('Tài chính &amp; Blockchain');
