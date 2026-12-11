@@ -3340,7 +3340,7 @@ struct FinTrustTests {
                     )
                 }
 
-                let okPayload = #"{"ok":true,"data":{"id":"app-ol02-01","packageVersionId":"pv-ol02","packageName":"Gói Tiêu Dùng","organizationName":"Hải Đăng","amountVnd":20000000,"termMonths":12,"annualInterestPct":12.0,"repaymentMethod":"AMORTIZED_FIXED","status":"ANALYZING","submittedAt":"2026-12-11T10:00:00Z"}}"#
+                let okPayload = #"{"ok":true,"data":{"id":"app-ol02-01","organizationId":"org-ol02","packageId":"pkg-ol02","packageVersionId":"pv-ol02","amountVnd":20000000,"termMonths":12,"status":"ANALYZING","submittedAt":"2026-12-11T10:00:00Z"}}"#
                 return (
                     HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
                     Data(okPayload.utf8)
