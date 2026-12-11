@@ -97,9 +97,17 @@ export function createCatalogService(pool) {
         return {...terms,organizationName,repaymentMethod,productType,conditions};
       }));
       if (explanation) return {packages,explanation,source:'AI_PROVIDER'};
-      const minRate = Math.min(...packages.map(item=>item.annualInterestPct));
-      const rateChoices = packages.filter(item=>item.annualInterestPct===minRate).map(item=>item.name).join(', ');
-      return {packages,explanation:`${rateChoices} có lãi suất năm thấp nhất trong nhóm (${minRate}%). Đối chiếu thêm hạn mức và kỳ hạn theo nhu cầu vay.`,source:'RULE_BASED'};
+      const money = new Intl.NumberFormat('vi-VN');
+      const lines = packages.map(item=>{
+        const method = found.get(item.id).repaymentMethod;
+        const repayment = {EQUAL_PRINCIPAL:'Trả gốc đều, lãi giảm dần',AMORTIZED_FIXED:'Trả góp đều hằng tháng'}[method];
+        return `${item.name}: ${item.annualInterestPct}%/năm, hạn mức ${money.format(item.minAmountVnd)}–${money.format(item.maxAmountVnd)} VND, kỳ hạn ${item.minTermMonths}–${item.maxTermMonths} tháng.${repayment ? ' '+repayment+'.' : ''}`;
+      });
+      const overlap = Math.max(...packages.map(p=>p.minAmountVnd)) <= Math.min(...packages.map(p=>p.maxAmountVnd));
+      const note = overlap
+        ? 'Để so chi phí, hãy đối chiếu cùng số tiền và kỳ hạn, đồng thời kiểm tra các khoản phí.'
+        : 'Các gói không có hạn mức chung. Khoản trả minh họa theo số tiền khác nhau không dùng để so trực tiếp chi phí.';
+      return {packages,explanation:[...lines,note].join('\n\n'),source:'RULE_BASED'};
     },
 
     async publicDetail(id) {

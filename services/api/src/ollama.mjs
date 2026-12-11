@@ -41,7 +41,7 @@ export async function compareLocally(packages, env = process.env, fetchImpl = fe
     );
     const explanation = result?.explanation?.trim();
     if (Object.keys(result ?? {}).length === 1 && typeof explanation === 'string'
-      && explanation.length >= 100 && explanation.length <= 1500) return explanation;
+      && explanation.length >= 100 && explanation.length <= 2400) return explanation;
   } catch { /* Caller uses deterministic fallback. */ }
   return null;
 }
