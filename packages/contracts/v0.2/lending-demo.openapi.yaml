@@ -1863,7 +1863,7 @@ paths:
                   ok:
                     const: true
                   data:
-                    $ref: '#/components/schemas/Dashboard'
+                    $ref: '#/components/schemas/AdminDashboard'
         '401':
           $ref: '#/components/responses/Error'
         '403':
@@ -3343,6 +3343,21 @@ components:
             - type: string
               format: date-time
             - type: 'null'
+    AdminDashboard:
+      allOf:
+        - $ref: '#/components/schemas/Dashboard'
+        - type: object
+          required: [revenue]
+          properties:
+            revenue:
+              type: object
+              description: Received totals use the collection date. Outstanding commission uses the accrual date and current ACCRUED status.
+              required: [totalReceivedVnd, commissionReceivedVnd, autopayReceivedVnd, commissionOutstandingVnd]
+              properties:
+                totalReceivedVnd: {type: integer, minimum: 0}
+                commissionReceivedVnd: {type: integer, minimum: 0}
+                autopayReceivedVnd: {type: integer, minimum: 0}
+                commissionOutstandingVnd: {type: integer, minimum: 0}
     Dashboard:
       type: object
       required: [organizationId, range, totals, items, commission, applications, payouts, loans, ledger]

@@ -381,6 +381,10 @@ try {
   const adminDashboard=await sample('adminDashboard','/admin/dashboard'+filter+'&organizationId='+lender.organization.id,{token:admin});
   assert.deepEqual(lenderDashboard.items,adminDashboard.items);
   assert.deepEqual(lenderDashboard.totals,adminDashboard.totals);
+  assert.deepEqual(adminDashboard.revenue,{totalReceivedVnd:19_000,commissionReceivedVnd:0,
+    autopayReceivedVnd:19_000,commissionOutstandingVnd:50_000});
+  assert.equal(lenderDashboard.revenue,undefined);
+  await call('/admin/dashboard'+filter,{token:owner,status:403,code:'FORBIDDEN'});
   assert.equal(lenderDashboard.totals.totalDisbursedVnd,10_000_000);
   await call('/lender/dashboard'+filter,{token:staff.token,status:403,code:'FORBIDDEN'});
   assert.equal((await call('/lender/dashboard'+filter,{token:other})).items.length,0);

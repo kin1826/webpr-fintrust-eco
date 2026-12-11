@@ -31,7 +31,7 @@ async function scopeFor(pool, session, url) {
   return { organizationId: actor.id, audience: 'lender' };
 }
 
-async function metrics(pool, organizationId, from, to) {
+async function metrics(pool, organizationId, from, to, audience) {
   const values = organizationId ? [organizationId, from, to] : [from, to];
   const date1 = organizationId ? '$2::date' : '$1::date';
   const date2 = organizationId ? '$3::date' : '$2::date';
@@ -71,6 +71,14 @@ async function metrics(pool, organizationId, from, to) {
     FROM fintrust.lending_commissions c JOIN fintrust.applications a ON a.id=c.application_id
     WHERE ${org('a')} AND (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ${date1}
       AND (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < ${date2}`, values);
+
+  const received = audience === 'admin' ? await first(pool, `SELECT
+      coalesce(sum(r.amount_vnd) FILTER (WHERE r.source='COMMISSION'),0) AS commission,
+      coalesce(sum(r.amount_vnd) FILTER (WHERE r.source='AUTOPAY_FEE'),0) AS autopay
+    FROM fintrust.lending_revenue r
+    WHERE ${org('r')}
+      AND r.received_at >= (${date1}::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+      AND r.received_at < (${date2}::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`, values) : null;
 
   const {rows} = await pool.query(`SELECT g.id,g.organization_id,o.name AS organization_name,v.name AS package_name,
       g.amount_vnd,coalesce(lp.amount_vnd,p.amount_vnd) AS confirmed_amount,
@@ -123,6 +131,12 @@ async function metrics(pool, organizationId, from, to) {
       accruedVnd: n(ledger?.accrued), receivedVnd: n(ledger?.received),
       outstandingVnd: n(ledger?.outstanding), reversedVnd: n(ledger?.reversed)
     },
+    ...(received ? {revenue:{
+      totalReceivedVnd:n(received.commission)+n(received.autopay),
+      commissionReceivedVnd:n(received.commission),
+      autopayReceivedVnd:n(received.autopay),
+      commissionOutstandingVnd:n(ledger.outstanding)
+    }} : {}),
     commissionBps: 50,
     autopayFeeVnd: 19000
   };
@@ -269,8 +283,8 @@ export function createLendingDashboard(pool) {
       const { from, to } = parseRange(url);
       const data = await transaction(pool,async db=>{
         await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-        const {organizationId} = await scopeFor(db,session,url);
-        const result = await metrics(db,organizationId,from,to);
+        const {organizationId,audience:scope} = await scopeFor(db,session,url);
+        const result = await metrics(db,organizationId,from,to,scope);
         const organizations = session.role === 'PLATFORM_ADMIN'
           ? (await db.query('SELECT id,name FROM fintrust.organizations ORDER BY name,id')).rows : undefined;
         const organizationName = organizationId

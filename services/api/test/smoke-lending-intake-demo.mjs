@@ -91,7 +91,7 @@ try {
 
   const submits = versions.map((version,index)=>({
     key:`intake-${run}-${index}`,
-    input:{ packageVersionId:version.packageVersionId,payoutAccountId:link.payoutAccountId,amountVnd:10_000_000,
+    input:{ packageVersionId:version.packageVersionId,payoutAccountId:link.payoutAccountId,amountVnd:20_000_000,
       termMonths:12,consentPolicyVersion:'DEMO-1' }
   }));
   const results = await Promise.allSettled(submits.map(({ input,key })=>applications.submit(borrower,input,key)));
@@ -107,7 +107,7 @@ try {
     FROM fintrust.lending_application_states app JOIN fintrust.lending_financial_states f
       ON (app.borrower_id,app.borrower_revision)=(f.borrower_id,f.revision)
     WHERE app.borrower_id=$1`,[borrower.userId]);
-  assert.deepEqual(pinned.rows,[{ fhs_total:84,proposed_monthly_payment_vnd:'933334' }]);
+  assert.deepEqual(pinned.rows,[{ fhs_total:84,proposed_monthly_payment_vnd:'1866667' }]);
   assert.deepEqual((await applications.eligibility(borrower,versions[0].packageVersionId)).code,'APPLICATION_IN_PROGRESS');
   console.log('D06 Backend/intake: two concurrent package requests, one application and idempotent retry.');
 
@@ -124,9 +124,9 @@ try {
       handed_off_at=clock_timestamp() WHERE application_id=$1`,[applicationId]);
     const authorized = await transaction(pool,db=>authorizeLendingBank(db,{ applicationId,decision:'AGREE',
       source:'CONTRACT_AUTOMATION',reason:'Smoke: hợp đồng đạt điều kiện AUTO.' }));
-    assert.equal(authorized.terms.amount_vnd,'10000000');
+    assert.equal(authorized.terms.amount_vnd,'20000000');
     const terms = await lifecycle.terms(borrower,applicationId);
-    assert.equal(terms.amountVnd,10_000_000);
+    assert.equal(terms.amountVnd,20_000_000);
     function interrupt(when) {
       return createLendingLifecycle(pool,{demoControls:true,simulator:{...bank,async submit(input) {
         if (when==='after') await bank.submit(input);
@@ -147,6 +147,15 @@ try {
     await assert.rejects(lifecycle.accept(borrower,applicationId,{termsVersionId:randomUUID()},payoutKey),
       {code:'IDEMPOTENCY_CONFLICT'});
     const adminActor={userId:fixture.roles.admin.userId,role:'PLATFORM_ADMIN'};
+    const { createLendingDashboard } = await import('../src/lending-dashboard.mjs');
+    const dashboard = createLendingDashboard(pool);
+    const revenueRange = new URLSearchParams({from:'2000-01-01',to:'2100-01-01',
+      organizationId:fixture.roles.owner.organizationId});
+    async function checkRevenue(totalReceivedVnd,commissionReceivedVnd,autopayReceivedVnd,commissionOutstandingVnd,
+      range = revenueRange) {
+      const {revenue} = await dashboard.report(adminActor,range,false,'admin');
+      assert.deepEqual(revenue,{totalReceivedVnd,commissionReceivedVnd,autopayReceivedVnd,commissionOutstandingVnd});
+    }
     const [accepted,callback,repeatedCallback]=await Promise.all([
       lifecycle.accept(borrower,applicationId,acceptTerms,payoutKey),
       lifecycle.reconcile(adminActor,applicationId),lifecycle.reconcile(adminActor,applicationId)
@@ -154,7 +163,7 @@ try {
     assert.deepEqual(accepted.receipt,callback.receipt);
     assert.deepEqual(callback.receipt,repeatedCallback.receipt);
     assert.equal(accepted.application.status,'DISBURSED');
-    assert.equal(accepted.receipt.amountVnd,10_000_000);
+    assert.equal(accepted.receipt.amountVnd,20_000_000);
     const after = await admin.query(`SELECT l.id,l.principal_vnd,l.status,
         (SELECT count(*)::int FROM fintrust.lending_installments i WHERE i.loan_id=l.id) AS installments,
         (SELECT count(*)::int FROM fintrust.lending_commissions c WHERE c.loan_id=l.id) AS commissions,
@@ -164,18 +173,19 @@ try {
     assert.equal(after.rows.length,1);
     assert.equal(after.rows[0].installments,12);
     assert.equal(after.rows[0].commissions,1);
-    assert.equal(after.rows[0].commission_vnd,'50000');
+    assert.equal(after.rows[0].commission_vnd,'100000');
     assert.equal(after.rows[0].proofs,1);
+    await checkRevenue(0,0,0,100_000);
     const replay = await lifecycle.accept(borrower,applicationId,{ termsVersionId:terms.id },`lifecycle-${run}`,
       { scenario:'SUCCESS' });
     assert.equal(replay.application.status,'DISBURSED');
     assert.equal((await admin.query('SELECT count(*)::int AS count FROM fintrust.lending_loans WHERE application_id=$1',[applicationId])).rows[0].count,1);
-    console.log('D07 Backend/disbursement: AUTO authorization, one loan, 12 installments, 250.000→50.000 commission and one proof.');
+    console.log('D07 Backend/disbursement: AUTO authorization, one loan, 12 installments, 100.000 ₫ accrued commission and one proof.');
 
     const loanId = after.rows[0].id;
     const schedule = await lifecycle.installments(borrower,loanId);
     const first = schedule[0];
-    assert.equal(first.amountVnd,933_334);
+    assert.equal(first.amountVnd,1_866_667);
     const debitKey=`pay-${run}-1`;
     await assert.rejects(before.pay(borrower,loanId,first.id,{},debitKey),/SIMULATED_PROCESS_STOP/);
     const pendingDebit=(await admin.query('SELECT provider_key,status FROM fintrust.lending_payments WHERE installment_id=$1',
@@ -201,6 +211,7 @@ try {
       WHERE p.loan_id=$1 AND p.kind='AUTOPAY_FEE' ORDER BY p.attempted_at`,[loan])).rows;
     assert.equal((await lifecycle.enableAutopay(borrower,loanId,enableBody,failedFeeKey)).feeStatus,'FAILED');
     assert.equal((await paymentFees(loanId)).length,1);
+    await checkRevenue(0,0,0,100_000);
     const enabled=await Promise.all([enableKey,`autopay-parallel-${run}`].map(key=>
       lifecycle.enableAutopay(borrower,loanId,enableBody,key)));
     assert.ok(enabled.every(item=>item.status==='ACTIVE' && item.feeStatus==='SUCCESS'));
@@ -214,6 +225,34 @@ try {
     assert.equal(reauthorized.status,'ACTIVE');
     assert.equal(reauthorized.cancelledAt,null);
     assert.deepEqual(await paymentFees(loanId),fees);
+    await checkRevenue(19_000,0,19_000,100_000);
+
+    const receiveCommission = () => pool.query(`UPDATE fintrust.lending_commissions
+      SET status='RECEIVED',updated_at=clock_timestamp() WHERE application_id=$1`,[applicationId]);
+    await Promise.all([receiveCommission(),receiveCommission()]);
+    await checkRevenue(119_000,100_000,19_000,0);
+    await checkRevenue(0,0,0,0,new URLSearchParams({from:'2000-01-01',to:'2000-01-02',
+      organizationId:fixture.roles.owner.organizationId}));
+    await checkRevenue(0,0,0,0,new URLSearchParams({from:'2000-01-01',to:'2100-01-01',
+      organizationId:fixture.roles.otherTenantOwner.organizationId}));
+
+    const receivedRows = `SELECT source,source_id,loan_id,amount_vnd FROM fintrust.lending_revenue
+      WHERE application_id=$1 ORDER BY source`;
+    const expectedRevenue = [
+      {source:'AUTOPAY_FEE',source_id:fees[1].id,loan_id:loanId,amount_vnd:'19000'},
+      {source:'COMMISSION',source_id:applicationId,loan_id:loanId,amount_vnd:'100000'}
+    ];
+    assert.deepEqual((await pool.query(receivedRows,[applicationId])).rows,expectedRevenue);
+    await transaction(admin,async db=>{
+      await db.query('SET LOCAL ROLE fintrust_migrator');
+      // Recreate pre-migration data so the first run actually has historical rows to import.
+      await db.query('DELETE FROM fintrust.lending_revenue WHERE application_id=$1',[applicationId]);
+      const backfill = async () => (await db.query('SELECT fintrust.backfill_lending_revenue() AS inserted')).rows[0].inserted;
+      assert.equal(await backfill(),'2');
+      assert.equal(await backfill(),'0');
+      assert.deepEqual((await db.query(receivedRows,[applicationId])).rows,expectedRevenue);
+    });
+    console.log('Revenue: 0 → 19.000 → 119.000 ₫, accrual stays separate, failed fee/replay excluded, backfill inserts 2 then 0.');
     console.log('Terminal AutoPay: same key after cancel stays cancelled, new key reauthorizes, failed fee retries once.');
     await runLendingServicing(pool,{ simulator:bank,businessDay:first.dueDate });
     const alreadyPaid = await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_payments
@@ -411,8 +450,6 @@ try {
     await lifecycle.setOrganizationLendingStatus(adminSession,organizationId,{ status:'ACTIVE' });
     assert.equal((await catalog.publicDetail(versions[0].id)).packageVersionId,versions[0].packageVersionId);
 
-    const { createLendingDashboard } = await import('../src/lending-dashboard.mjs');
-    const dashboard = createLendingDashboard(pool);
     const range = new URLSearchParams({ from:'2000-01-01',to:'2100-01-01' });
     const ownerSession = { userId:fixture.roles.owner.userId,role:'LENDER_OWNER',organizationId:fixture.roles.owner.organizationId };
     const report = await dashboard.report(ownerSession,range,false);
