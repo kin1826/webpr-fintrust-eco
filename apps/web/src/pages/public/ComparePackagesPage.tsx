@@ -472,7 +472,7 @@ export function ComparePackagesPage() {
                       >
                         {`Nguồn: ${activeAiComparison.source}`}
                       </Badge>
-                      <p style={{ margin: 0 }}>
+                      <p style={{ margin: 0, whiteSpace: 'pre-line' }}>
                         {activeAiComparison.explanation}
                       </p>
                     </div>

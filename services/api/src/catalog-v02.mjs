@@ -1,4 +1,4 @@
-import { explainLocally } from './ollama.mjs';
+import { compareLocally } from './ollama.mjs';
 import { randomUUID } from 'node:crypto';
 import { fail, audit, first, idempotent, invalid, missing, operatorRoles, state, tenant, transaction, uuid } from './phase04-db.mjs';
 import { confirmedFloor, floorTerms, packageTerms } from './lender-floor-v04.mjs';
@@ -92,7 +92,10 @@ export function createCatalogService(pool) {
         const {name,annualInterestPct,minAmountVnd,maxAmountVnd,minTermMonths,maxTermMonths}=found.get(id);
         return {id,name,annualInterestPct,minAmountVnd,maxAmountVnd,minTermMonths,maxTermMonths};
       });
-      const explanation = await explainLocally(packages.map(({id,...terms})=>terms));
+      const explanation = await compareLocally(packages.map(({id,...terms})=>{
+        const {organizationName,repaymentMethod,productType,conditions}=found.get(id);
+        return {...terms,organizationName,repaymentMethod,productType,conditions};
+      }));
       if (explanation) return {packages,explanation,source:'AI_PROVIDER'};
       const minRate = Math.min(...packages.map(item=>item.annualInterestPct));
       const rateChoices = packages.filter(item=>item.annualInterestPct===minRate).map(item=>item.name).join(', ');
