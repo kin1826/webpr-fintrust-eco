@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -116,6 +117,12 @@ try {
   }
   const passOffer=await offer('TH1',88);
   const failOffer=await offer('TH2',89);
+  const comparison=await post('/public/packages/compare',null,{packageIds:[failOffer.id,passOffer.id]});
+  assert.deepEqual(comparison.packages.map(item=>item.id),[failOffer.id,passOffer.id]);
+  const ollamaEnabled=process.env.FINTRUST_OLLAMA_ENABLED==='1';
+  assert.ok((ollamaEnabled ? ['AI_PROVIDER','RULE_BASED'] : ['RULE_BASED']).includes(comparison.source));
+  await post('/public/packages/compare',null,{packageIds:[failOffer.id,failOffer.id]},{status:400,code:'VALIDATION'});
+  await post('/public/packages/compare',null,{packageIds:[failOffer.id,randomUUID()]},{status:404,code:'NOT_FOUND'});
   const pass=await borrower('0000000001');
   const fail=await borrower('0000000001');
   const low=await borrower('0000000003');
@@ -150,7 +157,32 @@ try {
   await call('/borrower/applications',{method:'POST',token:th1Borrower.token,key,
     body:applicationInput(th1Borrower,failOffer),status:409,code:'IDEMPOTENCY_CONFLICT'});
   const th2=await submit(fail,failOffer);
-  const th3=await submit(low,passOffer);
+  const loanProfile={fields:{borrower_name:'Nguyễn Minh Ánh',borrower_confirmed:true,
+    monthly_income:'11000000',loan_purpose:'Mua thiết bị học tập'}};
+  const profileBody={...applicationInput(low,passOffer),loanProfile};
+  const profileKey=randomUUID();
+  await post('/borrower/applications',low.token,{...profileBody,loanProfile:{fields:{borrower_confirmed:'true'}}},
+    {status:422,code:'VALIDATION'});
+  await post('/borrower/applications',low.token,{...profileBody,loanProfile:{fields:{borrower_confirmed:true,loan_amount_vnd:'1'}}},
+    {status:422,code:'VALIDATION'});
+  const th3=await post('/borrower/applications',low.token,profileBody,{key:profileKey,status:201});
+  assert.deepEqual(await post('/borrower/applications',low.token,profileBody,{key:profileKey,status:201}),th3);
+  await post('/borrower/applications',low.token,{...profileBody,loanProfile:{fields:{...loanProfile.fields,monthly_income:'10'}}},
+    {key:profileKey,status:409,code:'IDEMPOTENCY_CONFLICT'});
+  const profilePath=(role,id)=>`/${role}/applications/${id}/loan-application/pdf`;
+  const profilePdf=await call(profilePath('borrower',th3.id),{token:low.token});
+  const rendered=await PDFDocument.load(profilePdf);
+  assert.equal(rendered.getPageCount(),3);
+  const form=rendered.getForm();
+  assert.equal(form.getTextField('borrower_name').getText(),'Nguyễn Minh Ánh');
+  assert.equal(form.getTextField('form_number_p3').getText(),th3.id);
+  assert.equal(form.getTextField('loan_amount_vnd').getText(),'10000000');
+  await call(profilePath('borrower',th3.id),{token:fail.token,status:404,code:'NOT_FOUND'});
+  await call(profilePath('borrower',th1.id),{token:th1Borrower.token,status:404,code:'NOT_FOUND'});
+  await call(profilePath('admin',th3.id),{token:admin});
+  await call(profilePath('lender',th3.id),{token:owner,status:404,code:'NOT_FOUND'});
+  if (process.env.FINTRUST_OL_PDF_OUTPUT) await writeFile(process.env.FINTRUST_OL_PDF_OUTPUT,profilePdf);
+
   const th2Approve=await submit(await borrower('0000000001'),failOffer);
   const th3Decline=await submit(await borrower('0000000003'),passOffer);
   const inboxFor=async (token,id)=>(await call('/inbox',{token})).filter(item=>item.applicationId===id);
@@ -182,6 +214,15 @@ try {
   assert.equal(a.decisions.fintrust.source,'CONTRACT_AUTOMATION');
   assert.equal((await call(lenderApp(th1.id),{token:owner})).id,th1.id);
   const b=await wait(th2.id,'CONTRACT_FAIL');
+  if (ollamaEnabled) {
+    const enhanced=await post(adminReport(th2.id)+'/versions',admin,{}, {status:201});
+    assert.ok(['AI_PROVIDER','TEMPLATE_FALLBACK'].includes(enhanced.source));
+    console.log(JSON.stringify({ollamaReportSource:enhanced.source,ollamaCompareSource:comparison.source}));
+    const pdf=await call(enhanced.pdfPath.replace('/api/v2',''),{token:admin});
+    const rendered=(await PDFDocument.load(pdf)).getForm();
+    assert.equal(rendered.getTextField('explanation').getText(),enhanced.summary);
+    assert.equal(rendered.getTextField('assessment_result').getText(),'CONTRACT_FAIL');
+  }
   assert.deepEqual(b.adjudication.reasonCodes,['CASH_FLOW']);
   assert.equal(b.status,'WAITING_FINTRUST_ADMIN');
   const c=await wait(th3.id,'FLOOR_NOT_MET');
@@ -214,24 +255,31 @@ try {
     assert.equal(decided.decisions.fintrust.reason,body.reason);
     if (decision==='APPROVE') {
       const metadataPath=lenderApp(app.id)+'/report';
-      const lenderViewed=viewed.replace('/admin/','/lender/');
-      const expectedSource=outcome==='FLOOR_NOT_MET'?'TEMPLATE_FALLBACK':'GEMINI';
+      const latest=await call(metadataPath,{token:owner});
+      const latestPdf=latest.pdfPath.replace('/api/v2','');
+      const lenderViewed=latestPdf.replace(/\/pdf$/,'/viewed');
+      assert.equal(latest.pdfVersion,report.pdfVersion+1);
+      const finalForm=(await PDFDocument.load(await call(latestPdf,{token:owner}))).getForm();
+      assert.equal(finalForm.getTextField('fintrust_decision').getText(),'APPROVE · FINTRUST_ADMIN');
+      assert.equal(finalForm.getTextField('decision_reason').getText(),body.reason);
       for (const token of [owner,manager.token]) {
         const metadata=await call(metadataPath,{token});
         assert.equal(metadata.audience,'LENDER');
-        assert.equal(metadata.source,expectedSource);
-        assert.equal(metadata.narrativeModel,expectedSource==='GEMINI'?'gemini-smoke':null);
+        assert.equal(metadata.source,'TEMPLATE_FALLBACK');
+        assert.equal(metadata.narrativeModel,null);
         assert.equal(metadata.score,outcome==='FLOOR_NOT_MET'?32:84);
         const binary=await call(lenderPdf,{token});
         assert.notDeepEqual(binary,pdf);
-        assert.match(binary.toString(),/LENDER ASSESSMENT/);
-        assert.match(binary.toString(),/Package floor: 84/);
-        assert.match(binary.toString(),new RegExp(expectedSource));
-        if (expectedSource==='GEMINI') {
-          assert.equal(metadata.summary,'Đã phân tích hồ sơ mô phỏng.');
-          assert.match(binary.toString(),/da phan tich ho so mo phong/i);
+        const form=(await PDFDocument.load(binary)).getForm();
+        assert.equal(form.getTextField('report_audience').getText(),'LENDER');
+        assert.equal(form.getTextField('fhs_floor').getText(),'84');
+        assert.equal(form.getTextField('assessment_source').getText(),
+          outcome==='FLOOR_NOT_MET'?'BACKEND_FLOOR':'CONTRACT');
+        assert.equal(form.getTextField('fintrust_decision').getText(),
+          'Chờ quyết định của FinTrust tại thời điểm phát hành');
+        if (process.env.FINTRUST_OL_REPORT_OUTPUT && outcome==='CONTRACT_FAIL') {
+          await writeFile(process.env.FINTRUST_OL_REPORT_OUTPUT,binary);
         }
-        else assert.match(binary.toString(),/FHS was below the package floor/);
         const notices=await inboxFor(token,app.id);
         assert.equal(notices.filter(item=>item.event==='APPLICATION_ANALYZING').length,1);
         assert.equal(notices.filter(item=>item.event==='REPORT_READY' && item.reportId===metadata.id).length,1);
@@ -246,13 +294,22 @@ try {
       assert.equal(reduced.score,null);
       assert.equal(reduced.components,null);
       assert.equal(reduced.source,'TEMPLATE_FALLBACK');
-      const staffPdf=(await call(lenderPdf,{token:staff.token})).toString();
-      assert.match(staffPdf,/TEMPLATE_FALLBACK/);
-      assert.doesNotMatch(staffPdf,/Package floor|CASH_FLOW|da phan tich ho so mo phong/i);
+      const staffPdf=await call(lenderPdf,{token:staff.token});
+      const staffForm=(await PDFDocument.load(staffPdf)).getForm();
+      assert.equal(staffForm.getTextField('report_audience').getText(),'STAFF');
+      assert.equal(staffForm.getTextField('fhs_total').getText() ?? '', '');
+      assert.equal(staffForm.getTextField('reason_codes').getText() ?? '', '');
+      if (app.id===th3.id) {
+        await call(profilePath('lender',app.id),{token:owner});
+        await call(profilePath('lender',app.id),{token:other,status:404,code:'NOT_FOUND'});
+      }
       if (app.id!==th3.id) await call(lenderViewed,{method:'PUT',token:staff.token});
       await call(lenderPdf,{token:other,status:404,code:'NOT_FOUND'});
     } else {
       assert.equal(decided.status,'FINTRUST_DECLINED');
+      const finalReport=await call(adminReport(app.id),{token:admin});
+      const finalForm=(await PDFDocument.load(await call(finalReport.pdfPath.replace('/api/v2',''),{token:admin}))).getForm();
+      assert.equal(finalForm.getTextField('fintrust_decision').getText(),'DECLINE · FINTRUST_ADMIN');
       await call(lenderPdf,{token:owner,status:404,code:'NOT_FOUND'});
       assert.ok(!(await inboxFor(owner,app.id)).some(item=>item.event==='REPORT_READY'));
     }
@@ -554,7 +611,7 @@ try {
   console.log(JSON.stringify({engine,TH1:{id:th1.id,outcome:'CONTRACT_PASS',fingerprint:proof.rows.find(row=>row.application_id===th1.id).fingerprint},
     TH2:{id:th2.id,outcome:'CONTRACT_FAIL',fingerprint:proof.rows.find(row=>row.application_id===th2.id).fingerprint},
     TH3:{id:th3.id,outcome:'FLOOR_NOT_MET',evaluateCalls:0},contractAttempts:proof.rows.length,
-    concurrency:'one application',preHandoff:'PDF denied',admin:{TH2Approve:th2Approve.id,TH3Decline:th3Decline.id},reports:['GEMINI','TEMPLATE_FALLBACK'],
+    concurrency:'one application',preHandoff:'PDF denied',admin:{TH2Approve:th2Approve.id,TH3Decline:th3Decline.id},reports:['TEMPLATE_FALLBACK'],OL02:'PASS',comparison:comparison.source,
     inbox:'one analysis notice per active owner/manager and separate handoff notice',publishHide:'PASS'}));
 } finally {
   await db.end();

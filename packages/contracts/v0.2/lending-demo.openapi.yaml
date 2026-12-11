@@ -2539,6 +2539,8 @@ components:
           format: uuid
         consentPolicyVersion:
           const: DEMO-1
+        loanProfile:
+          $ref: './ollama.openapi.yaml#/components/schemas/LoanProfile'
     Adjudication:
       type: object
       required:
@@ -2971,6 +2973,7 @@ components:
           type: string
           enum:
             - GEMINI
+            - AI_PROVIDER
             - TEMPLATE_FALLBACK
         audience:
           type: string

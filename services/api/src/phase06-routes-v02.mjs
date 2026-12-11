@@ -1,3 +1,4 @@
+import { loanProfilePdf } from './loan-profile.mjs';
 import { createApplicationsService } from './applications-v02.mjs';
 import { createApplicationReports } from './application-reports-v02.mjs';
 import { createApplicationInbox } from './application-inbox-v02.mjs';
@@ -26,6 +27,7 @@ export function createPhase06Routes(pool, auth, readJson, blockchain, lending = 
     ['GET', path('/lender/applications/([^/]+)'), (s,[id])=>apps.lenderDetail(s,id)],
     ['PUT', path('/lender/applications/([^/]+)/assignment'), async (s,[id],r)=>apps.assign(s,id,await readJson(r))],
     ['POST', path('/admin/applications/([^/]+)/decision'), async (s,[id],r)=>apps.decide(s,id,await readJson(r),r.headers['idempotency-key'])],
+    ['GET', path('/(borrower|admin|lender)/applications/([^/]+)/loan-application/pdf'), (s,[scope,id])=>loanProfilePdf(pool,s,scope,id),200,'pdf'],
     ['GET', path('/(admin|lender)/applications/([^/]+)/report'), (s,[scope,id])=>reports.metadata(s,scope,id)],
     ['POST', path('/admin/applications/([^/]+)/report/versions'), (s,[id],r)=>reports.reissue(s,id,r.headers['idempotency-key']),201],
     ['GET', path('/(admin|lender)/applications/([^/]+)/report/versions/([^/]+)/pdf'), (s,[scope,id,v])=>reports.binary(s,scope,id,v),200,'pdf'],

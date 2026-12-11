@@ -1,0 +1,29 @@
+{
+  "submitLoanProfile": {
+    "packageVersionId": "10000000-0000-4000-8000-000000000001",
+    "amountVnd": 10000000,
+    "termMonths": 12,
+    "payoutAccountId": "10000000-0000-4000-8000-000000000002",
+    "consentPolicyVersion": "DEMO-1",
+    "loanProfile": {"fields": {
+      "borrower_name": "Nguyễn Minh Ánh",
+      "borrower_dob": "15/06/2000",
+      "marital_single": true,
+      "monthly_income": "11000000",
+      "loan_purpose": "Mua thiết bị học tập",
+      "borrower_confirmed": true
+    }}
+  },
+  "compare": {
+    "request": {"packageIds": ["20000000-0000-4000-8000-000000000001", "20000000-0000-4000-8000-000000000002"]},
+    "response": {"ok": true, "data": {
+      "packages": [
+        {"id":"20000000-0000-4000-8000-000000000001","name":"Gói A","annualInterestPct":12,"minAmountVnd":5000000,"maxAmountVnd":50000000,"minTermMonths":6,"maxTermMonths":24},
+        {"id":"20000000-0000-4000-8000-000000000002","name":"Gói B","annualInterestPct":13,"minAmountVnd":5000000,"maxAmountVnd":30000000,"minTermMonths":6,"maxTermMonths":12}
+      ],
+      "explanation":"Gói A có lãi suất năm thấp nhất trong nhóm (12%). Đối chiếu thêm hạn mức và kỳ hạn theo nhu cầu vay.",
+      "source":"RULE_BASED"
+    }}
+  },
+  "validationError": {"ok":false,"error":{"code":"VALIDATION","message":"Cần xác nhận hồ sơ đề nghị vay."}}
+}

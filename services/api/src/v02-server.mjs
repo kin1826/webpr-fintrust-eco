@@ -20,7 +20,6 @@ import { enqueueLifecycleProofs } from './blockchain-proof-v03.mjs';
 import { createLendingBankSimulator } from './lending-bank-simulator.mjs';
 import { processLendingPolicySync } from './lending-policy-demo.mjs';
 import { processLendingReview } from './lending-review-worker.mjs';
-import { createLendingNarrative } from './lending-report-demo.mjs';
 
 const required = ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
 for (const name of required) {
@@ -68,7 +67,6 @@ if ((fixtureMode || localSoroban) && !localDatabase) {
   throw new Error('The lending demo adapter requires a localhost database.');
 }
 const lendingAdapter=localSoroban ? createLendingSorobanLocal(process.env) : fixtureMode ? createLendingFixtureAdapter() : null;
-const lendingNarrative=createLendingNarrative(process.env);
 
 const errorStatus = {
   APPLICATION_IN_PROGRESS: 409,
@@ -264,7 +262,9 @@ async function dispatch(req, res) {
     const packageVersion = route.match(/^\/lender\/package-versions\/([^/]+)(?:\/(publish|hide|policy))?$/);
     const publicPackage = route.match(/^\/public\/packages\/([^/]+)$/);
     let phase04;
-    if (req.method === 'GET' && route === '/public/packages') {
+    if (req.method === 'POST' && route === '/public/packages/compare') {
+      phase04 = async () => catalog.compare(await readJson(req));
+    } else if (req.method === 'GET' && route === '/public/packages') {
       phase04 = () => catalog.publicList(url.searchParams);
     } else if (req.method === 'GET' && publicPackage) {
       phase04 = () => catalog.publicDetail(publicPackage[1]);
@@ -304,7 +304,7 @@ async function dispatch(req, res) {
     send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy endpoint.' } });
   } catch (error) {
     if (error instanceof AuthApiError) {
-      send(res, errorStatus[error.code] || 500, {
+      send(res, error.status === 400 ? 400 : (errorStatus[error.code] || 500), {
         ok: false,
         error: { code: error.code, message: error.message, ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}) }
       });
@@ -325,6 +325,7 @@ async function verifyStartup() {
            to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready,
            to_regclass('fintrust.demo_bank_links') IS NOT NULL AS bank_link_ready,
            to_regclass('fintrust.lending_review_jobs') IS NOT NULL AS lending_intake_ready,
+           to_regclass('fintrust.loan_application_profiles') IS NOT NULL AS loan_profile_ready,
            to_regclass('fintrust.lending_loans') IS NOT NULL AS lending_lifecycle_ready,
            to_regclass('fintrust.lending_bank_simulator_operations') IS NOT NULL AS lending_simulator_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
@@ -350,6 +351,7 @@ async function verifyStartup() {
   if (!role.bank_link_ready) throw new Error('Apply the v0.4 bank link migration first.');
   if (!role.score_ready) throw new Error('Apply the v0.4 FHS migration first.');
   if (!role.lending_score_ready) throw new Error('Apply the lending demo FHS components migration first.');
+  if (!role.loan_profile_ready) throw new Error('Apply the loan profile migration first.');
   if (!role.lending_intake_ready) throw new Error('Apply the lending demo intake migration first.');
   if (!role.lending_lifecycle_ready) throw new Error('Apply the lending demo lifecycle migration first.');
   if (!role.lending_simulator_ready) throw new Error('Apply the lending demo bank simulator migration first.');
@@ -385,7 +387,7 @@ server.listen(port, '127.0.0.1', () => {
     if (lendingWork) return;
     lendingWork=(async()=>{
       if (lendingAdapter) await processLendingPolicySync(pool,lendingAdapter);
-      await processLendingReview(pool,{adapter:lendingAdapter,narrative:lendingNarrative});
+      await processLendingReview(pool,{adapter:lendingAdapter});
     })().catch(error=>console.error('FinTrust lending worker:',error.code??error.name))
       .finally(()=>{lendingWork=null;});
   },250);

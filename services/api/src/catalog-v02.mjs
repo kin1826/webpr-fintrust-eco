@@ -1,5 +1,6 @@
+import { explainLocally } from './ollama.mjs';
 import { randomUUID } from 'node:crypto';
-import { audit, first, idempotent, invalid, missing, operatorRoles, state, tenant, transaction, uuid } from './phase04-db.mjs';
+import { fail, audit, first, idempotent, invalid, missing, operatorRoles, state, tenant, transaction, uuid } from './phase04-db.mjs';
 import { confirmedFloor, floorTerms, packageTerms } from './lender-floor-v04.mjs';
 import {
   confirmLendingPolicy, lendingCatalogFields, lendingCatalogJoins, lendingDraftInput, lendingPolicyDto,
@@ -74,6 +75,28 @@ export function createCatalogService(pool) {
         AND ($5::numeric IS NULL OR v.annual_interest_pct<=$5)
         ORDER BY v.package_id`, [q,org,...[amount,term,rate].map(value=>value === null ? null : Number(value))]);
       return rows.map(offer);
+    },
+
+    async compare(input) {
+      const {packageIds} = input;
+      if (Object.keys(input).length!==1 || !Array.isArray(packageIds) || packageIds.length<2
+        || packageIds.length>3 || !packageIds.every(uuid)
+        || new Set(packageIds.map(id=>id.toLowerCase())).size!==packageIds.length) {
+        fail(400,'VALIDATION','Chọn 2–3 gói công khai khác nhau.');
+      }
+      const ids = packageIds.map(id=>id.toLowerCase());
+      const {rows} = await pool.query(`${selected} WHERE ${visible} AND v.package_id=ANY($1::uuid[])`,[ids]);
+      const found = new Map(rows.map(row=>[row.package_id,offer(row)]));
+      if (found.size!==ids.length) missing();
+      const packages = ids.map(id=>{
+        const {name,annualInterestPct,minAmountVnd,maxAmountVnd,minTermMonths,maxTermMonths}=found.get(id);
+        return {id,name,annualInterestPct,minAmountVnd,maxAmountVnd,minTermMonths,maxTermMonths};
+      });
+      const explanation = await explainLocally(packages.map(({id,...terms})=>terms));
+      if (explanation) return {packages,explanation,source:'AI_PROVIDER'};
+      const minRate = Math.min(...packages.map(item=>item.annualInterestPct));
+      const rateChoices = packages.filter(item=>item.annualInterestPct===minRate).map(item=>item.name).join(', ');
+      return {packages,explanation:`${rateChoices} có lãi suất năm thấp nhất trong nhóm (${minRate}%). Đối chiếu thêm hạn mức và kỳ hạn theo nhu cầu vay.`,source:'RULE_BASED'};
     },
 
     async publicDetail(id) {

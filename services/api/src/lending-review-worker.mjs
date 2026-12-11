@@ -1,6 +1,7 @@
+import { assessmentNarrative, assessmentPdf, assessmentTemplateVersion } from './assessment-template.mjs';
 import assert from 'node:assert/strict';
 import { audit, first, transaction } from './phase04-db.mjs';
-import { createLendingNarrative, lendingReportTemplateVersion, renderLendingReport } from './lending-report-demo.mjs';
+import { lendingReportTemplateVersion, renderLendingReport } from './lending-report-demo.mjs';
 import { notifyLendingEvent } from './application-inbox-v02.mjs';
 import { authorizeLendingBank } from './lending-terms.mjs';
 import { encodeRequest, fingerprint, opaqueRef, policyProjection, reasonCodes } from './lending-wire.mjs';
@@ -128,27 +129,33 @@ export async function notifyLendingReport(db, id, audience) {
     WHERE a.id=$1 ON CONFLICT (user_id,event_key) DO NOTHING`,[id,audience]);
 }
 
-export async function issueLendingPdf(db,id,reportId,prior=null) {
+export async function issueLendingPdf(db,id,reportId,prior=null,narrativeOverride=null) {
   const pinned=await first(db,'SELECT * FROM fintrust.lending_report_inputs WHERE application_id=$1',[id]);
   const {generated_at:generatedAt}=await first(db,'SELECT clock_timestamp() AS generated_at');
-  const options={assessment:pinned.facts,narrative:pinned.narrative,applicationId:id,
+  const decision = await first(db,`SELECT decision,reason,decided_at FROM fintrust.admin_decisions
+    WHERE application_id=$1`,[id]);
+  const options={decision,assessment:pinned.facts,narrative:narrativeOverride ?? pinned.narrative,applicationId:id,
     versionNumber:(prior?.version_no ?? 0)+1,generatedAt};
+  const current = Boolean(pinned.facts.rulesVersion);
+  const [admin,staff,lender] = current
+    ? await Promise.all(['ADMIN','STAFF','LENDER'].map(audience=>assessmentPdf({...options,audience})))
+    : [renderLendingReport({...options,audience:'ADMIN'}),renderLendingReport({...options,audience:'STAFF'}),null];
   return first(db,`INSERT INTO fintrust.report_pdf_versions
-    (report_id,application_id,version_no,template_version,generated_at,pdf_bytes,lender_pdf_bytes)
-    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,version_no,generated_at`,
-  [reportId,id,options.versionNumber,lendingReportTemplateVersion,generatedAt,
-    renderLendingReport({...options,audience:'ADMIN'}),renderLendingReport({...options,audience:'STAFF'})]);
+    (report_id,application_id,version_no,template_version,generated_at,pdf_bytes,lender_pdf_bytes,operator_pdf_bytes,narrative_override)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,version_no,generated_at,template_version,narrative_override`,
+  [reportId,id,options.versionNumber,current ? assessmentTemplateVersion : lendingReportTemplateVersion,generatedAt,admin,staff,lender,narrativeOverride]);
 }
 
-export async function processLendingReview(pool,{adapter,narrative=createLendingNarrative({})}={}) {
+export async function processLendingReview(pool,{adapter}={}) {
   const job=await claim(pool);
   if (!job) return false;
   try {
     const row=await first(pool,`SELECT s.*,f.*,p.*,a.id AS application_id,a.amount_vnd,a.term_months,
-      ps.deployment_ref,v.min_vnd,v.max_vnd,v.min_months,v.max_months
+      ps.deployment_ref,v.name AS package_name,o.name AS lender_name,v.min_vnd,v.max_vnd,v.min_months,v.max_months
       FROM fintrust.lending_application_states s
       JOIN fintrust.applications a ON a.id=s.application_id
       JOIN fintrust.package_versions v ON v.id=s.package_version_id
+      JOIN fintrust.organizations o ON o.id=a.organization_id
       JOIN fintrust.lending_policies p ON p.id=s.policy_id
       JOIN fintrust.lending_policy_sync ps ON ps.policy_id=p.id
       JOIN fintrust.lending_financial_states f ON (f.borrower_id,f.revision)=(s.borrower_id,s.borrower_revision)
@@ -172,13 +179,16 @@ export async function processLendingReview(pool,{adapter,narrative=createLending
 
     const facts={source:'FINTRUST_SYNTHETIC_VN',modelVersion:row.model_version,amountVnd:Number(row.amount_vnd),
       termMonths:row.term_months,score:row.fhs_total,minFhs:row.min_fhs,outcome:row.outcome,reasonCodes:row.reason_codes,
-      components:{cashFlow:row.cash_flow_score,repaymentCapacity:row.repayment_capacity_score}};
-    const text=await narrative(facts);
+      components:{cashFlow:row.cash_flow_score,repaymentCapacity:row.repayment_capacity_score},
+      thresholds:{cashFlow:row.rules.minCashFlow,repaymentCapacity:row.rules.minRepaymentCapacity},
+      packageName:row.package_name,lenderName:row.lender_name,packageVersion:row.version_number,
+      rulesVersion:'lending-rules-v1',assessedAt:row.assessed_at.toISOString()};
+    const text=assessmentNarrative(facts);
     await transaction(pool,async db=>{
       if (!(await currentLease(db,job))) return;
       const id=row.application_id;
       const entry=await first(db,`INSERT INTO fintrust.assessment_reports(application_id,version,reviewer_summary,staff_summary,components)
-        VALUES($1,$2,$3,$4,$5) RETURNING id`,[id,lendingReportTemplateVersion,text.summary,
+        VALUES($1,$2,$3,$4,$5) RETURNING id`,[id,assessmentTemplateVersion,text.summary,
         'FinTrust đã chuyển báo cáo mô phỏng cho ngân hàng.',facts.components]);
       await db.query('INSERT INTO fintrust.lending_report_inputs(application_id,facts,narrative) VALUES($1,$2,$3)',[id,facts,text]);
       await issueLendingPdf(db,id,entry.id);

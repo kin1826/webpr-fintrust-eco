@@ -1,3 +1,4 @@
+import { saveLoanProfile, validateLoanProfile } from './loan-profile.mjs';
 import { audit, fail, first, idempotent, invalid, missing, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, hasAdminScope, lenderActor, requireApplicationRole, reviewAccess } from './application-access-v02.mjs';
 import { expireLendingTerms, lendingReceipt } from './lending-lifecycle.mjs';
@@ -9,7 +10,7 @@ import { activeScoreSnapshot, storedScore } from './score-v04.mjs';
 import { latestFinancialState, pinLendingFinancialState } from './lending-financial-demo.mjs';
 import { scheduledPayments } from './lending-schedule-demo.mjs';
 import { analysisNotice } from './lending-review-dto.mjs';
-import { notifyLendingReport } from './lending-review-worker.mjs';
+import { issueLendingPdf, notifyLendingReport } from './lending-review-worker.mjs';
 import { authorizeLendingBank } from './lending-terms.mjs';
 import { notifyLendingEvent } from './application-inbox-v02.mjs';
 import { AuthApiError } from './auth-v02.mjs';
@@ -30,7 +31,7 @@ async function checkGate(db,actor,includeLegacy) {
 
 function submitInput(input) {
   const {packageVersionId,amountVnd,termMonths,payoutAccountId,consentPolicyVersion} = input;
-  if ((Object.keys(input).length !== (consentPolicyVersion === undefined ? 4 : 5))
+  if ((Object.keys(input).filter(key=>key!=='loanProfile').length !== (consentPolicyVersion === undefined ? 4 : 5))
     || (consentPolicyVersion !== undefined && consentPolicyVersion !== 'DEMO-1') || !uuid(packageVersionId) || !uuid(payoutAccountId)
     || !Number.isSafeInteger(amountVnd) || amountVnd<1 || !Number.isInteger(termMonths)
     || termMonths<1 || termMonths>2147483647) invalid('Thông tin hồ sơ vay không hợp lệ.');
@@ -143,9 +144,10 @@ export function createApplicationsService(pool, blockchain = null) {
       requireApplicationRole(session,'BORROWER');
       const normalized = submitInput(input);
       const [versionId,amountVnd,termMonths,accountId,consentPolicyVersion] = normalized;
+      const profile = validateLoanProfile(input.loanProfile);
       const actor = session.userId;
       return transaction(pool,db=>idempotent(db,
-        {actor,scope:actor,operation:'application.submit',key,input:normalized},async()=>{
+        {actor,scope:actor,operation:'application.submit',key,input:profile ? [...normalized,profile] : normalized},async()=>{
           const policy = await first(db,`SELECT p.id,p.disbursement_mode,s.status FROM fintrust.lending_policies p
             JOIN fintrust.lending_policy_sync s ON s.policy_id=p.id WHERE p.package_version_id=$1`,[versionId]);
           if (policy && policy.status!=='SYNCED') fail(409,'POLICY_SYNC_PENDING','Chính sách đang đồng bộ.');
@@ -183,6 +185,7 @@ export function createApplicationsService(pool, blockchain = null) {
             if (error.code==='23514') precondition('Điều kiện khoản vay đã thay đổi. Kiểm tra lại trước khi nộp.');
             throw error;
           }
+          if (profile) await saveLoanProfile(db,inserted.id,profile,offer);
           if (blockchain) await enqueueProof(db, blockchain, inserted.id, offer, amountVnd, termMonths);
           await db.query(`INSERT INTO fintrust.admin_review_scopes(application_id,admin_id)
             SELECT $1,id FROM fintrust.users WHERE kind='PLATFORM_ADMIN' AND status='ACTIVE'`,[inserted.id]);
@@ -325,6 +328,11 @@ export function createApplicationsService(pool, blockchain = null) {
             if (approve && app.disbursement_mode==='AUTO') {
               await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'BANK_DELEGATION',
                 reason:'FinTrust phê duyệt ngoại lệ; ngân hàng ủy quyền giải ngân tự động.'});
+            }
+            const reviewed = await currentPdf(db,id);
+            if (reviewed?.template_version==='lending-demo-report-v2') {
+              await issueLendingPdf(db,id,report.id,reviewed,reviewed.narrative_override);
+              await notifyLendingReport(db,id,'ADMIN');
             }
             if (approve) await notifyLendingReport(db,id,'LENDER');
           }

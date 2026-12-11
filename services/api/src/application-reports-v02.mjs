@@ -1,4 +1,5 @@
-import { audit, digest, fail, first, idempotent, missing, state, transaction, uuid } from './phase04-db.mjs';
+import { enhanceAssessment } from './assessment-template.mjs';
+import { audit, digest, fail, first, idempotent, missing, requireKey, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, reviewAccess } from './application-access-v02.mjs';
 import { renderReportPdf } from './report-pdf-v02.mjs';
 import { reportTemplate, reportTemplateVersion } from './report-template-v02.mjs';
@@ -8,7 +9,7 @@ import { renderLendingReport } from './lending-report-demo.mjs';
 
 export const staleReport = () => fail(409,'REPORT_VERSION_STALE','Báo cáo đã đổi phiên bản. Hãy mở lại PDF hiện hành.');
 const readRequired = () => fail(409,'REPORT_VIEW_REQUIRED','Cần xác nhận đã xem PDF hiện hành trước khi quyết định.');
-export const currentPdf = (db,id) => first(db,`SELECT id,version_no,generated_at FROM fintrust.report_pdf_versions
+export const currentPdf = (db,id) => first(db,`SELECT id,version_no,generated_at,template_version,narrative_override FROM fintrust.report_pdf_versions
   WHERE application_id=$1 ORDER BY version_no DESC LIMIT 1`,[id]);
 
 export async function notifyReport(db, applicationId, reportId, pdfId, onlyMemberId = null) {
@@ -65,17 +66,18 @@ export function viewedRow(db, access, pdfId) {
 
 function reportDto(report,pdf,viewed,scope,role) {
   const reduced = role === 'LENDER_STAFF';
+  const narrative = pdf.narrative_override ?? report.narrative;
   return {
     id:report.id, applicationId:report.application_id, version:report.version, modelVersion:report.model_version,
     score:reduced || report.score === null ? null : Number(report.score), components:reduced ? null : report.components,
-    summary:reduced ? report.staff_summary : report.reviewer_summary,
+    summary:reduced ? report.staff_summary : narrative?.summary ?? report.reviewer_summary,
     generatedAt:report.generated_at.toISOString(),
     pdfVersionId:pdf.id, pdfVersion:pdf.version_no,
     pdfPath:`/api/v2/${scope}/applications/${report.application_id}/report/versions/${pdf.id}/pdf`,
     viewedAt:viewed?.viewed_at.toISOString() ?? null,
-    ...(report.narrative ? {audience:scope.toUpperCase(),templateVersion:report.version,
-      source:reduced ? 'TEMPLATE_FALLBACK' : report.narrative.source,
-      narrativeModel:reduced ? null : report.narrative.narrativeModel} : {})
+    ...(report.narrative ? {audience:scope.toUpperCase(),templateVersion:pdf.template_version ?? report.version,
+      source:reduced ? 'TEMPLATE_FALLBACK' : narrative.source,
+      narrativeModel:reduced ? null : narrative.narrativeModel} : {})
   };
 }
 
@@ -111,14 +113,14 @@ export function createApplicationReports(pool) {
         const row = await first(db,`SELECT
           CASE WHEN $3 THEN coalesce(p.lender_pdf_bytes,p.pdf_bytes) ELSE p.pdf_bytes END AS pdf_bytes,
           CASE WHEN $3 THEN coalesce(p.lender_pdf_checksum,p.pdf_checksum) ELSE p.pdf_checksum END AS pdf_checksum,
-          p.version_no,p.generated_at,li.facts,li.narrative
+          p.version_no,p.generated_at,p.operator_pdf_bytes,li.facts,li.narrative
           FROM fintrust.report_pdf_versions p
           LEFT JOIN fintrust.lending_report_inputs li ON li.application_id=p.application_id
           WHERE p.application_id=$1 AND p.id=$2`,[id,versionId,access.role==='LENDER_STAFF']);
         if (!row) missing();
         // Every version can use the pinned assessment, including PDFs issued before the lender report fix.
         if (scope === 'lender' && access.role !== 'LENDER_STAFF' && row.narrative) {
-          const pdfBytes = renderLendingReport({assessment:row.facts,narrative:row.narrative,audience:'LENDER',
+          const pdfBytes = row.operator_pdf_bytes ?? renderLendingReport({assessment:row.facts,narrative:row.narrative,audience:'LENDER',
             applicationId:id.toLowerCase(),versionNumber:row.version_no,generatedAt:row.generated_at});
           return {version_no:row.version_no,pdf_bytes:pdfBytes,pdf_checksum:digest(pdfBytes)};
         }
@@ -142,7 +144,19 @@ export function createApplicationReports(pool) {
       });
     },
 
-    reissue(session,id,key) {
+    async reissue(session,id,key) {
+      requireKey(key);
+      let narrative = null;
+      if (process.env.FINTRUST_OLLAMA_ENABLED==='1') {
+        const facts = await transaction(pool,async db=>{
+          await reviewAccess(db,session,'admin',id);
+          const row = await first(db,`SELECT li.facts FROM fintrust.lending_report_inputs li
+            JOIN fintrust.lending_application_states s USING(application_id)
+            WHERE li.application_id=$1 AND s.status='WAITING_FINTRUST_ADMIN'`,[id]);
+          return row?.facts;
+        });
+        if (facts?.rulesVersion) narrative = await enhanceAssessment(facts);
+      }
       return transaction(pool,async db=>{
         const access = await reviewAccess(db,session,'admin',id,{lock:true});
         return idempotent(db,{actor:access.actorId,scope:access.applicationId,operation:'report.reissue',key,input:[]},async()=>{
@@ -150,7 +164,7 @@ export function createApplicationReports(pool) {
           if (row.status !== 'WAITING_FINTRUST_ADMIN') state('Chỉ phát bản mới khi đang chờ FinTrust xét duyệt.');
           const report = await reportRow(db,id);
           const prior = await currentPdf(db,id);
-          const pdf = report.narrative ? await issueLendingPdf(db,id,report.id,prior)
+          const pdf = report.narrative ? await issueLendingPdf(db,id,report.id,prior,narrative)
             : await issuePdf(db,applicationDto(row),report.id,prior,access.actorId);
           if (report.narrative) {
             await audit(db,access.actorId,row.organization_id,'REPORT_PDF_ISSUED',pdf.id);

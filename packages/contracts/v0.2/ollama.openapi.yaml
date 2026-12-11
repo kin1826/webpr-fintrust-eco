@@ -1,0 +1,167 @@
+openapi: 3.1.0
+info:
+  title: FinTrust OL-01 and OL-02
+  version: '0.2'
+servers:
+  - url: /api/v2
+paths:
+  /public/packages/compare:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [packageIds]
+              properties:
+                packageIds:
+                  type: array
+                  minItems: 2
+                  maxItems: 3
+                  uniqueItems: true
+                  items: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Public packages in request order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, data]
+                properties:
+                  ok: {const: true}
+                  data:
+                    type: object
+                    required: [packages, explanation, source]
+                    properties:
+                      packages:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ComparisonPackage'
+                      explanation: {type: string}
+                      source: {enum: [AI_PROVIDER, RULE_BASED]}
+        '400': {description: VALIDATION}
+        '404': {description: NOT_FOUND}
+  /{audience}/applications/{id}/loan-application/pdf:
+    get:
+      security:
+        - session: []
+      parameters:
+        - {name: audience, in: path, required: true, schema: {enum: [borrower, admin, lender]}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Loan application PDF
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '401': {description: UNAUTHENTICATED}
+        '403': {description: FORBIDDEN}
+        '404': {description: Missing snapshot or application outside authorized scope}
+components:
+  securitySchemes:
+    session: {type: http, scheme: bearer}
+  schemas:
+    LoanProfile:
+      type: object
+      additionalProperties: false
+      required: [fields]
+      properties:
+        fields:
+          type: object
+          required: [borrower_confirmed]
+          additionalProperties: false
+          properties:
+            borrower_name: {type: string, maxLength: 180}
+            borrower_dob: {type: string, maxLength: 180}
+            borrower_id: {type: string, maxLength: 180}
+            borrower_id_issue_date: {type: string, maxLength: 180}
+            borrower_id_issue_place: {type: string, maxLength: 180}
+            borrower_address: {type: string, maxLength: 180}
+            borrower_current_address: {type: string, maxLength: 180}
+            borrower_phone: {type: string, maxLength: 180}
+            borrower_home_phone: {type: string, maxLength: 180}
+            borrower_work_phone: {type: string, maxLength: 180}
+            borrower_email: {type: string, maxLength: 180}
+            borrower_occupation: {type: string, maxLength: 180}
+            education_university: {type: boolean}
+            education_college: {type: boolean}
+            education_vocational: {type: boolean}
+            education_other: {type: boolean}
+            housing_owned: {type: boolean}
+            housing_family: {type: boolean}
+            housing_rented: {type: boolean}
+            housing_other: {type: boolean}
+            marital_married: {type: boolean}
+            marital_single: {type: boolean}
+            marital_divorced: {type: boolean}
+            marital_other: {type: boolean}
+            dependents_count: {type: string, maxLength: 180}
+            life_insurance_value: {type: string, maxLength: 180}
+            life_insurance_provider: {type: string, maxLength: 180}
+            spouse_name: {type: string, maxLength: 180}
+            spouse_dob: {type: string, maxLength: 180}
+            spouse_id: {type: string, maxLength: 180}
+            spouse_id_issue_date: {type: string, maxLength: 180}
+            spouse_id_issue_place: {type: string, maxLength: 180}
+            spouse_address: {type: string, maxLength: 180}
+            spouse_phone: {type: string, maxLength: 180}
+            spouse_email: {type: string, maxLength: 180}
+            spouse_occupation: {type: string, maxLength: 180}
+            spouse_employer: {type: string, maxLength: 180}
+            employer_name: {type: string, maxLength: 180}
+            employer_address: {type: string, maxLength: 180}
+            industry: {type: string, maxLength: 180}
+            employment_experience: {type: string, maxLength: 180}
+            employment_position: {type: string, maxLength: 180}
+            employer_type: {type: string, maxLength: 180}
+            contract_indefinite: {type: boolean}
+            contract_3_years: {type: boolean}
+            contract_1_year: {type: boolean}
+            contract_other: {type: boolean}
+            contract_expiry: {type: string, maxLength: 180}
+            salary_bank: {type: string, maxLength: 180}
+            monthly_income: {type: string, maxLength: 180}
+            monthly_salary: {type: string, maxLength: 180}
+            monthly_other_income: {type: string, maxLength: 180}
+            monthly_expenses: {type: string, maxLength: 180}
+            monthly_living_expenses: {type: string, maxLength: 180}
+            monthly_other_expenses: {type: string, maxLength: 180}
+            monthly_net_income: {type: string, maxLength: 180}
+            monthly_debt_obligation: {type: string, maxLength: 180}
+            debt_1_lender: {type: string, maxLength: 180}
+            debt_1_limit_vnd: {type: string, maxLength: 180}
+            debt_1_balance_vnd: {type: string, maxLength: 180}
+            debt_1_term: {type: string, maxLength: 180}
+            debt_1_security: {type: string, maxLength: 180}
+            debt_2_lender: {type: string, maxLength: 180}
+            debt_2_limit_vnd: {type: string, maxLength: 180}
+            debt_2_balance_vnd: {type: string, maxLength: 180}
+            debt_2_term: {type: string, maxLength: 180}
+            debt_2_security: {type: string, maxLength: 180}
+            debt_3_lender: {type: string, maxLength: 180}
+            debt_3_limit_vnd: {type: string, maxLength: 180}
+            debt_3_balance_vnd: {type: string, maxLength: 180}
+            debt_3_term: {type: string, maxLength: 180}
+            debt_3_security: {type: string, maxLength: 180}
+            overdue_never: {type: boolean}
+            overdue_past: {type: boolean}
+            overdue_current: {type: boolean}
+            loan_purpose: {type: string, maxLength: 180}
+            repayment_source: {type: string, maxLength: 180}
+            repayment_manual: {type: boolean}
+            repayment_autopay: {type: boolean}
+            borrower_confirmed: {const: true}
+    ComparisonPackage:
+      type: object
+      required: [id, name, annualInterestPct, minAmountVnd, maxAmountVnd, minTermMonths, maxTermMonths]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        annualInterestPct: {type: number}
+        minAmountVnd: {type: integer}
+        maxAmountVnd: {type: integer}
+        minTermMonths: {type: integer}
+        maxTermMonths: {type: integer}
