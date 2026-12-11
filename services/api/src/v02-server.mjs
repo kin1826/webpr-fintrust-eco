@@ -19,6 +19,7 @@ import { createLendingLifecycle, expireLendingTerms, runLendingServicing } from 
 import { enqueueLifecycleProofs } from './blockchain-proof-v03.mjs';
 import { createLendingBankSimulator } from './lending-bank-simulator.mjs';
 import { processLendingPolicySync } from './lending-policy-demo.mjs';
+import { streamDemoPreview } from './lending-preview.mjs';
 import { processLendingReview } from './lending-review-worker.mjs';
 
 const required = ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
@@ -127,7 +128,7 @@ async function readJson(req) {
 
 async function dispatch(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key, Last-Event-ID');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, ETag');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -138,6 +139,10 @@ async function dispatch(req, res) {
   }
   const route = url.pathname.slice('/api/v2'.length) || '/';
   try {
+    if (req.method === 'GET' && route === '/admin/demo-preview/events') {
+      await streamDemoPreview(pool, service, req, res);
+      return;
+    }
     if (req.method === 'GET' && route === '/health') {
       await pool.query('SELECT 1');
       send(res, 200, { ok: true, data: { status: 'ok', mode: 'postgres', contractVersion: 'fintrust-v0.2-auth.1',

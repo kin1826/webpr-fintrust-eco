@@ -44,6 +44,21 @@ The OpenAPI file describes the lending demo changes and reused workflow operatio
 
 The demo clock, forced simulator responses and job triggers run from Backend local tooling against an isolated database. They are not exposed to borrower and lender sessions. Seed/reset applies only to a disposable local database.
 
+## Admin demo preview
+
+`GET /api/v2/admin/demo-preview/events` requires a Bearer token for an active `PLATFORM_ADMIN`.
+It serves `text/event-stream` with `event: preview` frames and decimal-string IDs. Save the ID after
+processing each frame and send it back in the `Last-Event-ID` header on reconnect. The cursor is
+exclusive. The stream sends heartbeat comments and rotates connections after about one minute.
+The available history consists of transitions captured since migration 202612110003.
+
+The payload contains application ID, package name, phase, status and event time. For
+`CONTRACT_RESULT`, checks are derived from the saved decision and pinned policy. Active checks
+with no failure reason pass when a receipt verifies that the contract completed all evaluations.
+Later lifecycle milestones carry the same checks. Disabled optional checks are skipped. Without evidence a check is unknown. `RPC_RETRY`,
+`DATA_REQUIRED` and `REPORT_RETRY` describe technical processing and have no checks.
+Use the [SSE fixture](demo-preview.fixture.sse) and the `DemoPreviewEvent` schema in the OpenAPI document.
+
 ## Application, decisions and disbursement
 
 `status` is the application lifecycle. `adjudication.processingStatus` tracks analysis and recovery. `adjudication.outcome` holds the immutable credit outcome. `decisions.fintrust` and `decisions.bank` are independent authorizations. `payout.status` describes the provider operation. The loan has its own status and schedule. Demo rows carry these additive fields; clients tolerate absent fields on historical responses. See fixtures for exact examples.
@@ -52,7 +67,7 @@ The demo clock, forced simulator responses and job triggers run from Backend loc
 | --- | --- | --- | --- |
 | `DRAFT` | Historical unsubmitted record | No outcome | Bản nháp |
 | `ANALYZING` | Submission accepted with snapshot and policy | `QUEUED` / `EVALUATING` / `DATA_REQUIRED` / `RPC_RETRY` / `REPORT_PENDING`. Outcome can already be set while PDF is pending. | Đang phân tích |
-| `WAITING_FINTRUST_ADMIN` | TH2/TH3 report generated | TH2 `CONTRACT_FAIL` from `CONTRACT`; TH3 `FLOOR_NOT_MET` from `BACKEND_FLOOR`. TH3 queues no evaluate job. | Chờ Admin |
+| `WAITING_FINTRUST_ADMIN` | TH2/TH3 report generated | Both return `CONTRACT_FAIL` from `CONTRACT`. The below-floor case includes `FHS_FLOOR`. | Chờ Admin |
 | `FINTRUST_DECLINED` | Scoped Admin declines | Preserve the outcome. Append decision `DECLINE` from `FINTRUST_ADMIN`. Release gate. | Đã từ chối |
 | `PENDING_BANK_CONFIRMATION` | TH1 auto approval or Admin approval, and mode `MANUAL` | TH1 `CONTRACT_PASS`; FinTrust `APPROVE` by `CONTRACT_AUTOMATION`. For TH2/TH3 append `FINTRUST_ADMIN` approval and retain the outcome. Publish handoff. | Chờ ngân hàng |
 | `BANK_DECLINED` | Authorized bank operator declines manual case | Append `DECLINE` from `BANK_MEMBER`. Release gate. | Đã từ chối |
@@ -66,6 +81,9 @@ The demo clock, forced simulator responses and job triggers run from Backend loc
 Adjudication processing ends with `COMPLETE` once the outcome and report have been persisted and routed. Decision entries contain stage, decision, source, actor ID when applicable, reason and timestamp. Reasons are required for existing Admin and manual bank decision calls. Borrower receives a permitted decline reason. Internal rule detail and technical diagnostics are scoped.
 
 Lender Owner/Manager can receive an `AnalysisNotice` shaped as `{ id, status: "ANALYZING", message: "FinTrust đang phân tích hồ sơ." }` until handoff. Lists accept either this notice or the full application DTO; lender detail follows the same union. Before handoff, report, PDF and viewed endpoints return 404, including when the Admin report exists. Borrower cannot call those routes. After handoff, Lender Owner/Manager receive the pinned assessment and narrative in the lender PDF and metadata, with source `GEMINI` or `TEMPLATE_FALLBACK`. Assigned manual Staff receives a reduced lender PDF and metadata with source `TEMPLATE_FALLBACK`, with scores, rule details and the generated narrative excluded. Admin reads a separate PDF under an Admin scope. Official outputs are pinned from the assessment and credit decision. PDF version IDs are checked against the audience, app and view acknowledgement prior to manual decisions.
+
+Older lending records may still return `FLOOR_NOT_MET` with source `BACKEND_FLOOR`.
+New applications for LendingRules-managed packages always queue an evaluate job.
 
 ## Policy, snapshots and ABI boundary
 

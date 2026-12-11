@@ -161,7 +161,7 @@ export async function processLendingReview(pool,{adapter}={}) {
       JOIN fintrust.lending_financial_states f ON (f.borrower_id,f.revision)=(s.borrower_id,s.borrower_revision)
       WHERE s.application_id=$1`,[job.application_id]);
     if (job.kind==='EVALUATE') {
-      assert.ok(row.fhs_total>=row.min_fhs && !row.outcome);
+      assert.equal(row.outcome,null);
       const decision=await evaluate(pool,job,row,adapter);
       if (!decision) return true;
       await transaction(pool,async db=>{

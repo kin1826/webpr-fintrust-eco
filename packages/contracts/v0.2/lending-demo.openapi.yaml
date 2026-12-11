@@ -2595,6 +2595,7 @@ components:
             - REPORT_PENDING
             - COMPLETE
         outcome:
+          description: New LendingRules decisions are CONTRACT_PASS or CONTRACT_FAIL. FLOOR_NOT_MET is a historical outcome.
           anyOf:
             - type: string
               enum:
@@ -3395,7 +3396,7 @@ components:
                  PAYOUT_UNKNOWN, PAYOUT_FAILED, DISBURSED, CANCELLED]
         checks:
           type: array
-          description: Rule outcomes for CONTRACT_RESULT. A disabled optional rule is SKIPPED.
+          description: Rule outcomes accompany CONTRACT_RESULT and later lifecycle milestones when available. A disabled optional rule is SKIPPED.
           items:
             type: object
             additionalProperties: false

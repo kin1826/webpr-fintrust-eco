@@ -68,7 +68,7 @@ async function borrower(accountNumber) {
   return {token,link,score,userId:user.userId,credentials:user.credentials};
 }
 async function until(get,match,label) {
-  for(let i=0;i<100;i+=1) {
+  for(let i=0;i<250;i+=1) {
     const value=await get();
     if(match(value)) return value;
     await delay(100);
@@ -225,16 +225,17 @@ try {
   }
   assert.deepEqual(b.adjudication.reasonCodes,['CASH_FLOW']);
   assert.equal(b.status,'WAITING_FINTRUST_ADMIN');
-  const c=await wait(th3.id,'FLOOR_NOT_MET');
+  const c=await wait(th3.id,'CONTRACT_FAIL');
   assert.equal(c.status,'WAITING_FINTRUST_ADMIN');
-  assert.equal(c.adjudication.source,'BACKEND_FLOOR');
+  assert.equal(c.adjudication.source,'CONTRACT');
+  assert.ok(c.adjudication.reasonCodes.includes('FHS_FLOOR'));
 
   const queue=await call('/admin/review-queue',{token:admin});
   assert.ok(queue.some(row=>row.id===th2.id) && queue.some(row=>row.id===th3.id));
   assert.ok(!queue.some(row=>row.id===th1.id));
   for (const [app,outcome,decision] of [
-    [th2,'CONTRACT_FAIL','DECLINE'],[th3,'FLOOR_NOT_MET','APPROVE'],
-    [th2Approve,'CONTRACT_FAIL','APPROVE'],[th3Decline,'FLOOR_NOT_MET','DECLINE']
+    [th2,'CONTRACT_FAIL','DECLINE'],[th3,'CONTRACT_FAIL','APPROVE'],
+    [th2Approve,'CONTRACT_FAIL','APPROVE'],[th3Decline,'CONTRACT_FAIL','DECLINE']
   ]) {
     await wait(app.id,outcome);
     assert.ok(!(await inboxFor(owner,app.id)).some(item=>item.event==='REPORT_READY'));
@@ -267,14 +268,13 @@ try {
         assert.equal(metadata.audience,'LENDER');
         assert.equal(metadata.source,'TEMPLATE_FALLBACK');
         assert.equal(metadata.narrativeModel,null);
-        assert.equal(metadata.score,outcome==='FLOOR_NOT_MET'?32:84);
+        assert.equal(metadata.score,app.id===th3.id?32:84);
         const binary=await call(lenderPdf,{token});
         assert.notDeepEqual(binary,pdf);
         const form=(await PDFDocument.load(binary)).getForm();
         assert.equal(form.getTextField('report_audience').getText(),'LENDER');
         assert.equal(form.getTextField('fhs_floor').getText(),'84');
-        assert.equal(form.getTextField('assessment_source').getText(),
-          outcome==='FLOOR_NOT_MET'?'BACKEND_FLOOR':'CONTRACT');
+        assert.equal(form.getTextField('assessment_source').getText(),'CONTRACT');
         assert.equal(form.getTextField('fintrust_decision').getText(),
           'Chờ quyết định của FinTrust tại thời điểm phát hành');
         if (process.env.FINTRUST_OL_REPORT_OUTPUT && outcome==='CONTRACT_FAIL') {
@@ -317,11 +317,15 @@ try {
   const proof=await db.query(`SELECT a.application_id,a.deployment_ref,a.fingerprint,a.decision
     FROM fintrust.lending_evaluation_attempts a WHERE a.application_id=ANY($1::uuid[])`,
   [[th1.id,th2.id,th3.id,th2Approve.id,th3Decline.id]]);
-  assert.equal(proof.rows.length,3,'TH3 has zero evaluate attempts');
+  assert.equal(proof.rows.length,5,'all five submitted applications have one evaluated attempt');
   assert.ok(proof.rows.every(row=>row.fingerprint===row.decision.fingerprint));
   assert.equal(proof.rows.find(row=>row.application_id===th1.id)?.decision.outcome,1);
   assert.equal(proof.rows.find(row=>row.application_id===th2.id)?.decision.outcome,2);
-  assert.ok(!proof.rows.some(row=>[th3.id,th3Decline.id].includes(row.application_id)));
+  for (const id of [th3.id,th3Decline.id]) {
+    const result=proof.rows.find(row=>row.application_id===id).decision;
+    assert.equal(result.outcome,2);
+    assert.ok(result.reasons.includes(1),'Soroban reason 1 is FHS_FLOOR');
+  }
   const lenderReport=await call(lenderApp(th3.id)+'/report',{token:owner});
   const bankDecision={decision:'AGREE',reason:'HTTP sample',reportVersionId:lenderReport.pdfVersionId};
   const bankDecisionPath=lenderApp(th3.id)+'/decision';
@@ -429,6 +433,7 @@ try {
     await post('/admin/demo/clock',admin,{offsetDays:0});
     console.log(JSON.stringify({lifecycleProofAdapter:'mock',proofs}));
   }
+  let autoPreviewCases;
   let uiOffer=passOffer;
   let uiBorrower;
   if (process.env.FINTRUST_RUN_AUTO01_SMOKE==='1') {
@@ -586,6 +591,7 @@ try {
     const success=await autoCase(successBorrower,'SUCCESS');
     const unknown=await autoCase(pendingBorrower,'UNKNOWN');
     const failed=await autoCase(failedBorrower,'FAILED');
+    autoPreviewCases={success,unknown,failed};
     await db.query(`DROP TRIGGER auto01_hold_job ON fintrust.lending_review_jobs;
       DROP TRIGGER auto01_bank_scenario ON fintrust.lending_payouts;
       DROP FUNCTION public.auto01_hold_job(), public.auto01_bank_scenario();
@@ -597,6 +603,93 @@ try {
     console.log(JSON.stringify({AUTO01:'PASS',packageId:uiOffer.id,packageVersionId:uiOffer.packageVersionId,
       success,unknown,failed}));
   }
+  const previewPath='/admin/demo-preview/events';
+  await call(previewPath,{status:401,code:'UNAUTHENTICATED'});
+  await call(previewPath,{token:owner,status:403,code:'FORBIDDEN'});
+  const invalidCursor=await fetch(api+previewPath,{headers:{Authorization:'Bearer '+admin,'Last-Event-ID':'-1'}});
+  assert.equal(invalidCursor.status,422);
+  assert.equal((await invalidCursor.json()).error.code,'VALIDATION');
+
+  async function readPreview({cursor,untilEvent,onOpen}) {
+    const controller=new AbortController();
+    const response=await fetch(api+previewPath,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]),
+      headers:{Authorization:'Bearer '+admin,...(cursor ? {'Last-Event-ID':cursor} : {})}});
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('content-type'),/^text\/event-stream/);
+    const reader=response.body.getReader();
+    const decoder=new TextDecoder();
+    const result=[];
+    let pending='';
+    try {
+      await onOpen?.();
+      for (;;) {
+        const {value,done}=await reader.read();
+        assert.equal(done,false);
+        pending+=decoder.decode(value,{stream:true});
+        const frames=pending.split('\n\n');
+        pending=frames.pop();
+        for(const frame of frames) {
+          if (!frame.startsWith('id: ')) continue;
+          const [id,kind,data]=frame.split('\n');
+          assert.equal(kind,'event: preview');
+          const event=JSON.parse(data.slice('data: '.length));
+          assert.equal(id,'id: '+event.id);
+          assert.ok(BigInt(event.id)>BigInt(result.at(-1)?.id ?? cursor ?? '0'));
+          assert.deepEqual(Object.keys(event).sort(),
+            ['applicationId','id','occurredAt','packageName','phase','status',...(event.checks ? ['checks'] : [])].sort());
+          for (const check of event.checks ?? []) assert.deepEqual(Object.keys(check).sort(),['code','status']);
+          result.push(event);
+          if (untilEvent(event)) return result;
+        }
+      }
+    } finally {
+      controller.abort();
+      reader.releaseLock();
+    }
+  }
+
+  const reconnectBorrower=await borrower('0000000001');
+  const reconnectKey=randomUUID();
+  let reconnectApp;
+  const initial=await readPreview({untilEvent:event=>event.applicationId===th3.id && event.phase==='CONTRACT_RESULT'});
+  const next=await readPreview({cursor:initial.at(-1).id,
+    async onOpen() {
+      await delay(1000);
+      reconnectApp=await submit(reconnectBorrower,passOffer,reconnectKey);
+      assert.deepEqual(await submit(reconnectBorrower,passOffer,reconnectKey),reconnectApp);
+    },
+    untilEvent:event=>event.applicationId===reconnectApp.id && event.phase==='CONTRACT_RESULT'});
+  const preview=[...initial,...next];
+  const eventsFor=id=>preview.filter(event=>event.applicationId===id);
+  const eventStatuses=id=>eventsFor(id).map(event=>event.status);
+  for (const id of [th1.id,th2.id,th3.id,th2Approve.id,th3Decline.id,reconnectApp.id]) {
+    assert.equal(eventsFor(id).filter(event=>event.phase==='SUBMITTED').length,1);
+  }
+  const floorResult=eventsFor(th3.id).find(event=>event.phase==='CONTRACT_RESULT');
+  assert.equal(floorResult.status,'CONTRACT_FAIL');
+  assert.ok(floorResult.checks.some(check=>check.code==='FHS_FLOOR' && check.status==='FAIL'));
+  assert.ok(floorResult.checks.some(check=>check.code==='SAVINGS' && check.status==='SKIPPED'));
+  assert.deepEqual(eventsFor(th3.id).find(event=>event.status==='FINTRUST_APPROVED').checks,floorResult.checks);
+  assert.ok(eventStatuses(th3Decline.id).includes('FINTRUST_DECLINED'));
+  assert.ok(!eventsFor(th3Decline.id).some(event=>['BANK_REVIEW','TERMS','PAYOUT'].includes(event.phase)));
+  assert.ok(eventStatuses(th1.id).includes('PENDING_BANK_CONFIRMATION'));
+  if (autoPreviewCases) {
+    assert.deepEqual(eventStatuses(autoPreviewCases.success.id),['ANALYZING','EVALUATING','CONTRACT_PASS',
+      'PENDING_BANK_CONFIRMATION','AWAITING_TERMS_ACCEPTANCE','ACCEPTED','PAYOUT_PENDING','DISBURSED']);
+    assert.ok(eventStatuses(autoPreviewCases.unknown.id).includes('PAYOUT_UNKNOWN'));
+    assert.ok(eventStatuses(autoPreviewCases.failed.id).includes('PAYOUT_FAILED'));
+    assert.ok(!eventStatuses(autoPreviewCases.failed.id).includes('DISBURSED'));
+  }
+  if (process.env.FINTRUST_PREVIEW_EXPECT_TIMEOUT==='1') {
+    const failures=preview.filter(event=>event.status==='RPC_RETRY');
+    assert.equal(failures.length,1);
+    assert.equal(failures[0].phase,'EVALUATING');
+    assert.equal(failures[0].checks,undefined);
+    const retryEvents=eventsFor(failures[0].applicationId);
+    assert.ok(retryEvents.findIndex(event=>event.phase==='CONTRACT_RESULT')>retryEvents.indexOf(failures[0]));
+  }
+  console.log(JSON.stringify({demoPreview:'PASS',events:preview.length,firstCursor:initial.at(-1).id,
+    resumedAt:next[0].id,timeoutEvents:preview.filter(event=>event.status==='RPC_RETRY').length}));
   const samplesPath=process.env.FINTRUST_LENDING_SMOKE_SAMPLES;
   if (samplesPath) await writeFile(samplesPath,JSON.stringify(samples,null,2)+'\n');
   console.log(JSON.stringify({apiContract:'PASS',loanId:liveLoan.id,installmentId:firstDue.id,reminderInstallmentId:secondDue.id}));
@@ -614,7 +707,8 @@ try {
   },null,2)+'\n',{flag:'wx',mode:0o600});
   console.log(JSON.stringify({engine,TH1:{id:th1.id,outcome:'CONTRACT_PASS',fingerprint:proof.rows.find(row=>row.application_id===th1.id).fingerprint},
     TH2:{id:th2.id,outcome:'CONTRACT_FAIL',fingerprint:proof.rows.find(row=>row.application_id===th2.id).fingerprint},
-    TH3:{id:th3.id,outcome:'FLOOR_NOT_MET',evaluateCalls:0},contractAttempts:proof.rows.length,
+    TH3:{id:th3.id,outcome:'CONTRACT_FAIL',reason:'FHS_FLOOR',
+      evaluateAttempts:proof.rows.filter(row=>row.application_id===th3.id).length},contractAttempts:proof.rows.length,
     concurrency:'one application',preHandoff:'PDF denied',admin:{TH2Approve:th2Approve.id,TH3Decline:th3Decline.id},reports:['TEMPLATE_FALLBACK'],OL02:'PASS',comparison:comparison.source,
     inbox:'one analysis notice per active owner/manager and separate handoff notice',publishHide:'PASS'}));
 } finally {

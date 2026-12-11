@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -130,16 +130,47 @@ function startFakeAuth() {
   return once(fakeAuthServer, 'listening').then(() => fakeAuthServer.address().port);
 }
 
+async function previewTimeoutRunner() {
+  const realRunner = process.env.FINTRUST_LENDING_RUNNER;
+  if (!realRunner || !path.isAbsolute(realRunner) || process.env.FINTRUST_LENDING_MODE !== 'soroban-local') {
+    throw new Error('Preview timeout smoke needs soroban-local mode and an absolute runner path.');
+  }
+  const runner = path.join(cluster,'preview-timeout-runner.cjs');
+  const marker = path.join(cluster,'preview-timeout-injected');
+  await writeFile(runner,`#!${process.execPath}
+const {spawnSync}=require('node:child_process');
+const {existsSync,writeFileSync}=require('node:fs');
+let input='';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data',chunk=>input+=chunk);
+process.stdin.on('end',()=>{
+  const marker=${JSON.stringify(marker)};
+  if (JSON.parse(input).some(call=>call.function==='evaluate') && !existsSync(marker)) {
+    writeFileSync(marker,'injected');
+    setTimeout(()=>process.exit(1),12000);
+    return;
+  }
+  const {stdout,status}=spawnSync(${JSON.stringify(realRunner)},process.argv.slice(2),{input});
+  if (stdout) process.stdout.write(stdout);
+  process.exitCode=status ?? 1;
+});
+`,{mode:0o700});
+  return runner;
+}
+
 async function startApi(databaseUrl, authPort) {
   apiLogs = '';
   apiPort = keepLendingUi ? Number(process.env.FINTRUST_LENDING_UI_PORT || 4020) : 41000 + Math.floor(Math.random() * 10000);
   const lendingSmoke = process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE === '1';
+  const timeoutRunner = lendingSmoke && process.env.FINTRUST_PREVIEW_EXPECT_TIMEOUT === '1'
+    ? await previewTimeoutRunner() : null;
   const preload = lendingSmoke ? ['--import', path.join(root, 'services/api/test/lending-gemini-smoke-stub.mjs')] : [];
   apiProcess = spawn(process.execPath, [...preload, path.join(root, 'services/api/src/v02-server.mjs')], {
     cwd: root,
     env: {
       ...process.env,
       FINTRUST_ENV: 'demo',
+      ...(timeoutRunner ? {FINTRUST_LENDING_RUNNER:timeoutRunner} : {}),
       ...(lendingSmoke ? { FINTRUST_LENDING_GEMINI_KEY: 'local-smoke-stub', FINTRUST_LENDING_GEMINI_MODEL: 'gemini-smoke', FINTRUST_LENDING_DEMO_CONTROLS: '1' } : {}),
       FINTRUST_DEBUG_ERRORS: '1',
       FINTRUST_INVITATION_SECRET: 'local-smoke-invitation-key-only-32-bytes',
@@ -190,7 +221,7 @@ try {
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
   for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
-    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^202612(?:1000(0[1-3]|1[0123])|11000[12])_lending_/.test(file)) {
+    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^202612(?:1000(0[1-3]|1[0123])|11000[123])_lending_/.test(file)) {
       applySqlFile(path.join(root, 'supabase/migrations', file), true);
     }
   }

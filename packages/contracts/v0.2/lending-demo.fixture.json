@@ -583,8 +583,8 @@
           },
           "adjudication": {
             "processingStatus": "COMPLETE",
-            "outcome": "FLOOR_NOT_MET",
-            "source": "BACKEND_FLOOR",
+            "outcome": "CONTRACT_FAIL",
+            "source": "CONTRACT",
             "reasonCodes": [
               "FHS_FLOOR"
             ],
