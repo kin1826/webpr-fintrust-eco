@@ -29,6 +29,7 @@ import {
 } from './AdminCharts';
 import { AdminControlShell } from './AdminControlShell';
 import { FinTrustRevenueCard } from './FinTrustRevenueCard';
+import { AdminDemoPreview } from './AdminDemoPreview';
 import {
   BlockchainMonitorCard,
   PendingApplicationsTable,
@@ -203,6 +204,7 @@ export function AdminControlCenter() {
       unreadCount={data?.unreadInboxCount ?? 0}
       overallOnline={Boolean(overallOnline)}
     >
+      <AdminDemoPreview authMode={authMode} />
       {error ? (
         <ErrorState description={error} onRetry={() => void loadDashboard()} />
       ) : loading || !data ? (
