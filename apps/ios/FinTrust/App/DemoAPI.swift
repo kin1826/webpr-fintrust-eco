@@ -55,14 +55,16 @@ struct DemoAPI: Sendable {
         method: String = "GET",
         token: String? = nil,
         headers: [String: String] = [:],
-        body: [String: Any]? = nil
+        body: [String: Any]? = nil,
+        timeout: TimeInterval = 8
     ) async -> Result<Value, FinTrustAppError> {
         let result: Result<Value?, FinTrustAppError> = await requestOptional(
             path,
             method: method,
             token: token,
             headers: headers,
-            body: body
+            body: body,
+            timeout: timeout
         )
         switch result {
         case .success(let value):
@@ -86,13 +88,14 @@ struct DemoAPI: Sendable {
         method: String = "GET",
         token: String? = nil,
         headers: [String: String] = [:],
-        body: [String: Any]? = nil
+        body: [String: Any]? = nil,
+        timeout: TimeInterval = 8
     ) async -> Result<Value?, FinTrustAppError> {
         guard let url = URL(string: path, relativeTo: baseURL) else {
             return .failure(FinTrustAppError(code: .validation, message: "Địa chỉ máy chủ không hợp lệ."))
         }
 
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }

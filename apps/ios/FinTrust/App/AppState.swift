@@ -3630,7 +3630,8 @@ final class AppState {
             "public/packages/compare",
             method: "POST",
             token: currentSession?.token,
-            body: ["packageIds": uniqueIds]
+            body: ["packageIds": uniqueIds],
+            timeout: 50
         )
     }
 }

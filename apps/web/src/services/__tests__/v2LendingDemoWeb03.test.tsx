@@ -61,6 +61,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -72,6 +73,8 @@ describe('WEB-03 Disbursement tracking, 50 bps commission, dashboard filters, an
   });
 
   it('provides Admin dashboard with commission breakdown, org/date filters, and PAYOUT_UNKNOWN reconcile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T10:00:00Z'));
     await loginFixture('user-admin+demo@gmail.com');
 
     const before = await v2FixtureLendingDashboardClient.getAdminDashboard();
