@@ -107,10 +107,9 @@ const ADMIN_SECTION_META: Record<
       'Kiểm tra tổ chức mới đăng ký từ trạng thái Bản nháp / Chờ xác minh và ghi nhận lý do kiểm toán.',
   },
   'review-queue': {
-    breadcrumb: 'Hàng đợi hồ sơ',
-    title: 'Hàng đợi thẩm định hồ sơ vay',
-    subtitle:
-      'Xem trước báo cáo PDF phiên bản hiện hành, xác nhận đã xem và ghi nhận quyết định Duyệt / Từ chối kèm lý do.',
+    breadcrumb: 'Hồ sơ & Thẩm định',
+    title: 'Hồ sơ & Thẩm định',
+    subtitle: 'Theo dõi hồ sơ đã nộp, kết quả đánh giá và các bước xử lý.',
   },
   inbox: {
     breadcrumb: 'Hộp thư thông báo',

@@ -118,7 +118,7 @@ export function AdminControlShell({
         {
           key: 'review-queue',
           label: 'Hồ sơ & Thẩm định',
-          to: '/admin/review-queue',
+          to: '/admin/applications',
           icon: <FileText size={17} aria-hidden="true" />,
         },
         {

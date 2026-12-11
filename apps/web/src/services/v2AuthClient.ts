@@ -43,11 +43,13 @@ export async function httpRequestV2<T>(
     body,
     token,
     idempotencyKey,
+    signal,
   }: {
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
     body?: object;
     token?: string;
     idempotencyKey?: string;
+    signal?: AbortSignal;
   } = {},
 ): Promise<{ status: number; result: V2Result<T> }> {
   const headers = new Headers({
@@ -68,6 +70,7 @@ export async function httpRequestV2<T>(
       method,
       headers,
       cache: 'no-store',
+      signal,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const parsed = (await response.json()) as unknown;

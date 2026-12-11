@@ -1,283 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  ClipboardList,
-  FileText,
-  Lock,
-  RefreshCw,
-  XCircle,
-} from 'lucide-react';
-import { AutoDisbursementProgress } from '../../components/AutoDisbursementProgress';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, FileText, Lock, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
-import { FhsFloorAssessmentBanner, FhsFloorBadge } from '../../components/FhsFloorBadge';
-import { LoanApplicationPdfAction } from '../../components/LoanApplicationPdfAction';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
-import { StellarProofSection } from '../../components/StellarProofSection';
+import { ErrorState } from '../../components/StateBlocks';
 import { Badge } from '../../components/StatusBadge';
 import { useToast } from '../../context/ToastContext';
+import { getAssessmentApplication, subscribeAssessmentInvalidations } from '../../services/assessmentRemakeClient';
 import { v2Phase06Client } from '../../services/v2Phase06Client';
-import type {
-  V2AdminDecisionAction,
-  V2Application,
-  V2InboxItem,
-  V2Report,
-} from '../../types/v2Phase06';
-import { formatDateTime, formatVnd } from '../../utils/format';
-import { cleanDisplayText } from '../../utils/displayText';
-import {
-  ADJUDICATION_OUTCOME_META,
-  APP_STATUS_META,
-  DECISION_SOURCE_LABELS,
-  formatDomainReasonCode,
-  REPORT_SOURCE_META,
-} from '../../utils/lendingDemoMeta';
+import type { AssessmentDetail } from '../../types/assessmentRemake';
+import type { V2AdminDecisionAction, V2Application, V2Report } from '../../types/v2Phase06';
+import { AdminAssessmentList } from './assessment/AdminAssessmentList';
+import { AssessmentDetailTabs } from './assessment/AssessmentDetailTabs';
+import { assessmentStatus } from './assessment/assessmentPresentation';
 
 export function AdminApplicationsPanel() {
   const { applicationId } = useParams();
-  if (applicationId) {
-    return <AdminApplicationDetailView applicationId={applicationId} />;
-  }
-  return <AdminReviewQueueList />;
-}
-
-function AdminReviewQueueList() {
-  const [items, setItems] = useState<V2Application[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [outcomeFilter, setOutcomeFilter] = useState<string>('ALL');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    void v2Phase06Client.admin.listReviewQueue().then((res) => {
-      if (!active) return;
-      if (res.ok) {
-        setItems(res.data);
-        setError('');
-      } else {
-        setError(res.error.message);
-      }
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [tick]);
-
-  // Contract PASS applications do not belong in the Admin exception review queue
-  const exceptionItems = items.filter(
-    (a) => a.adjudication?.outcome !== 'CONTRACT_PASS',
-  );
-
-  const filtered = exceptionItems.filter((a) => {
-    if (statusFilter !== 'ALL' && a.status !== statusFilter) return false;
-    if (outcomeFilter !== 'ALL' && a.adjudication?.outcome !== outcomeFilter) {
-      return false;
-    }
-    return true;
-  });
-
-  return (
-    <section
-      className="ft-card ft-card-pad ft-stack-md"
-      aria-label="Hàng đợi hồ sơ chờ Admin FinTrust"
-    >
-      <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div className="ft-row" style={{ gap: 8 }}>
-          <ClipboardList size={18} color="var(--ft-primary)" aria-hidden="true" />
-          <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-            Hàng đợi thẩm định FinTrust ({filtered.length})
-          </h2>
-        </div>
-
-        <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <label htmlFor="admin-outcome-filter" className="sr-only">
-            Lọc theo phân loại ngoại lệ
-          </label>
-          <select
-            id="admin-outcome-filter"
-            className="ft-select"
-            style={{ minWidth: 190 }}
-            value={outcomeFilter}
-            onChange={(e) => setOutcomeFilter(e.target.value)}
-          >
-            <option value="ALL">Tất cả ngoại lệ (TH2–TH3)</option>
-            <option value="CONTRACT_FAIL">TH2 · Ngoại lệ Contract</option>
-            <option value="FLOOR_NOT_MET">TH3 · Dưới điểm sàn FHS</option>
-          </select>
-
-          <label htmlFor="admin-queue-filter" className="sr-only">
-            Lọc theo trạng thái
-          </label>
-          <select
-            id="admin-queue-filter"
-            className="ft-select"
-            style={{ minWidth: 200 }}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="WAITING_FINTRUST_ADMIN">Chờ FinTrust Admin</option>
-            <option value="PENDING_BANK_CONFIRMATION">
-              Đã duyệt → Chờ tổ chức
-            </option>
-            <option value="AWAITING_TERMS_ACCEPTANCE">Chờ ký điều khoản</option>
-            <option value="PAYOUT_UNKNOWN">Chờ đối soát giải ngân</option>
-            <option value="DISBURSED">Đã giải ngân</option>
-            <option value="FINTRUST_DECLINED">FinTrust đã từ chối</option>
-          </select>
-
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading}
-            onClick={() => {
-              setLoading(true);
-              setTick((v) => v + 1);
-            }}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            Làm mới
-          </Button>
-        </div>
-      </div>
-
-      {loading ? (
-        <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-          Đang tải hàng đợi hồ sơ...
-        </p>
-      ) : error ? (
-        <div className="ft-alert ft-alert-danger" role="alert">
-          {error}
-        </div>
-      ) : filtered.length === 0 ? (
-        <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-          Chưa có hồ sơ nào phù hợp bộ lọc hiện tại.
-        </p>
-      ) : (
-        <div className="ft-table-wrap">
-          <table className="ft-table">
-            <thead>
-              <tr>
-                <th>Mã hồ sơ &amp; Người vay</th>
-                <th>Tổ chức &amp; Gói vay</th>
-                <th>Số tiền &amp; Kỳ hạn</th>
-                <th>Trạng thái</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((app) => {
-                const statusMeta = APP_STATUS_META[app.status];
-                return (
-                  <tr key={app.id}>
-                    <td>
-                      <code>{app.id}</code>
-                      {app.borrowerName && (
-                        <div
-                          style={{
-                            fontSize: '0.8125rem',
-                            color: 'var(--ft-text-secondary)',
-                          }}
-                        >
-                          {app.borrowerName}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>
-                        {cleanDisplayText(app.organizationName) ||
-                          app.organizationId}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: '0.8125rem',
-                          color: 'var(--ft-text-secondary)',
-                        }}
-                      >
-                        {cleanDisplayText(app.packageName) || app.packageId}
-                      </div>
-                    </td>
-                    <td className="tabular-nums">
-                      <strong>{formatVnd(app.amountVnd)}</strong>
-                      <div
-                        style={{
-                          fontSize: '0.8125rem',
-                          color: 'var(--ft-text-secondary)',
-                        }}
-                      >
-                        {app.termMonths} tháng
-                      </div>
-                    </td>
-                    <td>
-                      <div className="ft-stack-sm" style={{ gap: 6 }}>
-                        <div className="ft-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                          {app.disbursementMode && (
-                            <Badge
-                              tone={
-                                app.disbursementMode === 'AUTO'
-                                  ? 'info'
-                                  : 'neutral'
-                              }
-                            >
-                              {app.disbursementMode === 'AUTO'
-                                ? 'AUTO'
-                                : 'MANUAL'}
-                            </Badge>
-                          )}
-                        </div>
-                        {app.adjudication?.outcome && (
-                          <Badge
-                            tone={
-                              ADJUDICATION_OUTCOME_META[app.adjudication.outcome]
-                                .tone
-                            }
-                          >
-                            {
-                              ADJUDICATION_OUTCOME_META[app.adjudication.outcome]
-                                .label
-                            }
-                          </Badge>
-                        )}
-                        {app.adjudication?.reasonCodes &&
-                          app.adjudication.reasonCodes.length > 0 && (
-                            <div
-                              style={{
-                                fontSize: '0.75rem',
-                                color: 'var(--ft-text-secondary)',
-                              }}
-                            >
-                              Lý do:{' '}
-                              {app.adjudication.reasonCodes
-                                .map((c) => formatDomainReasonCode(c))
-                                .join(', ')}
-                            </div>
-                          )}
-                        <FhsFloorBadge assessment={app.fhsFloorAssessment} />
-                      </div>
-                    </td>
-                    <td>
-                      <Link
-                        to={`/admin/applications/${encodeURIComponent(app.id)}`}
-                        className="ft-btn ft-btn-primary ft-btn-sm"
-                      >
-                        Mở hồ sơ
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
+  return applicationId ? <AdminApplicationDetailView key={applicationId} applicationId={applicationId} /> : <AdminAssessmentList />;
 }
 
 function AdminApplicationDetailView({
@@ -288,7 +28,7 @@ function AdminApplicationDetailView({
   const { pushToast } = useToast();
   const [app, setApp] = useState<V2Application | null>(null);
   const [report, setReport] = useState<V2Report | null>(null);
-  const [inboxEvents, setInboxEvents] = useState<V2InboxItem[]>([]);
+  const [detail, setDetail] = useState<AssessmentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reportPanelOpen, setReportPanelOpen] = useState(false);
@@ -301,39 +41,92 @@ function AdminApplicationDetailView({
   const [reconciling, setReconciling] = useState(false);
   const idemRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
-  const loadDetail = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    const [appRes, repRes, inboxRes] = await Promise.all([
-      v2Phase06Client.admin.getApplication(applicationId),
-      v2Phase06Client.reports.getReport('admin', applicationId),
-      v2Phase06Client.inbox.list(),
-    ]);
-    if (!appRes.ok) {
-      setApp(null);
-      setError(appRes.error.message);
-      setLoading(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const needsPollRef = useRef(true);
+  const queuedRefreshRef = useRef(false);
+
+  const loadDetail = useCallback(async function refreshDetail() {
+    if (requestRef.current) {
+      queuedRefreshRef.current = true;
       return;
     }
-    setApp(appRes.data);
-    setReport(repRes.ok ? repRes.data : null);
-    if (inboxRes.ok) {
-      setInboxEvents(
-        inboxRes.data.filter((item) => item.applicationId === applicationId),
-      );
+    const request = new AbortController();
+    requestRef.current = request;
+    try {
+      const result = await getAssessmentApplication(applicationId, request.signal);
+      if (request.signal.aborted) return;
+      if (!result.ok) {
+        setError(result.error.message);
+        if (result.error.code === 'UNAUTHENTICATED' || result.error.code === 'FORBIDDEN') {
+          needsPollRef.current = false;
+          setApp(null);
+          setDetail(null);
+          setReport(null);
+        }
+        return;
+      }
+      const model = result.data;
+      const application = model.application ?? model;
+      setDetail(model);
+      setApp(application);
+      setError('');
+      setLoading(false);
+      needsPollRef.current = ['SUBMITTED', 'ANALYZING', 'PAYOUT_PENDING', 'PAYOUT_UNKNOWN'].includes(application.status) ||
+        model.assessment?.contractStatus === 'PENDING' || model.assessment?.reportStatus === 'PENDING' ||
+        model.assessment?.aiStatus === 'PENDING';
+
+      if (model.availableActions?.canViewAssessmentReport === false) {
+        setReport(null);
+      } else if (model.documents?.assessmentReport?.status !== 'PENDING') {
+        const response = await v2Phase06Client.reports.getReport('admin', applicationId, request.signal);
+        if (request.signal.aborted) return;
+        if (response.ok) {
+          setReport((current) => current?.pdfVersionId === response.data.pdfVersionId && current.viewedAt ?
+            { ...response.data, viewedAt: current.viewedAt } : response.data);
+        } else if (response.error.code === 'NOT_FOUND' || response.error.code === 'FORBIDDEN' || response.error.code === 'UNAUTHENTICATED') {
+          setReport(null);
+        }
+      }
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
+      if (requestRef.current === request) {
+        requestRef.current = null;
+        if (queuedRefreshRef.current && !request.signal.aborted) {
+          queuedRefreshRef.current = false;
+          void refreshDetail();
+        }
+      }
     }
-    setLoading(false);
   }, [applicationId]);
 
   useEffect(() => {
+    const subscription = new AbortController();
+    let connected = false;
+    const refresh = () => { if (!document.hidden) void loadDetail(); };
+    const timer = setInterval(() => {
+      if (needsPollRef.current && !connected && !requestRef.current) refresh();
+    }, 2000);
+    subscribeAssessmentInvalidations(
+      (id) => { if (id === applicationId) refresh(); },
+      subscription.signal,
+      (value) => { connected = value; if (value) refresh(); },
+    );
     void loadDetail();
-  }, [loadDetail]);
+    return () => {
+      subscription.abort();
+      requestRef.current?.abort();
+      requestRef.current = null;
+      queuedRefreshRef.current = false;
+      clearInterval(timer);
+    };
+  }, [applicationId, loadDetail]);
 
-  const isReportViewed = Boolean(report?.viewedAt);
-  const canDecide =
-    app?.status === 'WAITING_FINTRUST_ADMIN' &&
-    Boolean(report?.pdfVersionId) &&
-    isReportViewed;
+  const activeVersion = detail?.documents?.assessmentReport?.versionId;
+  const isReportViewed = Boolean(report?.viewedAt) && (!activeVersion || activeVersion === report?.pdfVersionId);
+  const mayReview = detail?.availableActions?.canViewAssessmentReport ?? Boolean(report);
+  const canDecide = app?.status === 'WAITING_FINTRUST_ADMIN' &&
+    (detail?.availableActions?.canDecide ?? Boolean(report)) &&
+    Boolean(report?.pdfVersionId) && isReportViewed;
 
   const handleDecision = async (
     decision: V2AdminDecisionAction,
@@ -352,6 +145,9 @@ function AdminApplicationDetailView({
       setDecisionError('Vui lòng nhập lý do quyết định tối thiểu 5 ký tự.');
       return;
     }
+
+    const actionLabel = decision === 'APPROVE' ? 'duyệt ngoại lệ' : 'từ chối';
+    if (!window.confirm(`Xác nhận ${actionLabel} hồ sơ này?`)) return;
 
     const fingerprint = `${applicationId}:${decision}:${reason.trim()}:${report.pdfVersionId}`;
     if (idemRef.current?.fingerprint !== fingerprint) {
@@ -399,7 +195,10 @@ function AdminApplicationDetailView({
     }
 
     idemRef.current = null;
+    requestRef.current?.abort();
+    requestRef.current = null;
     setApp(res.data);
+    void loadDetail();
     setReason('');
     pushToast(
       decision === 'APPROVE'
@@ -418,12 +217,25 @@ function AdminApplicationDetailView({
       setDecisionError(res.error.message);
       return;
     }
+    requestRef.current?.abort();
+    requestRef.current = null;
     setApp(res.data);
+    void loadDetail();
     pushToast(
-      `Đã đối soát giải ngân hồ sơ ${applicationId} → ${APP_STATUS_META[res.data.status].label}.`,
+      `Đã đối soát giải ngân hồ sơ ${applicationId} → ${assessmentStatus(res.data.status).label}.`,
       'success',
     );
   };
+
+  const handleReportUpdate = useCallback((latest: V2Report | null) => {
+    setReport(latest);
+    if (latest?.viewedAt) void loadDetail();
+  }, [loadDetail]);
+
+  const backState = useLocation().state as { returnTo?: string; previousCursors?: string[] } | null;
+  const backDestination = backState?.returnTo?.startsWith('/admin/applications?') ? backState.returnTo : '/admin/applications';
+  const backLink = <Link to={backDestination} state={{ previousCursors: backState?.previousCursors }}
+    className="ft-btn ft-btn-ghost ft-btn-sm"><ArrowLeft size={15} aria-hidden="true" />Quay lại danh sách hồ sơ</Link>;
 
   if (loading) {
     return (
@@ -435,225 +247,16 @@ function AdminApplicationDetailView({
     );
   }
 
-  if (error || !app) {
+  if (!app) {
     return (
       <section className="ft-card ft-card-pad ft-stack-md">
-        <Link to="/admin/review-queue" className="ft-btn ft-btn-ghost ft-btn-sm">
-          <ArrowLeft size={15} aria-hidden="true" />
-          Quay lại hàng đợi Admin
-        </Link>
-        <div className="ft-alert ft-alert-danger" role="alert">
-          {error || 'Không tìm thấy hồ sơ vay.'}
-        </div>
+        {backLink}
+        <ErrorState title="Chưa thể mở hồ sơ" description={error || 'Không tìm thấy hồ sơ vay.'} onRetry={() => void loadDetail()} />
       </section>
     );
   }
 
-  const statusMeta = APP_STATUS_META[app.status];
-
-  return (
-    <div className="ft-stack-lg">
-      <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <Link to="/admin/review-queue" className="ft-btn ft-btn-ghost ft-btn-sm">
-          <ArrowLeft size={15} aria-hidden="true" />
-          Quay lại hàng đợi Admin
-        </Link>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void loadDetail()}
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-          Làm mới hồ sơ
-        </Button>
-      </div>
-
-      {/* Application Summary */}
-      <section
-        className="ft-card ft-card-pad ft-stack-md"
-        aria-label="Thông tin chi tiết hồ sơ vay (Admin)"
-      >
-        <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '1.25rem' }}>
-              Hồ sơ <code>{app.id}</code>
-            </h2>
-            <div style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
-              Tổ chức: <strong>{app.organizationName ?? app.organizationId}</strong>{' '}
-              · Gói vay: <strong>{app.packageName ?? app.packageId}</strong>
-            </div>
-          </div>
-          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-        </div>
-
-        <div className="ft-grid ft-grid-3">
-          <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Số tiền &amp; Kỳ hạn đề nghị
-            </div>
-            <strong className="tabular-nums">
-              {formatVnd(app.amountVnd)} · {app.termMonths} tháng
-            </strong>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Phiên bản gói vay gắn cố định
-            </div>
-            <code style={{ overflowWrap: 'anywhere' }}>{app.packageVersionId}</code>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Thời điểm nộp hồ sơ
-            </div>
-            <span>{app.submittedAt ? formatDateTime(app.submittedAt) : '—'}</span>
-          </div>
-        </div>
-
-        <FhsFloorAssessmentBanner assessment={app.fhsFloorAssessment} />
-
-        {/* Adjudication, Exception Reason Codes, Decision Sources & Payout */}
-        {(app.adjudication || app.decisions || app.disbursementMode || app.payout) && (
-          <div
-            className="ft-stack-sm"
-            style={{
-              padding: '14px 16px',
-              borderRadius: 10,
-              border: '1px solid var(--ft-border)',
-              background: 'var(--ft-bg-subtle)',
-              fontSize: '0.875rem',
-            }}
-          >
-            <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {app.adjudication?.outcome && (
-                <Badge
-                  tone={ADJUDICATION_OUTCOME_META[app.adjudication.outcome].tone}
-                >
-                  {ADJUDICATION_OUTCOME_META[app.adjudication.outcome].label}
-                </Badge>
-              )}
-              {app.disbursementMode && (
-                <Badge tone={app.disbursementMode === 'AUTO' ? 'info' : 'neutral'}>
-                  {app.disbursementMode === 'AUTO'
-                    ? 'Giải ngân tự động (AUTO)'
-                    : 'Giải ngân thủ công (MANUAL)'}
-                </Badge>
-              )}
-              <Badge tone={app.lenderHandedOffAt ? 'success' : 'warning'}>
-                {app.lenderHandedOffAt
-                  ? 'Đã bàn giao cho tổ chức'
-                  : 'Chưa bàn giao (Lender thấy: FinTrust đang phân tích)'}
-              </Badge>
-            </div>
-
-            {app.adjudication?.reasonCodes &&
-              app.adjudication.reasonCodes.length > 0 && (
-                <div className="ft-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <strong>Mã lý do ngoại lệ:</strong>
-                  {app.adjudication.reasonCodes.map((code) => (
-                    <Badge key={code} tone="warning">
-                      {`${code} · ${formatDomainReasonCode(code)}`}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-
-            <div className="ft-grid ft-grid-2" style={{ fontSize: '0.8125rem' }}>
-              <div>
-                <strong>Nguồn quyết định FinTrust:</strong>{' '}
-                {app.decisions?.fintrust
-                  ? `${DECISION_SOURCE_LABELS[app.decisions.fintrust.source]} (${app.decisions.fintrust.decision})`
-                  : 'Chưa có'}
-              </div>
-              <div>
-                <strong>Nguồn quyết định Tổ chức:</strong>{' '}
-                {app.decisions?.bank
-                  ? `${DECISION_SOURCE_LABELS[app.decisions.bank.source]} (${app.decisions.bank.decision})`
-                  : 'Chưa có'}
-              </div>
-              {app.payout && (
-                <>
-                  <div>
-                    <strong>Trạng thái giải ngân:</strong>{' '}
-                    <code>{app.payout.status}</code>
-                    {app.payout.reference ? ` · ${app.payout.reference}` : ''}
-                  </div>
-                  <div>
-                    <strong>Số tiền đã giải ngân:</strong>{' '}
-                    {app.payout.disbursedAmountVnd != null
-                      ? formatVnd(app.payout.disbursedAmountVnd)
-                      : 'Chưa xác nhận'}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {app.status === 'PAYOUT_UNKNOWN' && (
-              <div className="ft-row" style={{ gap: 8 }}>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={reconciling}
-                  onClick={() => void handleReconcilePayout()}
-                >
-                  {reconciling ? 'Đang đối soát...' : 'Đối soát giải ngân ngay'}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {app.publicReason && (
-          <div className="ft-alert ft-alert-info" role="status">
-            <span>
-              <strong>Lý do quyết định đã ghi nhận:</strong> {app.publicReason}
-            </span>
-          </div>
-        )}
-
-        <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <Button
-            aria-haspopup="dialog"
-            onClick={() => setReportPanelOpen(true)}
-          >
-            <FileText size={16} aria-hidden="true" />
-            Xem báo cáo
-          </Button>
-          <LoanApplicationPdfAction scope="admin" applicationId={app.id} />
-          {report && (
-            <>
-              <Badge tone={isReportViewed ? 'success' : 'warning'}>
-                {isReportViewed
-                  ? `Bạn đã xác nhận xem báo cáo v${report.pdfVersion}`
-                  : `Chưa xác nhận xem báo cáo v${report.pdfVersion}`}
-              </Badge>
-              {report.source && (
-                <Badge tone={REPORT_SOURCE_META[report.source].tone}>
-                  {REPORT_SOURCE_META[report.source].label}
-                </Badge>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-
-      {/* AUTO-01 Progress, Decision Source & Durable History */}
-      <AutoDisbursementProgress app={app} inboxEvents={inboxEvents} />
-
-      {/* BE-05 Bằng chứng Stellar (tách biệt với trạng thái xét duyệt hồ sơ) */}
-      <StellarProofSection proof={app.blockchainProof} />
-
-      {/* Floating PDF Report Dialog */}
-      {reportPanelOpen && (
-        <ReportPdfPanel
-          scope="admin"
-          applicationId={app.id}
-          reloadSignal={reportReloadSignal}
-          onClose={() => setReportPanelOpen(false)}
-          onReportUpdated={setReport}
-        />
-      )}
-
-      {/* Admin Decision Gate */}
+  const reviewAction = app.status === 'WAITING_FINTRUST_ADMIN' && mayReview ? (
       <section
         className="ft-card ft-card-pad ft-stack-md"
         aria-label="Quyết định thẩm định của Admin FinTrust"
@@ -662,13 +265,7 @@ function AdminApplicationDetailView({
           Quyết định thẩm định của Admin FinTrust
         </h2>
 
-        {app.status !== 'WAITING_FINTRUST_ADMIN' ? (
-          <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-            Hồ sơ đã rời hàng đợi chờ FinTrust Admin (trạng thái hiện tại:{' '}
-            <strong>{statusMeta.label}</strong>).
-          </p>
-        ) : (
-          <>
+        <>
             {!isReportViewed && (
               <div className="ft-alert ft-alert-warning" role="status">
                 <Lock size={17} aria-hidden="true" />
@@ -738,9 +335,50 @@ function AdminApplicationDetailView({
                 </Button>
               </div>
             </form>
-          </>
-        )}
+        </>
       </section>
+  ) : null;
+
+  const canReconcile = app.status === 'PAYOUT_UNKNOWN' &&
+    (detail?.availableActions?.canReconcilePayout ?? true);
+  const nextActions = (
+    <div className="ft-stack-sm">
+      <div className="ft-row ft-remake-wrap">
+        {(detail?.availableActions?.canViewAssessmentReport ?? Boolean(report)) && (
+          <Button aria-haspopup="dialog" onClick={() => setReportPanelOpen(true)}>
+            <FileText size={16} aria-hidden="true" />Xem báo cáo
+          </Button>
+        )}
+        {report && <Badge tone={isReportViewed ? 'success' : 'warning'}>
+          {isReportViewed ? `Đã xác nhận đã xem v${report.pdfVersion}` : `Chưa xác nhận đã xem v${report.pdfVersion}`}
+        </Badge>}
+        {canReconcile && <Button disabled={reconciling} onClick={() => void handleReconcilePayout()}>
+          {reconciling ? 'Đang đối soát…' : 'Đối soát giải ngân'}
+        </Button>}
+      </div>
+      {canReconcile && decisionError && <p role="alert">{decisionError}</p>}
+    </div>
+  );
+
+  return (
+    <div className="ft-stack-md">
+      <div className="ft-row-between ft-remake-wrap">
+        {backLink}
+        <Button variant="outline" onClick={() => void loadDetail()}><RefreshCw size={15} aria-hidden="true" />Làm mới hồ sơ</Button>
+      </div>
+      {error && <ErrorState title="Chưa thể cập nhật hồ sơ" description={error} onRetry={() => void loadDetail()} />}
+      <AssessmentDetailTabs
+        app={app}
+        detail={detail}
+        report={report}
+        reviewAction={reviewAction}
+        nextActions={nextActions}
+        onOpenReport={() => setReportPanelOpen(true)}
+      />
+      {reportPanelOpen && (
+        <ReportPdfPanel scope="admin" applicationId={app.id} reloadSignal={reportReloadSignal}
+          onClose={() => setReportPanelOpen(false)} onReportUpdated={handleReportUpdate} />
+      )}
     </div>
   );
 }

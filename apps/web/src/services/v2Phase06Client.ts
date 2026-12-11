@@ -197,11 +197,12 @@ export const v2HttpPhase06Client = {
     async getReport(
       scope: V2ReviewScope,
       applicationId: string,
+      signal?: AbortSignal,
     ): Promise<V2Result<V2Report>> {
       const prefix = scope === 'admin' ? '/admin' : '/lender';
       const { result } = await httpRequestV2<V2Report>(
         `${prefix}/applications/${encodeURIComponent(applicationId)}/report`,
-        { method: 'GET', token: tokenOrEmpty() },
+        { method: 'GET', token: tokenOrEmpty(), signal },
       );
       return result;
     },

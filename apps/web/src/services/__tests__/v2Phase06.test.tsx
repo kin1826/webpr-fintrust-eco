@@ -592,7 +592,7 @@ describe('FinTrust v0.2 Phase 06 — SSR Render Checks', () => {
       );
 
     expect(wrap(<AdminApplicationsPanel />, '/admin/review-queue')).toContain(
-      'Hàng đợi thẩm định FinTrust',
+      'Hồ sơ &amp; Thẩm định',
     );
     expect(
       wrap(
