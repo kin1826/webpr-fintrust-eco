@@ -1,0 +1,703 @@
+{
+  "list": {
+    "ok": true,
+    "data": {
+      "items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "submittedAt": "2026-12-11T11:08:00Z",
+          "updatedAt": "2026-12-11T11:08:01Z",
+          "status": "PAYOUT_FAILED",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": 86,
+          "contract": {
+            "status": "PASS",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "submittedAt": "2026-12-11T11:07:00Z",
+          "updatedAt": "2026-12-11T11:07:01Z",
+          "status": "FINTRUST_DECLINED",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": 86,
+          "contract": {
+            "status": "NOT_EXECUTED",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "submittedAt": "2026-12-11T11:06:00Z",
+          "updatedAt": "2026-12-11T11:06:01Z",
+          "status": "WAITING_FINTRUST_ADMIN",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": 69,
+          "contract": {
+            "status": "FAIL",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "submittedAt": "2026-12-11T11:05:00Z",
+          "updatedAt": "2026-12-11T11:05:01Z",
+          "status": "WAITING_FINTRUST_ADMIN",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": 86,
+          "contract": {
+            "status": "FAIL",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "submittedAt": "2026-12-11T11:04:00Z",
+          "updatedAt": "2026-12-11T11:04:01Z",
+          "status": "DISBURSED",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": 86,
+          "contract": {
+            "status": "PASS",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "submittedAt": "2026-12-11T11:03:00Z",
+          "updatedAt": "2026-12-11T11:03:01Z",
+          "status": "PENDING_BANK_CONFIRMATION",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": 86,
+          "contract": {
+            "status": "PASS",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "submittedAt": "2026-12-11T11:02:00Z",
+          "updatedAt": "2026-12-11T11:02:01Z",
+          "status": "ANALYZING",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": 86,
+          "contract": {
+            "status": "PASS",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "submittedAt": "2026-12-11T11:01:00Z",
+          "updatedAt": "2026-12-11T11:01:01Z",
+          "status": "ANALYZING",
+          "borrower": {
+            "displayName": "Người vay Demo"
+          },
+          "lender": {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "name": "Ngân hàng mẫu"
+          },
+          "package": {
+            "name": "Vay tiêu dùng mẫu",
+            "version": 1
+          },
+          "amountVnd": 26000000,
+          "termMonths": 12,
+          "fhsAtSubmission": null,
+          "contract": {
+            "status": "PENDING",
+            "policyVersion": 1,
+            "txHashShort": null
+          }
+        }
+      ],
+      "nextCursor": null,
+      "summary": {
+        "total": 8,
+        "byStatus": {
+          "PAYOUT_FAILED": 1,
+          "FINTRUST_DECLINED": 1,
+          "WAITING_FINTRUST_ADMIN": 2,
+          "DISBURSED": 1,
+          "PENDING_BANK_CONFIRMATION": 1,
+          "ANALYZING": 2
+        }
+      }
+    }
+  },
+  "details": {
+    "submitted": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "status": "ANALYZING"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "submittedAt": "2026-12-11T11:01:00Z",
+        "updatedAt": "2026-12-11T11:01:01Z",
+        "status": "ANALYZING",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": null,
+        "contract": {
+          "status": "PENDING",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "PENDING",
+        "policyVersion": 1,
+        "snapshotRevision": null,
+        "fhs": null,
+        "checks": [
+          {
+            "code": "FHS_FLOOR",
+            "label": "Điểm sàn FHS",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": null,
+            "requirement": ">= 70",
+            "executor": "SMART_CONTRACT",
+            "status": "PENDING",
+            "reasonCode": null
+          }
+        ],
+        "reportStatus": "PENDING",
+        "aiStatus": "PENDING",
+        "reportSource": null,
+        "explanation": null
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    },
+    "waiting-report": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "status": "ANALYZING"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "submittedAt": "2026-12-11T11:02:00Z",
+        "updatedAt": "2026-12-11T11:02:01Z",
+        "status": "ANALYZING",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": 86,
+        "contract": {
+          "status": "PASS",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "PASS",
+        "policyVersion": 1,
+        "snapshotRevision": 1,
+        "fhs": 86,
+        "checks": [
+          {
+            "code": "FHS_FLOOR",
+            "label": "Điểm sàn FHS",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": 86,
+            "requirement": ">= 70",
+            "executor": "SMART_CONTRACT",
+            "status": "PASS",
+            "reasonCode": null
+          }
+        ],
+        "reportStatus": "PENDING",
+        "aiStatus": "PENDING",
+        "reportSource": null,
+        "explanation": null
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    },
+    "waiting-ai": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "status": "PENDING_BANK_CONFIRMATION"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "submittedAt": "2026-12-11T11:03:00Z",
+        "updatedAt": "2026-12-11T11:03:01Z",
+        "status": "PENDING_BANK_CONFIRMATION",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": 86,
+        "contract": {
+          "status": "PASS",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "PASS",
+        "policyVersion": 1,
+        "snapshotRevision": 1,
+        "fhs": 86,
+        "checks": [
+          {
+            "code": "FHS_FLOOR",
+            "label": "Điểm sàn FHS",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": 86,
+            "requirement": ">= 70",
+            "executor": "SMART_CONTRACT",
+            "status": "PASS",
+            "reasonCode": null
+          }
+        ],
+        "reportStatus": "READY",
+        "aiStatus": "PENDING",
+        "reportSource": null,
+        "explanation": null
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    },
+    "auto-disbursed": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "status": "DISBURSED"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "submittedAt": "2026-12-11T11:04:00Z",
+        "updatedAt": "2026-12-11T11:04:01Z",
+        "status": "DISBURSED",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": 86,
+        "contract": {
+          "status": "PASS",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "PASS",
+        "policyVersion": 1,
+        "snapshotRevision": 1,
+        "fhs": 86,
+        "checks": [
+          {
+            "code": "FHS_FLOOR",
+            "label": "Điểm sàn FHS",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": 86,
+            "requirement": ">= 70",
+            "executor": "SMART_CONTRACT",
+            "status": "PASS",
+            "reasonCode": null
+          }
+        ],
+        "reportStatus": "READY",
+        "aiStatus": "READY",
+        "reportSource": "OLLAMA",
+        "explanation": "Dữ liệu giả minh họa."
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    },
+    "exception": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "status": "WAITING_FINTRUST_ADMIN"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "submittedAt": "2026-12-11T11:05:00Z",
+        "updatedAt": "2026-12-11T11:05:01Z",
+        "status": "WAITING_FINTRUST_ADMIN",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": 86,
+        "contract": {
+          "status": "FAIL",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "FAIL",
+        "policyVersion": 1,
+        "snapshotRevision": 1,
+        "fhs": 86,
+        "checks": [
+          {
+            "code": "CASH_FLOW",
+            "label": "Điểm dòng tiền",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": 59,
+            "requirement": ">= 60",
+            "executor": "SMART_CONTRACT",
+            "status": "FAIL",
+            "reasonCode": "CASH_FLOW"
+          }
+        ],
+        "reportStatus": "READY",
+        "aiStatus": "FALLBACK",
+        "reportSource": "RULE_BASED",
+        "explanation": "Dữ liệu giả minh họa."
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    },
+    "below-floor": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "status": "WAITING_FINTRUST_ADMIN"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "submittedAt": "2026-12-11T11:06:00Z",
+        "updatedAt": "2026-12-11T11:06:01Z",
+        "status": "WAITING_FINTRUST_ADMIN",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": 69,
+        "contract": {
+          "status": "FAIL",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "FAIL",
+        "policyVersion": 1,
+        "snapshotRevision": 1,
+        "fhs": 69,
+        "checks": [
+          {
+            "code": "FHS_FLOOR",
+            "label": "Điểm sàn FHS",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": 69,
+            "requirement": ">= 70",
+            "executor": "SMART_CONTRACT",
+            "status": "FAIL",
+            "reasonCode": "FHS_FLOOR"
+          }
+        ],
+        "reportStatus": "READY",
+        "aiStatus": "FALLBACK",
+        "reportSource": "RULE_BASED",
+        "explanation": "Dữ liệu giả minh họa."
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    },
+    "legacy": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "status": "FINTRUST_DECLINED"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "submittedAt": "2026-12-11T11:07:00Z",
+        "updatedAt": "2026-12-11T11:07:01Z",
+        "status": "FINTRUST_DECLINED",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": 86,
+        "contract": {
+          "status": "NOT_EXECUTED",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "NOT_EXECUTED",
+        "policyVersion": 1,
+        "snapshotRevision": 1,
+        "fhs": 86,
+        "checks": [
+          {
+            "code": "FHS_FLOOR",
+            "label": "Điểm sàn FHS",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": 86,
+            "requirement": ">= 70",
+            "executor": "SMART_CONTRACT",
+            "status": "NOT_RUN",
+            "reasonCode": null
+          }
+        ],
+        "reportStatus": "READY",
+        "aiStatus": "UNAVAILABLE",
+        "reportSource": null,
+        "explanation": null
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    },
+    "payout-error": {
+      "application": {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "status": "PAYOUT_FAILED"
+      },
+      "summary": {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "submittedAt": "2026-12-11T11:08:00Z",
+        "updatedAt": "2026-12-11T11:08:01Z",
+        "status": "PAYOUT_FAILED",
+        "borrower": {
+          "displayName": "Người vay Demo"
+        },
+        "lender": {
+          "id": "00000000-0000-4000-8000-000000000099",
+          "name": "Ngân hàng mẫu"
+        },
+        "package": {
+          "name": "Vay tiêu dùng mẫu",
+          "version": 1
+        },
+        "amountVnd": 26000000,
+        "termMonths": 12,
+        "fhsAtSubmission": 86,
+        "contract": {
+          "status": "PASS",
+          "policyVersion": 1,
+          "txHashShort": null
+        }
+      },
+      "progress": [],
+      "assessment": {
+        "contractStatus": "PASS",
+        "policyVersion": 1,
+        "snapshotRevision": 1,
+        "fhs": 86,
+        "checks": [
+          {
+            "code": "FHS_FLOOR",
+            "label": "Điểm sàn FHS",
+            "description": "Kiểm tra ngưỡng của chính sách gói vay",
+            "actual": 86,
+            "requirement": ">= 70",
+            "executor": "SMART_CONTRACT",
+            "status": "PASS",
+            "reasonCode": null
+          }
+        ],
+        "reportStatus": "READY",
+        "aiStatus": "READY",
+        "reportSource": "OLLAMA",
+        "explanation": "Dữ liệu giả minh họa."
+      },
+      "documents": [],
+      "blockchain": [],
+      "timeline": [],
+      "loan": null,
+      "commission": null,
+      "availableActions": []
+    }
+  }
+}
