@@ -1824,6 +1824,38 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /admin/demo-preview/events:
+    get:
+      operationId: streamAdminDemoPreview
+      summary: Stream committed lending demo milestones
+      description: Active PLATFORM_ADMIN only. Starts with the available history unless Last-Event-ID is supplied. The cursor is exclusive and IDs are decimal strings. Heartbeat comments carry no ID. Reconnect with the last fully processed ID after EOF.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: {type: string, pattern: '^(0|[1-9][0-9]{0,18})$'}
+      responses:
+        '200':
+          description: SSE frames named preview. Each data line is a serialized DemoPreviewEvent object.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                id: 42
+                event: preview
+                data: {"id":"42","applicationId":"c1000000-0000-4000-8000-000000000001","packageName":"Vay linh hoạt","phase":"CONTRACT_RESULT","status":"CONTRACT_FAIL","occurredAt":"2026-12-11T03:00:02.000Z","checks":[{"code":"FHS_FLOOR","status":"FAIL"}]}
+
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /admin/dashboard:
     get:
       operationId: getAdminDashboard
@@ -3343,6 +3375,37 @@ components:
             - type: string
               format: date-time
             - type: 'null'
+    DemoPreviewEvent:
+      type: object
+      additionalProperties: false
+      required: [id, applicationId, packageName, phase, status, occurredAt]
+      properties:
+        id: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+        applicationId: {type: string, format: uuid}
+        packageName: {type: string}
+        occurredAt: {type: string, format: date-time}
+        phase:
+          type: string
+          enum: [SUBMITTED, EVALUATING, CONTRACT_RESULT, ADMIN_REVIEW, BANK_REVIEW, TERMS, PAYOUT]
+        status:
+          type: string
+          enum: [ANALYZING, EVALUATING, RPC_RETRY, DATA_REQUIRED, REPORT_RETRY, CONTRACT_PASS, CONTRACT_FAIL,
+                 WAITING_FINTRUST_ADMIN, FINTRUST_APPROVED, FINTRUST_DECLINED, PENDING_BANK_CONFIRMATION,
+                 BANK_DECLINED, AWAITING_TERMS_ACCEPTANCE, ACCEPTED, TERMS_EXPIRED, PAYOUT_PENDING,
+                 PAYOUT_UNKNOWN, PAYOUT_FAILED, DISBURSED, CANCELLED]
+        checks:
+          type: array
+          description: Rule outcomes for CONTRACT_RESULT. A disabled optional rule is SKIPPED.
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, status]
+            properties:
+              code:
+                type: string
+                enum: [FHS_FLOOR, CASH_FLOW, REPAYMENT_CAPACITY, SAVINGS, RESERVE, INCOME_STABILITY,
+                       PROJECTED_OBLIGATION, ACTIVE_OVERDUE, LATE_HISTORY, AMOUNT, TERM]
+              status: {type: string, enum: [PASS, FAIL, SKIPPED, UNKNOWN]}
     AdminDashboard:
       allOf:
         - $ref: '#/components/schemas/Dashboard'
