@@ -3209,4 +3209,327 @@ struct FinTrustTests {
         #expect(state.selectedTab == .applications)
         #expect(state.applicationsPath.count == 1)
     }
+
+    // MARK: - OL-02 Multi-Step Loan Profile & PDF Tests
+
+    @Test func loanProfileDraftPrefillValidationAndPayloadMapping() throws {
+        let profile = BorrowerProfile(
+            fullName: "Nguyễn Minh An",
+            email: "an.nguyen@example.com",
+            dateOfBirth: "1995-08-20",
+            phoneNumber: "0901234567",
+            occupationSummary: "Kỹ sư phần mềm"
+        )
+        let kyc = BorrowerKycRecord(
+            status: .verified,
+            referenceCode: "040195001234",
+            verifiedAt: "2026-12-10T10:00:00Z",
+            note: nil,
+            verifiedFullName: "Nguyễn Minh An",
+            verifiedDateOfBirth: "1995-08-20"
+        )
+
+        var draft = LoanProfileDraft.prefilled(from: profile, kyc: kyc, session: nil, primaryBankName: "Vietcombank")
+        #expect(draft.borrowerName == "Nguyễn Minh An")
+        #expect(draft.borrowerDob == "20/08/1995")
+        #expect(draft.borrowerId == "040195001234")
+        #expect(draft.borrowerPhone == "0901234567")
+        #expect(draft.salaryBank == "Vietcombank")
+
+        // Step 1 missing address fails validation
+        let step1Missing = draft.validate(step: .personal)
+        #expect(step1Missing["borrower_address"] != nil)
+
+        // Enable conditional groups: married (spouse) + life insurance
+        draft.borrowerAddress = "12 Nguyễn Huệ, Quận 1, TP.HCM"
+        draft.maritalStatus = .married
+        draft.hasLifeInsurance = true
+        let step1ConditionalErrors = draft.validate(step: .personal)
+        #expect(step1ConditionalErrors["spouse_name"] != nil)
+        #expect(step1ConditionalErrors["spouse_phone"] != nil)
+        #expect(step1ConditionalErrors["life_insurance_provider"] != nil)
+        #expect(step1ConditionalErrors["life_insurance_value"] != nil)
+
+        draft.spouseName = "Trần Thu Hà"
+        draft.spousePhone = "0909876543"
+        draft.lifeInsuranceProvider = "Bảo Việt Nhân Thọ"
+        draft.lifeInsuranceValue = "500000000"
+        #expect(draft.validate(step: .personal).isEmpty)
+
+        // Step 2: employer + income/expenses
+        draft.employerName = "Công ty Công nghệ ABC"
+        draft.employmentPosition = "Kỹ sư cấp cao"
+        draft.contractType = .indefinite
+        draft.monthlySalary = "25000000"
+        draft.monthlyLivingExpenses = "10000000"
+        #expect(draft.validate(step: .employment).isEmpty)
+        #expect(draft.computedMonthlyNetIncomeVnd == 15_000_000)
+
+        // Step 3: existing debt conditional validation
+        draft.hasExistingDebts = true
+        let step3Errors = draft.validate(step: .debts)
+        #expect(step3Errors["debt_1_lender"] != nil)
+        draft.existingDebts = [
+            ExistingDebtEntry(lender: "BIDV", limitVnd: "50000000", balanceVnd: "12000000", term: "12 tháng", security: "Tín chấp")
+        ]
+        draft.overdueHistory = .never
+        #expect(draft.validate(step: .debts).isEmpty)
+
+        // Step 4: purpose & repayment source
+        draft.loanPurpose = "Mua sắm thiết bị làm việc"
+        draft.repaymentSource = "Lương hàng tháng"
+        draft.repaymentPreference = .autopay
+        #expect(draft.validate(step: .purpose).isEmpty)
+
+        // Verify exact PDF field names, borrower_confirmed=true, and omission of server-authoritative fields
+        let payload = draft.toLoanProfilePayload(borrowerConfirmed: true)
+        #expect(payload.fields["borrower_name"] == .text("Nguyễn Minh An"))
+        #expect(payload.fields["marital_married"] == .bool(true))
+        #expect(payload.fields["marital_single"] == .bool(false))
+        #expect(payload.fields["spouse_name"] == .text("Trần Thu Hà"))
+        #expect(payload.fields["life_insurance_provider"] == .text("Bảo Việt Nhân Thọ"))
+        #expect(payload.fields["contract_indefinite"] == .bool(true))
+        #expect(payload.fields["monthly_net_income"] == .text("15000000"))
+        #expect(payload.fields["debt_1_lender"] == .text("BIDV"))
+        #expect(payload.fields["overdue_never"] == .bool(true))
+        #expect(payload.fields["repayment_autopay"] == .bool(true))
+        #expect(payload.fields["borrower_confirmed"] == .bool(true))
+
+        // Server-authoritative fields MUST NOT be populated by client
+        #expect(payload.fields["form_number_p1"] == nil)
+        #expect(payload.fields["lender_name"] == nil)
+        #expect(payload.fields["loan_package"] == nil)
+        #expect(payload.fields["loan_amount_vnd"] == nil)
+        #expect(payload.fields["confirmation_date"] == nil)
+
+        // Round-trip Codable check
+        let encoded = try JSONEncoder().encode(payload)
+        let decoded = try JSONDecoder().decode(LoanProfilePayload.self, from: encoded)
+        #expect(decoded == payload)
+    }
+
+    @MainActor
+    @Test func submitApplicationWithLoanProfileHandles422AndIdempotentRetry() async {
+        let tokenStore = InMemorySessionStore()
+        var capturedKeys: [String] = []
+        var capturedLoanProfileConfirmed: [Bool] = []
+        var attempt = 0
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            let path = url.path
+            let method = request.httpMethod ?? "GET"
+
+            if method == "POST", path == "/api/v2/borrower/applications" {
+                attempt += 1
+                if let key = request.value(forHTTPHeaderField: "Idempotency-Key") {
+                    capturedKeys.append(key)
+                }
+                if let body = readBodyJSON(request),
+                   let loanProfile = body["loanProfile"] as? [String: Any],
+                   let fields = loanProfile["fields"] as? [String: Any],
+                   let confirmed = fields["borrower_confirmed"] as? Bool {
+                    capturedLoanProfileConfirmed.append(confirmed)
+                }
+
+                if attempt == 1 {
+                    let payload = #"{"ok":false,"error":{"code":"VALIDATION","message":"Thiếu thông tin đề nghị vay vốn","fieldErrors":{"loan_purpose":"Vui lòng ghi rõ mục đích vay vốn."}}}"#
+                    return (
+                        HTTPURLResponse(url: url, statusCode: 422, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
+                        Data(payload.utf8)
+                    )
+                }
+
+                let okPayload = #"{"ok":true,"data":{"id":"app-ol02-01","packageVersionId":"pv-ol02","packageName":"Gói Tiêu Dùng","organizationName":"Hải Đăng","amountVnd":20000000,"termMonths":12,"annualInterestPct":12.0,"repaymentMethod":"AMORTIZED_FIXED","status":"ANALYZING","submittedAt":"2026-12-11T10:00:00Z"}}"#
+                return (
+                    HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
+                    Data(okPayload.utf8)
+                )
+            }
+
+            return (
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
+                Data(#"{"ok":true,"data":[]}"#.utf8)
+            )
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: tokenStore)
+        state.currentSession = DemoSession(userId: "u-ol02", displayName: "An", role: "BORROWER", orgId: nil, token: "tok-ol02")
+        state.kycRecord = BorrowerKycRecord(status: .verified, referenceCode: "040195001234", verifiedAt: nil, note: nil)
+        state.consentStatus = .active
+        let acc = DemoBankAccount(
+            id: "acc-1",
+            bankName: "Vietcombank",
+            maskedAccountNumber: "****1234",
+            accountPurpose: "Nhận lương",
+            isIncomePrimarySuggested: true,
+            isPrimary: true,
+            demoBalanceVnd: 50_000_000
+        )
+        state.bankLinkState = BankLinkState(status: .linked, consentAccepted: true, accounts: [acc])
+
+        let pkg = PreviewFixtures.publicPackages[0]
+        let payload = LoanProfilePayload(fields: [
+            "borrower_name": .text("Nguyễn Minh An"),
+            "loan_purpose": .text("Tiêu dùng"),
+            "borrower_confirmed": .bool(true)
+        ])
+        let stableKey = "idem-ol02-001"
+
+        // First attempt returns 422 VALIDATION with fieldErrors
+        let first = await state.submitApplication(
+            package: pkg,
+            amountVnd: 20_000_000,
+            termMonths: 12,
+            requestId: stableKey,
+            payoutAccountId: "acc-1",
+            loanProfile: payload
+        )
+        guard case .failure(let err) = first else {
+            Issue.record("Expected 422 VALIDATION error on first attempt")
+            return
+        }
+        #expect(err.code == .validation)
+        #expect(err.fieldErrors["loan_purpose"] == "Vui lòng ghi rõ mục đích vay vốn.")
+
+        // Retry with same Idempotency-Key succeeds
+        let second = await state.submitApplication(
+            package: pkg,
+            amountVnd: 20_000_000,
+            termMonths: 12,
+            requestId: stableKey,
+            payoutAccountId: "acc-1",
+            loanProfile: payload
+        )
+        guard case .success(let created) = second else {
+            Issue.record("Expected retry with same Idempotency-Key to succeed")
+            return
+        }
+        #expect(created.id == "app-ol02-01")
+        #expect(capturedKeys == [stableKey, stableKey])
+        #expect(capturedLoanProfileConfirmed == [true, true])
+    }
+
+    @MainActor
+    @Test func downloadLoanApplicationPDFSuccessAnd404() async {
+        let tokenStore = InMemorySessionStore()
+        let fakePDFBytes = Data("%PDF-1.7\nFinTrust\n%%EOF".utf8)
+
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            if url.path == "/api/v2/borrower/applications/app-with-pdf/loan-application/pdf" {
+                return (
+                    HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/pdf"])!,
+                    fakePDFBytes
+                )
+            }
+            return (
+                HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
+                Data(#"{"ok":false,"error":{"code":"NOT_FOUND","message":"Hồ sơ cũ chưa có PDF."}}"#.utf8)
+            )
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: tokenStore)
+        state.currentSession = DemoSession(userId: "u-pdf", displayName: "An", role: "BORROWER", orgId: nil, token: "tok-pdf")
+
+        let okResult = await state.downloadLoanApplicationPDF(applicationId: "app-with-pdf")
+        guard case .success(let data) = okResult else {
+            Issue.record("Expected PDF binary data")
+            return
+        }
+        #expect(data == fakePDFBytes)
+
+        let missingResult = await state.downloadLoanApplicationPDF(applicationId: "app-legacy")
+        guard case .failure(let err) = missingResult else {
+            Issue.record("Expected 404 for legacy application without PDF")
+            return
+        }
+        #expect(err.code == .notFound)
+    }
+
+    // MARK: - OL-01 Public Package Compare Tests
+
+    @MainActor
+    @Test func publicPackageCompareDecodesAIAndRuleBasedAndHandlesErrors() async {
+        var selection = PackageCompareSelection()
+        selection.toggle("pkg-a")
+        #expect(!selection.canCompare)
+        selection.toggle("pkg-b")
+        #expect(selection.canCompare)
+        selection.toggle("pkg-c")
+        #expect(selection.isFull)
+        selection.toggle("pkg-d") // ignored when full
+        #expect(selection.orderedIds == ["pkg-a", "pkg-b", "pkg-c"])
+        let keyBefore = selection.selectionKey
+        selection.toggle("pkg-c")
+        #expect(selection.selectionKey != keyBefore)
+
+        let tokenStore = InMemorySessionStore()
+        var mode = "AI"
+        let api = makeMockedAPI { request in
+            let url = request.url!
+            if request.httpMethod == "POST", url.path == "/api/v2/public/packages/compare" {
+                if mode == "AI" {
+                    let json = """
+                    {"ok":true,"data":{"packages":[{"id":"pkg-a","name":"Gói A","annualInterestPct":12.0,"minAmountVnd":10000000,"maxAmountVnd":150000000,"minTermMonths":6,"maxTermMonths":36},{"id":"pkg-b","name":"Gói B","annualInterestPct":15.5,"minAmountVnd":5000000,"maxAmountVnd":80000000,"minTermMonths":3,"maxTermMonths":24}],"explanation":"Gói A có lãi suất thấp hơn và hạn mức cao hơn Gói B.","source":"AI_PROVIDER"}}
+                    """
+                    return (
+                        HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
+                        Data(json.utf8)
+                    )
+                }
+                if mode == "RULE" {
+                    let json = """
+                    {"ok":true,"data":{"packages":[{"id":"pkg-a","name":"Gói A","annualInterestPct":12.0,"minAmountVnd":10000000,"maxAmountVnd":150000000,"minTermMonths":6,"maxTermMonths":36},{"id":"pkg-b","name":"Gói B","annualInterestPct":15.5,"minAmountVnd":5000000,"maxAmountVnd":80000000,"minTermMonths":3,"maxTermMonths":24}],"explanation":"So sánh theo quy tắc: Gói A lãi suất 12%/năm thấp hơn Gói B 15.5%/năm.","source":"RULE_BASED"}}
+                    """
+                    return (
+                        HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
+                        Data(json.utf8)
+                    )
+                }
+                return (
+                    HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!,
+                    Data(#"{"ok":false,"error":{"code":"NOT_FOUND","message":"Gói vay đã ngừng công khai."}}"#.utf8)
+                )
+            }
+            return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: tokenStore)
+
+        // Duplicate / wrong count rejected client-side
+        let dupResult = await state.comparePublicPackages(packageIds: ["pkg-a", "pkg-a"])
+        guard case .failure(let dupErr) = dupResult else {
+            Issue.record("Expected duplicate packageIds to fail validation")
+            return
+        }
+        #expect(dupErr.code == .validation)
+
+        // AI_PROVIDER decode
+        let aiResult = await state.comparePublicPackages(packageIds: ["pkg-a", "pkg-b"])
+        guard case .success(let aiData) = aiResult else {
+            Issue.record("Expected AI_PROVIDER comparison success")
+            return
+        }
+        #expect(aiData.source == .aiProvider)
+        #expect(aiData.packages.map(\.id) == ["pkg-a", "pkg-b"])
+
+        // RULE_BASED decode
+        mode = "RULE"
+        let ruleResult = await state.comparePublicPackages(packageIds: ["pkg-a", "pkg-b"])
+        guard case .success(let ruleData) = ruleResult else {
+            Issue.record("Expected RULE_BASED comparison success")
+            return
+        }
+        #expect(ruleData.source == .ruleBased)
+
+        // 404 hidden package
+        mode = "404"
+        let notFoundResult = await state.comparePublicPackages(packageIds: ["pkg-a", "pkg-hidden"])
+        guard case .failure(let nfErr) = notFoundResult else {
+            Issue.record("Expected 404 for hidden package")
+            return
+        }
+        #expect(nfErr.code == .notFound)
+    }
 }

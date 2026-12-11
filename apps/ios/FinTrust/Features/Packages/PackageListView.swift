@@ -6,6 +6,9 @@ struct PackageListView: View {
     @FocusState private var isSearchFocused: Bool
     @State private var heroStatusBarOpacity: Double = 1.0
     @State private var heroVisibleBottomY: CGFloat = 240
+    @State private var isCompareMode = false
+    @State private var compareSelection = PackageCompareSelection()
+    @State private var showCompareSheet = false
 
     private var hasActiveFilters: Bool {
         !appState.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -28,6 +31,9 @@ struct PackageListView: View {
                         }
 
                     VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                        if isCompareMode {
+                            compareSelectionBar
+                        }
                         resultsHeader
                         contentSection
                     }
@@ -74,6 +80,9 @@ struct PackageListView: View {
                 await appState.refreshPackages()
             }
         }
+        .sheet(isPresented: $showCompareSheet) {
+            PackageCompareView(packageIds: compareSelection.orderedIds)
+        }
     }
 
     // MARK: - Emerald Hero Header (Title + Search + Filters)
@@ -90,6 +99,30 @@ struct PackageListView: View {
                     .accessibilityIdentifier("packages-hero-title")
 
                 Spacer(minLength: BrandSpacing.xs)
+
+                Button {
+                    isCompareMode.toggle()
+                    if !isCompareMode {
+                        compareSelection.clear()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: isCompareMode ? "checkmark.circle.fill" : "square.split.2x1")
+                            .font(.caption.weight(.semibold))
+                        Text(isCompareMode ? "Xong" : "So sánh")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(isCompareMode ? BrandColors.greenDeep : .white)
+                    .padding(.horizontal, BrandSpacing.sm)
+                    .frame(minHeight: 44)
+                    .background(
+                        isCompareMode ? BrandColors.mint : Color.white.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isCompareMode ? "Thoát chế độ so sánh gói vay" : "So sánh 2 đến 3 gói vay")
+                .accessibilityIdentifier("packages-compare-mode-toggle")
 
                 Menu {
                     Picker("Sắp xếp", selection: $bindableState.sortOption) {
@@ -263,6 +296,40 @@ struct PackageListView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
+    // MARK: - Compare Selection Bar
+
+    private var compareSelectionBar: some View {
+        FTCard(accentColor: BrandColors.green) {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                HStack {
+                    Text("Chọn 2–3 gói để so sánh (\(compareSelection.count)/3)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(BrandColors.textPrimary)
+                    Spacer()
+                    if compareSelection.count > 0 {
+                        Button("Bỏ chọn") {
+                            compareSelection.clear()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(BrandColors.textSecondary)
+                    }
+                }
+
+                FTPrimaryButton(
+                    compareSelection.canCompare
+                        ? "So sánh \(compareSelection.count) gói đã chọn"
+                        : "Chọn thêm \(max(0, 2 - compareSelection.count)) gói nữa",
+                    systemImage: "sparkles",
+                    isDisabled: !compareSelection.canCompare
+                ) {
+                    showCompareSheet = true
+                }
+                .accessibilityIdentifier("packages-compare-submit-cta")
+            }
+        }
+        .accessibilityIdentifier("packages-compare-bar")
+    }
+
     // MARK: - Results Header
 
     private var resultsHeader: some View {
@@ -341,11 +408,32 @@ struct PackageListView: View {
             } else {
                 VStack(spacing: BrandSpacing.sm) {
                     ForEach(results) { pkg in
-                        NavigationLink(value: pkg) {
-                            PackageCatalogCard(package: pkg)
+                        if isCompareMode {
+                            let isPicked = compareSelection.contains(pkg.id)
+                            let isDisabled = !isPicked && compareSelection.isFull
+                            Button {
+                                compareSelection.toggle(pkg.id)
+                            } label: {
+                                HStack(alignment: .center, spacing: BrandSpacing.sm) {
+                                    Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
+                                        .foregroundStyle(isPicked ? BrandColors.green : BrandColors.textMuted)
+                                        .accessibilityHidden(true)
+                                    PackageCatalogCard(package: pkg)
+                                }
+                                .opacity(isDisabled ? 0.55 : 1.0)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isDisabled)
+                            .accessibilityIdentifier("package-compare-select-\(pkg.id)")
+                            .accessibilityAddTraits(isPicked ? [.isSelected] : [])
+                        } else {
+                            NavigationLink(value: pkg) {
+                                PackageCatalogCard(package: pkg)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("package-row-\(pkg.id)")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("package-row-\(pkg.id)")
                     }
                 }
             }

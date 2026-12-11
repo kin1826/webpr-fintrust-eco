@@ -3191,7 +3191,8 @@ final class AppState {
         amountVnd: Int,
         termMonths: Int,
         requestId: String,
-        payoutAccountId: String? = nil
+        payoutAccountId: String? = nil,
+        loanProfile: LoanProfilePayload? = nil
     ) async -> Result<BorrowerApplication, FinTrustAppError> {
         guard let session = currentSession else {
             return .failure(FinTrustAppError(
@@ -3249,18 +3250,22 @@ final class AppState {
         defer { isSubmittingApplication = false }
 
         if !isPreview {
+            var requestBody: [String: Any] = [
+                "packageVersionId": package.packageVersionId,
+                "amountVnd": amountVnd,
+                "termMonths": termMonths,
+                "payoutAccountId": payoutAccount.id,
+                "consentPolicyVersion": "DEMO-1"
+            ]
+            if let loanProfile {
+                requestBody["loanProfile"] = loanProfile.jsonDictionary
+            }
             let result: Result<V2ApplicationDTO, FinTrustAppError> = await api.request(
                 "borrower/applications",
                 method: "POST",
                 token: session.token,
                 headers: ["Idempotency-Key": requestId],
-                body: [
-                    "packageVersionId": package.packageVersionId,
-                    "amountVnd": amountVnd,
-                    "termMonths": termMonths,
-                    "payoutAccountId": payoutAccount.id,
-                    "consentPolicyVersion": "DEMO-1"
-                ]
+                body: requestBody
             )
             if currentSession?.token == session.token {
                 switch result {
@@ -3552,5 +3557,80 @@ final class AppState {
             assessment = PreviewFixtures.assessmentsByUserId[session.userId]
         }
         resetFilters()
+    }
+
+    // MARK: - OL-02 Loan Application PDF
+
+    func downloadLoanApplicationPDF(applicationId: String) async -> Result<Data, FinTrustAppError> {
+        guard let session = currentSession else {
+            return .failure(FinTrustAppError(
+                code: .unauthenticated,
+                message: "Vui lòng đăng nhập để tải Giấy đề nghị vay vốn."
+            ))
+        }
+        if isPreview {
+            return .failure(FinTrustAppError(
+                code: .notFound,
+                message: "Bản PDF chỉ khả dụng khi kết nối máy chủ FinTrust."
+            ))
+        }
+        return await api.requestBinary(
+            "borrower/applications/\(applicationId)/loan-application/pdf",
+            token: session.token,
+            accept: "application/pdf"
+        )
+    }
+
+    // MARK: - OL-01 Public Package Compare
+
+    func comparePublicPackages(packageIds: [String]) async -> Result<PackageComparisonResponseDTO, FinTrustAppError> {
+        let uniqueIds = Array(NSOrderedSet(array: packageIds).compactMap { $0 as? String })
+        guard uniqueIds.count == packageIds.count,
+              uniqueIds.count >= PackageCompareSelection.minCount,
+              uniqueIds.count <= PackageCompareSelection.maxCount else {
+            return .failure(FinTrustAppError(
+                code: .validation,
+                message: "Vui lòng chọn từ 2 đến 3 gói vay khác nhau để so sánh."
+            ))
+        }
+
+        if isPreview {
+            let matched = uniqueIds.compactMap { id in
+                packages.first(where: { $0.id == id })
+            }
+            guard matched.count == uniqueIds.count else {
+                return .failure(FinTrustAppError(
+                    code: .notFound,
+                    message: "Một hoặc nhiều gói vay đã chọn hiện không khả dụng."
+                ))
+            }
+            let items = matched.map { pkg in
+                PackageComparisonItemDTO(
+                    id: pkg.id,
+                    name: pkg.name,
+                    annualInterestPct: pkg.terms.annualInterestPct,
+                    minAmountVnd: pkg.terms.minAmountVnd,
+                    maxAmountVnd: pkg.terms.maxAmountVnd,
+                    minTermMonths: pkg.terms.minTermMonths,
+                    maxTermMonths: pkg.terms.maxTermMonths
+                )
+            }
+            let lowestRate = items.min(by: { $0.annualInterestPct < $1.annualInterestPct })
+            let explanation = lowestRate.map {
+                "Gói \($0.name) có lãi suất thấp nhất (\(FinTrustFormatters.annualRatePercent($0.annualInterestPct))) trong nhóm đã chọn. Hãy cân nhắc thêm hạn mức và kỳ hạn phù hợp với kế hoạch trả nợ của bạn."
+            } ?? "Đã tổng hợp thông số của các gói vay đã chọn."
+            return .success(PackageComparisonResponseDTO(
+                packages: items,
+                explanation: explanation,
+                source: .ruleBased
+            ))
+        }
+
+        return await api.request(
+            "public/packages/compare",
+            method: "POST",
+            token: currentSession?.token,
+            body: ["packageIds": uniqueIds]
+        )
     }
 }

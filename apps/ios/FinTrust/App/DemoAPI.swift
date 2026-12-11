@@ -143,4 +143,54 @@ struct DemoAPI: Sendable {
         }
         return .failure(FinTrustAppError(code: .storageError, message: "API FinTrust trả về dữ liệu chưa đầy đủ."))
     }
+
+    func requestBinary(
+        _ path: String,
+        token: String? = nil,
+        accept: String = "application/pdf"
+    ) async -> Result<Data, FinTrustAppError> {
+        guard let url = URL(string: path, relativeTo: baseURL) else {
+            return .failure(FinTrustAppError(code: .validation, message: "Địa chỉ máy chủ không hợp lệ."))
+        }
+
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "GET"
+        request.setValue(accept, forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                return .failure(FinTrustAppError(code: .storageError, message: "Không nhận được phản hồi hợp lệ từ máy chủ."))
+            }
+            if (200...299).contains(http.statusCode), !data.isEmpty {
+                return .success(data)
+            }
+            if let envelope = try? JSONDecoder().decode(Envelope<EmptyResponse>.self, from: data),
+               let error = envelope.error {
+                return .failure(FinTrustAppError(
+                    code: error.code,
+                    message: error.message,
+                    fieldErrors: error.fieldErrors ?? [:]
+                ))
+            }
+            switch http.statusCode {
+            case 401:
+                return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập không hợp lệ hoặc đã hết hạn."))
+            case 403:
+                return .failure(FinTrustAppError(code: .forbidden, message: "Bạn không có quyền tải tài liệu này."))
+            case 404:
+                return .failure(FinTrustAppError(code: .notFound, message: "Hồ sơ này chưa có bản PDF giấy đề nghị vay vốn."))
+            default:
+                return .failure(FinTrustAppError(code: .temporarilyUnavailable, message: "Không thể tải PDF lúc này. Vui lòng thử lại."))
+            }
+        } catch is URLError {
+            return .failure(FinTrustAppError(
+                code: .networkUnavailable,
+                message: "Không kết nối được máy chủ FinTrust. Vui lòng kiểm tra kết nối và thử lại."
+            ))
+        } catch {
+            return .failure(FinTrustAppError(code: .storageError, message: "Không đọc được tệp PDF từ máy chủ."))
+        }
+    }
 }

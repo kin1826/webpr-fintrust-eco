@@ -10,6 +10,9 @@ struct ApplicationDetailView: View {
     @State private var accepting = false
     @State private var confirmTerms = false
     @State private var loadingTerms = false
+    @State private var isDownloadingPDF = false
+    @State private var downloadedPDFURL: URL?
+    @State private var pdfDownloadError: String?
 
     private var liveApplication: BorrowerApplication {
         appState.allApplications.first(where: { $0.id == application.id }) ?? application
@@ -86,6 +89,8 @@ struct ApplicationDetailView: View {
 
                 overviewCard
 
+                loanApplicationPDFCard
+
                 termsSnapshotCard
 
                 fhsSummaryCard
@@ -149,6 +154,67 @@ struct ApplicationDetailView: View {
             return matched.id
         }
         return nil
+    }
+
+    // MARK: - OL-02 Loan Application PDF Card
+
+    private var loanApplicationPDFCard: some View {
+        FTCard {
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                FTSectionHeader(
+                    "Giấy đề nghị vay vốn (PDF)",
+                    subtitle: "Tải bản PDF được lập từ thông tin bạn đã xác nhận khi nộp hồ sơ."
+                )
+
+                if let pdfDownloadError {
+                    FTInlineBanner(tone: .warning, message: pdfDownloadError)
+                        .accessibilityIdentifier("application-pdf-error")
+                }
+
+                if let pdfURL = downloadedPDFURL {
+                    ShareLink(item: pdfURL) {
+                        Label("Lưu hoặc chia sẻ PDF", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(.white)
+                            .background(BrandColors.green, in: RoundedRectangle(cornerRadius: BrandRadius.button, style: .continuous))
+                    }
+                    .accessibilityIdentifier("application-pdf-share-link")
+                }
+
+                FTSecondaryButton(
+                    isDownloadingPDF ? "Đang tải PDF..." : (downloadedPDFURL == nil ? "Tải Giấy đề nghị vay vốn (PDF)" : "Tải lại PDF"),
+                    systemImage: "doc.fill"
+                ) {
+                    downloadPDF()
+                }
+                .disabled(isDownloadingPDF)
+                .accessibilityIdentifier("application-pdf-download-cta")
+            }
+        }
+    }
+
+    private func downloadPDF() {
+        isDownloadingPDF = true
+        pdfDownloadError = nil
+        Task {
+            defer { isDownloadingPDF = false }
+            let result = await appState.downloadLoanApplicationPDF(applicationId: liveApplication.id)
+            switch result {
+            case .success(let data):
+                let safeId = liveApplication.id.replacingOccurrences(of: "/", with: "_")
+                let fileURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("FinTrust-GiayDeNghiVayVon-\(safeId).pdf")
+                do {
+                    try data.write(to: fileURL, options: .atomic)
+                    downloadedPDFURL = fileURL
+                } catch {
+                    pdfDownloadError = "Không thể lưu tệp PDF tạm thời trên thiết bị."
+                }
+            case .failure(let error):
+                pdfDownloadError = error.message
+            }
+        }
     }
 
     // MARK: - 1. Status & Progress Stepper

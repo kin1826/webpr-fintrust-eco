@@ -10,9 +10,11 @@ struct ApplicationConfirmationView: View {
     let payoutAccountId: String
     let payoutAccountLabel: String
     let requestId: String
+    var loanProfileDraft: LoanProfileDraft? = nil
     let onFinishDismiss: () -> Void
 
     @State private var allowsAssessment = false
+    @State private var borrowerConfirmed = false
     @State private var submittedApplication: BorrowerApplication? = nil
     @State private var submissionError: FinTrustAppError? = nil
 
@@ -85,6 +87,23 @@ struct ApplicationConfirmationView: View {
                 }
             }
             .accessibilityIdentifier(isInProgress ? "application-in-progress-error-card" : "application-submit-error-card")
+
+            if !submissionError.fieldErrors.isEmpty {
+                FTCard(accentColor: BrandColors.danger, borderColor: BrandColors.danger) {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                        Text("Chi tiết trường cần bổ sung")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(BrandColors.danger)
+                        ForEach(submissionError.fieldErrors.keys.sorted(), id: \.self) { key in
+                            if let msg = submissionError.fieldErrors[key] {
+                                Text("• \(msg)")
+                                    .font(.caption)
+                                    .foregroundStyle(BrandColors.textPrimary)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if isBelowPackageFloor {
@@ -128,6 +147,41 @@ struct ApplicationConfirmationView: View {
             }
         }
 
+        if let loanProfileDraft {
+            FTCard {
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    FTSectionHeader(
+                        "Bước 5/5 · Hồ sơ đề nghị vay vốn",
+                        subtitle: "Dữ liệu này được gửi kèm để lập Giấy đề nghị vay vốn (PDF)."
+                    )
+                    FTKeyValueRow("Họ và tên", value: loanProfileDraft.borrowerName, emphasize: true)
+                    Divider()
+                    FTKeyValueRow("Nghề nghiệp", value: loanProfileDraft.borrowerOccupation)
+                    if let net = loanProfileDraft.computedMonthlyNetIncomeVnd {
+                        Divider()
+                        FTKeyValueRow("Thu nhập ròng/tháng", value: FinTrustFormatters.vnd(net), emphasize: true, valueColor: BrandColors.greenDeep)
+                    }
+                    Divider()
+                    FTKeyValueRow("Lịch sử quá hạn", value: loanProfileDraft.overdueHistory.labelVi)
+                    Divider()
+                    FTKeyValueRow("Mục đích vay", value: loanProfileDraft.loanPurpose)
+                    Divider()
+                    FTKeyValueRow("Nguồn trả nợ", value: loanProfileDraft.repaymentSource)
+                }
+            }
+
+            FTCard {
+                Toggle(isOn: $borrowerConfirmed) {
+                    Text("Tôi xác nhận toàn bộ thông tin trong Giấy đề nghị vay vốn là trung thực và đồng ý gửi hồ sơ.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .tint(BrandColors.green)
+                .accessibilityIdentifier("application-borrower-confirmed-toggle")
+            }
+        }
+
         if !appState.isPreview {
             FTCard {
                 Toggle(isOn: $allowsAssessment) {
@@ -141,12 +195,14 @@ struct ApplicationConfirmationView: View {
             }
         }
 
+        let needsBorrowerConfirm = loanProfileDraft != nil && !borrowerConfirmed
+
         VStack(spacing: BrandSpacing.sm) {
             FTPrimaryButton(
                 appState.isSubmittingApplication ? "Đang gửi hồ sơ..." : "Xác nhận gửi hồ sơ",
                 systemImage: "paperplane.fill",
                 isLoading: appState.isSubmittingApplication,
-                isDisabled: appState.isSubmittingApplication || (!appState.isPreview && !allowsAssessment)
+                isDisabled: appState.isSubmittingApplication || (!appState.isPreview && !allowsAssessment) || needsBorrowerConfirm
             ) {
                 performSubmit()
             }
@@ -218,14 +274,17 @@ struct ApplicationConfirmationView: View {
 
     private func performSubmit() {
         guard appState.isPreview || allowsAssessment else { return }
+        if loanProfileDraft != nil, !borrowerConfirmed { return }
         submissionError = nil
+        let loanProfile = loanProfileDraft?.toLoanProfilePayload(borrowerConfirmed: borrowerConfirmed)
         Task {
             let result = await appState.submitApplication(
                 package: package,
                 amountVnd: amountVnd,
                 termMonths: termMonths,
                 requestId: requestId,
-                payoutAccountId: payoutAccountId
+                payoutAccountId: payoutAccountId,
+                loanProfile: loanProfile
             )
             switch result {
             case .success(let created):
