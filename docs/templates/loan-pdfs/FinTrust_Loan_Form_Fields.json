@@ -1,0 +1,669 @@
+{
+  "template": "FinTrust_Giay_De_Nghi_Vay_Von_Fillable.pdf",
+  "fields": [
+    {
+      "name": "form_number_p1",
+      "type": "text",
+      "label": "Số hồ sơ",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "form_date_p1",
+      "type": "text",
+      "label": "Ngày lập",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "lender_name",
+      "type": "text",
+      "label": "Kính gửi: Tổ chức cho vay / chi nhánh",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_name",
+      "type": "text",
+      "label": "Họ và tên",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_dob",
+      "type": "text",
+      "label": "Ngày sinh (dd/mm/yyyy)",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_id",
+      "type": "text",
+      "label": "Số CCCD / hộ chiếu",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_id_issue_date",
+      "type": "text",
+      "label": "Ngày cấp",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_id_issue_place",
+      "type": "text",
+      "label": "Nơi cấp",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_address",
+      "type": "text",
+      "label": "Địa chỉ thường trú",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_current_address",
+      "type": "text",
+      "label": "Nơi ở hiện tại (nếu khác địa chỉ thường trú)",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_phone",
+      "type": "text",
+      "label": "Di động",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_home_phone",
+      "type": "text",
+      "label": "Điện thoại nhà",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_work_phone",
+      "type": "text",
+      "label": "Điện thoại cơ quan",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_email",
+      "type": "text",
+      "label": "Email",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "borrower_occupation",
+      "type": "text",
+      "label": "Nghề nghiệp",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "education_university",
+      "type": "checkbox",
+      "label": "Đại học trở lên",
+      "page": 1
+    },
+    {
+      "name": "education_college",
+      "type": "checkbox",
+      "label": "Cao đẳng",
+      "page": 1
+    },
+    {
+      "name": "education_vocational",
+      "type": "checkbox",
+      "label": "Trung cấp",
+      "page": 1
+    },
+    {
+      "name": "education_other",
+      "type": "checkbox",
+      "label": "Khác",
+      "page": 1
+    },
+    {
+      "name": "housing_owned",
+      "type": "checkbox",
+      "label": "Sở hữu riêng",
+      "page": 1
+    },
+    {
+      "name": "housing_family",
+      "type": "checkbox",
+      "label": "Ở cùng gia đình",
+      "page": 1
+    },
+    {
+      "name": "housing_rented",
+      "type": "checkbox",
+      "label": "Nhà thuê",
+      "page": 1
+    },
+    {
+      "name": "housing_other",
+      "type": "checkbox",
+      "label": "Khác",
+      "page": 1
+    },
+    {
+      "name": "marital_married",
+      "type": "checkbox",
+      "label": "Có gia đình",
+      "page": 1
+    },
+    {
+      "name": "marital_single",
+      "type": "checkbox",
+      "label": "Độc thân",
+      "page": 1
+    },
+    {
+      "name": "marital_divorced",
+      "type": "checkbox",
+      "label": "Ly dị / góa",
+      "page": 1
+    },
+    {
+      "name": "marital_other",
+      "type": "checkbox",
+      "label": "Khác",
+      "page": 1
+    },
+    {
+      "name": "dependents_count",
+      "type": "text",
+      "label": "Số người phụ thuộc kinh tế",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "life_insurance_value",
+      "type": "text",
+      "label": "Giá trị bảo hiểm nhân thọ (VND)",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "life_insurance_provider",
+      "type": "text",
+      "label": "Công ty bảo hiểm",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_name",
+      "type": "text",
+      "label": "Họ và tên",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_dob",
+      "type": "text",
+      "label": "Ngày sinh",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_id",
+      "type": "text",
+      "label": "Số CCCD / hộ chiếu",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_id_issue_date",
+      "type": "text",
+      "label": "Ngày cấp",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_id_issue_place",
+      "type": "text",
+      "label": "Nơi cấp",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_address",
+      "type": "text",
+      "label": "Địa chỉ thường trú / nơi ở hiện tại",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_phone",
+      "type": "text",
+      "label": "Di động",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_email",
+      "type": "text",
+      "label": "Email",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_occupation",
+      "type": "text",
+      "label": "Nghề nghiệp",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "spouse_employer",
+      "type": "text",
+      "label": "Nơi công tác",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "employer_name",
+      "type": "text",
+      "label": "Tên đơn vị công tác / đơn vị quản lý",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "employer_address",
+      "type": "text",
+      "label": "Địa chỉ nơi công tác",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "industry",
+      "type": "text",
+      "label": "Lĩnh vực kinh doanh",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "employment_experience",
+      "type": "text",
+      "label": "Kinh nghiệm công tác",
+      "page": 1,
+      "multiline": false
+    },
+    {
+      "name": "form_number_p2",
+      "type": "text",
+      "label": "Số hồ sơ",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "form_date_p2",
+      "type": "text",
+      "label": "Ngày lập",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "employment_position",
+      "type": "text",
+      "label": "Vị trí / chức danh công tác",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "employer_type",
+      "type": "text",
+      "label": "Loại hình cơ quan công tác",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "contract_indefinite",
+      "type": "checkbox",
+      "label": "Không xác định thời hạn",
+      "page": 2
+    },
+    {
+      "name": "contract_3_years",
+      "type": "checkbox",
+      "label": "03 năm",
+      "page": 2
+    },
+    {
+      "name": "contract_1_year",
+      "type": "checkbox",
+      "label": "01 năm",
+      "page": 2
+    },
+    {
+      "name": "contract_other",
+      "type": "checkbox",
+      "label": "Khác",
+      "page": 2
+    },
+    {
+      "name": "contract_expiry",
+      "type": "text",
+      "label": "Ngày hết hạn hợp đồng (nếu có)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "salary_bank",
+      "type": "text",
+      "label": "Ngân hàng nhận lương",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_income",
+      "type": "text",
+      "label": "Tổng thu nhập hàng tháng",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_salary",
+      "type": "text",
+      "label": "- Lương sau thuế",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_other_income",
+      "type": "text",
+      "label": "- Thu nhập hợp pháp khác",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_expenses",
+      "type": "text",
+      "label": "Tổng chi phí hàng tháng",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_living_expenses",
+      "type": "text",
+      "label": "- Chi phí sinh hoạt",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_other_expenses",
+      "type": "text",
+      "label": "- Chi phí khác",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_net_income",
+      "type": "text",
+      "label": "Thu nhập ròng (thu nhập - chi phí)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "monthly_debt_obligation",
+      "type": "text",
+      "label": "Nghĩa vụ trả nợ hàng tháng",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_1_lender",
+      "type": "text",
+      "label": "Khoản nợ 1 - Tổ chức tín dụng",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_1_limit_vnd",
+      "type": "text",
+      "label": "Khoản nợ 1 - Hạn mức (VND)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_1_balance_vnd",
+      "type": "text",
+      "label": "Khoản nợ 1 - Dư nợ (VND)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_1_term",
+      "type": "text",
+      "label": "Khoản nợ 1 - Kỳ hạn",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_1_security",
+      "type": "text",
+      "label": "Khoản nợ 1 - Bảo đảm",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_2_lender",
+      "type": "text",
+      "label": "Khoản nợ 2 - Tổ chức tín dụng",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_2_limit_vnd",
+      "type": "text",
+      "label": "Khoản nợ 2 - Hạn mức (VND)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_2_balance_vnd",
+      "type": "text",
+      "label": "Khoản nợ 2 - Dư nợ (VND)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_2_term",
+      "type": "text",
+      "label": "Khoản nợ 2 - Kỳ hạn",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_2_security",
+      "type": "text",
+      "label": "Khoản nợ 2 - Bảo đảm",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_3_lender",
+      "type": "text",
+      "label": "Khoản nợ 3 - Tổ chức tín dụng",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_3_limit_vnd",
+      "type": "text",
+      "label": "Khoản nợ 3 - Hạn mức (VND)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_3_balance_vnd",
+      "type": "text",
+      "label": "Khoản nợ 3 - Dư nợ (VND)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_3_term",
+      "type": "text",
+      "label": "Khoản nợ 3 - Kỳ hạn",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "debt_3_security",
+      "type": "text",
+      "label": "Khoản nợ 3 - Bảo đảm",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "overdue_never",
+      "type": "checkbox",
+      "label": "Chưa từng có",
+      "page": 2
+    },
+    {
+      "name": "overdue_past",
+      "type": "checkbox",
+      "label": "Đã từng có",
+      "page": 2
+    },
+    {
+      "name": "overdue_current",
+      "type": "checkbox",
+      "label": "Đang quá hạn",
+      "page": 2
+    },
+    {
+      "name": "loan_package",
+      "type": "text",
+      "label": "Tên gói vay / phiên bản",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "loan_amount_vnd",
+      "type": "text",
+      "label": "Số tiền vay (VND)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "loan_term_months",
+      "type": "text",
+      "label": "Kỳ hạn (tháng)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "loan_interest_rate",
+      "type": "text",
+      "label": "Lãi suất dự kiến (%/năm)",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "loan_purpose",
+      "type": "text",
+      "label": "Mục đích vay vốn",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "repayment_source",
+      "type": "text",
+      "label": "Nguồn trả nợ",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "repayment_manual",
+      "type": "checkbox",
+      "label": "Thanh toán thủ công",
+      "page": 2
+    },
+    {
+      "name": "repayment_autopay",
+      "type": "checkbox",
+      "label": "Tự động theo ủy quyền riêng",
+      "page": 2
+    },
+    {
+      "name": "repayment_bank",
+      "type": "text",
+      "label": "Ngân hàng thanh toán",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "repayment_account_holder",
+      "type": "text",
+      "label": "Chủ tài khoản",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "repayment_account_number",
+      "type": "text",
+      "label": "Số tài khoản thanh toán",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "repayment_method",
+      "type": "text",
+      "label": "Phương thức vay",
+      "page": 2,
+      "multiline": false
+    },
+    {
+      "name": "form_number_p3",
+      "type": "text",
+      "label": "Số hồ sơ",
+      "page": 3,
+      "multiline": false
+    },
+    {
+      "name": "form_date_p3",
+      "type": "text",
+      "label": "Ngày lập",
+      "page": 3,
+      "multiline": false
+    },
+    {
+      "name": "borrower_confirmed",
+      "type": "checkbox",
+      "label": "Người đề nghị xác nhận đã đọc và đồng ý",
+      "page": 3
+    },
+    {
+      "name": "confirmation_date",
+      "type": "text",
+      "label": "Ngày xác nhận (dd/mm/yyyy)",
+      "page": 3,
+      "multiline": false
+    },
+    {
+      "name": "confirmation_ref",
+      "type": "text",
+      "label": "Mã xác nhận điện tử (nếu có)",
+      "page": 3,
+      "multiline": false
+    },
+    {
+      "name": "borrower_signature_name",
+      "type": "text",
+      "label": "Họ tên người xác nhận / chữ ký dạng văn bản",
+      "page": 3,
+      "multiline": false
+    }
+  ]
+}
