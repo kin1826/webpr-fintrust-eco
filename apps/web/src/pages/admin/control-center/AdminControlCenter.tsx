@@ -29,7 +29,6 @@ import {
 } from './AdminCharts';
 import { AdminControlShell } from './AdminControlShell';
 import { FinTrustRevenueCard } from './FinTrustRevenueCard';
-import { AdminDemoPreview } from './AdminDemoPreview';
 import {
   BlockchainMonitorCard,
   PendingApplicationsTable,
@@ -121,8 +120,8 @@ export function AdminControlCenter() {
     }
   }, [authMode, range]);
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
+  const loadDashboard = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     setError(null);
     try {
       const result = await fetchAdminDashboardData(authMode, session);
@@ -136,6 +135,10 @@ export function AdminControlCenter() {
 
   useEffect(() => {
     void loadDashboard();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadDashboard(false);
+    }, 15000);
+    return () => window.clearInterval(timer);
   }, [loadDashboard]);
 
   useEffect(() => {
@@ -204,7 +207,6 @@ export function AdminControlCenter() {
       unreadCount={data?.unreadInboxCount ?? 0}
       overallOnline={Boolean(overallOnline)}
     >
-      <AdminDemoPreview authMode={authMode} />
       {error ? (
         <ErrorState description={error} onRetry={() => void loadDashboard()} />
       ) : loading || !data ? (
@@ -279,7 +281,7 @@ export function AdminControlCenter() {
                 </div>
               </div>
               <div className="ft-acc-kpi-foot tone-emerald">
-                Hàng đợi thẩm định hiện hành
+                Tất cả trạng thái trong phạm vi quản trị
               </div>
             </article>
 

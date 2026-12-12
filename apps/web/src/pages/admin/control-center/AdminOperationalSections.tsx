@@ -67,7 +67,7 @@ export function BlockchainMonitorCard({
   const isConnected = blockchain.status === 'CONNECTED';
   const metrics = [
     {
-      label: 'Giao dịch',
+      label: 'Bằng chứng đã xử lý',
       value:
         blockchain.totalTransactions !== null
           ? blockchain.totalTransactions.toLocaleString('vi-VN')
@@ -91,7 +91,7 @@ export function BlockchainMonitorCard({
       icon: <FileCode2 size={16} aria-hidden="true" />,
     },
     {
-      label: 'Attestations',
+      label: 'Bằng chứng đã xác nhận',
       value:
         blockchain.attestations !== null
           ? blockchain.attestations.toLocaleString('vi-VN')
@@ -344,7 +344,7 @@ export function RecentActivityTimeline({
             </h2>
           </div>
           <p className="ft-acc-card-sub">
-            Sự kiện mới nhất từ Hộp thư thông báo và hàng đợi tổ chức.
+            Sự kiện mới nhất từ hộp thư thông báo.
           </p>
         </div>
 

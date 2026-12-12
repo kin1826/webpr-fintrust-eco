@@ -1,5 +1,4 @@
 import type { AuthV2TransportMode, V2Session } from '../types/v2Auth';
-import type { V2OrganizationDetail } from '../types/v2Phase04';
 import type {
   V2Application,
   V2ApplicationStatus,
@@ -7,8 +6,10 @@ import type {
   V2InboxItem,
   V2Report,
 } from '../types/v2Phase06';
-import { v2AuthClient } from './v2AuthClient';
+import { httpRequestV2, v2AuthClient } from './v2AuthClient';
 import { v2Phase04Client } from './v2Phase04Client';
+import { listAssessmentApplications } from './assessmentRemakeClient';
+import { readStoredAuthToken } from './v2SessionCache';
 import { v2Phase06Client } from './v2Phase06Client';
 import { cleanDisplayText, formatCleanPersonName } from '../utils/displayText';
 
@@ -70,7 +71,7 @@ export interface CapitalOverviewData {
   apiSupported: boolean;
   totalLimitVnd: number | null;
   reservedVnd: number | null;
-  disbursedVnd: number;
+  disbursedVnd: number | null;
   requestedActiveVnd: number;
   availableVnd: number | null;
   utilizationPct: number | null;
@@ -262,7 +263,7 @@ export function getApplicationStatusMeta(status: V2ApplicationStatus): {
 
 function buildDateBuckets(
   range: AdminDateRangeKey,
-  applications: V2Application[],
+  applications: Pick<V2Application, 'status' | 'submittedAt'>[],
   now: Date,
 ): LoanActivityPoint[] {
   const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
@@ -313,7 +314,7 @@ function buildDateBuckets(
   return points;
 }
 
-export function buildFhsSummary(reports: V2Report[]): FhsAnalyticsSummary {
+export function buildFhsSummary(reports: Pick<V2Report, 'score'>[]): FhsAnalyticsSummary {
   const buckets: FhsBucket[] = [
     {
       rangeLabel: '0–49',
@@ -376,9 +377,19 @@ export function buildFhsSummary(reports: V2Report[]): FhsAnalyticsSummary {
 }
 
 function buildStatusSlices(
-  applications: V2Application[],
+  applications: Pick<V2Application, 'status' | 'submittedAt'>[],
 ): ApplicationStatusSlice[] {
   const groups = [
+    {
+      key: 'processing',
+      label: 'Đang xử lý / Đã hủy',
+      workflowGroup: 'admin' as const,
+      color: '#64748B',
+      match: (s: V2ApplicationStatus) => !ADMIN_REVIEW_STATUSES.has(s)
+        && !DECLINED_STATUSES.has(s)
+        && !['PENDING_BANK_CONFIRMATION', 'AWAITING_TERMS_ACCEPTANCE', 'PAYOUT_PENDING',
+          'PAYOUT_UNKNOWN', 'DISBURSED', 'SETTLED'].includes(s),
+    },
     {
       key: 'admin-pending',
       label: 'Chờ Admin thẩm định',
@@ -394,14 +405,14 @@ function buildStatusSlices(
       match: (s: V2ApplicationStatus) =>
         s === 'PENDING_BANK_CONFIRMATION' ||
         s === 'AWAITING_TERMS_ACCEPTANCE' ||
-        s === 'PAYOUT_PENDING',
+        s === 'PAYOUT_PENDING' || s === 'PAYOUT_UNKNOWN',
     },
     {
       key: 'disbursed',
       label: 'Đã giải ngân',
       workflowGroup: 'lender' as const,
       color: '#10B981',
-      match: (s: V2ApplicationStatus) => s === 'DISBURSED',
+      match: (s: V2ApplicationStatus) => s === 'DISBURSED' || s === 'SETTLED',
     },
     {
       key: 'declined',
@@ -428,7 +439,6 @@ function buildStatusSlices(
 
 function buildRecentActivities(
   inboxItems: V2InboxItem[],
-  orgs: V2OrganizationDetail[],
 ): RecentActivityItem[] {
   const items: RecentActivityItem[] = [];
 
@@ -450,28 +460,43 @@ function buildRecentActivities(
     });
   }
 
-  for (const org of orgs) {
-    if (org.status === 'PENDING_VERIFICATION' || org.status === 'DRAFT') {
-      items.push({
-        id: `org-${org.id}`,
-        kind: 'organization',
-        title:
-          org.status === 'PENDING_VERIFICATION'
-            ? 'Tổ chức chờ xác minh'
-            : 'Tổ chức mới đăng ký (Bản nháp)',
-        description: cleanDisplayText(org.name) || org.name,
-        createdAt: new Date().toISOString(),
-        to: `/admin/organizations/${org.id}`,
-      });
-    }
-  }
-
   return items
     .sort(
       (a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     )
     .slice(0, 6);
+}
+
+type DashboardApplication = Pick<V2Application, 'id' | 'status' | 'submittedAt' | 'borrowerName' |
+  'amountVnd' | 'packageName' | 'organizationName' | 'organizationId' | 'termMonths' | 'fhsFloorAssessment'>
+  & { score: number | null };
+
+type SystemStatus = {
+  users: number;
+  scopedDisbursedVnd: number;
+  blockchain: { network: 'testnet' | 'mock'; confirmed: number; pending: number; failed: number; last_confirmed_at: string | null } | null;
+  lendingMode: string;
+  ollama: 'AVAILABLE' | 'UNAVAILABLE' | 'DISABLED';
+};
+
+async function loadAssessmentApplications(): Promise<DashboardApplication[]> {
+  const query = new URLSearchParams({ limit: '100' });
+  const signal = AbortSignal.timeout(20000);
+  const applications: DashboardApplication[] = [];
+  do {
+    const page = await listAssessmentApplications(query, signal);
+    if (!page.ok) throw new Error(page.error.message);
+    applications.push(...page.data.items.map(item => ({
+      id: item.id, status: item.status as V2ApplicationStatus, submittedAt: item.submittedAt,
+      borrowerName: item.borrower.displayName ?? undefined, organizationName: item.lender.name ?? undefined,
+      organizationId: item.lender.id, packageName: item.package.name ?? undefined, amountVnd: item.amountVnd,
+      termMonths: item.termMonths, fhsFloorAssessment: null, score: item.fhsAtSubmission,
+    })));
+    if (page.data.nextCursor) query.set('cursor', page.data.nextCursor);
+    else query.delete('cursor');
+  } while (query.has('cursor'));
+  return applications;
 }
 
 export async function fetchAdminDashboardData(
@@ -481,40 +506,26 @@ export async function fetchAdminDashboardData(
   const checkedAt = new Date().toISOString();
   const healthStart = performance.now();
 
-  const [healthRes, orgsRes, queueRes, inboxRes] = await Promise.all([
-    v2AuthClient.health(),
+  const health = v2AuthClient.health().then(result => ({
+    result, latencyMs: Math.max(1, Math.round(performance.now() - healthStart)),
+  }));
+  const [healthResult, orgsRes, applications, inboxRes, systemResponse] = await Promise.all([
+    health,
     v2Phase04Client.admin.listOrganizations(),
-    v2Phase06Client.admin.listReviewQueue(),
+    loadAssessmentApplications(),
     v2Phase06Client.inbox.list(),
+    authMode === 'api' ? httpRequestV2<SystemStatus>('/admin/system-status', {
+      token: readStoredAuthToken()?.token, signal: AbortSignal.timeout(5000),
+    }) : null,
   ]);
-
-  const healthLatencyMs = Math.max(
-    1,
-    Math.round(performance.now() - healthStart),
-  );
-
-  const orgs = orgsRes.ok ? orgsRes.data : [];
-  const applications = queueRes.ok ? queueRes.data : [];
+  const { result: healthRes, latencyMs: healthLatencyMs } = healthResult;
+  const system = systemResponse?.result.ok ? systemResponse.result.data : null;
+  if (!orgsRes.ok) throw new Error(orgsRes.error.message);
+  const orgs = orgsRes.data;
   const inboxItems = inboxRes.ok ? inboxRes.data : [];
-
-  // Fetch FHS reports for up to 8 applications in parallel (no duplicate requests)
-  const appsToInspect = applications.slice(0, 8);
-  const reportResults = await Promise.all(
-    appsToInspect.map((app) =>
-      v2Phase06Client.reports.getReport('admin', app.id),
-    ),
-  );
-
-  const reportByAppId = new Map<string, V2Report>();
-  const validReports: V2Report[] = [];
-  let anyReportOk = false;
-  reportResults.forEach((res, idx) => {
-    if (res.ok) {
-      anyReportOk = true;
-      reportByAppId.set(appsToInspect[idx].id, res.data);
-      validReports.push(res.data);
-    }
-  });
+  const proofs = system?.blockchain;
+  const finalizedProofs = proofs ? proofs.confirmed + proofs.failed : 0;
+  const anyScore = applications.some(app => app.score != null);
 
   const now = new Date();
   const activitySeriesByRange: Record<AdminDateRangeKey, LoanActivityPoint[]> = {
@@ -536,11 +547,8 @@ export async function fetchAdminDashboardData(
     orgs.map((o) => [o.id, cleanDisplayText(o.name) || o.name]),
   );
 
-  const sortedPendingApps = [...applications]
+  const sortedPendingApps = [...pendingAdminApps]
     .sort((a, b) => {
-      const aWaiting = a.status === 'WAITING_FINTRUST_ADMIN' ? 0 : 1;
-      const bWaiting = b.status === 'WAITING_FINTRUST_ADMIN' ? 0 : 1;
-      if (aWaiting !== bWaiting) return aWaiting - bWaiting;
       const ta = a.submittedAt ? new Date(a.submittedAt).getTime() : 0;
       const tb = b.submittedAt ? new Date(b.submittedAt).getTime() : 0;
       return tb - ta;
@@ -549,14 +557,13 @@ export async function fetchAdminDashboardData(
 
   const pendingApplications: PendingApplicationRow[] = sortedPendingApps.map(
     (app) => {
-      const report = reportByAppId.get(app.id);
       return {
         id: app.id,
         shortCode: formatShortAppCode(app.id),
         borrowerName: app.borrowerName
           ? formatCleanPersonName(app.borrowerName)
           : `Người vay #${app.id.slice(-4).toUpperCase()}`,
-        fhsScore: typeof report?.score === 'number' ? report.score : null,
+        fhsScore: app.score,
         amountVnd: app.amountVnd,
         purposeOrPackage:
           cleanDisplayText(app.packageName) ||
@@ -573,16 +580,14 @@ export async function fetchAdminDashboardData(
     },
   );
 
-  const disbursedVnd = applications
-    .filter((a) => a.status === 'DISBURSED')
-    .reduce((sum, a) => sum + a.amountVnd, 0);
+  const disbursedVnd = system?.scopedDisbursedVnd ?? null;
   const requestedActiveVnd = applications
     .filter((a) => !DECLINED_STATUSES.has(a.status))
     .reduce((sum, a) => sum + a.amountVnd, 0);
 
-  const fhs = buildFhsSummary(validReports);
+  const fhs = buildFhsSummary(applications.map(app => ({ score: app.score })));
   const statusSlices = buildStatusSlices(applications);
-  const recentActivities = buildRecentActivities(inboxItems, orgs);
+  const recentActivities = buildRecentActivities(inboxItems);
 
   const apiOnline = healthRes.ok && healthRes.data.status === 'ok';
   const dbMode = healthRes.ok ? healthRes.data.mode : null;
@@ -591,7 +596,7 @@ export async function fetchAdminDashboardData(
     {
       id: 'backend-api',
       name: 'Backend API',
-      description: 'Xử lý nghiệp vụ và thẩm định v0.2',
+      description: 'Xử lý hồ sơ và quy trình cho vay',
       status: apiOnline ? 'ONLINE' : 'OFFLINE',
       statusLabel: apiOnline ? 'Online' : 'Offline',
       latencyMs: apiOnline ? healthLatencyMs : null,
@@ -639,15 +644,15 @@ export async function fetchAdminDashboardData(
     {
       id: 'fhs-service',
       name: 'FHS Scoring Service',
-      description: 'Đánh giá sức khỏe tài chính (thang 0–100)',
-      status: anyReportOk
+      description: 'Điểm FHS ghi nhận từ hồ sơ đã nộp',
+      status: anyScore
         ? 'ONLINE'
-        : appsToInspect.length === 0
+        : applications.length === 0
           ? 'UNKNOWN'
           : 'DEGRADED',
-      statusLabel: anyReportOk
+      statusLabel: anyScore
         ? 'Online'
-        : appsToInspect.length === 0
+        : applications.length === 0
           ? 'Chưa có mẫu kiểm'
           : 'Degraded',
       latencyMs: null,
@@ -655,20 +660,32 @@ export async function fetchAdminDashboardData(
     },
     {
       id: 'stellar-rpc',
-      name: 'Stellar RPC',
-      description: 'Kết nối mạng Stellar · Soroban Testnet',
-      status: 'NOT_CONFIGURED',
-      statusLabel: 'Chưa cấu hình',
+      name: 'FinTrust Proof',
+      description: 'Tình trạng ghi bằng chứng',
+      status: proofs?.confirmed ? 'ONLINE' : proofs ? 'UNKNOWN' : system ? 'NOT_CONFIGURED' : 'UNKNOWN',
+      statusLabel: proofs?.confirmed ? 'Đã xác nhận bằng chứng' : proofs ? 'Chờ xác nhận' : system ? 'Đang tắt' : 'Chưa kiểm tra',
       latencyMs: null,
       checkedAt,
+    },
+    {
+      id: 'lending-rules', name: 'LendingRules',
+      description: 'Môi trường xét điều kiện vay',
+      status: system?.lendingMode === 'soroban-local' ? 'ONLINE' : 'UNKNOWN',
+      statusLabel: system?.lendingMode === 'soroban-local' ? 'Soroban cục bộ'
+        : system?.lendingMode === 'fixture' ? 'Mô phỏng' : system ? 'Đang tắt' : 'Chưa kiểm tra',
+      latencyMs: null, checkedAt,
+    },
+    {
+      id: 'ollama', name: 'Ollama', description: 'Model gemma2:9b',
+      status: system?.ollama === 'AVAILABLE' ? 'ONLINE' : system?.ollama === 'UNAVAILABLE' ? 'DEGRADED' : 'UNKNOWN',
+      statusLabel: system?.ollama === 'AVAILABLE' ? 'Model khả dụng' : system?.ollama === 'UNAVAILABLE'
+        ? 'Model chưa sẵn sàng' : system ? 'Đang tắt' : 'Chưa kiểm tra',
+      latencyMs: null, checkedAt,
     },
   ];
 
   const missingBackendCapabilities = [
-    'GET /api/v2/admin/users hoặc /api/v2/admin/stats (tổng người dùng & tăng trưởng theo kỳ)',
-    'GET /api/v2/admin/analytics/applications (chuỗi thời gian toàn bộ hồ sơ mọi trạng thái theo 7/30/90 ngày)',
     'GET /api/v2/admin/capital-overview (tổng hạn mức tổ chức, vốn giữ chỗ Capital Reservation & giải ngân)',
-    'GET /api/v2/admin/blockchain/status (trạng thái Stellar/Soroban RPC, Smart Contract, Attestations)',
   ];
 
   return {
@@ -676,11 +693,9 @@ export async function fetchAdminDashboardData(
     fetchedAt: checkedAt,
     unreadInboxCount: inboxItems.filter((i) => !i.readAt).length,
     kpis: {
-      totalUsers: authMode === 'fixture' ? 10 : null,
+      totalUsers: system?.users ?? null,
       totalUsersNote:
-        authMode === 'fixture'
-          ? 'Tài khoản mẫu cục bộ (Fixture)'
-          : 'Chờ API thống kê người dùng',
+        system ? 'Tài khoản trong cơ sở dữ liệu' : 'Chưa có số liệu tài khoản',
       totalApplications: applications.length,
       applicationsInRange: applications.length,
       pendingAdminReviewCount: pendingAdminApps.length,
@@ -704,18 +719,18 @@ export async function fetchAdminDashboardData(
       note: 'Hạn mức tổng & giữ chỗ vốn sẽ tự động đồng bộ khi Backend hoàn tất API Capital Reservation.',
     },
     blockchain: {
-      network: 'Stellar · Soroban Testnet',
-      status: 'PENDING_INTEGRATION',
-      statusLabel: 'Chưa kết nối · Chờ tích hợp',
-      totalTransactions: null,
-      successRatePct: null,
-      activeContracts: null,
-      attestations: null,
+      network: proofs?.network === 'testnet' ? 'Stellar Testnet' : proofs ? 'Blockchain mô phỏng' : 'FinTrust Proof',
+      status: proofs?.confirmed ? 'CONNECTED' : proofs ? 'PENDING_INTEGRATION' : 'NOT_CONNECTED',
+      statusLabel: proofs?.confirmed ? 'Đã ghi bằng chứng' : proofs ? 'Chờ xác nhận' : system ? 'Đang tắt' : 'Chưa kiểm tra',
+      totalTransactions: proofs ? finalizedProofs : null,
+      successRatePct: proofs && finalizedProofs ? proofs.confirmed / finalizedProofs * 100 : null,
+      activeContracts: proofs?.confirmed ? 1 : null,
+      attestations: proofs?.confirmed ?? null,
       capitalReservations: null,
-      pendingTransactions: null,
-      failedTransactions: null,
-      lastSyncedAt: null,
-      note: 'Endpoint giám sát Soroban RPC chưa được bật trên v0.2 API. Trạng thái sẽ tự động chuyển sang Online khi xác minh kết nối thực tế.',
+      pendingTransactions: proofs?.pending ?? null,
+      failedTransactions: proofs?.failed ?? null,
+      lastSyncedAt: proofs?.last_confirmed_at ?? null,
+      note: 'Số liệu theo bản ghi bằng chứng. Tỷ lệ tính trên các bản ghi đã kết thúc.',
     },
     pendingApplications,
     recentActivities,

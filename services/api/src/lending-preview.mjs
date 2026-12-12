@@ -11,15 +11,15 @@ function requireAdmin(session) {
   if (session.role !== 'PLATFORM_ADMIN') fail(403,'FORBIDDEN','Tài khoản không có quyền xem preview.');
 }
 
-export async function streamDemoPreview(pool, auth, req, res, {scoped=false}={}) {
+export async function streamDemoPreview(pool, auth, req, res, {scoped=false, scopedPreview=false}={}) {
   const session = await auth.current(req);
   requireAdmin(session);
   let cursor = req.headers['last-event-id'] ?? '0';
   if (!/^(0|[1-9][0-9]{0,18})$/.test(cursor) || BigInt(cursor) > maxCursor) {
     fail(422,'VALIDATION','Last-Event-ID không hợp lệ.');
   }
-  const read = async () => (await (scoped
-    ? pool.query(`SELECT e.id,e.application_id,
+  const read = async () => (await (scoped || scopedPreview
+    ? pool.query(`SELECT e.*,
         EXISTS (SELECT 1 FROM fintrust.admin_review_scopes s
           WHERE s.application_id=e.application_id AND s.admin_id=$2) AS allowed
         FROM fintrust.read_lending_preview($1) e ORDER BY e.id`,[cursor,session.userId])
@@ -59,6 +59,10 @@ export async function streamDemoPreview(pool, auth, req, res, {scoped=false}={})
             // Advance the reconnect cursor without sending a hidden application identifier.
             await write(`id: ${row.id}\n\n`);
           }
+          continue;
+        }
+        if (scopedPreview && !row.allowed) {
+          await write(`id: ${row.id}\n\n`);
           continue;
         }
         if (row.phase === 'AI') continue;

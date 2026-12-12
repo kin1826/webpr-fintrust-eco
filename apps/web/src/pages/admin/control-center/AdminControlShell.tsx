@@ -1,3 +1,4 @@
+import { AdminDemoPreview } from './AdminDemoPreview';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
@@ -53,10 +54,10 @@ export function AdminControlShell({
   subtitle,
   headerRight,
   unreadCount = 0,
-  overallOnline = true,
+  overallOnline,
   children,
 }: AdminControlShellProps) {
-  const { session, expiresAt, signOut } = useSession();
+  const { session, expiresAt, signOut, authMode } = useSession();
   const { pushToast } = useToast();
   const navigate = useNavigate();
 
@@ -382,6 +383,7 @@ export function AdminControlShell({
             </div>
 
             <div className="ft-acc-topbar-actions">
+              <AdminDemoPreview authMode={authMode} />
               <Link
                 to="/admin/inbox"
                 className="ft-acc-icon-btn"
@@ -473,7 +475,7 @@ export function AdminControlShell({
                 <span className={`ft-acc-dot ${overallOnline ? 'is-pulse' : ''}`} />
                 {overallOnline
                   ? 'Backend API hoạt động ổn định'
-                  : 'Đang kiểm tra trạng thái hệ thống'}
+                  : overallOnline === false ? 'Backend API chưa kết nối' : 'Chưa kiểm tra trạng thái hệ thống'}
               </span>
             </footer>
           </main>

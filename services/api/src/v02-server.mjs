@@ -141,7 +141,39 @@ async function dispatch(req, res) {
   const route = url.pathname.slice('/api/v2'.length) || '/';
   try {
     if (req.method === 'GET' && route === '/admin/demo-preview/events') {
-      await streamDemoPreview(pool, service, req, res, {scoped:url.searchParams.get('scope')==='applications'});
+      const scope = url.searchParams.get('scope');
+      await streamDemoPreview(pool, service, req, res, {scoped:scope==='applications', scopedPreview:scope==='preview'});
+      return;
+    }
+    if (req.method === 'GET' && route === '/admin/system-status') {
+      const session = await service.current(req);
+      if (session.role !== 'PLATFORM_ADMIN') throw new AuthApiError(403, 'FORBIDDEN', 'Tài khoản không có quyền giám sát hệ thống.');
+      const [users, payouts, proofs, ollama] = await Promise.all([
+        pool.query('SELECT count(*)::int AS total FROM fintrust.users'),
+        pool.query(`SELECT coalesce(sum(coalesce(lp.amount_vnd, p.amount_vnd)),0) AS amount
+          FROM fintrust.admin_review_scopes scope
+          LEFT JOIN fintrust.lending_payouts lp ON lp.application_id=scope.application_id AND lp.status='SUCCESS'
+          LEFT JOIN fintrust.payouts p ON p.application_id=scope.application_id AND p.status='SUCCESS'
+          WHERE scope.admin_id=$1`, [session.userId]),
+        blockchain ? pool.query(`SELECT count(*) FILTER (WHERE status='CONFIRMED')::int AS confirmed,
+          count(*) FILTER (WHERE status='PENDING')::int AS pending,
+          count(*) FILTER (WHERE status='FAILED')::int AS failed,
+          max(confirmed_at) AS last_confirmed_at
+          FROM fintrust.blockchain_proofs WHERE network=$1 AND contract_id=$2`,
+        [blockchain.network, blockchain.contractId]) : null,
+        process.env.FINTRUST_OLLAMA_ENABLED !== '1' ? 'DISABLED' :
+          fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1200) })
+            .then(async response => response.ok && (await response.json()).models?.some(model => model.name === 'gemma2:9b')
+              ? 'AVAILABLE' : 'UNAVAILABLE')
+            .catch(() => 'UNAVAILABLE'),
+      ]);
+      send(res, 200, { ok: true, data: {
+        users: users.rows[0].total,
+        scopedDisbursedVnd: Number(payouts.rows[0].amount),
+        blockchain: blockchain ? { network: blockchain.network, ...proofs.rows[0] } : null,
+        lendingMode: localSoroban ? 'soroban-local' : fixtureMode ? 'fixture' : 'off',
+        ollama,
+      } });
       return;
     }
     if (req.method === 'GET' && route === '/health') {

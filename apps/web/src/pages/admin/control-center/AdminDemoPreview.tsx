@@ -4,7 +4,6 @@ import { Check, LoaderCircle, MonitorUp, Radio, X } from 'lucide-react';
 import { readStoredAuthToken } from '../../../services/v2SessionCache';
 import './admin-demo-preview.css';
 
-type PreviewMode = 'pip' | 'fallback' | null;
 type ConditionState = 'passed' | 'failed' | 'skipped' | 'pending' | 'error';
 type PreviewEvent = {
   id: string;
@@ -12,16 +11,14 @@ type PreviewEvent = {
   packageName: string;
   status?: string;
   eventId?: string;
+  submitted: boolean;
   processing?: boolean;
   technicalError?: string;
   checks?: Array<{ label: string; state: ConditionState; reason?: string }>;
 };
-type DocumentPipWindow = Window & { documentPictureInPicture?: {
-  requestWindow: (options?: { width?: number; height?: number }) => Promise<Window>;
-} };
 
 const FIXTURE_EVENT = 'fintrust:demo-preview-application';
-const seen = new Set<string>();
+const preferenceKey = 'fintrust:admin-auto-preview';
 
 function toPreviewEvent(raw: unknown, eventId?: string, eventName?: string): PreviewEvent | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -70,6 +67,7 @@ function toPreviewEvent(raw: unknown, eventId?: string, eventName?: string): Pre
     id,
     eventId,
     applicationId,
+    submitted: payload.phase === 'SUBMITTED' || (data.phase == null && !eventId),
     packageName: String(payload.packageName ?? (payload.package as { name?: string } | undefined)?.name ?? data.packageName ?? 'Gói vay đang được cập nhật'),
     status: status ? workflowLabel(status) : undefined,
     processing: ['QUEUED', 'EVALUATING', 'ANALYZING', 'PROCESSING', 'REPORT_PENDING'].includes(processingStatus),
@@ -119,7 +117,7 @@ async function* streamEvents(signal: AbortSignal): AsyncGenerator<PreviewEvent> 
       continue;
     }
     try {
-      const response = await fetch('/api/v2/admin/demo-preview/events', {
+      const response = await fetch('/api/v2/admin/demo-preview/events?scope=preview', {
         method: 'GET',
         headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}`, ...(cursor ? { 'Last-Event-ID': cursor } : {}) },
         cache: 'no-store',
@@ -142,10 +140,10 @@ async function* streamEvents(signal: AbortSignal): AsyncGenerator<PreviewEvent> 
           const line = buffer.slice(0, splitAt).replace(/\r$/, '');
           buffer = buffer.slice(splitAt + 1);
           if (!line) {
+            if (eventId) cursor = eventId;
             if (dataLines.length) {
               try {
                 const payload = JSON.parse(dataLines.join('\n'));
-                if (eventId) cursor = eventId;
                 const occurredAt = Date.parse(payload?.occurredAt ?? '');
                 const item = toPreviewEvent(payload, eventId, eventName);
                 if (item && (!Number.isFinite(occurredAt) || occurredAt >= startedAt)) yield item;
@@ -171,10 +169,9 @@ async function* streamEvents(signal: AbortSignal): AsyncGenerator<PreviewEvent> 
   }
 }
 
-function PreviewCard({ event, queued, mode, onClose }: {
+function PreviewCard({ event, queued, onClose }: {
   event: PreviewEvent | null;
   queued: number;
-  mode: Exclude<PreviewMode, null>;
   onClose?: () => void;
 }) {
   const [visibleChecks, setVisibleChecks] = useState(0);
@@ -188,7 +185,7 @@ function PreviewCard({ event, queued, mode, onClose }: {
   return <section className="ft-demo-preview-card" aria-live="polite">
     <div className="ft-demo-preview-head">
       <span className="ft-demo-preview-brand"><span className="ft-demo-preview-mark">F</span> FinTrust</span>
-      <span className="ft-demo-preview-mode"><Radio size={13} /> {mode === 'pip' ? 'Cửa sổ trình chiếu' : 'Preview trong trang'}</span>
+      <span className="ft-demo-preview-mode"><Radio size={13} /> Preview trong trang</span>
       {onClose && <button className="ft-demo-preview-close" onClick={onClose} aria-label="Đóng cửa sổ trình chiếu"><X size={18} /></button>}
     </div>
     {event ? <>
@@ -211,65 +208,35 @@ function PreviewCard({ event, queued, mode, onClose }: {
 }
 
 export function AdminDemoPreview({ authMode }: { authMode: 'api' | 'fixture' }) {
-  const [mode, setMode] = useState<PreviewMode>(null);
-  const [pipDocument, setPipDocument] = useState<Document | null>(null);
+  const [enabled, setEnabled] = useState(() => localStorage.getItem(preferenceKey) !== 'off');
   const [queue, setQueue] = useState<PreviewEvent[]>([]);
   const [current, setCurrent] = useState<PreviewEvent | null>(null);
-  const [connection, setConnection] = useState('');
-  const pipRef = useRef<Window | null>(null);
+  const seen = useRef(new Set<string>());
+  const followed = useRef(new Set<string>());
   const currentRef = useRef(current);
   currentRef.current = current;
 
   const receive = useCallback((event: PreviewEvent) => {
-    if (seen.has(event.id)) return;
-    seen.add(event.id);
-    if (seen.size > 500) seen.delete(seen.values().next().value as string);
+    if (seen.current.has(event.id)) return;
+    seen.current.add(event.id);
+    if (seen.current.size > 500) seen.current.delete(seen.current.values().next().value!);
+    if (event.submitted) followed.current.add(event.applicationId);
+    if (!followed.current.has(event.applicationId)) return;
     if (currentRef.current?.applicationId === event.applicationId) {
       setCurrent((active) => active ? { ...active, ...event, checks: event.checks ?? active.checks, processing: event.processing ?? false } : active);
       return;
     }
     setQueue((items) => {
       const existing = items.findIndex((item) => item.applicationId === event.applicationId);
-      if (existing < 0) return [...items, event];
+      if (existing < 0) return event.submitted ? [...items, event].slice(-30) : items;
       const next = [...items];
       next[existing] = { ...next[existing], ...event, checks: event.checks ?? next[existing].checks, processing: event.processing ?? false };
       return next;
     });
   }, []);
 
-  const openPreview = useCallback(() => {
-    const pip = (window as DocumentPipWindow).documentPictureInPicture;
-    if (!pip?.requestWindow) {
-      setMode('fallback');
-      setCurrent(null);
-      return;
-    }
-    // Must be invoked before awaiting anything so Chrome accepts the click gesture.
-    const request = pip.requestWindow({ width: 460, height: 500 });
-    void request.then((pipWindow) => {
-      pipRef.current = pipWindow;
-      setPipDocument(pipWindow.document);
-      setMode('pip');
-      setCurrent(null);
-      document.querySelectorAll('link[rel="stylesheet"], style').forEach((styleNode) => {
-        pipWindow.document.head.append(styleNode.cloneNode(true));
-      });
-      const style = pipWindow.document.createElement('style');
-      style.textContent = '.ft-demo-preview-card{min-height:100vh;box-sizing:border-box;border:0;border-radius:0;padding:28px 30px}.ft-demo-preview-close{display:none}';
-      pipWindow.document.head.append(style);
-      pipWindow.addEventListener('pagehide', () => {
-        pipRef.current = null;
-        setPipDocument(null);
-        setMode(null);
-      }, { once: true });
-    }).catch(() => {
-      setMode('fallback');
-      setCurrent(null);
-    });
-  }, []);
-
   useEffect(() => {
-    if (!mode) return;
+    if (!enabled) return;
     if (authMode === 'fixture') {
       const onFixture = (event: Event) => {
         const detail = (event as CustomEvent).detail;
@@ -277,19 +244,16 @@ export function AdminDemoPreview({ authMode }: { authMode: 'api' | 'fixture' }) 
         if (parsed) receive(parsed);
       };
       window.addEventListener(FIXTURE_EVENT, onFixture);
-      setConnection('Fixture: đang nhận sự kiện mẫu');
       return () => window.removeEventListener(FIXTURE_EVENT, onFixture);
     }
     const controller = new AbortController();
-    setConnection('Đang kết nối luồng hồ sơ…');
     void (async () => {
       for await (const event of streamEvents(controller.signal)) {
-        setConnection('Đang nhận hồ sơ trực tiếp');
-        receive(event);
+        if (!controller.signal.aborted) receive(event);
       }
     })();
     return () => controller.abort();
-  }, [authMode, mode, receive]);
+  }, [authMode, enabled, receive]);
 
   useEffect(() => {
     if (current || queue.length === 0) return;
@@ -304,36 +268,27 @@ export function AdminDemoPreview({ authMode }: { authMode: 'api' | 'fixture' }) 
     return () => window.clearTimeout(timer);
   }, [current]);
 
-  const sendFixture = () => {
-    const n = Date.now().toString().slice(-6);
-    const applicationId = `FT-DEMO-${n}`;
-    const detail = { applicationId, packageName: 'Vốn lưu động linh hoạt', status: 'WAITING_FINTRUST_ADMIN', updatedAt: new Date().toISOString(), adjudication: { processingStatus: 'EVALUATING' } };
-    window.dispatchEvent(new CustomEvent(FIXTURE_EVENT, { detail }));
-    window.setTimeout(() => window.dispatchEvent(new CustomEvent(FIXTURE_EVENT, { detail: {
-      ...detail,
-      updatedAt: new Date().toISOString(),
-      adjudication: { processingStatus: 'COMPLETE', conditions: [
-        { label: 'Điểm sức khỏe tài chính', status: 'PASS', reason: 'Đạt ngưỡng yêu cầu' },
-        { label: 'Khả năng trả nợ', status: 'FAIL', reason: 'Dòng tiền cần Admin xem xét' },
-        { label: 'Dữ liệu đối chiếu', status: 'SKIPPED', reason: 'Không áp dụng với gói này' },
-      ] },
-    } })), 1800);
-  };
+  function toggle() {
+    const next = !enabled;
+    localStorage.setItem(preferenceKey, next ? 'on' : 'off');
+    setEnabled(next);
+    if (!next) {
+      setCurrent(null);
+      setQueue([]);
+      followed.current.clear();
+    }
+  }
 
   return <>
-    <div className="ft-demo-preview-toolbar">
-      <div><h2>Trình chiếu hồ sơ mới</h2><p>Hiển thị hồ sơ mới trên một cửa sổ nổi để theo dõi khi đang trình bày.</p></div>
-      <div className="ft-demo-preview-actions">
-        {mode && <span className="ft-demo-preview-connection" role="status">{connection || (mode === 'pip' ? 'Cửa sổ trình chiếu đang mở' : 'Chế độ preview trong trang')}</span>}
-        {authMode === 'fixture' && mode && <button className="ft-demo-preview-secondary" onClick={sendFixture}>Gửi hồ sơ mẫu</button>}
-        <button className="ft-demo-preview-primary" onClick={mode ? () => { pipRef.current?.close(); setMode(null); setPipDocument(null); } : openPreview}>
-          <MonitorUp size={16} /> {mode ? 'Đóng trình chiếu' : 'Bật cửa sổ trình chiếu'}
-        </button>
-      </div>
-    </div>
-    {mode === 'fallback' && <div className="ft-demo-preview-fallback" aria-label="Preview trình chiếu trong trang">
-      <PreviewCard event={current} queued={queue.length} mode="fallback" />
-    </div>}
-    {mode === 'pip' && pipDocument && createPortal(<PreviewCard event={current} queued={queue.length} mode="pip" onClose={() => pipRef.current?.close()} />, pipDocument.body)}
+    <button type="button" className="ft-acc-icon-btn" aria-label="Preview hồ sơ mới"
+      aria-pressed={enabled} title={enabled ? 'Tắt preview tự động' : 'Bật preview tự động'} onClick={toggle}>
+      <MonitorUp size={16} aria-hidden="true" />
+    </button>
+    {enabled && current && createPortal(
+      <div className="ft-demo-preview-live" aria-label="Preview hồ sơ mới">
+        <PreviewCard event={current} queued={queue.length} onClose={() => setCurrent(null)} />
+      </div>,
+      document.body,
+    )}
   </>;
 }

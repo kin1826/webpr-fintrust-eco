@@ -585,7 +585,7 @@ export function CapitalOverviewCard({
   capital: CapitalOverviewData;
 }) {
   const activeRatio =
-    capital.requestedActiveVnd > 0 && capital.disbursedVnd > 0
+    capital.requestedActiveVnd > 0 && capital.disbursedVnd != null
       ? Math.min(
           100,
           Math.round((capital.disbursedVnd / capital.requestedActiveVnd) * 100),
@@ -694,9 +694,9 @@ export function CapitalOverviewCard({
               className="tabular-nums"
               style={{ fontSize: '0.9375rem', color: '#047857' }}
             >
-              {formatVnd(capital.disbursedVnd)}{' '}
+              {capital.disbursedVnd == null ? '—' : formatVnd(capital.disbursedVnd)}{' '}
               <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 500 }}>
-                ({activeRatio}%)
+                {capital.disbursedVnd != null && `(${activeRatio}%)`}
               </span>
             </strong>
           </div>
