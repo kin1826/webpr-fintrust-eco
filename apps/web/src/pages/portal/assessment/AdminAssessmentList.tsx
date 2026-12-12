@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeftRight, ArrowRight, Building2, Download, RefreshCw, UserRound } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Building2, CalendarDays, ChartNoAxesColumnIncreasing, Cuboid, Download, ExternalLink, Package2, RefreshCw, UserRound, Wallet } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../../../components/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/StateBlocks';
@@ -209,33 +209,40 @@ function AssessmentCard({ item, returnState }: { item: AssessmentListItem; retur
   const status = assessmentStatus(item.status);
   const contract = contractStatus(item.contract.status);
   return (
-    <article className="ft-card ft-card-pad ft-stack-sm ft-remake-card">
-      <div className="ft-row-between ft-remake-wrap">
-        <div className="ft-row ft-remake-wrap">
-          <strong className="ft-remake-code">{item.id}</strong>
-          <small>Nộp {formatDateTime(item.submittedAt)}</small>
-          {item.updatedAt && item.updatedAt !== item.submittedAt && <small>Cập nhật {formatDateTime(item.updatedAt)}</small>}
+    <article className="ft-card ft-remake-card">
+      <div className="ft-remake-card-top">
+        <div className="ft-remake-card-identity">
+          <span className="ft-remake-card-code"><span className="ft-brand-mark" aria-hidden="true">F</span><strong>{item.id}</strong></span>
+          <span>Nộp ngày: {formatDateTime(item.submittedAt)}</span>
+          {item.updatedAt && item.updatedAt !== item.submittedAt && <span>Cập nhật: {formatDateTime(item.updatedAt)}</span>}
         </div>
         <Badge tone={status.tone}>{status.label}</Badge>
       </div>
-      <div className="ft-remake-parties">
-        <span><UserRound aria-hidden="true" size={18} /> {item.borrower.displayName ?? 'Người vay'}</span>
-        <ArrowLeftRight size={16} aria-hidden="true" />
-        <span><Building2 aria-hidden="true" size={18} /> {item.lender.name ?? 'Tổ chức cho vay'}</span>
-      </div>
-      <dl className="ft-remake-metrics">
-        <div><dt>Gói vay</dt><dd>{item.package.name ?? '—'}</dd></div>
-        <div><dt>Số tiền đề nghị</dt><dd className="ft-remake-emphasis">{formatVnd(item.amountVnd)}</dd></div>
-        <div><dt>Kỳ hạn</dt><dd>{item.termMonths} tháng</dd></div>
-        <div><dt>FHS lúc nộp</dt><dd>{item.fhsAtSubmission == null ? 'Chưa có' : `${item.fhsAtSubmission}/100`}</dd></div>
-      </dl>
-      <div className="ft-row-between ft-remake-card-footer ft-remake-wrap">
-        <div className="ft-row ft-remake-wrap">
-          <small>Smart Contract</small><Badge tone={contract.tone}>{contract.label}</Badge>
-          {item.contract.policyVersion != null && <small>Policy v{item.contract.policyVersion}</small>}
-          {item.contract.txHashShort && <code>{item.contract.txHashShort}</code>}
+      <div className="ft-remake-card-parties">
+        <div className="ft-remake-party">
+          <span className="ft-remake-party-icon"><UserRound aria-hidden="true" /></span>
+          <span className="ft-remake-party-copy"><strong>{item.borrower.displayName ?? 'Người vay'}</strong><span>Người vay</span></span>
         </div>
-        <Link className="ft-btn ft-btn-outline ft-btn-sm" to={`/admin/applications/${encodeURIComponent(item.id)}`} state={returnState}>Chi tiết <ArrowRight size={16} aria-hidden="true" /></Link>
+        <ArrowLeftRight className="ft-remake-party-transfer" aria-hidden="true" />
+        <div className="ft-remake-party">
+          <span className="ft-remake-party-icon"><Building2 aria-hidden="true" /></span>
+          <span className="ft-remake-party-copy"><strong>{item.lender.name ?? 'Tổ chức cho vay'}</strong><span>Tổ chức cho vay</span></span>
+        </div>
+      </div>
+      <dl className="ft-remake-card-metrics">
+        <div className="ft-remake-card-metric"><dt><Package2 aria-hidden="true" />Gói vay</dt><dd>{item.package.name ?? '—'}</dd></div>
+        <div className="ft-remake-card-metric"><dt><Wallet aria-hidden="true" />Số tiền đề nghị</dt><dd className="ft-remake-emphasis">{formatVnd(item.amountVnd)}</dd></div>
+        <div className="ft-remake-card-metric"><dt><CalendarDays aria-hidden="true" />Kỳ hạn</dt><dd>{item.termMonths} tháng</dd></div>
+        <div className="ft-remake-card-metric ft-remake-card-fhs"><dt><ChartNoAxesColumnIncreasing aria-hidden="true" />FHS</dt><dd>{item.fhsAtSubmission == null ? 'Chưa có' : <>{item.fhsAtSubmission}<span>/100</span></>}</dd></div>
+      </dl>
+      <div className="ft-remake-card-bottom">
+        <div className="ft-remake-contract">
+          <Cuboid aria-hidden="true" />
+          <strong>Smart Contract</strong><Badge tone={contract.tone}>{contract.label}</Badge>
+          <span className="ft-remake-contract-meta">Policy {item.contract.policyVersion == null ? 'chưa có' : `v${item.contract.policyVersion}`}</span>
+          {item.contract.txHashShort && <span className="ft-remake-tx">Tx: {item.contract.txHashShort}<ExternalLink aria-hidden="true" /></span>}
+        </div>
+        <Link className="ft-btn ft-btn-outline ft-remake-detail-button" to={`/admin/applications/${encodeURIComponent(item.id)}`} state={returnState}>Chi tiết <ArrowRight size={17} aria-hidden="true" /></Link>
       </div>
     </article>
   );

@@ -102,6 +102,258 @@
   padding-top: 10px;
 }
 
+.ft-remake-card {
+  display: grid;
+  gap: 18px;
+  padding: 20px 22px;
+  border-radius: 22px;
+  border-color: var(--ft-border);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 5%);
+}
+
+.ft-remake-card-top,
+.ft-remake-card-identity,
+.ft-remake-card-bottom,
+.ft-remake-contract {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ft-remake-card-top,
+.ft-remake-card-bottom {
+  justify-content: space-between;
+}
+
+.ft-remake-card-identity {
+  flex-wrap: wrap;
+  color: var(--ft-text-secondary);
+  font-size: 0.9rem;
+}
+
+.ft-remake-card-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(100%, 390px);
+  padding: 7px 12px;
+  border-radius: 12px;
+  color: var(--ft-text);
+  background: var(--ft-success-bg);
+}
+
+.ft-remake-card-code strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.ft-remake-card-code .ft-brand-mark {
+  width: 27px;
+  height: 27px;
+  flex: none;
+}
+
+.ft-remake-card-top > .ft-badge {
+  flex: none;
+  padding: 8px 13px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+
+.ft-remake-card-parties {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding: 2px 0 18px;
+  border-bottom: 1px solid var(--ft-border);
+}
+
+.ft-remake-party {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ft-remake-party:last-child {
+  justify-self: start;
+}
+
+.ft-remake-party-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 18px;
+  color: var(--ft-primary);
+  background: var(--ft-success-bg);
+}
+
+.ft-remake-party-icon svg {
+  width: 29px;
+  height: 29px;
+  stroke-width: 1.8;
+}
+
+.ft-remake-party-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ft-remake-party-copy strong {
+  color: var(--ft-text);
+  font-size: clamp(1rem, 1.7vw, 1.32rem);
+  overflow-wrap: anywhere;
+}
+
+.ft-remake-party-copy span {
+  color: var(--ft-text-secondary);
+}
+
+.ft-remake-party-transfer {
+  width: 27px;
+  height: 27px;
+  color: var(--ft-text-secondary);
+}
+
+.ft-remake-card-metrics {
+  display: grid;
+  grid-template-columns: 1.25fr 1.15fr 0.8fr 0.8fr;
+  gap: 0;
+  margin: 0;
+}
+
+.ft-remake-card-metric {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 18px;
+  border-right: 1px solid var(--ft-border);
+}
+
+.ft-remake-card-metric:first-child {
+  padding-left: 4px;
+}
+
+.ft-remake-card-metric:last-child {
+  border-right: 0;
+  padding-right: 4px;
+}
+
+.ft-remake-card-metric dt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ft-text-secondary);
+  font-size: 0.9rem;
+}
+
+.ft-remake-card-metric dt svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ft-primary);
+}
+
+.ft-remake-card-metric dd {
+  margin: 0;
+  color: var(--ft-text);
+  font-size: clamp(1rem, 1.6vw, 1.22rem);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ft-remake-card-metric dd.ft-remake-emphasis {
+  color: var(--ft-primary);
+  font-size: clamp(1.18rem, 2vw, 1.5rem);
+}
+
+.ft-remake-card-fhs {
+  justify-self: end;
+  min-width: 156px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ft-success-bg);
+}
+
+.ft-remake-card-fhs dd {
+  color: var(--ft-primary);
+  font-size: 1.6rem;
+}
+
+.ft-remake-card-fhs dd span {
+  font-size: 1.1rem;
+}
+
+.ft-remake-card-bottom {
+  gap: 16px;
+}
+
+.ft-remake-contract {
+  flex-wrap: wrap;
+  min-height: 58px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  color: var(--ft-text-secondary);
+  background: var(--ft-bg-subtle);
+}
+
+.ft-remake-contract > svg:first-child {
+  width: 22px;
+  height: 22px;
+  color: var(--ft-primary);
+}
+
+.ft-remake-contract > strong {
+  color: var(--ft-text);
+}
+
+.ft-remake-contract-meta {
+  padding-left: 12px;
+  border-left: 1px solid var(--ft-border-strong);
+}
+
+.ft-remake-tx {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ft-text);
+  font-family: var(--ft-font-mono, monospace);
+  overflow-wrap: anywhere;
+}
+
+.ft-remake-tx svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.ft-remake-detail-button {
+  min-width: 142px;
+  min-height: 48px;
+  flex: none;
+  justify-content: center;
+  border-color: var(--ft-primary);
+  border-radius: 13px;
+  color: var(--ft-primary);
+  font-weight: 700;
+}
+
+.ft-remake-detail-button:hover {
+  color: #fff;
+}
+
+.ft-remake-card:focus-within {
+  outline: 2px solid var(--ft-primary);
+  outline-offset: 2px;
+}
+
 .ft-remake-emphasis {
   color: var(--ft-primary);
 }
@@ -174,6 +426,19 @@
   .ft-remake-steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .ft-remake-card-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .ft-remake-card-metric,
+  .ft-remake-card-metric:first-child,
+  .ft-remake-card-metric:last-child {
+    padding: 8px 12px;
+    border: 0;
+  }
+  .ft-remake-card-fhs {
+    justify-self: stretch;
+  }
 }
 
 @media (max-width: 540px) {
@@ -181,8 +446,77 @@
   .ft-remake-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ft-remake-parties {
-    flex-wrap: wrap;
+  .ft-remake-card {
+    gap: 14px;
+    padding: 15px;
+    border-radius: 18px;
+  }
+  .ft-remake-card-top,
+  .ft-remake-card-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .ft-remake-card-identity {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ft-remake-card-parties {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 7px;
+  }
+  .ft-remake-party {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ft-remake-party-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+  .ft-remake-party-icon svg {
+    width: 23px;
+    height: 23px;
+  }
+  .ft-remake-party-copy strong {
+    font-size: 0.95rem;
+  }
+  .ft-remake-party-copy span {
+    font-size: 0.82rem;
+  }
+  .ft-remake-party-transfer {
+    align-self: center;
+    width: 20px;
+    height: 20px;
+  }
+  .ft-remake-card-metric dt {
+    align-items: flex-start;
+    font-size: 0.8rem;
+  }
+  .ft-remake-card-metric dt svg {
+    width: 17px;
+    height: 17px;
+  }
+  .ft-remake-card-metric dd {
+    font-size: 0.95rem;
+  }
+  .ft-remake-card-metric dd.ft-remake-emphasis {
+    font-size: 1.1rem;
+  }
+  .ft-remake-card-fhs {
+    min-width: 0;
+  }
+  .ft-remake-contract {
+    width: 100%;
+    gap: 8px;
+  }
+  .ft-remake-contract-meta {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .ft-remake-detail-button {
+    width: 100%;
   }
 }
 
