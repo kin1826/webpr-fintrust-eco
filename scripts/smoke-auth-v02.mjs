@@ -534,6 +534,11 @@ try {
   console.log('PASS runtime cannot update users or execute provisioning; provisioner can only call idempotent binder; no project writes');
   if (keepLendingUi) {
     assert.equal(process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE,'1','UI runtime requires the lending smoke fixtures.');
+    if (process.env.FINTRUST_LENDING_DEMO_OLLAMA_ENABLED === '1') {
+      await stopProcess(apiProcess);
+      process.env.FINTRUST_OLLAMA_ENABLED = '1';
+      base = await startApi(databaseUrl, authPort);
+    }
     console.log(`Local lending UI API: ${base}/ · fixture IDs and local logins: ${uiSessionFile}`);
     await new Promise(resolve=>{
       const stop = () => {
