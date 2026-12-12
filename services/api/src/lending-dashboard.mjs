@@ -248,6 +248,10 @@ export function dashboardWorkbook(metrics) {
         row.requestedAmountVnd,row.disbursedAmountVnd,row.status,row.disbursementMode,row.fintrustDecisionSource,
         row.bankDecisionSource,row.updatedAt])] : [])
   ];
+  return lendingWorkbook(rows,'Dashboard');
+}
+
+export function lendingWorkbook(rows,sheetName) {
   return zip([
     ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -262,7 +266,7 @@ export function dashboardWorkbook(metrics) {
 </Relationships>`],
     ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="Dashboard" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+<sheets><sheet name="${xmlEscape(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>

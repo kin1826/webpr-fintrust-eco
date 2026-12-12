@@ -1,3 +1,4 @@
+import { adminAssessmentFeed } from './admin-assessment-feed.mjs';
 import { loanProfilePdf } from './loan-profile.mjs';
 import { createApplicationsService } from './applications-v02.mjs';
 import { createApplicationReports } from './application-reports-v02.mjs';
@@ -22,6 +23,8 @@ export function createPhase06Routes(pool, auth, readJson, blockchain, lending = 
     ['POST', '/borrower/applications', async (s,_,r)=>apps.submit(s,await readJson(r),r.headers['idempotency-key']),201],
     ['GET', path('/borrower/applications/([^/]+)'), (s,[id])=>apps.borrowerDetail(s,id)],
     ['GET', '/admin/review-queue', s=>apps.adminQueue(s)],
+    ['GET', '/admin/applications', (s,_,r,url)=>adminAssessmentFeed(pool,s,url.searchParams)],
+    ['GET', '/admin/applications.xlsx', (s,_,r,url)=>adminAssessmentFeed(pool,s,url.searchParams,{exportWorkbook:true}),200,'xlsx'],
     ['GET', path('/admin/applications/([^/]+)'), (s,[id])=>apps.adminDetail(s,id)],
     ['GET', '/lender/applications', s=>apps.lenderList(s)],
     ['GET', path('/lender/applications/([^/]+)'), (s,[id])=>apps.lenderDetail(s,id)],

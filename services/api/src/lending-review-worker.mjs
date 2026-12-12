@@ -146,7 +146,7 @@ export async function issueLendingPdf(db,id,reportId,prior=null,narrativeOverrid
   [reportId,id,options.versionNumber,current ? assessmentTemplateVersion : lendingReportTemplateVersion,generatedAt,admin,staff,lender,narrativeOverride]);
 }
 
-export async function processLendingReview(pool,{adapter}={}) {
+export async function processLendingReview(pool,{adapter,aiEnabled=process.env.FINTRUST_OLLAMA_ENABLED==='1'}={}) {
   const job=await claim(pool);
   if (!job) return false;
   try {
@@ -192,6 +192,8 @@ export async function processLendingReview(pool,{adapter}={}) {
         'FinTrust đã chuyển báo cáo mô phỏng cho ngân hàng.',facts.components]);
       await db.query('INSERT INTO fintrust.lending_report_inputs(application_id,facts,narrative) VALUES($1,$2,$3)',[id,facts,text]);
       await issueLendingPdf(db,id,entry.id);
+      if (aiEnabled) await db.query(`INSERT INTO fintrust.lending_assessment_ai_jobs(application_id) VALUES($1)
+        ON CONFLICT (application_id) DO NOTHING`,[id]);
       const pass=row.outcome==='CONTRACT_PASS';
       await db.query(`UPDATE fintrust.lending_application_states SET status=$2,processing_status='COMPLETE',
         handed_off_at=CASE WHEN $3 THEN clock_timestamp() END,updated_at=clock_timestamp() WHERE application_id=$1`,

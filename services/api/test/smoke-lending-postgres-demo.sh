@@ -38,7 +38,7 @@ apply_baseline() {
 
 apply_lending() {
   local db="$1" migration
-  for migration in "$root"/supabase/migrations/2026121000*.sql "$root"/supabase/migrations/20261211000[123]_lending_*.sql; do
+  for migration in "$root"/supabase/migrations/2026121000*.sql "$root"/supabase/migrations/20261211000[1234]_lending_*.sql; do
     sql "$db" -qf "$migration"
     echo "$db applied ${migration##*/}"
   done

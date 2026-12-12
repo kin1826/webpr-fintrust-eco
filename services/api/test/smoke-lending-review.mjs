@@ -156,7 +156,45 @@ try {
   assert.deepEqual(await submit(th1Borrower,passOffer,key),th1);
   await call('/borrower/applications',{method:'POST',token:th1Borrower.token,key,
     body:applicationInput(th1Borrower,failOffer),status:409,code:'IDEMPOTENCY_CONFLICT'});
+  const streamAbort = new AbortController();
+  const stream = await fetch(api+'/admin/demo-preview/events?scope=applications',{
+    headers:{Authorization:'Bearer '+admin},signal:AbortSignal.any([streamAbort.signal,AbortSignal.timeout(5000)])
+  });
+  const reader = stream.body.getReader();
   const th2=await submit(fail,failOffer);
+  const submittedAt = Date.now();
+  try {
+    let frames = '';
+    let event;
+    do {
+      const chunk = await reader.read();
+      assert.ok(!chunk.done,'Scoped application stream ended before delivering the submit invalidation');
+      frames += Buffer.from(chunk.value).toString('utf8');
+      event = frames.split('\n\n').slice(0,-1).find(frame=>frame.includes(th2.id));
+    } while (!event);
+    assert.ok(event.includes('event: invalidate'));
+    const payload = JSON.parse(event.split('\n').find(line=>line.startsWith('data: ')).slice(6));
+    assert.deepEqual(Object.keys(payload).sort(),['applicationId','id']);
+    assert.equal(payload.applicationId,th2.id);
+    console.log(JSON.stringify({remakeScopedSseMs:Date.now()-submittedAt}));
+  } finally {
+    streamAbort.abort();
+  }
+  const initialFeed=await call('/admin/applications?q='+th2.id,{token:admin});
+  assert.equal(initialFeed.summary.total,1);
+  assert.equal(initialFeed.items[0].id,th2.id);
+  assert.ok(['PENDING','FAIL'].includes(initialFeed.items[0].contract.status));
+  const initialDetail=await call('/admin/applications/'+th2.id,{token:admin});
+  assert.equal(initialDetail.application.id,th2.id);
+  assert.ok(['PENDING','READY'].includes(initialDetail.assessment.reportStatus));
+  assert.ok(!initialDetail.loan && !initialDetail.commission);
+  const unscoped = (await adminLogin()).token;
+  assert.equal((await call('/admin/applications?q='+th2.id,{token:unscoped})).summary.total,0);
+  const auditOnly=await call('/admin/applications/'+th2.id,{token:unscoped});
+  assert.ok(auditOnly.audit && !auditOnly.assessment);
+  await call('/admin/applications',{token:owner,status:403,code:'FORBIDDEN'});
+  await call('/admin/applications?status=bad',{token:admin,status:422,code:'VALIDATION'});
+
   const loanProfile={fields:{borrower_name:'Nguyễn Minh Ánh',borrower_confirmed:true,
     monthly_income:'11000000',loan_purpose:'Mua thiết bị học tập'}};
   const profileBody={...applicationInput(low,passOffer),loanProfile};
@@ -185,6 +223,16 @@ try {
 
   const th2Approve=await submit(await borrower('0000000001'),failOffer);
   const th3Decline=await submit(await borrower('0000000003'),passOffer);
+  const filteredFeed='/admin/applications?organizationId='+lender.organization.id+'&sort=oldest&limit=2';
+  const firstPage=await call(filteredFeed,{token:admin});
+  const secondPage=await call(filteredFeed+'&cursor='+firstPage.nextCursor,{token:admin});
+  assert.equal(firstPage.summary.total,5);
+  assert.equal(secondPage.summary.total,5);
+  assert.equal(new Set([...firstPage.items,...secondPage.items].map(item=>item.id)).size,4);
+  const manualFeed=await call(filteredFeed+'&mode=MANUAL',{token:admin});
+  assert.equal(manualFeed.summary.total,5);
+  assert.equal((await call(filteredFeed+'&mode=AUTO',{token:admin})).summary.total,0);
+
   const inboxFor=async (token,id)=>(await call('/inbox',{token})).filter(item=>item.applicationId===id);
   for (const token of [owner,manager.token]) {
     const inbox=await inboxFor(token,th1.id);
@@ -215,6 +263,13 @@ try {
   assert.equal((await call(lenderApp(th1.id),{token:owner})).id,th1.id);
   const b=await wait(th2.id,'CONTRACT_FAIL');
   if (ollamaEnabled) {
+    if (process.env.FINTRUST_OLLAMA_SMOKE_STUB==='1') {
+      assert.ok(['PENDING','READY'].includes(b.assessment.aiStatus));
+      assert.equal(b.assessment.reportStatus,'READY');
+      const ai=await until(()=>adminApp(th2.id),x=>x.assessment.aiStatus==='READY','safe Ollama narration');
+      assert.equal(ai.assessment.reportSource,'TEMPLATE_FALLBACK');
+      assert.equal(ai.documents.assessmentReport.versionId,b.documents.assessmentReport.versionId);
+    }
     const enhanced=await post(adminReport(th2.id)+'/versions',admin,{}, {status:201});
     assert.ok(['AI_PROVIDER','TEMPLATE_FALLBACK'].includes(enhanced.source));
     console.log(JSON.stringify({ollamaReportSource:enhanced.source,ollamaCompareSource:comparison.source}));
@@ -229,7 +284,26 @@ try {
   assert.equal(c.status,'WAITING_FINTRUST_ADMIN');
   assert.equal(c.adjudication.source,'CONTRACT');
   assert.ok(c.adjudication.reasonCodes.includes('FHS_FLOOR'));
+  assert.equal(a.assessment.contractStatus,'PASS');
+  assert.equal(b.assessment.checks.find(check=>check.code==='CASH_FLOW').status,'FAIL');
+  assert.equal(c.assessment.checks.find(check=>check.code==='FHS_FLOOR').status,'FAIL');
+  assert.ok(c.assessment.checks.find(check=>check.code==='FHS_FLOOR').actual <
+    c.assessment.checks.find(check=>check.code==='FHS_FLOOR').requirement);
+  assert.equal(c.documents.assessmentReport.status,'READY');
+  assert.equal(c.documents.loanApplication.path,'/api/v2'+profilePath('admin',c.id));
+  assert.equal(c.availableActions.canDecide,false);
+  if (ollamaEnabled) {
+    const aiDetail=await until(()=>adminApp(th2.id),entry=>['READY','FALLBACK'].includes(entry.assessment.aiStatus),'AI narrative');
+    assert.equal(aiDetail.assessment.reportStatus,'READY');
+    assert.equal(aiDetail.assessment.contractStatus,'FAIL');
+  }
 
+
+  if (process.env.FINTRUST_OLLAMA_SMOKE_STUB==='1') {
+    const fallback=await until(()=>adminApp(th3.id),x=>x.assessment.aiStatus==='FALLBACK','Ollama failure fallback');
+    assert.equal(fallback.assessment.contractStatus,'FAIL');
+    assert.equal(fallback.assessment.reportStatus,'READY');
+  }
   const queue=await call('/admin/review-queue',{token:admin});
   assert.ok(queue.some(row=>row.id===th2.id) && queue.some(row=>row.id===th3.id));
   assert.ok(!queue.some(row=>row.id===th1.id));

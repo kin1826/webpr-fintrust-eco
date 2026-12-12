@@ -11,13 +11,19 @@ function requireAdmin(session) {
   if (session.role !== 'PLATFORM_ADMIN') fail(403,'FORBIDDEN','Tài khoản không có quyền xem preview.');
 }
 
-export async function streamDemoPreview(pool, auth, req, res) {
-  requireAdmin(await auth.current(req));
+export async function streamDemoPreview(pool, auth, req, res, {scoped=false}={}) {
+  const session = await auth.current(req);
+  requireAdmin(session);
   let cursor = req.headers['last-event-id'] ?? '0';
   if (!/^(0|[1-9][0-9]{0,18})$/.test(cursor) || BigInt(cursor) > maxCursor) {
     fail(422,'VALIDATION','Last-Event-ID không hợp lệ.');
   }
-  const read = async () => (await pool.query('SELECT * FROM fintrust.read_lending_preview($1)',[cursor])).rows;
+  const read = async () => (await (scoped
+    ? pool.query(`SELECT e.id,e.application_id,
+        EXISTS (SELECT 1 FROM fintrust.admin_review_scopes s
+          WHERE s.application_id=e.application_id AND s.admin_id=$2) AS allowed
+        FROM fintrust.read_lending_preview($1) e ORDER BY e.id`,[cursor,session.userId])
+    : pool.query('SELECT * FROM fintrust.read_lending_preview($1)',[cursor]))).rows;
   let rows = await read();
   if (res.destroyed) return;
 
@@ -44,13 +50,23 @@ export async function streamDemoPreview(pool, auth, req, res) {
         heartbeatAt = Date.now()+heartbeatMilliseconds;
       }
       for (const row of rows) {
+        cursor = row.id;
+        if (scoped) {
+          if (row.allowed) {
+            const data = {id:row.id,applicationId:row.application_id};
+            await write(`id: ${row.id}\nevent: invalidate\ndata: ${JSON.stringify(data)}\n\n`);
+          } else {
+            // Advance the reconnect cursor without sending a hidden application identifier.
+            await write(`id: ${row.id}\n\n`);
+          }
+          continue;
+        }
         const event = {
           id:row.id, applicationId:row.application_id, packageName:row.package_name,
           phase:row.phase, status:row.status, occurredAt:row.occurred_at.toISOString(),
           ...(row.checks ? {checks:row.checks} : {})
         };
         await write(`id: ${event.id}\nevent: preview\ndata: ${JSON.stringify(event)}\n\n`);
-        cursor = event.id;
       }
       if (rows.length<100) await delay(pollMilliseconds,undefined,{signal});
       rows = await read();

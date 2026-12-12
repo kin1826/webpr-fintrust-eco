@@ -148,14 +148,16 @@ export function createApplicationReports(pool) {
       requireKey(key);
       let narrative = null;
       if (process.env.FINTRUST_OLLAMA_ENABLED==='1') {
-        const facts = await transaction(pool,async db=>{
+        const content = await transaction(pool,async db=>{
           await reviewAccess(db,session,'admin',id);
-          const row = await first(db,`SELECT li.facts FROM fintrust.lending_report_inputs li
+          return first(db,`SELECT li.facts, ai.status AS ai_status, ai.narrative FROM fintrust.lending_report_inputs li
             JOIN fintrust.lending_application_states s USING(application_id)
+            LEFT JOIN fintrust.lending_assessment_ai_jobs ai USING(application_id)
             WHERE li.application_id=$1 AND s.status='WAITING_FINTRUST_ADMIN'`,[id]);
-          return row?.facts;
         });
-        if (facts?.rulesVersion) narrative = await enhanceAssessment(facts);
+        narrative = content?.narrative ?? null;
+        // Retain the explicit reissue path for reports issued before jobs were introduced.
+        if (!content?.ai_status && content?.facts.rulesVersion) narrative = await enhanceAssessment(content.facts);
       }
       return transaction(pool,async db=>{
         const access = await reviewAccess(db,session,'admin',id,{lock:true});

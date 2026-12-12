@@ -21,6 +21,7 @@ import { createLendingBankSimulator } from './lending-bank-simulator.mjs';
 import { processLendingPolicySync } from './lending-policy-demo.mjs';
 import { streamDemoPreview } from './lending-preview.mjs';
 import { processLendingReview } from './lending-review-worker.mjs';
+import { processAssessmentAI } from './lending-assessment-ai.mjs';
 
 const required = ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
 for (const name of required) {
@@ -140,7 +141,7 @@ async function dispatch(req, res) {
   const route = url.pathname.slice('/api/v2'.length) || '/';
   try {
     if (req.method === 'GET' && route === '/admin/demo-preview/events') {
-      await streamDemoPreview(pool, service, req, res);
+      await streamDemoPreview(pool, service, req, res, {scoped:url.searchParams.get('scope')==='applications'});
       return;
     }
     if (req.method === 'GET' && route === '/health') {
@@ -330,6 +331,7 @@ async function verifyStartup() {
            to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready,
            to_regclass('fintrust.demo_bank_links') IS NOT NULL AS bank_link_ready,
            to_regclass('fintrust.lending_review_jobs') IS NOT NULL AS lending_intake_ready,
+           to_regclass('fintrust.lending_assessment_ai_jobs') IS NOT NULL AS assessment_ai_ready,
            to_regclass('fintrust.loan_application_profiles') IS NOT NULL AS loan_profile_ready,
            to_regclass('fintrust.lending_loans') IS NOT NULL AS lending_lifecycle_ready,
            to_regclass('fintrust.lending_bank_simulator_operations') IS NOT NULL AS lending_simulator_ready,
@@ -356,6 +358,7 @@ async function verifyStartup() {
   if (!role.bank_link_ready) throw new Error('Apply the v0.4 bank link migration first.');
   if (!role.score_ready) throw new Error('Apply the v0.4 FHS migration first.');
   if (!role.lending_score_ready) throw new Error('Apply the lending demo FHS components migration first.');
+  if (!role.assessment_ai_ready) throw new Error('Apply the lending assessment AI migration first.');
   if (!role.loan_profile_ready) throw new Error('Apply the loan profile migration first.');
   if (!role.lending_intake_ready) throw new Error('Apply the lending demo intake migration first.');
   if (!role.lending_lifecycle_ready) throw new Error('Apply the lending demo lifecycle migration first.');
@@ -386,6 +389,8 @@ let lendingTimer;
 let lendingWork;
 let servicingWork;
 let servicingTimer;
+let assessmentAiTimer;
+let assessmentAiWork;
 server.listen(port, '127.0.0.1', () => {
   if (adapter) stopProofWorker = startProofWorker(pool, blockchain, adapter);
   lendingTimer=setInterval(()=>{
@@ -409,6 +414,14 @@ server.listen(port, '127.0.0.1', () => {
       .finally(()=>{ servicingWork=null; });
   };
   servicingTimer=setInterval(serviceLending,5000);
+  if (process.env.FINTRUST_OLLAMA_ENABLED==='1') {
+    assessmentAiTimer=setInterval(()=>{
+      if (assessmentAiWork) return;
+      assessmentAiWork=processAssessmentAI(pool)
+        .catch(error=>console.error('FinTrust assessment AI:',error.code ?? error.name))
+        .finally(()=>{ assessmentAiWork=null; });
+    },500);
+  }
   serviceLending();
   console.log(`FinTrust API v0.2 listening at http://127.0.0.1:${port}/api/v2`);
 });
@@ -416,7 +429,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => server.close(async () => {
     clearInterval(lendingTimer);
     clearInterval(servicingTimer);
-    await Promise.all([lendingWork,servicingWork]);
+    clearInterval(assessmentAiTimer);
+    await Promise.all([lendingWork,servicingWork,assessmentAiWork]);
     await stopProofWorker?.();
     await Promise.all([pool.end(),simulatorPool?.end()]);
     process.exit(0);

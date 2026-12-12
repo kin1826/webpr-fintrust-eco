@@ -221,7 +221,7 @@ try {
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
   for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
-    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^202612(?:1000(0[1-3]|1[0123])|11000[123])_lending_/.test(file)) {
+    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^202612(?:1000(0[1-3]|1[0123])|11000[1234])_lending_/.test(file)) {
       applySqlFile(path.join(root, 'supabase/migrations', file), true);
     }
   }

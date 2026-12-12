@@ -1,3 +1,4 @@
+import { buildAdminAssessmentDetail } from './admin-assessment-detail.mjs';
 import { saveLoanProfile, validateLoanProfile } from './loan-profile.mjs';
 import { audit, fail, first, idempotent, invalid, missing, state, transaction, uuid } from './phase04-db.mjs';
 import { applicationDto, applicationQuery, hasAdminScope, lenderActor, requireApplicationRole, reviewAccess } from './application-access-v02.mjs';
@@ -236,10 +237,13 @@ export function createApplicationsService(pool, blockchain = null) {
       requireApplicationRole(session,'PLATFORM_ADMIN');
       if (!uuid(id)) missing();
       return transaction(pool,async db=>{
+        await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
         const row = await first(db,applicationQuery+' WHERE a.id=$1 AND a.submitted_at IS NOT NULL',[id]);
         if (!row) missing();
         const dto = applicationDto(row);
-        if (await hasAdminScope(db,session.userId,id)) return detailWithProof(db,dto);
+        if (await hasAdminScope(db,session.userId,id)) {
+          return buildAdminAssessmentDetail(db,session,row,await detailWithProof(db,dto));
+        }
         const {rows} = await db.query(`SELECT action,created_at FROM fintrust.audit_events
           WHERE target_id=$1 AND action IN ('APPLICATION_SUBMITTED','FINTRUST_APPROVED','FINTRUST_DECLINED')
           ORDER BY created_at,id`,[id]);
