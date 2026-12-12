@@ -1223,19 +1223,16 @@ final class FinTrustUITests: XCTestCase {
 
         // 1. Register a brand-new Borrower from Trang chủ -> lands on Trang chủ
         scrollToAndTap(app.buttons["home-guest-signin-cta"], in: app)
-        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
-        app.swipeDown()
-        let registerSegment = app.segmentedControls.buttons["Đăng ký mới"].firstMatch
-        XCTAssertTrue(registerSegment.waitForExistence(timeout: 5))
-        registerSegment.tap()
-        XCTAssertTrue(app.navigationBars["Đăng ký Borrower"].waitForExistence(timeout: 5))
+        let registerTab = app.buttons["auth-tab-register"]
+        XCTAssertTrue(registerTab.waitForExistence(timeout: 5))
+        registerTab.tap()
 
-        let nameField = app.textFields["Họ và tên hiển thị"]
+        let nameField = app.textFields["auth-name-field"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         nameField.tap()
         nameField.typeText(displayName)
 
-        let emailField = app.textFields["Địa chỉ Gmail"]
+        let emailField = app.textFields["auth-email-field"]
         emailField.tap()
         emailField.typeText(uniqueEmail)
 
@@ -1247,7 +1244,7 @@ final class FinTrustUITests: XCTestCase {
         confirmField.tap()
         confirmField.typeText(password)
 
-        scrollToAndTap(app.buttons["Đăng ký Borrower"], in: app)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
         dismissSavePasswordIfPresent(app)
         XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
         waitForHomeGreeting(app.staticTexts["home-greeting-title"], in: app)
@@ -1261,15 +1258,14 @@ final class FinTrustUITests: XCTestCase {
         scrollToAndTap(app.buttons["Đăng xuất"], in: app)
         XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
         scrollToAndTap(app.buttons["Đăng nhập bằng Gmail"], in: app)
-        XCTAssertTrue(app.navigationBars["Đăng nhập Borrower"].waitForExistence(timeout: 5))
-        let loginEmailField = app.textFields["Địa chỉ Gmail"]
+        let loginEmailField = app.textFields["auth-email-field"]
         XCTAssertTrue(loginEmailField.waitForExistence(timeout: 5))
         loginEmailField.tap()
         loginEmailField.typeText(uniqueEmail)
         let loginPasswordField = app.secureTextFields["auth-password-field"]
         loginPasswordField.tap()
         loginPasswordField.typeText(password)
-        scrollToAndTap(app.buttons["Đăng nhập Borrower"], in: app)
+        scrollToAndTap(app.buttons["auth-submit-button"], in: app)
         dismissSavePasswordIfPresent(app)
         XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 15))
         waitForHomeGreeting(app.staticTexts["home-greeting-title"], in: app)

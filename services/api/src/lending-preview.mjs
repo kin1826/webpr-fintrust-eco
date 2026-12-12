@@ -61,6 +61,10 @@ export async function streamDemoPreview(pool, auth, req, res, {scoped=false}={})
           }
           continue;
         }
+        if (row.phase === 'AI') {
+          await write(`id: ${row.id}\n\n`);
+          continue;
+        }
         const event = {
           id:row.id, applicationId:row.application_id, packageName:row.package_name,
           phase:row.phase, status:row.status, occurredAt:row.occurred_at.toISOString(),
