@@ -15,6 +15,7 @@
     "smoke:full-demo": "node scripts/smoke-full-loan-demo.mjs",
     "smoke:migration": "node scripts/smoke-snapshot-migration.mjs",
     "dev:api:v02": "node scripts/start-api-v02.mjs",
+    "demo:web-ios": "bash scripts/run-web-ios.sh",
     "dev:web": "npm run dev -w @fintrust/web"
   }
 }

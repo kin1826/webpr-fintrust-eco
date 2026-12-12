@@ -30,6 +30,7 @@ let apiProcess;
 let fakeAuthServer;
 let apiPort;
 const keepLendingUi = process.env.FINTRUST_LENDING_KEEP_UI === '1';
+const uiSessionFile = process.env.FINTRUST_LENDING_DEMO_SESSION_FILE || path.join(cluster, 'ui-session.json');
 let apiLogs = '';
 const authUsers = new Map();
 const authTokens = new Map();
@@ -462,7 +463,7 @@ try {
         FINTRUST_LENDING_SMOKE_DB: lendingDatabaseUrl.href,
         FINTRUST_LENDING_SMOKE_AUTH: `http://127.0.0.1:${authPort}`,
         FINTRUST_LENDING_SMOKE_AUTH_KEY: 'test-publishable-key',
-        FINTRUST_LENDING_UI_SESSION_FILE: keepLendingUi ? path.join(cluster,'ui-session.json') : ''
+        FINTRUST_LENDING_UI_SESSION_FILE: keepLendingUi ? uiSessionFile : ''
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });
@@ -533,7 +534,7 @@ try {
   console.log('PASS runtime cannot update users or execute provisioning; provisioner can only call idempotent binder; no project writes');
   if (keepLendingUi) {
     assert.equal(process.env.FINTRUST_RUN_LENDING_REVIEW_SMOKE,'1','UI runtime requires the lending smoke fixtures.');
-    console.log(`Local lending UI API: ${base}/ · fixture IDs and local logins: ${path.join(cluster,'ui-session.json')}`);
+    console.log(`Local lending UI API: ${base}/ · fixture IDs and local logins: ${uiSessionFile}`);
     await new Promise(resolve=>{
       const stop = () => {
         process.off('SIGINT',stop);
