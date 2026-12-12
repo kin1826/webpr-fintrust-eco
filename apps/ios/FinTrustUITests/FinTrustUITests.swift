@@ -1212,10 +1212,10 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 10))
         if !app.buttons["home-guest-signin-cta"].waitForExistence(timeout: 2) {
             app.tabBars.buttons["Tài khoản"].tap()
-            if app.buttons["Đăng xuất"].waitForExistence(timeout: 5) {
+            if app.buttons["account-signout-button"].waitForExistence(timeout: 5) {
                 app.swipeDown()
-                scrollToAndTap(app.buttons["Đăng xuất"], in: app)
-                XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
+                scrollToAndTap(app.buttons["account-signout-button"], in: app)
+                XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
             }
             app.tabBars.buttons["Trang chủ"].tap()
             XCTAssertTrue(app.buttons["home-guest-signin-cta"].waitForExistence(timeout: 10))
@@ -1250,14 +1250,14 @@ final class FinTrustUITests: XCTestCase {
         waitForHomeGreeting(app.staticTexts["home-greeting-title"], in: app)
         attachScreenshot(named: "p05-tempdb-01-new-borrower-registered")
 
-        // 1b. Verify Keychain in Tài khoản, logout, and sign back in -> lands on Trang chủ
+        // 1b. Verify the signed-in account, then sign out and sign in again
         app.tabBars.buttons["Tài khoản"].tap()
-        XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["account-signout-button"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["account-user-name"].waitForExistence(timeout: 5))
         app.swipeDown()
-        scrollToAndTap(app.buttons["Đăng xuất"], in: app)
-        XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
-        scrollToAndTap(app.buttons["Đăng nhập bằng Gmail"], in: app)
+        scrollToAndTap(app.buttons["account-signout-button"], in: app)
+        XCTAssertTrue(app.staticTexts["account-signed-out-title"].waitForExistence(timeout: 10))
+        scrollToAndTap(app.buttons["account-signin-button"], in: app)
         let loginEmailField = app.textFields["auth-email-field"]
         XCTAssertTrue(loginEmailField.waitForExistence(timeout: 5))
         loginEmailField.tap()
