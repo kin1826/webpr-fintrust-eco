@@ -16,7 +16,7 @@ const FILTERS = ['q', 'organizationId', 'status', 'from', 'to', 'mode', 'sort'] 
 const STATUSES = [
   'ANALYZING', 'WAITING_FINTRUST_ADMIN', 'PENDING_BANK_CONFIRMATION', 'AWAITING_TERMS_ACCEPTANCE',
   'PAYOUT_PENDING', 'PAYOUT_UNKNOWN', 'DISBURSED', 'FINTRUST_DECLINED', 'BANK_DECLINED',
-  'CANCELLED', 'TERMS_EXPIRED', 'PAYOUT_FAILED', 'SETTLED',
+  'CANCELLED', 'TERMS_EXPIRED', 'PAYOUT_FAILED', 'CANCELLED', 'SETTLED',
 ];
 type CursorState = { previousCursors?: string[] };
 type ReturnState = { returnTo: string; previousCursors: string[] };

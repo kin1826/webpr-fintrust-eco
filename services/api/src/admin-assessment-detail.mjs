@@ -66,7 +66,10 @@ function timelineFor(row,detail,summary,documents,proof,reviewStatus) {
     event('FINTRUST','APPROVE',row.handed_off_at,'FinTrust duyệt theo quy tắc của gói.',{actor:'CONTRACT_AUTOMATION'});
   }
   const releasedAt = row.handed_off_at ?? (!row.lending_application_id && row.admin_decision==='APPROVE' ? row.admin_decided_at : null);
-  event('HANDOFF','SENT',releasedAt,'FinTrust chuyển hồ sơ cho ngân hàng.',{
+  const handoffMessage = detail.handoff_report_version == null
+    ? 'FinTrust chuyển hồ sơ cho ngân hàng.'
+    : `FinTrust chuyển hồ sơ và báo cáo thẩm định phiên bản ${detail.handoff_report_version} cho ngân hàng.`;
+  event('HANDOFF','SENT',releasedAt,handoffMessage,{
     actor:'FINTRUST',from:'FINTRUST',to:'LENDER',documentPath:detail.handoff_report_path});
   const bankDecision = row.lending_bank_decision ?? row.lender_decision;
   if (bankDecision) event('LENDER',bankDecision,row.lending_bank_decided_at ?? row.lender_decided_at,
@@ -110,7 +113,7 @@ export async function buildAdminAssessmentDetail(db, session, row, dto) {
       pinned.cash_flow_score,pinned.repayment_capacity_score,pinned.active_overdue_days,pinned.late_installments,
       evidence.request,evidence.deployment_ref,evidence.has_receipt,
       pdf.id AS report_version_id,pdf.version_no AS report_version,first_report.generated_at AS first_report_generated_at,
-      first_report.id AS first_report_id,handoff_report.id AS handoff_report_id,
+      first_report.id AS first_report_id,handoff_report.id AS handoff_report_id,handoff_report.version_no AS handoff_report_version,
       pv.viewed_at AS report_viewed_at,coalesce(pdf.narrative_override,report_input.narrative) AS narrative,
       (profile.application_id IS NOT NULL) AS has_loan_profile,
       job.last_error, ai.status AS ai_job_status, ai.narrative AS ai_narrative, terms.offered_at AS terms_offered_at, acceptance.accepted_at AS terms_accepted_at,
@@ -145,7 +148,7 @@ export async function buildAdminAssessmentDetail(db, session, row, dto) {
       SELECT id,generated_at FROM fintrust.report_pdf_versions WHERE application_id=core.id ORDER BY version_no LIMIT 1
     ) first_report ON true
     LEFT JOIN LATERAL (
-      SELECT id FROM fintrust.report_pdf_versions WHERE application_id=core.id
+      SELECT id,version_no FROM fintrust.report_pdf_versions WHERE application_id=core.id
         AND generated_at<=coalesce(fresh.handed_off_at,CASE WHEN fresh.application_id IS NULL THEN core.admin_decided_at END)
       ORDER BY version_no DESC LIMIT 1
     ) handoff_report ON true

@@ -164,7 +164,7 @@ export function AssessmentDetailTabs({ app, detail, report, reviewAction, nextAc
 
         {activeTab === 'blockchain' && <ProofInspector proofs={proofRows} evaluationMode={detail?.blockchain?.evaluationMode} />}
         {activeTab === 'documents' && <Documents app={app} detail={detail} report={report} mayReadReport={mayReadReport} reportStatus={reportStatus} onOpenReport={onOpenReport} />}
-        {activeTab === 'timeline' && <Timeline events={detail?.timeline ?? []} onOpenReport={onOpenReport} mayReadReport={mayReadReport} />}
+        {activeTab === 'timeline' && <Timeline events={detail?.timeline ?? []} onOpenReport={onOpenReport} mayReadReport={mayReadReport} currentReportPath={detail?.documents?.assessmentReport?.path} />}
         {activeTab === 'loan' && <LoanSummary app={app} loan={detail?.loan} commission={detail?.commission} />}
       </div>
     </div>
@@ -280,7 +280,19 @@ function Documents({ app, detail, report, mayReadReport, reportStatus, onOpenRep
   </div>;
 }
 
-function Timeline({ events, mayReadReport, onOpenReport }: { events: AssessmentEvent[]; mayReadReport: boolean; onOpenReport: () => void }) {
+const timelineActors: Record<string, string> = {
+  BORROWER: 'Người vay', FINTRUST: 'FinTrust', LENDER: 'Ngân hàng',
+  CONTRACT: 'Smart Contract', CONTRACT_AUTOMATION: 'FinTrust tự động',
+  PLATFORM_ADMIN: 'Admin FinTrust', BANK_MEMBER: 'Ngân hàng', BANK_DELEGATION: 'Ngân hàng ủy quyền tự động',
+};
+const timelineActor = (actor?: string | null) => actor ? timelineActors[actor] ?? actor : '—';
+
+function Timeline({ events, mayReadReport, onOpenReport, currentReportPath }: {
+  events: AssessmentEvent[];
+  mayReadReport: boolean;
+  onOpenReport: () => void;
+  currentReportPath?: string | null;
+}) {
   const [filter, setFilter] = useState('');
   const phases = Array.from(new Set(events.map(({ phase }) => phase).filter(Boolean)));
   const selected = filter ? events.filter(({ phase }) => filter === phase) : events;
@@ -292,11 +304,11 @@ function Timeline({ events, mayReadReport, onOpenReport }: { events: AssessmentE
     {selected.map((event) => <details key={event.id} className="ft-remake-detail-row">
       <summary><strong>{event.message ?? phaseLabels[event.phase ?? ''] ?? 'Cập nhật hồ sơ'}</strong>{event.occurredAt && <> · <small>{dateTime(event.occurredAt)}</small></>}</summary>
       <Metadata values={[
-        ['Người thực hiện', display(event.actor)], ['Bên gửi', display(event.from)],
-        ['Bên nhận', display(event.to)], ['Trạng thái', event.status],
+        ['Người thực hiện', timelineActor(event.actor)], ['Bên gửi', timelineActor(event.from)],
+        ['Bên nhận', timelineActor(event.to)], ['Trạng thái', event.status],
       ]} />
       {event.proofRef && <small>Bằng chứng {event.proofRef}</small>}
-      {mayReadReport && event.documentPath?.includes('/report/versions/') && <div><Button variant="ghost" onClick={onOpenReport}><FileText size={15} aria-hidden="true" />Mở báo cáo hiện hành</Button></div>}
+      {mayReadReport && currentReportPath && event.documentPath === currentReportPath && <div><Button variant="ghost" onClick={onOpenReport}><FileText size={15} aria-hidden="true" />Mở báo cáo hiện hành</Button></div>}
     </details>)}
   </section>;
 }
