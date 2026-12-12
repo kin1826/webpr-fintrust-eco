@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useBackgroundRefresh, usePageScroll, usePageSnapshot } from '../../hooks/usePageSnapshot';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check, ExternalLink, RefreshCw } from 'lucide-react';
 import { Button } from '../../components/Button';
@@ -9,28 +10,27 @@ import { formatDateTime } from '../../utils/format';
 import { getInboxEventMeta } from '../../utils/lendingDemoMeta';
 
 export function V2InboxPanel({ scope }: { scope: V2ReviewScope }) {
-  const [items, setItems] = useState<V2InboxItem[]>([]);
+  const [cached, setItems] = usePageSnapshot<V2InboxItem[] | null>(scope+'-inbox', null);
+  const items = cached ?? [];
+  usePageScroll(scope+'-inbox', cached !== null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    void v2Phase06Client.inbox.list().then((res) => {
-      if (!active) return;
-      if (res.ok) {
-        setItems(res.data);
-        setError('');
-      } else {
-        setError(res.error.message);
-      }
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [tick]);
+  const refresh = useCallback(async () => {
+    const result = await v2Phase06Client.inbox.list();
+    if (result.ok) {
+      setItems(result.data);
+      setError('');
+    } else {
+      if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(result.error.code)) setItems(null);
+      setError(result.error.message);
+    }
+    setLoading(false);
+  }, [setItems]);
+  const refreshOnChange = useCallback(() => refresh(), [refresh, tick]);
+  useBackgroundRefresh(refreshOnChange);
 
   const handleMarkRead = async (item: V2InboxItem) => {
     if (item.readAt) return;
@@ -39,7 +39,7 @@ export function V2InboxPanel({ scope }: { scope: V2ReviewScope }) {
     setBusyId(null);
     if (res.ok) {
       setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, ...res.data } : i)),
+        (prev ?? []).map((i) => (i.id === item.id ? { ...i, ...res.data } : i)),
       );
     }
   };
@@ -76,11 +76,12 @@ export function V2InboxPanel({ scope }: { scope: V2ReviewScope }) {
         </Button>
       </div>
 
-      {loading ? (
+      {error && cached && <p role="status">Chưa đồng bộ: {error}</p>}
+      {loading && !cached ? (
         <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
           Đang tải hộp thư thông báo...
         </p>
-      ) : error ? (
+      ) : error && !cached ? (
         <div className="ft-alert ft-alert-danger" role="alert">
           {error}
         </div>

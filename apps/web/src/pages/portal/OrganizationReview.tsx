@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useBackgroundRefresh, usePageScroll, usePageSnapshot } from '../../hooks/usePageSnapshot';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { Badge, OrgStatusBadge } from '../../components/StatusBadge';
@@ -39,32 +40,27 @@ const reviewActions: Partial<
 export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
   const { session, refreshSession } = useSession();
   const { orgId } = useParams();
-  const [items, setItems] = useState<V2OrganizationDetail[]>([]);
+  const [cached, setItems] = usePageSnapshot<V2OrganizationDetail[] | null>(scope+'-organizations', null);
+  const items = cached ?? [];
+  usePageScroll(scope+'-organizations', cached !== null);
   const [requestVersion, setRequestVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    const req =
-      scope === 'admin'
-        ? v2Phase04Client.admin.listOrganizations()
-        : v2Phase04Client.lender.getOrganization();
-    void req.then((result) => {
-      if (cancelled) return;
-      if (result.ok) {
-        setItems(Array.isArray(result.data) ? result.data : [result.data]);
-        setError('');
-      } else {
-        setError(result.error.message);
-      }
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [requestVersion, scope]);
+  const refresh = useCallback(async () => {
+    const result = await (scope === 'admin' ? v2Phase04Client.admin.listOrganizations() : v2Phase04Client.lender.getOrganization());
+    if (result.ok) {
+      setItems(Array.isArray(result.data) ? result.data : [result.data]);
+      setError('');
+    } else {
+      if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(result.error.code)) setItems(null);
+      setError(result.error.message);
+    }
+    setLoading(false);
+  }, [setItems, scope]);
+  const refreshOnChange = useCallback(() => refresh(), [refresh, requestVersion]);
+  useBackgroundRefresh(refreshOnChange);
 
   function reload() {
     setLoading(true);
@@ -100,9 +96,10 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
           {notice}
         </p>
       )}
-      {loading ? (
+      {error && cached && <p role="status">Chưa đồng bộ: {error}</p>}
+      {loading && !cached ? (
         <p role="status">Đang tải hồ sơ…</p>
-      ) : error ? (
+      ) : error && !cached ? (
         <p className="ft-alert ft-alert-danger" role="alert">
           {error}
         </p>

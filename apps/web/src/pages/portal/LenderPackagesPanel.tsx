@@ -1,5 +1,6 @@
+import { useBackgroundRefresh, usePageScroll, usePageSnapshot } from '../../hooks/usePageSnapshot';
 import './loan-package-wizard.css';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -83,7 +84,9 @@ export function LenderPackagesPanel() {
   const { pushToast } = useToast();
   const { packageId: routePackageId } = useParams();
 
-  const [versions, setVersions] = useState<V2ManagedPackageVersion[]>([]);
+  const [cached, setVersions] = usePageSnapshot<V2ManagedPackageVersion[] | null>('lender-packages', null);
+  const versions = cached ?? [];
+  usePageScroll('lender-packages', cached !== null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
@@ -166,22 +169,19 @@ export function LenderPackagesPanel() {
     }
   }, [routePackageId]);
 
-  useEffect(() => {
-    let active = true;
-    void v2Phase04Client.lender.listPackageVersions().then((res) => {
-      if (!active) return;
-      if (res.ok) {
-        setVersions(res.data);
-        setLoadError('');
-      } else {
-        setLoadError(res.error.message);
-      }
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [reloadTick]);
+  const refresh = useCallback(async () => {
+    const result = await v2Phase04Client.lender.listPackageVersions();
+    if (result.ok) {
+      setVersions(result.data);
+      setLoadError('');
+    } else {
+      if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(result.error.code)) setVersions(null);
+      setLoadError(result.error.message);
+    }
+    setLoading(false);
+  }, [setVersions]);
+  const refreshOnChange = useCallback(() => refresh(), [refresh, reloadTick]);
+  useBackgroundRefresh(refreshOnChange);
 
   const currentPackageParamsKey = JSON.stringify({
     name: name.trim(),
@@ -1896,7 +1896,7 @@ export function LenderPackagesPanel() {
           </div>
         )}
 
-        {loading ? (
+        {loading && !cached ? (
           <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
             Đang tải danh sách phiên bản gói vay...
           </p>

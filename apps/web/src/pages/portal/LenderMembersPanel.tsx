@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useBackgroundRefresh, usePageScroll, usePageSnapshot } from '../../hooks/usePageSnapshot';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw, ShieldAlert, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../components/Button';
@@ -31,7 +32,9 @@ export function LenderMembersPanel() {
   const { pushToast } = useToast();
   const isOwner = session?.role === 'LENDER_OWNER';
 
-  const [members, setMembers] = useState<V2Membership[]>([]);
+  const [cached, setMembers] = usePageSnapshot<V2Membership[] | null>('lender-members', null);
+  const members = cached ?? [];
+  usePageScroll('lender-members', cached !== null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
@@ -57,22 +60,19 @@ export function LenderMembersPanel() {
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    void v2Phase04Client.lender.listMembers().then((result) => {
-      if (!active) return;
-      if (result.ok) {
-        setMembers(result.data);
-        setError('');
-      } else {
-        setError(result.error.message);
-      }
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [reloadTick]);
+  const refresh = useCallback(async () => {
+    const result = await v2Phase04Client.lender.listMembers();
+    if (result.ok) {
+      setMembers(result.data);
+      setError('');
+    } else {
+      if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(result.error.code)) setMembers(null);
+      setError(result.error.message);
+    }
+    setLoading(false);
+  }, [setMembers]);
+  const refreshOnChange = useCallback(() => refresh(), [refresh, reloadTick]);
+  useBackgroundRefresh(refreshOnChange);
 
   const reload = () => {
     setLoading(true);
@@ -136,7 +136,7 @@ export function LenderMembersPanel() {
       return;
     }
     setMembers((prev) =>
-      prev.map((m) => (m.id === member.id ? { ...m, ...result.data } : m)),
+      (prev ?? []).map((m) => (m.id === member.id ? { ...m, ...result.data } : m)),
     );
     pushToast('Đã cập nhật vai trò thành viên.', 'success');
   };
@@ -155,7 +155,7 @@ export function LenderMembersPanel() {
       return;
     }
     setMembers((prev) =>
-      prev.map((m) => (m.id === member.id ? { ...m, ...result.data } : m)),
+      (prev ?? []).map((m) => (m.id === member.id ? { ...m, ...result.data } : m)),
     );
     pushToast('Đã thu hồi quyền truy cập của thành viên.', 'info');
   };
@@ -307,11 +307,12 @@ export function LenderMembersPanel() {
           </div>
         )}
 
-        {loading ? (
+        {error && cached && <p role="status">Chưa đồng bộ: {error}</p>}
+      {loading && !cached ? (
           <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
             Đang tải danh sách nhân sự...
           </p>
-        ) : error ? (
+        ) : error && !cached ? (
           <div className="ft-alert ft-alert-danger" role="alert">
             <span>{error}</span>
           </div>

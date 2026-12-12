@@ -1,5 +1,6 @@
+import { useBackgroundRefresh, usePageScroll, usePageSnapshot } from '../../../hooks/usePageSnapshot';
 import { LendingDashboardPanel } from '../../portal/LendingDashboardPanel';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -29,14 +30,16 @@ export function LenderOverviewPanel() {
   const { session, cachedOrganization } = useSession();
   const isStaff = session?.role === 'LENDER_STAFF';
 
-  const [applications, setApplications] = useState<V2Application[]>([]);
-  const [publishedPackagesCount, setPublishedPackagesCount] = useState<number>(0);
-  const [activeMembersCount, setActiveMembersCount] = useState<number>(0);
-  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [cached, setApplications] = usePageSnapshot<V2Application[] | null>('lender-overview-apps', null);
+  const applications = cached ?? [];
+  usePageScroll('lender-overview', cached !== null);
+  const [syncError, setSyncError] = useState('');
+  const [publishedPackagesCount, setPublishedPackagesCount] = usePageSnapshot<number>('lender-overview-packages-count', 0);
+  const [activeMembersCount, setActiveMembersCount] = usePageSnapshot<number>('lender-overview-members-count', 0);
+  const [unreadCount, setUnreadCount] = usePageSnapshot<number>('lender-overview-unread-count', 0);
   const [loading, setLoading] = useState(true);
 
   const loadOverview = useCallback(async () => {
-    setLoading(true);
     const [appsRes, inboxRes, pkgRes, membersRes] = await Promise.all([
       v2Phase06Client.lender.listApplications(),
       v2Phase06Client.inbox.list(),
@@ -50,6 +53,18 @@ export function LenderOverviewPanel() {
 
     if (appsRes.ok) {
       setApplications(appsRes.data);
+      setSyncError('');
+    } else {
+      if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(appsRes.error.code)) {
+        setApplications(null);
+        setPublishedPackagesCount(0);
+        setActiveMembersCount(0);
+        setUnreadCount(0);
+        setLoading(false);
+        setSyncError(appsRes.error.message);
+        return;
+      }
+      setSyncError(appsRes.error.message);
     }
     if (inboxRes.ok) {
       setUnreadCount(inboxRes.data.filter((i) => !i.readAt).length);
@@ -65,11 +80,9 @@ export function LenderOverviewPanel() {
       );
     }
     setLoading(false);
-  }, [isStaff]);
+  }, [isStaff, setApplications, setUnreadCount, setPublishedPackagesCount, setActiveMembersCount]);
 
-  useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
+  useBackgroundRefresh(loadOverview);
 
   const pendingBankCount = applications.filter(
     (a) => a.status === 'PENDING_BANK_CONFIRMATION',
@@ -130,7 +143,8 @@ export function LenderOverviewPanel() {
       )}
 
       {/* 4 Role-Aware KPI Cards */}
-      {loading ? (
+      {syncError && <p role="status">Chưa đồng bộ: {syncError}</p>}
+      {loading && !cached ? (
         <div className="ft-acc-kpi-grid" aria-busy="true">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="ft-acc-skeleton" style={{ height: 112 }} />
