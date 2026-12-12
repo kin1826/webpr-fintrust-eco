@@ -1,25 +1,22 @@
 # Chạy Web và iOS
 
-Từ nhánh `develop`, chạy:
+Từ thư mục gốc FinTrust trên nhánh `develop`, chạy:
 
 ```sh
 npm run demo:web-ios
 ```
 
-Lệnh chuẩn bị API và PostgreSQL tạm, tạo tài khoản mẫu, build iOS rồi mở Web và Simulator. Web ở `http://127.0.0.1:5177/login` và cả hai dùng Backend cổng `4425`. Giữ Terminal mở trong lúc demo. Dừng lệnh sẽ kết thúc phiên và xóa database tạm. Khi chạy một phiên mới, dùng tài khoản mẫu từ chính phiên đó.
+Web mở ở `http://127.0.0.1:5178/login`, trỏ tới cùng Backend cổng `4427` với iPhone Simulator. Launcher dùng PostgreSQL và Supabase Auth của dự án demo. Nhấn Ctrl+C để dừng Web và Backend. Tài khoản, hồ sơ và dữ liệu mẫu vẫn ở database.
 
-## Ollama và Stellar Testnet
+Thẻ đăng nhập nhanh chỉ hiện với tài khoản đã liên kết Supabase Auth, đang hoạt động và có email khớp sổ mật khẩu local `docs/private/demo-accounts.md`. Tên và email người vay được đối chiếu qua PostgreSQL. Mật khẩu được lấy từ cấu hình local của đội demo. Giữ các file cấu hình riêng trên máy.
 
-Mặc định bật Ollama qua cổng 11434 với model `gemma2:9b`. Launcher mở ứng dụng Ollama nếu máy chủ local chưa chạy. Tải model bằng `ollama pull gemma2:9b` nếu lần đầu sử dụng. Có thể dùng `FINTRUST_OLLAMA_ENABLED=0 npm run demo:web-ios` để dùng kết quả dự phòng.
+## Cấu hình một lần
 
-Để bật Testnet, tạo `.env.fintrust-demo.local` ở gốc repo:
+- `.env` chứa URL Supabase và publishable key. Cấu hình `DATABASE_URL` bằng kết nối của vai trò runtime giới hạn quyền. Có thể lưu riêng trong file được Git bỏ qua `.env.fintrust-runtime.local`. Kết nối dùng cùng dự án Supabase với cấu hình Auth.
+- Để cập nhật schema, dùng `node --env-file=.env scripts/migrate-persistent-demo.mjs` để chạy thử và rollback. Sau khi kiểm tra đúng dự án, thêm `--apply` để áp dụng các migration còn thiếu.
+- Ollama dùng `gemma2:9b` ở cổng 11434. Tải trước bằng `ollama pull gemma2:9b` nếu máy chưa có model.
+- Để bật Testnet, đặt `FINTRUST_BLOCKCHAIN_MODE=testnet`, `FINTRUST_STELLAR_CONTRACT_ID=C...` và `FINTRUST_STELLAR_WRITER_ALIAS=fintrust-demo-writer` trong `.env.fintrust-demo.local`. Launcher đọc khóa ký từ Stellar CLI. LendingRules chạy bằng Soroban cục bộ. Testnet chỉ ghi bằng chứng theo cấu hình FinTrust Proof.
 
-```sh
-FINTRUST_BLOCKCHAIN_MODE=testnet
-FINTRUST_STELLAR_CONTRACT_ID=C...
-FINTRUST_STELLAR_WRITER_ALIAS=fintrust-demo-writer
-```
+Nếu cần phiên thử dùng một lần, chạy `npm run demo:web-ios -- --temporary`. Phiên này tạo database tạm và dọn dữ liệu khi dừng.
 
-Dùng Contract ID của FinTrust Proof đã deploy với địa chỉ writer này. Launcher đọc khóa từ Stellar CLI. File local chỉ cần Contract ID công khai và tên tài khoản. Khi chạy không có cấu hình Testnet, launcher dùng mô phỏng blockchain. LendingRules chạy bằng Soroban local. Testnet ghi bằng chứng tiếp nhận và giải ngân, còn giao dịch riêng cho kết quả xét duyệt chưa được tích hợp.
-
-Có thể đổi cổng qua `FINTRUST_DEMO_API_PORT`, `FINTRUST_DEMO_WEB_PORT` và `FINTRUST_LENDING_SMOKE_PG_PORT`. Nếu máy báo thiếu WASM target, chạy `rustup target add wasm32v1-none` một lần.
+Có thể chọn cổng bằng `FINTRUST_DEMO_API_PORT` và `FINTRUST_DEMO_WEB_PORT`. Nếu máy báo thiếu WASM target, chạy `rustup target add wasm32v1-none` một lần.

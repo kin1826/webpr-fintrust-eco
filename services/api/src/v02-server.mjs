@@ -53,10 +53,17 @@ const loopback = ['localhost','127.0.0.1','[::1]'];
 const dbHost = dbLocation.searchParams.get('host');
 const localDatabase = loopback.includes(dbLocation.hostname)
   && (!dbHost || loopback.includes(dbHost) || dbHost.startsWith('/'));
+const demoProject = process.env.FINTRUST_PERSISTENT_DEMO_PROJECT;
+const persistentDemo = process.env.FINTRUST_ENV === 'demo' && /^[a-z0-9]{20}$/.test(demoProject ?? '')
+  && new URL(process.env.SUPABASE_URL).origin === `https://${demoProject}.supabase.co`
+  && dbLocation.hostname.endsWith('.pooler.supabase.com')
+  && [`fintrust_runtime.${demoProject}`, `fintrust_demo_web_ios.${demoProject}`].includes(decodeURIComponent(dbLocation.username))
+  && !dbHost;
+if (demoProject && !persistentDemo) throw new Error('Persistent demo project, Auth and runtime database must match.');
 const demoControls = localDatabase && process.env.FINTRUST_LENDING_DEMO_CONTROLS === '1';
 // A payment holds its loan lock during provider dispatch. An independent
 // provider pool prevents concurrent business transactions exhausting its connections.
-const simulatorPool = localDatabase
+const simulatorPool = localDatabase || persistentDemo
   ? new Pool({connectionString:process.env.DATABASE_URL,max:2,connectionTimeoutMillis:8000}) : null;
 simulatorPool?.on('error',error=>console.error('FinTrust simulator database:',error.code ?? error.name));
 const lendingSimulator = simulatorPool ? createLendingBankSimulator(simulatorPool) : null;
@@ -65,8 +72,8 @@ const phase06 = createPhase06Routes(pool, service, readJson, blockchain,
   { simulator: lendingSimulator, demoControls });
 const fixtureMode=process.env.FINTRUST_LENDING_FIXTURE==='1';
 const localSoroban=process.env.FINTRUST_LENDING_MODE==='soroban-local';
-if ((fixtureMode || localSoroban) && !localDatabase) {
-  throw new Error('The lending demo adapter requires a localhost database.');
+if ((fixtureMode || localSoroban) && !localDatabase && !persistentDemo) {
+  throw new Error('The lending demo adapter requires a local database or an explicitly selected Supabase demo project.');
 }
 const lendingAdapter=localSoroban ? createLendingSorobanLocal(process.env) : fixtureMode ? createLendingFixtureAdapter() : null;
 

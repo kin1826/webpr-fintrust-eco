@@ -3,11 +3,22 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 root="$PWD"
-api_port="${FINTRUST_DEMO_API_PORT:-4425}"
-web_port="${FINTRUST_DEMO_WEB_PORT:-5177}"
 export FINTRUST_LENDING_SMOKE_PG_PORT="${FINTRUST_LENDING_SMOKE_PG_PORT:-55489}"
 
-for port in "$api_port" "$web_port" "$FINTRUST_LENDING_SMOKE_PG_PORT"; do
+temporary=0
+if [[ "${1:-}" == --temporary ]]; then temporary=1
+elif [[ $# != 0 ]]; then echo 'Dùng npm run demo:web-ios [-- --temporary]' >&2; exit 1
+fi
+if [[ "$temporary" == 1 ]]; then
+  api_port="${FINTRUST_DEMO_API_PORT:-4425}"
+  web_port="${FINTRUST_DEMO_WEB_PORT:-5177}"
+else
+  api_port="${FINTRUST_DEMO_API_PORT:-4427}"
+  web_port="${FINTRUST_DEMO_WEB_PORT:-5178}"
+fi
+ports=("$api_port" "$web_port")
+if [[ "$temporary" == 1 ]]; then ports+=("$FINTRUST_LENDING_SMOKE_PG_PORT"); fi
+for port in "${ports[@]}"; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Cổng $port đang được dùng. Giữ phiên đó hoặc chọn cổng khác." >&2
     exit 1
@@ -19,6 +30,9 @@ if [[ -f .env.fintrust-demo.local ]]; then
   set -a
   source .env.fintrust-demo.local
   set +a
+fi
+if [[ "$temporary" == 0 ]]; then
+  node --env-file=.env --env-file-if-exists=.env.fintrust-runtime.local scripts/persistent-demo-v02.mjs check
 fi
 export FINTRUST_BLOCKCHAIN_MODE="${FINTRUST_BLOCKCHAIN_MODE:-mock}"
 if [[ "$FINTRUST_BLOCKCHAIN_MODE" == testnet ]]; then
@@ -54,7 +68,7 @@ if ! node --input-type=module -e "for (const name of ['vite', 'pg', 'pdf-lib', '
   npm ci
 fi
 
-export PG_BIN="${PG_BIN:-$(brew --prefix postgresql@16)/bin}"
+if [[ "$temporary" == 1 ]]; then export PG_BIN="${PG_BIN:-$(brew --prefix postgresql@16)/bin}"; fi
 export FINTRUST_LENDING_RUNNER="${FINTRUST_LENDING_RUNNER:-$root/blockchain/target/debug/fintrust-lending-local}"
 export FINTRUST_LENDING_WASM="${FINTRUST_LENDING_WASM:-$root/blockchain/target/wasm32v1-none/release/fintrust_lending.wasm}"
 if [[ ! -x "$FINTRUST_LENDING_RUNNER" ]]; then
@@ -91,12 +105,17 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-FINTRUST_LENDING_KEEP_UI=1 FINTRUST_LENDING_UI_PORT="$api_port" \
-FINTRUST_LENDING_DEMO_SESSION_FILE="$run_dir/session.json" \
-FINTRUST_RUN_LENDING_REVIEW_SMOKE=1 FINTRUST_RUN_AUTO01_SMOKE=1 \
-FINTRUST_LENDING_MODE=soroban-local FINTRUST_OLLAMA_SMOKE_STUB=0 \
-FINTRUST_LENDING_DEMO_OLLAMA_ENABLED="$FINTRUST_OLLAMA_ENABLED" FINTRUST_OLLAMA_ENABLED=0 \
-node scripts/smoke-auth-v02.mjs > "$run_dir/api.log" 2>&1 &
+if [[ "$temporary" == 1 ]]; then
+  FINTRUST_LENDING_KEEP_UI=1 FINTRUST_LENDING_UI_PORT="$api_port" \
+  FINTRUST_LENDING_DEMO_SESSION_FILE="$run_dir/session.json" \
+  FINTRUST_RUN_LENDING_REVIEW_SMOKE=1 FINTRUST_RUN_AUTO01_SMOKE=1 \
+  FINTRUST_LENDING_MODE=soroban-local FINTRUST_OLLAMA_SMOKE_STUB=0 \
+  FINTRUST_LENDING_DEMO_OLLAMA_ENABLED="$FINTRUST_OLLAMA_ENABLED" FINTRUST_OLLAMA_ENABLED=0 \
+  node scripts/smoke-auth-v02.mjs > "$run_dir/api.log" 2>&1 &
+else
+  FINTRUST_ENV=demo PORT="$api_port" FINTRUST_LENDING_MODE=soroban-local \
+  node --env-file=.env --env-file-if-exists=.env.fintrust-runtime.local scripts/persistent-demo-v02.mjs serve > "$run_dir/api.log" 2>&1 &
+fi
 api_pid=$!
 pids+=("$api_pid")
 
@@ -109,15 +128,20 @@ pids+=("$build_pid")
 
 echo "Đang chuẩn bị Backend và build iOS. Log: $run_dir"
 for ((attempt=0; attempt<480; attempt++)); do
-  if [[ -s "$run_dir/session.json" ]] && grep -q 'Local lending UI API:' "$run_dir/api.log"; then break; fi
+  if [[ "$temporary" == 1 ]]; then
+    if [[ -s "$run_dir/session.json" ]] && grep -q 'Local lending UI API:' "$run_dir/api.log"; then break; fi
+  elif curl -fsS --max-time 2 "http://127.0.0.1:$api_port/api/v2/health" >/dev/null 2>&1; then
+    break
+  fi
   if ! kill -0 "$api_pid" 2>/dev/null; then tail -25 "$run_dir/api.log" >&2; exit 1; fi
   sleep 1
 done
-if ! grep -q 'Local lending UI API:' "$run_dir/api.log"; then
+if [[ "$temporary" == 1 ]] && ! grep -q 'Local lending UI API:' "$run_dir/api.log"; then
   echo "Backend chưa sẵn sàng. Xem $run_dir/api.log." >&2
   exit 1
 fi
 
+if [[ "$temporary" == 1 ]]; then
 node --input-type=module - "$run_dir" <<'JS'
 import fs from 'node:fs';
 import path from 'node:path';
@@ -135,6 +159,13 @@ for (const [name, data] of [['web.json', web], ['ios.json', ios]]) {
   fs.writeFileSync(path.join(folder, name), JSON.stringify(data), { mode: 0o600 });
 }
 JS
+else
+  if ! curl -fsS --max-time 3 "http://127.0.0.1:$api_port/api/v2/health" >/dev/null; then
+    tail -25 "$run_dir/api.log" >&2
+    exit 1
+  fi
+  PORT="$api_port" node --env-file=.env --env-file-if-exists=.env.fintrust-runtime.local scripts/persistent-demo-v02.mjs accounts "$run_dir"
+fi
 
 (
   cd apps/web
@@ -158,5 +189,9 @@ done
 curl -fsS --max-time 2 "http://127.0.0.1:$web_port/api/v2/health" >/dev/null
 open "http://127.0.0.1:$web_port/login"
 echo "Web http://127.0.0.1:$web_port/login · API $api_port · Blockchain $FINTRUST_BLOCKCHAIN_MODE"
-echo 'Giữ Terminal mở để giữ phiên demo. Ctrl+C dừng phiên và xóa database tạm.'
+if [[ "$temporary" == 1 ]]; then
+  echo 'Ctrl+C dừng phiên và dọn database tạm.'
+else
+  echo 'Ctrl+C dừng Web và Backend. Hồ sơ vẫn nằm trong PostgreSQL chính.'
+fi
 wait "$api_pid"
