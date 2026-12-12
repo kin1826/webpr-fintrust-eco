@@ -10,3 +10,12 @@
 - [ ] Admin, Owner, Manager, Staff và Borrower kiểm đúng phạm vi. Thử chéo tenant, credential hết hạn và mở URL trực tiếp.
 - [ ] Blockchain Inspector kiểm local/Testnet, trạng thái kỹ thuật và kết quả nghiệp vụ riêng. Nếu tuyên bố Testnet, đối chiếu tx thành công ngoài UI.
 - [ ] Chrome Desktop đối chiếu hình mẫu, mobile không tràn ngang, keyboard và reduced motion. Kiểm các tab, quay lại giữ filter, refresh, PDF viewer và PiP hiện có. Chạy build Web/iOS và smoke API trên cùng mã hồ sơ.
+
+## Kết quả trên nhánh tích hợp
+
+- Web chạy 94 bài kiểm thử và build thành công. iOS chạy 47 unit test trên iPhone 17 Pro Simulator.
+- API kiểm trên PostgreSQL tạm và Soroban WASM local. Hồ sơ mới vào danh sách trước khi có báo cáo, luồng SSE riêng phát tín hiệu sau 741 ms tính từ phản hồi nộp hồ sơ. Mốc này đo tại API.
+- API kiểm PASS, FAIL, dưới sàn trả `FHS_FLOOR`, duyệt và từ chối ngoại lệ, phiên bản báo cáo lúc bàn giao, giới hạn truy cập của ngân hàng, nộp lặp và nối lại SSE. Giải ngân tự động đã kiểm thành công, đối soát và thất bại.
+- Kiểm trạng thái chờ và dự phòng của diễn giải AI với Ollama stub. Bản PDF thẩm định có thể phát hành trước diễn giải AI.
+- Chưa đo thời gian hồ sơ xuất hiện trực tiếp trên Chrome. Kết quả LendingRules mới đến từ Soroban local. Audit Testnet kiểm bằng chứng tiếp nhận lịch sử, xem [bản kiểm chứng Blockchain](BLOCKCHAIN_AUDIT_988c492.md).
+- Bài UI iOS toàn luồng với API tạm chưa đạt. Lần cuối dừng ở kiểm tra màn Trang chủ khi khởi chạy, trước khi nộp hồ sơ. Cần chạy lại trên Simulator cùng lần quan sát hồ sơ xuất hiện trong Chrome.

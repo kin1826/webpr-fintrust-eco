@@ -21,6 +21,6 @@ Mốc chung đề xuất: `integration/fintrust-ollama` tại `988c492`. Các wo
 
 Web là nhánh chính. Chọn Antigravity Web, Codex Backend và Codex Blockchain theo worktree đã có. iOS vào lượt kế tiếp. Mỗi worker ghi SHA, file, test đã chạy, giới hạn và trạng thái READY/BLOCKED trong bàn giao. Web và iOS gửi ACK khi đã thử fixture/API đã chốt. Leader chịu trách nhiệm review và merge.
 
-Trạng thái hiện tại: đã bắt đầu lượt một theo xác nhận của Bằng. Các nhánh `remake-web`, `remake-backend`, `remake-blockchain` chạy riêng dưới `/private/tmp/fintrust-remake.Wcn5Sx`. Nhánh tích hợp chuẩn bị từ cùng SHA, phiên demo đang chạy vẫn tách riêng. iOS chờ hợp đồng dữ liệu dành cho người vay.
+Trạng thái hiện tại. Backend, Web, iOS và tài liệu audit Blockchain đã tích hợp vào nhánh cục bộ `integration/fintrust-assessment-remake`. Backend cần migration `202612110004_lending_assessment_ai.sql` trước khi khởi động. Xem [checklist nghiệm thu](ACCEPTANCE_TEST.md) để biết phạm vi đã xác minh.
 
 Fixture đầu vào: [remake.fixture.json](remake.fixture.json). Dùng cho dữ liệu giả trong phát triển giao diện. Backend chốt lại DTO khi phát READY REMAKE-API.
