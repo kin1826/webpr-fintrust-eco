@@ -75,11 +75,13 @@ export function PortalGuard({
           from: `${location.pathname}${location.search}`,
           notice:
             sessionNotice ??
-            'Vui lòng đăng nhập bằng Gmail và mật khẩu FinTrust để tiếp tục.',
+            'Vui lòng đăng nhập bằng email và mật khẩu FinTrust để tiếp tục.',
         }}
       />
     );
   }
+
+  if (requiredPortal === 'lender' && session.lenderOnboardingRequired) return <Navigate to="/register" replace />;
 
   const isLenderRole =
     session.role === 'LENDER_OWNER' ||

@@ -1,0 +1,39 @@
+.ft-container.ft-onboarding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: min(960px, calc(100% - 32px));
+  margin: 24px auto 56px;
+}
+.ft-onboarding-card { padding: clamp(16px, 3vw, 32px); }
+.ft-onboarding-heading { flex-wrap: wrap; gap: 12px; }
+.ft-onboarding-card h1, .ft-onboarding-card h2 { display: flex; align-items: center; gap: 10px; }
+.ft-onboarding-card h3, .ft-onboarding-card p { margin: 0; }
+.ft-onboarding-card .ft-input { min-width: 0; }
+.ft-onboarding-card progress { width: 100%; height: 8px; accent-color: var(--ed-emerald, #047857); }
+.ft-onboarding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ft-onboarding-full { grid-column: 1 / -1; }
+.ft-onboarding-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ft-onboarding-upload, .ft-onboarding-doc {
+  border: 1px solid var(--ft-border, #d6e1dd);
+  padding: 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.ft-onboarding-upload input { max-width: 100%; }
+.ft-onboarding-doc { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.ft-onboarding-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.ft-onboarding-meta > div { display: contents; }
+.ft-onboarding-meta dt { color: var(--ft-text-secondary, #475569); }
+.ft-onboarding-meta dd { margin: 0; overflow-wrap: anywhere; }
+.ft-onboarding-otp { display: grid; grid-template-columns: repeat(6, minmax(0, 3rem)); gap: clamp(4px, 1.5vw, 10px); }
+.ft-onboarding-otp input { text-align: center; padding: 8px 1px; font-weight: 700; }
+.ft-onboarding-steps { margin: 0; display: grid; gap: 5px; padding-left: 24px; }
+.ft-onboarding-steps [aria-current] { color: var(--ed-emerald, #047857); font-weight: 700; }
+.ft-onboarding-steps [data-completed]::marker { content: '✓  '; color: var(--ed-emerald, #047857); }
+.ft-onboarding-preview { display: block; max-width: 100%; margin-inline: auto; }
+iframe.ft-onboarding-preview { width: 100%; height: 380px; border: 1px solid var(--ft-border, #d6e1dd); }
+@media (max-width: 570px) {
+  .ft-onboarding-grid { grid-template-columns: minmax(0, 1fr); }
+  .ft-onboarding-meta { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}

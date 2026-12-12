@@ -20,3 +20,11 @@ Thẻ đăng nhập nhanh chỉ hiện với tài khoản đã liên kết Supab
 Nếu cần phiên thử dùng một lần, chạy `npm run demo:web-ios -- --temporary`. Phiên này tạo database tạm và dọn dữ liệu khi dừng.
 
 Có thể chọn cổng bằng `FINTRUST_DEMO_API_PORT` và `FINTRUST_DEMO_WEB_PORT`. Nếu máy báo thiếu WASM target, chạy `rustup target add wasm32v1-none` một lần.
+
+### Đăng ký tổ chức và xác thực email
+
+- Migration `202612120001_v02_lender_onboarding.sql` tạo dữ liệu OTP, bản nháp, hồ sơ đã nộp và tài liệu pháp lý riêng tư. Dùng lệnh kiểm tra migration ở trên trước khi áp dụng vào Supabase demo.
+- Để gửi email thật, thêm `EMAIL_PROVIDER=resend`, `EMAIL_FROM` thuộc domain đã xác minh, `RESEND_API_KEY` và `OTP_SECRET` vào cấu hình Backend. Tạo secret riêng bằng `openssl rand -hex 32`. Sau đó khởi động lại Backend.
+- Trên Web mở `/register`, tạo tài khoản bằng email truy cập được, nhập OTP, lưu thông tin tổ chức và người đại diện, tải các giấy tờ và gửi hồ sơ. Trong Admin mở **Tổ chức → Xác minh đăng ký đối tác** để duyệt, yêu cầu bổ sung hoặc từ chối. Owner có thể đăng nhập lại để theo dõi hoặc tiếp tục lưu bản nháp.
+- Kiểm thử với PostgreSQL cục bộ và email giả lập bằng `PG_BIN="$(brew --prefix postgresql@16)/bin" npm run smoke:auth:v02`.
+- Khi tích hợp iOS ở đợt sau, tái sử dụng `createEmailOtp` với mục đích riêng và callback cập nhật trạng thái email của Borrower trong cùng giao dịch tiêu thụ OTP.

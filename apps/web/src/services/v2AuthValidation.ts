@@ -14,11 +14,13 @@ export function normalizeGmail(raw: string): string {
 export function validateV2Credentials(
   emailRaw: string,
   password: string,
+  gmailOnly = true,
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const email = normalizeGmail(emailRaw);
-  if (!V2_GMAIL_REGEX.test(email)) {
-    errors.email = 'Vui lòng nhập địa chỉ @gmail.com hợp lệ.';
+  const pattern = gmailOnly ? V2_GMAIL_REGEX : /^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+  if (!pattern.test(email)) {
+    errors.email = gmailOnly ? 'Vui lòng nhập địa chỉ @gmail.com hợp lệ.' : 'Vui lòng nhập địa chỉ email hợp lệ.';
   }
   if (
     typeof password !== 'string' ||

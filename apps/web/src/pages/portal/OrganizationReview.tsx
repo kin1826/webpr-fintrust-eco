@@ -1,8 +1,9 @@
 import { useBackgroundRefresh, usePageScroll, usePageSnapshot } from '../../hooks/usePageSnapshot';
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { Badge, OrgStatusBadge } from '../../components/StatusBadge';
+import { OnboardingReview } from './OnboardingReview';
 import { useSession } from '../../context/SessionContext';
 import { cleanDisplayText } from '../../utils/displayText';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
@@ -38,8 +39,11 @@ const reviewActions: Partial<
 };
 
 export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
-  const { session, refreshSession } = useSession();
+  const { session, refreshSession, authMode } = useSession();
   const { orgId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const onboardingId = searchParams.get('onboarding');
+  const showOnboarding = authMode === 'api' && scope === 'admin' && !orgId;
   const [cached, setItems] = usePageSnapshot<V2OrganizationDetail[] | null>(scope+'-organizations', null);
   const items = cached ?? [];
   usePageScroll(scope+'-organizations', cached !== null);
@@ -79,7 +83,10 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
     : undefined;
 
   return (
-    <section
+    <div className="ft-stack-md">
+      {showOnboarding && <OnboardingReview selected={onboardingId}
+        onClose={() => setSearchParams({})} onChanged={reload} />}
+      {(!showOnboarding || !onboardingId) && <section
       className="ft-card ft-card-pad ft-stack-md"
       aria-label="Hồ sơ xác minh tổ chức"
     >
@@ -195,7 +202,8 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
           {orgId ? 'Không tìm thấy tổ chức.' : 'Chưa có tổ chức.'}
         </p>
       )}
-    </section>
+    </section>}
+    </div>
   );
 }
 

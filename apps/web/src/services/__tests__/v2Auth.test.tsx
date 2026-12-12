@@ -386,9 +386,10 @@ describe('fintrust-v0.2-auth.1 Web client, fixture, and role routing', () => {
         </ToastProvider>
       </MemoryRouter>,
     );
-    expect(registerHtml).toContain('Đăng ký Chủ tổ chức cho vay');
-    expect(registerHtml).toContain('BANK');
-    expect(registerHtml).toContain('FINANCE_COMPANY');
+    expect(registerHtml).toContain('Đăng ký đối tác cho vay');
+    expect(registerHtml).toContain('Tạo tài khoản tổ chức');
+    expect(registerHtml).toContain('Xác thực email công ty');
+    expect(registerHtml.indexOf('Quy trình kích hoạt tổ chức')).toBeGreaterThan(registerHtml.indexOf('</form>'));
     expect(registerHtml).not.toContain('value="PLATFORM_ADMIN"');
     expect(registerHtml).not.toContain('value="LENDER_MANAGER"');
     expect(registerHtml).not.toContain('value="LENDER_STAFF"');

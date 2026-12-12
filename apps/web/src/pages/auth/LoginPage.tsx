@@ -104,7 +104,7 @@ export function LoginPage() {
   if (session) {
     return (
       <Navigate
-        to={resolvePostLoginPath(session.role, redirectState?.from)}
+        to={session.lenderOnboardingRequired ? '/register' : resolvePostLoginPath(session.role, redirectState?.from)}
         replace
       />
     );
@@ -153,7 +153,7 @@ export function LoginPage() {
     clearSessionNotice();
     setSubmitError(null);
 
-    const validationErrors = validateV2Credentials(email, password);
+    const validationErrors = validateV2Credentials(email, password, false);
     if (Object.keys(validationErrors).length > 0) {
       setFieldErrors(validationErrors);
       if (validationErrors.email) {
@@ -181,7 +181,7 @@ export function LoginPage() {
     }
 
     setPassword('');
-    const destination = resolvePostLoginPath(
+    const destination = res.data.session.lenderOnboardingRequired ? '/register' : resolvePostLoginPath(
       res.data.session.role,
       redirectState?.from,
     );
@@ -203,7 +203,7 @@ export function LoginPage() {
               </h1>
               <p className="ft-ed-lead">
                 Dành cho đại diện tổ chức cho vay và quản trị viên FinTrust.
-                Nhập địa chỉ Gmail và mật khẩu để truy cập đúng không gian làm
+                Nhập địa chỉ email và mật khẩu để truy cập đúng không gian làm
                 việc.
               </p>
             </div>
@@ -261,7 +261,7 @@ export function LoginPage() {
                   noValidate
                 >
                   <FormField
-                    label="Địa chỉ Gmail"
+                    label="Địa chỉ email"
                     required
                     helpText="Sử dụng địa chỉ @gmail.com đã đăng ký hoặc được tổ chức cấp quyền."
                     error={fieldErrors.email}

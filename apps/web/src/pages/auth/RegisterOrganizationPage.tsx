@@ -1,439 +1,306 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Building2,
-  Gauge,
-  ShieldCheck,
-  UserPlus,
-} from 'lucide-react';
+import { Building2, ShieldCheck } from 'lucide-react';
 import { Button } from '../../components/Button';
-import { FormField } from '../../components/FormField';
 import { PasswordInput } from '../../components/PasswordInput';
 import { LoadingState } from '../../components/StateBlocks';
 import { useSession } from '../../context/SessionContext';
-import { useToast } from '../../context/ToastContext';
 import { PublicLayout } from '../../layouts/PublicLayout';
 import { homePathForRole } from '../../services/v2AuthNavigation';
 import {
-  normalizeGmail,
-  validateV2LenderRegistrationForm,
-} from '../../services/v2AuthValidation';
-import type { V2OrganizationKind } from '../../types/v2Auth';
-import {
-  formatCleanErrorMessage,
-  formatCleanOrgName,
-} from '../../utils/displayText';
+  documentLabels, lenderOnboardingClient as api, onboardingLabels, organizationFields, representativeFields,
+  type DocumentKind, type OnboardingDetail,
+} from '../../services/lenderOnboardingClient';
+import { OnboardingDocuments, OnboardingFieldsSummary } from './OnboardingDocuments';
+import './organization-onboarding.css';
+
+const steps = ['Tạo tài khoản tổ chức', 'Xác thực email công ty', 'Thông tin tổ chức',
+  'Người đại diện và hồ sơ pháp lý', 'Xem lại và gửi hồ sơ', 'Theo dõi xác minh'];
+const kinds = { BANK: 'Ngân hàng thương mại', FINANCE_COMPANY: 'Công ty tài chính',
+  OTHER_CREDIT_INSTITUTION: 'Tổ chức tín dụng khác' };
 
 export function RegisterOrganizationPage() {
-  const { session, loading, registerLenderOwner } = useSession();
-  const { pushToast } = useToast();
+  const { session, loading, login, signOut, refreshSession } = useSession();
   const navigate = useNavigate();
-
-  const [displayName, setDisplayName] = useState('');
-  const [organizationName, setOrganizationName] = useState('');
-  const [organizationKind, setOrganizationKind] =
-    useState<V2OrganizationKind>('BANK');
+  const [application, setApplication] = useState<OnboardingDetail | null>(null);
+  const [step, setStep] = useState(1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [confirmation, setConfirmation] = useState('');
+  const [terms, setTerms] = useState(false);
+  const [accuracy, setAccuracy] = useState(false);
+  const [acceptVerification, setAcceptVerification] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState<DocumentKind | null>(null);
+  const [showSubmission, setShowSubmission] = useState(false);
+  const restrictedUser = session?.lenderOnboardingRequired ? session.userId : null;
 
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  if (loading) {
-    return (
-      <PublicLayout>
-        <div className="ft-container" style={{ paddingTop: 48 }}>
-          <LoadingState label="Đang kiểm tra phiên làm việc..." />
-        </div>
-      </PublicLayout>
-    );
+  function apply(data: OnboardingDetail) {
+    setApplication(data);
+    setStep(!data.emailVerified ? 2 : ['DRAFT', 'NEEDS_REVISION'].includes(data.status) ? data.step : 6);
   }
 
-  if (session) {
-    return <Navigate to={homePathForRole(session.role)} replace />;
+  useEffect(() => {
+    if (!restrictedUser) return;
+    let canceled = false;
+    api.current().then(data => {
+      if (!canceled) apply(data);
+    }).catch(issue => {
+      if (!canceled) setError(issue.message);
+    });
+    return () => { canceled = true; };
+  }, [restrictedUser]);
+
+  useEffect(() => {
+    if (step !== 6 || application?.status !== 'PENDING_VERIFICATION') return;
+    let canceled = false;
+    const timer = window.setInterval(() => {
+      void api.current().then(data => {
+        if (canceled) return;
+        if (data.status === 'ACTIVE') void refreshSession();
+        apply(data);
+      }).catch(() => {});
+    }, 8000);
+    return () => { canceled = true; window.clearInterval(timer); };
+  }, [step, application?.status, refreshSession]);
+
+  async function run(work: () => Promise<void>) {
+    setError('');
+    setBusy(true);
+    try { await work(); }
+    catch (issue) { setError(issue instanceof Error ? issue.message : 'Không thể thực hiện thao tác.'); }
+    finally { setBusy(false); }
   }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSubmitError(null);
-
-    const validationErrors = validateV2LenderRegistrationForm({
-      displayName,
-      organizationName,
-      organizationKind,
-      email,
-      password,
-      confirmPassword,
-    });
-    if (Object.keys(validationErrors).length > 0) {
-      setFieldErrors(validationErrors);
-      return;
-    }
-
-    setFieldErrors({});
-    setSubmitting(true);
-
-    const outcome = await registerLenderOwner({
-      kind: 'LENDER',
-      credentials: {
-        email: normalizeGmail(email),
-        password,
-      },
-      displayName: displayName.trim(),
-      organizationName: organizationName.trim(),
-      organizationKind,
-    });
-
-    setSubmitting(false);
-
-    if (outcome.stage === 'register' && !outcome.result.ok) {
-      if (outcome.result.error.fieldErrors) {
-        setFieldErrors(outcome.result.error.fieldErrors);
+  async function register(event: FormEvent) {
+    event.preventDefault();
+    await run(async () => {
+      if (password.length < 12 || password.length > 128 || password !== confirmation) {
+        throw new Error('Nhập mật khẩu từ 12 đến 128 ký tự và kiểm tra mật khẩu xác nhận.');
       }
-      setSubmitError(formatCleanErrorMessage(outcome.result.error.message));
-      return;
-    }
+      const result = await api.register({ email, password, confirmPassword: confirmation, acceptedTerms: terms });
+      const auth = await login({ email, password });
+      setPassword('');
+      setConfirmation('');
+      if (!auth.ok) {
+        navigate('/login', { state: { prefillEmail: email, notice: 'Tài khoản đã tạo. Đăng nhập để tiếp tục xác thực.' } });
+        return;
+      }
+      if (!result.otpSent) setError('Chưa gửi được mã. Bạn có thể yêu cầu gửi lại.');
+    });
+  }
 
-    if (outcome.stage === 'loginAfterRegister' && !outcome.result.ok) {
-      pushToast(
-        'Đã tạo tài khoản Chủ tổ chức. Vui lòng đăng nhập để vào cổng tổ chức.',
-        'info',
-      );
-      navigate('/login', {
-        replace: true,
-        state: {
-          prefillEmail: normalizeGmail(email),
-          notice:
-            'Hồ sơ tổ chức đã được tạo. Vui lòng đăng nhập lại bằng Gmail và mật khẩu vừa đăng ký.',
-        },
-      });
-      return;
-    }
+  function update(group: 'profile' | 'representative', key: string, value: string | boolean) {
+    setApplication(current => current ? { ...current, [group]: { ...current[group], [key]: value } } : current);
+  }
 
-    if (outcome.stage === 'complete' && outcome.result.ok) {
-      const cleanOrg =
-        formatCleanOrgName(outcome.registration.organization?.name) ??
-        organizationName.trim();
-      pushToast(`Đăng ký thành công tổ chức ${cleanOrg}.`, 'success');
-      navigate(homePathForRole(outcome.result.data.session.role), {
-        replace: true,
-      });
-    }
-  };
+  async function save(next: number) {
+    if (!application || uploading) return;
+    await run(async () => apply(await api.save({
+      profile: application.profile, representative: application.representative, step: next,
+    })));
+  }
 
+  async function upload(kind: DocumentKind, file?: File) {
+    if (busy || uploading) return;
+    setError('');
+    setUploading(kind);
+    try {
+      if (file && file.size > 5 * 1024 * 1024) throw new Error('Tệp vượt quá 5 MB.');
+      const documents = await api.saveDocument(kind, file);
+      setApplication(current => current ? { ...current, documents } : current);
+    } catch (issue) { setError((issue as Error).message); }
+    finally { setUploading(null); }
+  }
+
+  if (session && !restrictedUser) return <Navigate to={homePathForRole(session.role)} replace />;
+  if (!loading && !session && step !== 1) return <Navigate to="/login" replace />;
+  const currentStep = restrictedUser && !application ? 2 : step;
   return (
     <PublicLayout>
-      <div className="ft-ed-page">
-        <section className="ft-ed-hero" style={{ paddingBottom: 16 }} aria-labelledby="register-page-title">
-          <div className="ft-container">
-            <Link to="/login" className="ft-ed-back-link">
-              <ArrowLeft size={16} aria-hidden="true" />
-              Quay lại đăng nhập
-            </Link>
-
-            <div className="ft-ed-hero-animate">
-              <h1 id="register-page-title" className="ft-ed-h1">
-                Đăng ký Chủ tổ chức cho vay
-              </h1>
-              <p className="ft-ed-lead">
-                Tạo tài khoản người đại diện và khởi tạo hồ sơ tổ chức cho vay
-                ở trạng thái bản nháp để gửi FinTrust xác minh trước khi công bố
-                gói vay.
-              </p>
-            </div>
+      <div className="ft-container ft-onboarding">
+        <section className="ft-ed-surface-card ft-onboarding-card ft-stack-md" aria-labelledby="onboarding-heading">
+          <div className="ft-row-between ft-onboarding-heading">
+            <h1 id="onboarding-heading" className="ft-ed-h3"><Building2 size={24} aria-hidden="true" /> Đăng ký đối tác cho vay</h1>
+            {restrictedUser
+              ? <Button size="sm" variant="outline" disabled={busy || Boolean(uploading)} onClick={() => void run(async () => {
+                const result = await signOut();
+                if (!result.ok) throw new Error(result.error.message);
+                navigate('/login');
+              })}>Đăng xuất</Button>
+              : <Link to="/login">Đăng nhập</Link>}
           </div>
-        </section>
-
-        <section className="ft-ed-navy-band" aria-label="Biểu mẫu đăng ký tổ chức">
-          <div className="ft-container">
-            <div className="ft-ed-auth-grid">
-              <section
-                className="ft-ed-surface-card ft-ed-surface-card--accent ft-stack-md ft-ed-hero-animate ft-ed-hero-animate--delay-1"
-                aria-labelledby="register-form-heading"
-              >
-                <div className="ft-row" style={{ gap: 9 }}>
-                  <Building2
-                    size={20}
-                    color="var(--ed-emerald)"
-                    aria-hidden="true"
-                  />
-                  <h2 id="register-form-heading" className="ft-ed-h3">
-                    Thông tin người đại diện và tổ chức
-                  </h2>
-                </div>
-
-                {submitError && (
-                  <div className="ft-alert ft-alert-danger" role="alert">
-                    <span>{submitError}</span>
-                  </div>
-                )}
-
-                <form
-                  onSubmit={handleSubmit}
-                  className="ft-stack-md"
-                  noValidate
-                >
-                  <FormField
-                    label="Họ và tên người đại diện"
-                    required
-                    helpText="Từ 2 đến 100 ký tự."
-                    error={fieldErrors.displayName}
-                  >
-                    {(fieldProps) => (
-                      <input
-                        {...fieldProps}
-                        type="text"
-                        autoComplete="name"
-                        className={`ft-input ${
-                          fieldErrors.displayName ? 'error' : ''
-                        }`}
-                        placeholder="Ví dụ: Nguyễn Minh Tâm"
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                      />
-                    )}
-                  </FormField>
-
-                  <div className="ft-grid ft-grid-2">
-                    <FormField
-                      label="Tên tổ chức cho vay"
-                      required
-                      helpText="Hồ sơ tổ chức mới tạo ở trạng thái bản nháp chờ xác minh."
-                      error={fieldErrors.organizationName}
-                    >
-                      {(fieldProps) => (
-                        <input
-                          {...fieldProps}
-                          type="text"
-                          autoComplete="organization"
-                          className={`ft-input ${
-                            fieldErrors.organizationName ? 'error' : ''
-                          }`}
-                          placeholder="Ví dụ: Ngân hàng Ánh Dương"
-                          value={organizationName}
-                          onChange={(e) => setOrganizationName(e.target.value)}
-                        />
-                      )}
-                    </FormField>
-
-                    <FormField
-                      label="Loại hình tổ chức"
-                      required
-                      error={fieldErrors.organizationKind}
-                    >
-                      {(fieldProps) => (
-                        <select
-                          {...fieldProps}
-                          className={`ft-select ${
-                            fieldErrors.organizationKind ? 'error' : ''
-                          }`}
-                          value={organizationKind}
-                          onChange={(e) =>
-                            setOrganizationKind(
-                              e.target.value as V2OrganizationKind,
-                            )
-                          }
-                        >
-                          <option value="BANK">Ngân hàng</option>
-                          <option value="FINANCE_COMPANY">
-                            Công ty tài chính
-                          </option>
-                        </select>
-                      )}
-                    </FormField>
-                  </div>
-
-                  <FormField
-                    label="Địa chỉ Gmail đăng nhập"
-                    required
-                    helpText="Sử dụng địa chỉ @gmail.com để đăng nhập và quản trị tổ chức."
-                    error={fieldErrors.email}
-                  >
-                    {(fieldProps) => (
-                      <input
-                        {...fieldProps}
-                        type="email"
-                        inputMode="email"
-                        autoComplete="email"
-                        className={`ft-input ${fieldErrors.email ? 'error' : ''}`}
-                        placeholder="nguoidaidien@gmail.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                    )}
-                  </FormField>
-
-                  <div className="ft-grid ft-grid-2">
-                    <FormField
-                      label="Mật khẩu FinTrust"
-                      required
-                      helpText="Từ 12 đến 128 ký tự."
-                      error={fieldErrors.password}
-                    >
-                      {(fieldProps) => (
-                        <PasswordInput
-                          {...fieldProps}
-                          autoComplete="new-password"
-                          hasError={Boolean(fieldErrors.password)}
-                          placeholder="Từ 12 đến 128 ký tự"
-                          value={password}
-                          visible={showPassword}
-                          onVisibleChange={setShowPassword}
-                          showLabel="Hiện mật khẩu FinTrust"
-                          hideLabel="Ẩn mật khẩu FinTrust"
-                          onChange={(e) => setPassword(e.target.value)}
-                        />
-                      )}
-                    </FormField>
-
-                    <FormField
-                      label="Xác nhận mật khẩu"
-                      required
-                      error={fieldErrors.confirmPassword}
-                    >
-                      {(fieldProps) => (
-                        <PasswordInput
-                          {...fieldProps}
-                          autoComplete="new-password"
-                          hasError={Boolean(fieldErrors.confirmPassword)}
-                          placeholder="Nhập lại mật khẩu FinTrust"
-                          value={confirmPassword}
-                          visible={showConfirmPassword}
-                          onVisibleChange={setShowConfirmPassword}
-                          showLabel="Hiện mật khẩu xác nhận"
-                          hideLabel="Ẩn mật khẩu xác nhận"
-                          onChange={(e) => setConfirmPassword(e.target.value)}
-                        />
-                      )}
-                    </FormField>
-                  </div>
-
-                  <div className="ft-row-between" style={{ paddingTop: 6 }}>
-                    <Link
-                      to="/login"
-                      className="ft-ed-btn ft-ed-btn-ghost ft-ed-btn-sm"
-                    >
-                      Đã có tài khoản? Đăng nhập
-                    </Link>
-                    <Button
-                      type="submit"
-                      loading={submitting}
-                      style={{ minHeight: 48 }}
-                    >
-                      <UserPlus size={17} aria-hidden="true" />
-                      Tạo tổ chức và đăng nhập
-                    </Button>
-                  </div>
-                </form>
-              </section>
-
-              <aside className="ft-ed-surface-card ft-stack-md ft-ed-hero-animate ft-ed-hero-animate--delay-2">
-                <div className="ft-row" style={{ gap: 8 }}>
-                  <ShieldCheck
-                    size={20}
-                    color="var(--ed-emerald)"
-                    aria-hidden="true"
-                  />
-                  <h2 className="ft-ed-h3">Quy trình kích hoạt tổ chức</h2>
-                </div>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: '0.9375rem',
-                    color: 'var(--ed-muted)',
-                    lineHeight: 1.6,
-                  }}
-                >
-                  Tài khoản tạo tại đây mang vai trò{' '}
-                  <strong>Chủ tổ chức</strong> với hồ sơ đơn vị ở trạng thái{' '}
-                  <strong>Bản nháp</strong>. Sau khi hoàn tất thông tin và được
-                  FinTrust xác minh, bạn có thể mời Quản lý, Chuyên viên và công
-                  bố gói vay lên danh mục công khai.
-                </p>
-                <div
-                  style={{
-                    paddingTop: 14,
-                    borderTop: '1px solid var(--ed-line)',
-                  }}
-                  className="ft-stack-sm"
-                >
-                  <div className="ft-row" style={{ gap: 8 }}>
-                    <Gauge
-                      size={18}
-                      color="var(--ed-emerald)"
-                      aria-hidden="true"
-                    />
-                    <h3
-                      className="ft-ed-h3"
-                      style={{ fontSize: '1rem', margin: 0 }}
-                    >
-                      Hướng dẫn điểm FHS và điểm sàn gói vay
-                    </h3>
-                  </div>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '0.875rem',
-                      color: 'var(--ed-muted)',
-                      lineHeight: 1.6,
-                    }}
-                  >
-                    Người vay trên FinTrust liên kết tài khoản ngân hàng và chủ
-                    động bấm tính{' '}
-                    <strong>Điểm sức khỏe tài chính (FHS, thang 0–100)</strong>{' '}
-                    dựa trên dòng tiền còn lại sau chi tiêu thiết yếu và nghĩa
-                    vụ trả nợ. Các mốc tham khảo:{' '}
-                    <strong>85–100 Tốt</strong>, <strong>70–84 Khá</strong>,{' '}
-                    <strong>50–69 Trung bình</strong>,{' '}
-                    <strong>0–49 Yếu</strong>.
-                  </p>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '0.875rem',
-                      color: 'var(--ed-muted)',
-                      lineHeight: 1.6,
-                    }}
-                  >
-                    Khi soạn phiên bản gói vay, Chủ tổ chức hoặc Quản lý có thể
-                    bấm <strong>Gợi ý điểm sàn</strong> để nhận ngưỡng tham
-                    khảo kèm lý do, hoặc <strong>nhập tay</strong> và chỉnh sửa
-                    theo khẩu vị rủi ro của đơn vị. Mọi ngưỡng điểm sàn đều cần
-                    được xác nhận trước khi lưu và công bố. Hồ sơ dưới điểm
-                    sàn vẫn được gửi và cần xét duyệt thủ công.
-                  </p>
-                </div>
-
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: '0.875rem',
-                    color: 'var(--ed-muted)',
-                    lineHeight: 1.6,
-                    paddingTop: 12,
-                    borderTop: '1px solid var(--ed-line)',
-                  }}
-                >
-                  Nếu bạn được mời tham gia một tổ chức đã có trên FinTrust, hãy
-                  sử dụng{' '}
-                  <Link
-                    to="/invitations/accept"
-                    style={{ fontWeight: 600, color: 'var(--ed-emerald)' }}
-                  >
-                    trang Nhận lời mời
-                  </Link>
-                  .
-                </p>
-              </aside>
-            </div>
+          <div className="ft-stack-xs">
+            <span>Bước {currentStep}/6</span>
+            <progress max={6} value={currentStep} aria-label="Tiến độ đăng ký" />
           </div>
+          <h2 className="ft-ed-h3">{steps[currentStep - 1]}</h2>
+          {error && <p className="ft-alert ft-alert-danger" role="alert">{error}</p>}
+          {loading || (restrictedUser && !application) ? (
+            error ? <Button onClick={() => void run(async () => apply(await api.current()))}>Tải lại hồ sơ</Button>
+              : <LoadingState label="Đang tải hồ sơ đăng ký…" />
+          ) : step === 1 ? (
+            <form className="ft-stack-md" onSubmit={register}>
+              <label className="ft-stack-xs">Email công ty<input className="ft-input" type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
+              <div className="ft-stack-xs">
+                <label htmlFor="lender-password">Mật khẩu</label>
+                <PasswordInput id="lender-password" autoComplete="new-password" value={password}
+                  onChange={e => setPassword(e.target.value)} showLabel="Hiện mật khẩu FinTrust" hideLabel="Ẩn mật khẩu FinTrust" />
+              </div>
+              <small>Tối thiểu 12 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.</small>
+              <div className="ft-stack-xs">
+                <label htmlFor="lender-password-confirmation">Xác nhận mật khẩu</label>
+                <PasswordInput id="lender-password-confirmation" autoComplete="new-password" value={confirmation}
+                  onChange={e => setConfirmation(e.target.value)} showLabel="Hiện mật khẩu xác nhận" hideLabel="Ẩn mật khẩu xác nhận" />
+              </div>
+              <label><input type="checkbox" checked={terms} onChange={e => setTerms(e.target.checked)} required /> Tôi đồng ý với điều khoản sử dụng và chính sách bảo mật.</label>
+              <div><Button type="submit" loading={busy}>Tiếp tục</Button></div>
+            </form>
+          ) : application && step === 2 ? (
+            <OtpStep key={application.email} application={application} busy={busy}
+              onVerify={code => run(async () => { await api.verify(code); apply(await api.current()); })}
+              onSend={() => run(async () => {
+                const otp = await api.sendOtp();
+                setApplication(current => current ? { ...current, otp } : current);
+              })}
+              onChangeEmail={() => run(async () => {
+                const result = await signOut();
+                if (!result.ok) throw new Error(result.error.message);
+                setApplication(null);
+                setEmail('');
+                setTerms(false);
+                setStep(1);
+              })} />
+          ) : application && (step === 3 || step === 4) ? (
+            <div className="ft-stack-md">
+              {application.status === 'NEEDS_REVISION' && <p className="ft-alert ft-alert-warning">Yêu cầu bổ sung của FinTrust. {application.decisionNote}</p>}
+              <div className="ft-onboarding-grid">
+                {step === 3 ? Object.entries(organizationFields).map(([key, label]) => (
+                  <label key={key} className={`ft-stack-xs ${key === 'address' ? 'ft-onboarding-full' : ''}`}>{label}
+                    {key === 'kind' ? <select className="ft-input" value={application.profile.kind ?? ''} onChange={e => update('profile', key, e.target.value)}>
+                      <option value="">Chọn loại tổ chức</option>
+                      {Object.entries(kinds).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                    </select> : <input className="ft-input" value={application.profile[key] ?? ''} onChange={e => update('profile', key, e.target.value)} />}
+                  </label>
+                )) : Object.entries(representativeFields).map(([key, label]) => (
+                  <label key={key} className="ft-stack-xs">{label}<input className="ft-input" value={String(application.representative[key] ?? '')} onChange={e => update('representative', key, e.target.value)} /></label>
+                ))}
+              </div>
+              {step === 4 && <>
+                <label><input type="checkbox" checked={application.representative.requiresAuthorization === true}
+                  onChange={e => update('representative', 'requiresAuthorization', e.target.checked)} /> Cần giấy ủy quyền</label>
+                <h3>Tài liệu pháp lý</h3>
+                <div className="ft-onboarding-grid">
+                  {(Object.keys(documentLabels) as DocumentKind[]).map(kind => (
+                    <label key={kind} className="ft-stack-xs ft-onboarding-upload">
+                      {documentLabels[kind]}{kind !== 'AUTHORIZATION' || application.representative.requiresAuthorization ? ' *' : ''}
+                      <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={busy || Boolean(uploading)}
+                        onChange={e => { const file = e.target.files?.[0]; if (file) void upload(kind, file); e.target.value = ''; }} />
+                      {uploading === kind && <progress aria-label="Đang tải tài liệu lên" />}
+                    </label>
+                  ))}
+                </div>
+                <OnboardingDocuments application={application} onRemove={kind => void upload(kind)} disabled={busy || Boolean(uploading)} />
+              </>}
+              <div className="ft-onboarding-actions">
+                {step === 4 && <Button variant="outline" disabled={busy || Boolean(uploading)} onClick={() => void save(3)}>Quay lại</Button>}
+                <Button variant="outline" disabled={busy || Boolean(uploading)} onClick={() => void save(step)}>Lưu bản nháp</Button>
+                <Button loading={busy} disabled={Boolean(uploading)} onClick={() => void save(step + 1)}>Tiếp tục</Button>
+              </div>
+            </div>
+          ) : application && step === 5 ? (
+            <form className="ft-stack-md" onSubmit={e => {
+              e.preventDefault();
+              void run(async () => apply(await api.submit(application.version, accuracy, acceptVerification)));
+            }}>
+              <p><strong>{application.email}</strong> · Email đã xác thực</p>
+              <OnboardingFieldsSummary application={application} onEdit={setStep} />
+              <h3>Tài liệu đã đính kèm</h3>
+              <OnboardingDocuments application={application} />
+              <label><input type="checkbox" required checked={accuracy} onChange={e => setAccuracy(e.target.checked)} /> Tôi xác nhận thông tin và tài liệu đã cung cấp là chính xác.</label>
+              <label><input type="checkbox" required checked={acceptVerification} onChange={e => setAcceptVerification(e.target.checked)} /> Tôi đồng ý với điều khoản và quy trình xác minh của FinTrust.</label>
+              <div className="ft-onboarding-actions">
+                <Button variant="outline" onClick={() => setStep(4)} disabled={busy}>Quay lại</Button>
+                <Button type="submit" loading={busy}>Gửi hồ sơ xác minh</Button>
+              </div>
+            </form>
+          ) : application ? (
+            <section className="ft-stack-md">
+              <strong role="status">{onboardingLabels[application.status] ?? application.status}</strong>
+              <dl className="ft-onboarding-meta">
+                <dt>Mã hồ sơ</dt><dd>{application.id}</dd><dt>Tổ chức</dt><dd>{application.name}</dd>
+                <dt>Email Owner</dt><dd>{application.email}</dd>
+                <dt>Ngày gửi</dt><dd>{application.submittedAt ? new Date(application.submittedAt).toLocaleString('vi-VN') : 'Chưa gửi'}</dd>
+              </dl>
+              <ol className="ft-onboarding-steps" aria-label="Tiến trình xác minh">
+                <li data-completed={Boolean(application.submittedAt) || undefined}>Đã tiếp nhận</li>
+                <li aria-current={application.status === 'PENDING_VERIFICATION' ? 'step' : undefined}>
+                  {application.status === 'REJECTED' ? 'FinTrust đã từ chối' : 'FinTrust xác minh hồ sơ'}
+                </li>
+                <li>Kích hoạt tổ chức</li>
+              </ol>
+              {application.decisionNote && <p>{application.decisionNote}</p>}
+              <Button variant="outline" onClick={() => setShowSubmission(value => !value)}>{showSubmission ? 'Ẩn hồ sơ' : 'Xem hồ sơ đã gửi'}</Button>
+              {showSubmission && <><OnboardingFieldsSummary application={application} /><OnboardingDocuments application={application} /></>}
+            </section>
+          ) : null}
         </section>
+        <aside className="ft-ed-surface-card ft-onboarding-card ft-stack-md">
+          <h2 className="ft-ed-h3"><ShieldCheck size={20} aria-hidden="true" /> Quy trình kích hoạt tổ chức</h2>
+          <ol className="ft-onboarding-steps">
+            {steps.map((label, index) => <li key={label} aria-current={index + 1 === currentStep ? 'step' : undefined}
+              data-completed={index + 1 < currentStep || undefined}>{label}</li>)}
+          </ol>
+          <p>FinTrust kiểm tra hồ sơ pháp lý trước khi kích hoạt quyền nghiệp vụ cho Owner.</p>
+          <details>
+            <summary>Hướng dẫn điểm FHS và điểm sàn gói vay</summary>
+            <p>FHS dùng thang 0–100. Các mốc tham khảo gồm 85–100 Tốt, 70–84 Khá, 50–69 Trung bình và 0–49 Yếu.
+              Owner có thể dùng Gợi ý điểm sàn hoặc tự nhập ngưỡng khi tạo gói vay.</p>
+          </details>
+        </aside>
       </div>
     </PublicLayout>
+  );
+}
+
+function OtpStep({ application, busy, onVerify, onSend, onChangeEmail }: {
+  application: OnboardingDetail; busy: boolean;
+  onVerify: (code: string) => void; onSend: () => void; onChangeEmail: () => void;
+}) {
+  const [digits, setDigits] = useState<string[]>(Array(6).fill(''));
+  const [now, setNow] = useState(Date.now);
+  const inputs = useRef<Array<HTMLInputElement | null>>([]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const countdown = (deadline?: string) => deadline ? Math.max(0, Math.ceil((+new Date(deadline) - now) / 1000)) : 0;
+  const resend = countdown(application.otp?.resendAt);
+  const expiry = countdown(application.otp?.expiresAt);
+  function fill(index: number, text: string) {
+    const values = text.replace(/\D/g, '').slice(0, 6).split('');
+    if (values.length === 6) index = 0;
+    setDigits(current => current.map((char, i) => i === index && !values.length ? '' : values[i - index] ?? char));
+    if (values.length) inputs.current[Math.min(index + values.length, 5)]?.focus();
+  }
+  return (
+    <form className="ft-stack-md" onSubmit={e => { e.preventDefault(); onVerify(digits.join('')); }}>
+      <p>Mã xác thực gửi đến <strong>{application.email}</strong>.</p>
+      <div className="ft-onboarding-otp">
+        {digits.map((digit, index) => <input key={index} className="ft-input" inputMode="numeric"
+          autoComplete={index === 0 ? 'one-time-code' : 'off'} aria-label={`Chữ số ${index + 1}`}
+          ref={node => { inputs.current[index] = node; }} value={digit} disabled={busy}
+          onChange={e => { if (e.target.value.length === 2 && digit) fill(index, e.target.value.slice(-1)); else fill(index, e.target.value); }}
+          onFocus={e => e.target.select()} onPaste={e => { e.preventDefault(); fill(index, e.clipboardData.getData('text')); }}
+          onKeyDown={e => { if (e.key === 'Backspace' && !digit && index > 0) inputs.current[index - 1]?.focus(); }} />)}
+      </div>
+      <small>{expiry ? `Mã còn hiệu lực ${Math.floor(expiry / 60)}:${String(expiry % 60).padStart(2, '0')}` : 'Bạn có thể yêu cầu mã mới.'}</small>
+      <div className="ft-onboarding-actions">
+        <Button variant="outline" disabled={busy} onClick={onChangeEmail}>Dùng email khác</Button>
+        <Button variant="outline" disabled={busy || resend > 0} onClick={() => { setDigits(Array(6).fill('')); onSend(); }}>{resend > 0 ? `Gửi lại sau ${resend}s` : application.otp ? 'Gửi lại OTP' : 'Gửi OTP'}</Button>
+        <Button type="submit" loading={busy} disabled={digits.some(digit => !digit) || !expiry}>Xác thực và tiếp tục</Button>
+      </div>
+    </form>
   );
 }

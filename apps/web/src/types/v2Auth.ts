@@ -91,6 +91,7 @@ export interface V2Session {
   role: V2Role;
   organizationId: string | null;
   emailVerified: boolean;
+  lenderOnboardingRequired?: boolean;
 }
 
 export interface V2LoginResponse {
