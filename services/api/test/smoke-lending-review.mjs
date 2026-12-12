@@ -224,13 +224,14 @@ try {
   const th2Approve=await submit(await borrower('0000000001'),failOffer);
   const th3Decline=await submit(await borrower('0000000003'),passOffer);
   const filteredFeed='/admin/applications?organizationId='+lender.organization.id+'&sort=oldest&limit=2';
+  const expectedSubmittedCount = concurrent.status === 'fulfilled' ? 5 : 6;
   const firstPage=await call(filteredFeed,{token:admin});
   const secondPage=await call(filteredFeed+'&cursor='+firstPage.nextCursor,{token:admin});
-  assert.equal(firstPage.summary.total,5);
-  assert.equal(secondPage.summary.total,5);
+  assert.equal(firstPage.summary.total,expectedSubmittedCount);
+  assert.equal(secondPage.summary.total,expectedSubmittedCount);
   assert.equal(new Set([...firstPage.items,...secondPage.items].map(item=>item.id)).size,4);
   const manualFeed=await call(filteredFeed+'&mode=MANUAL',{token:admin});
-  assert.equal(manualFeed.summary.total,5);
+  assert.equal(manualFeed.summary.total,expectedSubmittedCount);
   assert.equal((await call(filteredFeed+'&mode=AUTO',{token:admin})).summary.total,0);
 
   const inboxFor=async (token,id)=>(await call('/inbox',{token})).filter(item=>item.applicationId===id);
@@ -401,6 +402,13 @@ try {
     assert.ok(result.reasons.includes(1),'Soroban reason 1 is FHS_FLOOR');
   }
   const lenderReport=await call(lenderApp(th3.id)+'/report',{token:owner});
+  const handoffDetail=await call('/admin/applications/'+th3.id,{token:admin});
+  const handoff=handoffDetail.timeline.find(event=>event.phase==='HANDOFF');
+  assert.equal(handoff?.status,'SENT');
+  assert.equal(handoff.from,'FINTRUST');
+  assert.equal(handoff.to,'LENDER');
+  assert.equal(handoff.documentPath,handoffDetail.documents.assessmentReport.path);
+  assert.match(handoff.message,new RegExp('phiên bản '+handoffDetail.documents.assessmentReport.version));
   const bankDecision={decision:'AGREE',reason:'HTTP sample',reportVersionId:lenderReport.pdfVersionId};
   const bankDecisionPath=lenderApp(th3.id)+'/decision';
   await post(bankDecisionPath,other,bankDecision,{status:404,code:'NOT_FOUND'});
