@@ -1,3 +1,4 @@
+import { usePageScroll, usePageSnapshot } from '../../../hooks/usePageSnapshot';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -71,13 +72,14 @@ function useCountUp(target: number | null, durationMs = 450): number | null {
 
 export function AdminControlCenter() {
   const { session, authMode } = useSession();
-  const [range, setRange] = useState<AdminDateRangeKey>('30d');
-  const [data, setData] = useState<AdminDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [range, setRange] = usePageSnapshot<AdminDateRangeKey>('admin-range', '30d');
+  const [data, setData] = usePageSnapshot<AdminDashboardData | null>('admin-dashboard', null);
 
-  const [revenue, setRevenue] = useState<V2AdminRevenueSummary | null>(null);
-  const [revenueSource, setRevenueSource] = useState<'api' | 'fixture' | null>(
+  const [error, setError] = useState<string | null>(null);
+  usePageScroll('admin-dashboard', Boolean(data));
+
+  const [revenue, setRevenue] = usePageSnapshot<V2AdminRevenueSummary | null>('admin-revenue:'+range, null);
+  const [revenueSource, setRevenueSource] = usePageSnapshot<'api' | 'fixture' | null>('admin-revenue-source:'+range,
     null,
   );
   const [revenueRange, setRevenueRange] = useState<{
@@ -96,8 +98,10 @@ export function AdminControlCenter() {
       const client = createV2LendingDashboardClient(authMode);
       const res = await client.getAdminDashboard(queryRange);
       if (!res.ok) {
-        setRevenue(null);
-        setRevenueSource(null);
+        if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(res.error.code)) {
+          setRevenue(null);
+          setRevenueSource(null);
+        }
         setRevenueError(res.error.message);
         return;
       }
@@ -112,37 +116,36 @@ export function AdminControlCenter() {
       }
       setRevenue(res.data.revenue);
     } catch {
-      setRevenue(null);
-      setRevenueSource(null);
       setRevenueError('Không thể kết nối máy chủ để tải doanh thu FinTrust.');
     } finally {
       setRevenueLoading(false);
     }
-  }, [authMode, range]);
+  }, [authMode, range, setRevenue, setRevenueSource]);
 
-  const loadDashboard = useCallback(async (showLoading = true) => {
-    if (showLoading) setLoading(true);
+  const loadDashboard = useCallback(async () => {
     setError(null);
     try {
       const result = await fetchAdminDashboardData(authMode, session);
       setData(result);
     } catch {
       setError('Không thể tải dữ liệu tổng quan Quản trị FinTrust.');
-    } finally {
-      setLoading(false);
     }
-  }, [authMode, session]);
+  }, [authMode, session, setData]);
 
   useEffect(() => {
     void loadDashboard();
     const timer = window.setInterval(() => {
-      if (!document.hidden) void loadDashboard(false);
+      if (!document.hidden) void loadDashboard();
     }, 15000);
     return () => window.clearInterval(timer);
   }, [loadDashboard]);
 
   useEffect(() => {
     void loadRevenue();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadRevenue();
+    }, 15000);
+    return () => window.clearInterval(timer);
   }, [loadRevenue]);
 
   const animatedUsers = useCountUp(data?.kpis.totalUsers ?? null);
@@ -207,13 +210,14 @@ export function AdminControlCenter() {
       unreadCount={data?.unreadInboxCount ?? 0}
       overallOnline={Boolean(overallOnline)}
     >
-      {error ? (
+      {error && data && <ErrorState description={error} onRetry={() => void loadDashboard()} />}
+      {error && !data ? (
         <ErrorState description={error} onRetry={() => void loadDashboard()} />
-      ) : loading || !data ? (
+      ) : !data ? (
         <>
           <FinTrustRevenueCard
             revenue={revenue}
-            loading={revenueLoading}
+            loading={revenueLoading && !revenue}
             error={revenueError}
             source={revenueSource}
             rangeKey={range}
@@ -241,7 +245,7 @@ export function AdminControlCenter() {
           {/* FinTrust Revenue Card — Top of Admin Overview */}
           <FinTrustRevenueCard
             revenue={revenue}
-            loading={revenueLoading}
+            loading={revenueLoading && !revenue}
             error={revenueError}
             source={revenueSource}
             rangeKey={range}

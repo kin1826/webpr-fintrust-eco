@@ -1,3 +1,4 @@
+import { usePageSnapshot } from '../../../hooks/usePageSnapshot';
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeftRight, Building2, Copy, FileText, UserRound } from 'lucide-react';
 import { Button } from '../../../components/Button';
@@ -50,7 +51,7 @@ type DetailProps = {
 };
 
 export function AssessmentDetailTabs({ app, detail, report, reviewAction, nextActions, onOpenReport }: DetailProps) {
-  const [activeTab, setActiveTab] = useState<(typeof tabs)[number][0]>('summary');
+  const [activeTab, setActiveTab] = usePageSnapshot<(typeof tabs)[number][0]>('admin-detail-tab:'+app.id, 'summary');
   const id = useId();
   const business = assessmentStatus(app.status);
   const summary = detail?.summary;

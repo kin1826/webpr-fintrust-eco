@@ -1,3 +1,4 @@
+import { pageSnapshots } from './pageSnapshots';
 import type { V2Organization, V2Role } from '../types/v2Auth';
 
 export const V2_TOKEN_KEY = 'fintrust.v2.auth.token';
@@ -119,6 +120,7 @@ export function clearUserScopedCaches({
   reason?: V2AuthSyncEvent['type'];
   nextUserId?: string | null;
 } = {}): void {
+  pageSnapshots.clear();
   const ss = safeSessionStorage();
   if (ss) {
     ss.removeItem(V2_TOKEN_KEY);

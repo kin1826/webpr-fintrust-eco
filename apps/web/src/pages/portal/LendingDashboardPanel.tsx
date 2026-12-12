@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { usePageScroll, usePageSnapshot, useBackgroundRefresh } from '../../hooks/usePageSnapshot';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -49,13 +50,13 @@ export function LendingDashboardPanel({
     scope === 'lender' && session?.role === 'LENDER_STAFF';
 
   const initialRange = getDefaultDashboardDateRange(30);
-  const [fromDate, setFromDate] = useState(initialRange.from);
-  const [toDate, setToDate] = useState(initialRange.to);
-  const [organizationId, setOrganizationId] = useState('');
-  const [lenderData, setLenderData] = useState<V2LenderDashboardData | null>(
-    null,
-  );
-  const [adminData, setAdminData] = useState<V2AdminDashboardData | null>(null);
+  const [fromDate, setFromDate] = usePageSnapshot(scope+'-dashboard-from', initialRange.from);
+  const [toDate, setToDate] = usePageSnapshot(scope+'-dashboard-to', initialRange.to);
+  const [organizationId, setOrganizationId] = usePageSnapshot(scope+'-dashboard-org', '');
+  const dataKey = JSON.stringify([scope, fromDate, toDate, organizationId]);
+  const [lenderData, setLenderData] = usePageSnapshot<V2LenderDashboardData | null>('lender-dash:'+dataKey, null);
+  const [adminData, setAdminData] = usePageSnapshot<V2AdminDashboardData | null>('admin-analytics:'+dataKey, null);
+  usePageScroll(scope+'-lending-dashboard', Boolean(scope === 'admin' ? adminData : lenderData));
   const [loading, setLoading] = useState(!isStaffBlocked);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -83,6 +84,7 @@ export function LendingDashboardPanel({
         setAdminData(res.data);
       } else {
         setError(res.error.message);
+        if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(res.error.code)) { setAdminData(null); setLenderData(null); }
       }
     } else {
       const res = await v2LendingDashboardClient.getLenderDashboard(query);
@@ -90,14 +92,13 @@ export function LendingDashboardPanel({
         setLenderData(res.data);
       } else {
         setError(res.error.message);
+        if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(res.error.code)) { setAdminData(null); setLenderData(null); }
       }
     }
     setLoading(false);
-  }, [fromDate, isStaffBlocked, organizationId, scope, toDate]);
+  }, [fromDate, isStaffBlocked, organizationId, scope, toDate, setAdminData, setLenderData]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useBackgroundRefresh(load);
 
   const applyPresetDays = (days: number) => {
     const next = getDefaultDashboardDateRange(days);
@@ -324,7 +325,7 @@ export function LendingDashboardPanel({
         </div>
       )}
 
-      {loading ? (
+      {loading && !(scope === 'admin' ? adminData : lenderData) ? (
         <p
           role="status"
           style={{ margin: 0, color: 'var(--ft-text-secondary)' }}

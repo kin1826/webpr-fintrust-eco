@@ -1,3 +1,4 @@
+import { usePageScroll, usePageSnapshot } from '../../hooks/usePageSnapshot';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, FileText, Lock, RefreshCw, XCircle } from 'lucide-react';
@@ -26,10 +27,11 @@ function AdminApplicationDetailView({
   applicationId: string;
 }) {
   const { pushToast } = useToast();
-  const [app, setApp] = useState<V2Application | null>(null);
-  const [report, setReport] = useState<V2Report | null>(null);
-  const [detail, setDetail] = useState<AssessmentDetail | null>(null);
+  const [app, setApp] = usePageSnapshot<V2Application | null>('admin-app:'+applicationId, null);
+  const [report, setReport] = usePageSnapshot<V2Report | null>('admin-report:'+applicationId, null);
+  const [detail, setDetail] = usePageSnapshot<AssessmentDetail | null>('admin-detail:'+applicationId, null);
   const [loading, setLoading] = useState(true);
+  usePageScroll('admin-detail:'+applicationId, Boolean(app));
   const [error, setError] = useState('');
   const [reportPanelOpen, setReportPanelOpen] = useState(false);
   const [reportReloadSignal, setReportReloadSignal] = useState(0);
@@ -97,7 +99,7 @@ function AdminApplicationDetailView({
         }
       }
     }
-  }, [applicationId]);
+  }, [applicationId, setApp, setDetail, setReport]);
 
   useEffect(() => {
     const subscription = new AbortController();
@@ -237,7 +239,7 @@ function AdminApplicationDetailView({
   const backLink = <Link to={backDestination} state={{ previousCursors: backState?.previousCursors }}
     className="ft-btn ft-btn-ghost ft-btn-sm"><ArrowLeft size={15} aria-hidden="true" />Quay lại danh sách hồ sơ</Link>;
 
-  if (loading) {
+  if (loading && !app) {
     return (
       <section className="ft-card ft-card-pad">
         <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>

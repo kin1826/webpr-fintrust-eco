@@ -1,3 +1,4 @@
+import { usePageScroll, usePageSnapshot } from '../../../hooks/usePageSnapshot';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, ArrowRight, Building2, CalendarDays, ChartNoAxesColumnIncreasing, Cuboid, Download, ExternalLink, Package2, RefreshCw, UserRound, Wallet } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -22,11 +23,13 @@ type CursorState = { previousCursors?: string[] };
 type ReturnState = { returnTo: string; previousCursors: string[] };
 
 export function AdminAssessmentList() {
-  const [params, setParams] = useSearchParams();
+  const [urlParams, setParams] = useSearchParams();
+  const [savedFilters, setSavedFilters] = usePageSnapshot('admin-list-filters', '');
+  const params = urlParams.size ? urlParams : new URLSearchParams(savedFilters);
   const location = useLocation();
   const previous = (location.state as CursorState | null)?.previousCursors ?? [];
   const queryKey = params.toString();
-  const [response, setResponse] = useState<{ queryKey: string; page: AssessmentListPage }>();
+  const [response, setResponse] = usePageSnapshot<{ queryKey: string; page: AssessmentListPage } | undefined>('admin-list:'+queryKey, undefined);
   const [error, setError] = useState<{ queryKey: string; message: string }>();
   const [version, setVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -35,6 +38,7 @@ export function AdminAssessmentList() {
   const page = response?.queryKey === queryKey ? response.page : undefined;
   const failure = error?.queryKey === queryKey ? error.message : undefined;
   const cursor = params.get('cursor');
+  usePageScroll('admin-list:'+queryKey, Boolean(page));
 
   useEffect(() => {
     let active = true;
@@ -74,6 +78,7 @@ export function AdminAssessmentList() {
         setError(undefined);
       } else {
         setError({ queryKey, message: result.error.message });
+        if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(result.error.code)) setResponse(undefined);
       }
       if (stale) { stale = false; void refresh(); return; }
       if (!cursor && (result.ok || result.error.code !== 'UNAUTHENTICATED' && result.error.code !== 'FORBIDDEN')) schedule();
@@ -85,7 +90,7 @@ export function AdminAssessmentList() {
       (value) => { connected = value; schedule(); },
     );
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [cursor, queryKey, version]);
+  }, [cursor, queryKey, version, setResponse]);
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,6 +100,7 @@ export function AdminAssessmentList() {
       const value = String(data.get(name) ?? '').trim();
       if (value && !(name === 'sort' && value === 'newest')) next.set(name, value);
     }
+    setSavedFilters(next.toString());
     setParams(next);
   }
 
@@ -142,7 +148,7 @@ export function AdminAssessmentList() {
     ['Đã giải ngân', byStatus.DISBURSED ?? 0],
   ] as const;
   const returnState: ReturnState = {
-    returnTo: `/admin/applications${location.search}`,
+    returnTo: `/admin/applications${queryKey ? '?'+queryKey : ''}`,
     previousCursors: previous,
   };
 
@@ -176,7 +182,7 @@ export function AdminAssessmentList() {
         <label>Đến ngày<input className="ft-input" type="date" name="to" defaultValue={params.get('to') ?? ''} /></label>
         <label>Giải ngân<select className="ft-select" name="mode" defaultValue={params.get('mode') ?? ''}><option value="">Tất cả chế độ</option><option value="AUTO">Tự động (AUTO)</option><option value="MANUAL">Thủ công (MANUAL)</option></select></label>
         <label>Sắp xếp<select className="ft-select" name="sort" defaultValue={params.get('sort') ?? 'newest'}><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option></select></label>
-        <div className="ft-row ft-remake-wrap"><Button type="submit">Áp dụng</Button><Button variant="ghost" onClick={() => setParams(new URLSearchParams())}>Xóa lọc</Button></div>
+        <div className="ft-row ft-remake-wrap"><Button type="submit">Áp dụng</Button><Button variant="ghost" onClick={() => { setSavedFilters(''); setParams(new URLSearchParams()); }}>Xóa lọc</Button></div>
       </form>
       {failure && <ErrorState title="Chưa thể cập nhật danh sách hồ sơ" description={failure} onRetry={() => setVersion((value) => value + 1)} />}
       {!page && !failure && <LoadingState label="Đang tải danh sách hồ sơ…" />}

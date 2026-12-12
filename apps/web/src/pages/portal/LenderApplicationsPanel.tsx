@@ -1,3 +1,4 @@
+import { usePageScroll, usePageSnapshot, useBackgroundRefresh } from '../../hooks/usePageSnapshot';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -38,7 +39,7 @@ import { assessmentStatus } from './assessment/assessmentPresentation';
 export function LenderApplicationsPanel() {
   const { applicationId } = useParams();
   if (applicationId) {
-    return <LenderApplicationDetailView applicationId={applicationId} />;
+    return <LenderApplicationDetailView key={applicationId} applicationId={applicationId} />;
   }
   return <LenderApplicationsList />;
 }
@@ -46,31 +47,26 @@ export function LenderApplicationsPanel() {
 function LenderApplicationsList() {
   const { session } = useSession();
   const isStaff = session?.role === 'LENDER_STAFF';
-  const [items, setItems] = useState<V2Application[]>([]);
+  const [cachedItems, setItems] = usePageSnapshot<V2Application[] | null>('lender-applications', null);
+  const items = cachedItems ?? [];
+  usePageScroll('lender-list', cachedItems !== null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    void v2Phase06Client.lender.listApplications().then((res) => {
-      if (!active) return;
-      if (res.ok) {
-        // Staff does not receive AUTO cases to manually approve
-        const visible = isStaff
-          ? res.data.filter((a) => a.disbursementMode !== 'AUTO')
-          : res.data;
-        setItems(visible);
-        setError('');
-      } else {
-        setError(res.error.message);
-      }
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [tick]);
+  const refreshList = useCallback(async () => {
+    const res = await v2Phase06Client.lender.listApplications();
+    if (res.ok) {
+      setItems(isStaff ? res.data.filter(app => app.disbursementMode !== 'AUTO') : res.data);
+      setError('');
+    } else {
+      if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(res.error.code)) setItems(null);
+      setError(res.error.message);
+    }
+    setLoading(false);
+  }, [isStaff, setItems]);
+  const refreshForTick = useCallback(() => refreshList(), [refreshList, tick]);
+  useBackgroundRefresh(refreshForTick);
 
   return (
     <section
@@ -111,11 +107,12 @@ function LenderApplicationsList() {
         </div>
       )}
 
-      {loading ? (
+      {error && cachedItems && <p role="status">Chưa đồng bộ: {error}</p>}
+      {loading && !cachedItems ? (
         <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
           Đang tải danh sách hồ sơ vay...
         </p>
-      ) : error ? (
+      ) : error && !cachedItems ? (
         <div className="ft-alert ft-alert-danger" role="alert">
           {error}
         </div>
@@ -277,10 +274,10 @@ function LenderApplicationDetailView({
     session?.role === 'LENDER_OWNER' || session?.role === 'LENDER_MANAGER';
   const isStaff = session?.role === 'LENDER_STAFF';
 
-  const [app, setApp] = useState<V2Application | null>(null);
+  const [app, setApp] = usePageSnapshot<V2Application | null>('lender-app:'+applicationId, null);
   const [analysisNotice, setAnalysisNotice] =
-    useState<V2LenderAnalysisNotice | null>(null);
-  const [report, setReport] = useState<V2Report | null>(null);
+    usePageSnapshot<V2LenderAnalysisNotice | null>('lender-notice:'+applicationId, null);
+  const [report, setReport] = usePageSnapshot<V2Report | null>('lender-report:'+applicationId, null);
   const [inboxEvents, setInboxEvents] = useState<V2InboxItem[]>([]);
   const [staffOptions, setStaffOptions] = useState<V2Membership[]>([]);
   const [selectedStaffId, setSelectedStaffId] = useState('');
@@ -289,26 +286,30 @@ function LenderApplicationDetailView({
   const [reason, setReason] = useState('');
   const [decisionError, setDecisionError] = useState('');
   const [deciding, setDeciding] = useState(false);
-  const [receipt, setReceipt] = useState<{
+  const [receipt, setReceipt] = usePageSnapshot<{
     reference: string;
     amountVnd: number;
     accountMask: string;
     confirmedAt?: string;
-  } | null>(null);
+  } | null>('lender-receipt:'+applicationId, null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  usePageScroll('lender-detail:'+applicationId, Boolean(app || analysisNotice));
   const [reportPanelOpen, setReportPanelOpen] = useState(false);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
     setError('');
-    setAnalysisNotice(null);
 
     const appRes = await v2Phase06Client.lender.getApplication(applicationId);
     if (!appRes.ok) {
-      setApp(null);
-      setReport(null);
+      if (['UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND'].includes(appRes.error.code)) {
+        setApp(null);
+        setAnalysisNotice(null);
+        setReport(null);
+        setReceipt(null);
+      }
       setError(appRes.error.message);
       setLoading(false);
       return;
@@ -338,9 +339,8 @@ function LenderApplicationDetailView({
     }
 
     const fullApp = appRes.data;
+    setAnalysisNotice(null);
     setApp(fullApp);
-    setSelectedStaffId(fullApp.assignedMemberId ?? '');
-    setReceipt(null);
 
     const [repRes, memRes, receiptRes, inboxRes] = await Promise.all([
       v2Phase06Client.reports.getReport('lender', applicationId),
@@ -353,7 +353,8 @@ function LenderApplicationDetailView({
       v2Phase06Client.inbox.list(),
     ]);
 
-    setReport(repRes.ok ? repRes.data : null);
+    if (repRes.ok) setReport(repRes.data);
+    else if (['UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND'].includes(repRes.error.code)) setReport(null);
     if (receiptRes.ok) {
       setReceipt(receiptRes.data);
     }
@@ -370,11 +371,11 @@ function LenderApplicationDetailView({
       );
     }
     setLoading(false);
-  }, [applicationId, canAssign]);
-
+  }, [applicationId, canAssign, setApp, setAnalysisNotice, setReport, setReceipt]);
+  useBackgroundRefresh(loadDetail);
   useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+    setSelectedStaffId(app?.assignedMemberId ?? '');
+  }, [app?.assignedMemberId]);
 
   const handleAssign = async (e: FormEvent) => {
     e.preventDefault();
@@ -428,7 +429,7 @@ function LenderApplicationDetailView({
     );
   };
 
-  if (loading) {
+  if (loading && !app && !analysisNotice) {
     return (
       <section className="ft-card ft-card-pad">
         <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
@@ -478,7 +479,7 @@ function LenderApplicationDetailView({
     );
   }
 
-  if (error || !app) {
+  if (!app) {
     return (
       <section className="ft-card ft-card-pad ft-stack-md">
         <Link to="/lender/applications" className="ft-btn ft-btn-ghost ft-btn-sm">
@@ -502,6 +503,7 @@ function LenderApplicationDetailView({
 
   return (
     <div className="ft-stack-lg">
+      {error && <p role="status">Chưa đồng bộ: {error}</p>}
       <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
         <Link to="/lender/applications" className="ft-btn ft-btn-ghost ft-btn-sm">
           <ArrowLeft size={15} aria-hidden="true" />
