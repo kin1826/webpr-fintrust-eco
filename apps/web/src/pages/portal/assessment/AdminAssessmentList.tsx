@@ -209,7 +209,12 @@ function AssessmentCard({ item, returnState }: { item: AssessmentListItem; retur
   const status = assessmentStatus(item.status);
   const contract = contractStatus(item.contract.status);
   return (
-    <article className="ft-card ft-remake-card">
+    <Link
+      className="ft-card ft-remake-card"
+      to={`/admin/applications/${encodeURIComponent(item.id)}`}
+      state={returnState}
+      aria-label={`Mở hồ sơ ${item.id}, người vay ${item.borrower.displayName ?? 'chưa rõ tên'}, số tiền ${formatVnd(item.amountVnd)}`}
+    >
       <div className="ft-remake-card-top">
         <div className="ft-remake-card-identity">
           <span className="ft-remake-card-code"><span className="ft-brand-mark" aria-hidden="true">F</span><strong>{item.id}</strong></span>
@@ -242,8 +247,8 @@ function AssessmentCard({ item, returnState }: { item: AssessmentListItem; retur
           <span className="ft-remake-contract-meta">Policy {item.contract.policyVersion == null ? 'chưa có' : `v${item.contract.policyVersion}`}</span>
           {item.contract.txHashShort && <span className="ft-remake-tx">Tx: {item.contract.txHashShort}<ExternalLink aria-hidden="true" /></span>}
         </div>
-        <Link className="ft-btn ft-btn-outline ft-remake-detail-button" to={`/admin/applications/${encodeURIComponent(item.id)}`} state={returnState}>Chi tiết <ArrowRight size={17} aria-hidden="true" /></Link>
+        <span className="ft-btn ft-btn-outline ft-remake-detail-button" aria-hidden="true">Chi tiết <ArrowRight size={17} /></span>
       </div>
-    </article>
+    </Link>
   );
 }
