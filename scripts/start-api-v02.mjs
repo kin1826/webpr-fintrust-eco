@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = path.resolve(process.cwd(), process.argv[2] || '../fintrust-pr/.env');
 const allowed = new Set([
+  'EMAIL_PROVIDER', 'EMAIL_FROM', 'RESEND_API_KEY', 'OTP_SECRET',
   'FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'FINTRUST_INVITATION_SECRET',
   'FINTRUST_SCORE_ENGINE', 'FINTRUST_SCORE_RUNNER', 'FINTRUST_SCORE_WASM',
   'FINTRUST_OLLAMA_ENABLED', 'FINTRUST_PDF_FONT_PATH',
@@ -35,7 +36,8 @@ const childEnv = { ...process.env, ...fileValues, PORT: process.env.FINTRUST_API
 delete childEnv.SUPABASE_SECRET_KEY;
 delete childEnv.SUPABASE_SERVICE_ROLE_KEY;
 delete childEnv.MIGRATION_DATABASE_URL;
-for (const name of ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY']) {
+for (const name of ['EMAIL_PROVIDER', 'EMAIL_FROM', 'RESEND_API_KEY', 'OTP_SECRET',
+  'FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY']) {
   if (!childEnv[name]?.trim()) throw new Error(`${name} is required in the selected local env file.`);
 }
 

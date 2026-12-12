@@ -9,6 +9,8 @@ import { createScoreService } from './score-v04.mjs';
 import { createLenderFloorService } from './lender-floor-v04.mjs';
 import { createStaffService } from './staff-v02.mjs';
 import { createCatalogService } from './catalog-v02.mjs';
+import { createEmailAdapter, createEmailOtp } from './email-otp.mjs';
+import { createLenderOnboarding } from './lender-onboarding.mjs';
 import { createOrganizationService } from './organization-v02.mjs';
 import { AuthApiError, SupabaseAuthClient, createAuthService } from './auth-v02.mjs';
 import { blockchainConfig, createMockProofAdapter, createStellarProofAdapter } from './blockchain-adapter-v03.mjs';
@@ -40,6 +42,9 @@ pool.on('error', (error) => {
 const auth = new SupabaseAuthClient({ url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY });
 const service = createAuthService({ db: pool, auth });
 const organizations = createOrganizationService(pool);
+const mail = createEmailAdapter(process.env);
+const otp = createEmailOtp(pool, { secret: process.env.OTP_SECRET, mail });
+const lenderOnboarding = createLenderOnboarding(pool, otp, mail);
 const staff = createStaffService(pool, auth, process.env.FINTRUST_INVITATION_SECRET);
 const catalog = createCatalogService(pool);
 const borrowers = createBorrowerService(pool);
@@ -134,10 +139,31 @@ async function readJson(req) {
   }
 }
 
+async function readDocument(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 5 * 1024 * 1024) {
+      req.resume();
+      throw new AuthApiError(422, 'VALIDATION', 'Tệp vượt quá 5 MB.');
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function checkSignupSettings() {
+  const settings = await auth.settings();
+  if (settings.disable_signup !== false || settings.mailer_autoconfirm !== true || settings.external?.email !== true) {
+    throw new AuthApiError(503, 'TEMPORARILY_UNAVAILABLE', 'Cấu hình đăng ký Supabase Auth demo chưa sẵn sàng.');
+  }
+}
+
 async function dispatch(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key, Last-Event-ID');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, ETag');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
   const url = new URL(req.url, 'http://localhost');
@@ -192,12 +218,67 @@ async function dispatch(req, res) {
     }
     if (req.method === 'POST' && route === '/auth/register') {
       const input = await readJson(req);
-      const settings = await auth.settings();
-      if (settings.disable_signup !== false || settings.mailer_autoconfirm !== true || settings.external?.email !== true) {
-        throw new AuthApiError(503, 'TEMPORARILY_UNAVAILABLE', 'Cấu hình đăng ký Supabase Auth demo chưa sẵn sàng.');
+      if (input.kind === 'LENDER') {
+        throw new AuthApiError(422, 'VALIDATION', 'Đăng ký tổ chức mới qua quy trình xác thực email.');
       }
+      await checkSignupSettings();
       const result = await service.register(input);
       send(res, 201, { ok: true, data: result });
+      return;
+    }
+    const registration = route === '/lender/onboarding/register' && req.method === 'POST';
+    const ip = req.socket.remoteAddress;
+    if (registration) {
+      otp.assertEnabled();
+      const input = await readJson(req);
+      await checkSignupSettings();
+      const result = await service.register(input, { lenderOnboarding: true });
+      let sent = true;
+      try {
+        await lenderOnboarding.sendCode({ ...result, organizationId: result.organization.id }, ip);
+      } catch {
+        sent = false; // The account already exists. A signed-in Owner can request another code.
+      }
+      send(res, 201, { ok: true, data: { ...result, otpSent: sent } });
+      return;
+    }
+    if (route.startsWith('/lender/onboarding') || route.startsWith('/admin/lender-onboarding')) {
+      const method = req.method;
+      const session = await service.current(req);
+      const ownerPath = '/lender/onboarding';
+      const adminPath = '/admin/lender-onboarding';
+      const adminRoute = route.match(/^\/admin\/lender-onboarding\/([^/]+)(?:\/decision)?$/);
+      const download = route.match(/^\/(?:lender|admin)\/(?:lender-)?onboarding\/([^/]+)\/document\/([^/]+)$/);
+      const docKind = route.match(/^\/lender\/onboarding\/documents\/([^/]+)$/)?.[1];
+      let data;
+      if (route === ownerPath && method === 'GET') data = await lenderOnboarding.current(session);
+      else if (route === ownerPath && method === 'PUT') data = await lenderOnboarding.save(session, await readJson(req));
+      else if (route === ownerPath + '/otp/send' && method === 'POST') data = await lenderOnboarding.sendCode(session, ip);
+      else if (route === ownerPath + '/otp/verify' && method === 'POST') {
+        data = await lenderOnboarding.verifyCode(session, ip, (await readJson(req)).code);
+      } else if (route === ownerPath + '/submit' && method === 'POST') data = await lenderOnboarding.submit(session, await readJson(req));
+      else if (route === adminPath && method === 'GET') data = await lenderOnboarding.list(session);
+      else if (adminRoute && method === 'GET' && !route.endsWith('/decision')) data = await lenderOnboarding.adminDetail(session, adminRoute[1]);
+      else if (adminRoute && method === 'POST' && route.endsWith('/decision')) {
+        data = await lenderOnboarding.decide(session, adminRoute[1], await readJson(req));
+      } else if (docKind && method === 'PUT') {
+        if (session.role !== 'LENDER_OWNER' || !session.emailVerified) {
+          throw new AuthApiError(403, 'FORBIDDEN', 'Xác thực email trước khi tải tệp.');
+        }
+        data = await lenderOnboarding.upload(session, docKind, url.searchParams.get('name'), await readDocument(req));
+      } else if (docKind && method === 'DELETE') data = await lenderOnboarding.remove(session, docKind);
+      else if (download && method === 'GET') {
+        const file = await lenderOnboarding.download(session, download[1], download[2]);
+        res.writeHead(200, { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+          'Content-Type': file.mime, 'Content-Length': file.content.length,
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g,
+            (char) => '%' + char.charCodeAt(0).toString(16))}` });
+        res.end(file.content);
+        return;
+      } else {
+        throw new AuthApiError(404, 'NOT_FOUND', 'Không tìm thấy thao tác đăng ký.');
+      }
+      send(res, 200, { ok: true, data });
       return;
     }
     if (req.method === 'POST' && route === '/auth/login') {
@@ -366,6 +447,7 @@ async function verifyStartup() {
     SELECT current_user AS role_name,r.rolsuper,r.rolcreatedb,r.rolcreaterole,r.rolbypassrls,
            r.rolcanlogin,pg_has_role(current_user,'fintrust_migrator','MEMBER') AS inherits_migrator,
            to_regclass('fintrust.users') IS NOT NULL AS users_ready,
+           to_regclass('fintrust.lender_onboarding') IS NOT NULL AS onboarding_ready,
            to_regclass('fintrust.auth_sessions') IS NOT NULL AS sessions_ready,
            to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready,
            to_regclass('fintrust.demo_bank_links') IS NOT NULL AS bank_link_ready,
@@ -393,6 +475,7 @@ async function verifyStartup() {
   }
   if (!role.rolcanlogin || role.inherits_migrator) throw new Error('Runtime role must be a login and cannot inherit migration privileges.');
   if (!role.users_ready || !role.sessions_ready) throw new Error('Apply the reviewed FinTrust v0.2 migrations first.');
+  if (!role.onboarding_ready) throw new Error('Apply the lender onboarding migration first.');
   if (!role.identity_ready) throw new Error('Apply the v0.4 borrower identity migration first.');
   if (!role.bank_link_ready) throw new Error('Apply the v0.4 bank link migration first.');
   if (!role.score_ready) throw new Error('Apply the v0.4 FHS migration first.');
@@ -430,6 +513,8 @@ let servicingWork;
 let servicingTimer;
 let assessmentAiTimer;
 let assessmentAiWork;
+let onboardingMailTimer;
+let onboardingMailWork;
 server.listen(port, '127.0.0.1', () => {
   if (adapter) stopProofWorker = startProofWorker(pool, blockchain, adapter);
   lendingTimer=setInterval(()=>{
@@ -462,6 +547,14 @@ server.listen(port, '127.0.0.1', () => {
     },500);
   }
   serviceLending();
+  if (mail) {
+    onboardingMailTimer = setInterval(() => {
+      if (onboardingMailWork) return;
+      onboardingMailWork = lenderOnboarding.deliverMail()
+        .catch(error => console.error('FinTrust onboarding email:', error.code ?? error.name))
+        .finally(() => { onboardingMailWork = null; });
+    }, 2000);
+  }
   console.log(`FinTrust API v0.2 listening at http://127.0.0.1:${port}/api/v2`);
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -469,7 +562,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     clearInterval(lendingTimer);
     clearInterval(servicingTimer);
     clearInterval(assessmentAiTimer);
-    await Promise.all([lendingWork,servicingWork,assessmentAiWork]);
+    clearInterval(onboardingMailTimer);
+    await Promise.all([lendingWork,servicingWork,assessmentAiWork,onboardingMailWork]);
     await stopProofWorker?.();
     await Promise.all([pool.end(),simulatorPool?.end()]);
     process.exit(0);

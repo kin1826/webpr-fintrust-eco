@@ -47,7 +47,9 @@ async function transaction(pool, operation) {
 async function transition(client, { id, actorId, from, to, action, note }) {
   const result = await client.query(
     `UPDATE fintrust.organizations SET status=$3
-      WHERE id=$1 AND status=$2 RETURNING id,name,status`,
+      WHERE id=$1 AND status=$2 AND ($2 NOT IN ('DRAFT','PENDING_VERIFICATION')
+        OR NOT EXISTS (SELECT 1 FROM fintrust.lender_onboarding WHERE organization_id=$1))
+      RETURNING id,name,status`,
     [id, from, to],
   );
   if (!result.rowCount) {
@@ -85,6 +87,8 @@ export function createOrganizationService(pool) {
              WHERE target_id=o.id AND action='ORGANIZATION_SUBMITTED'
              ORDER BY created_at DESC,id DESC LIMIT 1
            ) review ON true
+           WHERE o.status IN ('ACTIVE','SUSPENDED','CLOSED')
+              OR NOT EXISTS (SELECT 1 FROM fintrust.lender_onboarding b WHERE b.organization_id=o.id)
            ORDER BY (o.status='PENDING_VERIFICATION') DESC,o.name,o.id`,
       );
       return result.rows.map(organizationDto);

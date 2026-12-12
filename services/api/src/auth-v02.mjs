@@ -10,16 +10,20 @@ export class AuthApiError extends Error {
 }
 
 const fail = (status, code, message, fields) => { throw new AuthApiError(status, code, message, fields); };
-const normalizeEmail = (value) => typeof value === 'string' ? value.trim().toLowerCase() : '';
+export const normalizeEmail = (value) => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const tokenDigest = (token) => createHash('sha256').update(token, 'utf8').digest();
 const bearer = (req) => {
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   return match?.[1] || null;
 };
 
-function validateCredentials(email, password) {
-  if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(email)) {
-    fail(422, 'VALIDATION', 'Dùng địa chỉ Gmail hợp lệ.', { email: 'Chỉ hỗ trợ địa chỉ @gmail.com trong demo.' });
+export function isEmail(email) {
+  return email.length <= 254 && /^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email);
+}
+
+function validateCredentials(email, password, gmailOnly = true) {
+  if (!(gmailOnly ? /^[a-z0-9._%+-]+@gmail\.com$/.test(email) : isEmail(email))) {
+    fail(422, 'VALIDATION', gmailOnly ? 'Dùng địa chỉ Gmail hợp lệ.' : 'Dùng địa chỉ email hợp lệ.');
   }
   if (typeof password !== 'string' || password.length < 12 || password.length > 128) {
     fail(422, 'VALIDATION', 'Mật khẩu FinTrust phải dài từ 12 đến 128 ký tự.', { password: 'Mật khẩu cần từ 12 đến 128 ký tự.' });
@@ -136,7 +140,8 @@ function sessionDto(row) {
     displayName: row.display_name,
     role: row.role,
     organizationId: row.organization_id,
-    emailVerified: Boolean(row.email_verified_at)
+    emailVerified: Boolean(row.email_verified_at),
+    ...(row.lender_onboarding_required ? { lenderOnboardingRequired: row.organization_status !== 'ACTIVE' } : {})
   };
 }
 
@@ -148,7 +153,7 @@ function expiresAtFor(authResponse) {
 
 async function findIdentity(db, authSubject) {
   const result = await db.query(`
-    SELECT u.id AS user_id,u.display_name,u.kind,u.email_verified_at,
+    SELECT u.id AS user_id,u.display_name,u.kind,u.email_verified_at,u.lender_onboarding_required,
            m.role,m.organization_id,o.status AS organization_status
       FROM fintrust.users u
       LEFT JOIN fintrust.borrowers b ON b.user_id=u.id
@@ -184,8 +189,23 @@ async function findIdentity(db, authSubject) {
 }
 
 export function createAuthService({ db, auth }) {
-  async function register(rawInput) {
-    const input = validateRegistration(rawInput);
+  async function register(rawInput, { lenderOnboarding = false } = {}) {
+    let input;
+    if (lenderOnboarding) {
+      const email = normalizeEmail(rawInput.email);
+      const password = rawInput.password;
+      validateCredentials(email, password, false);
+      if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^\w\s]/.test(password)) {
+        fail(422, 'VALIDATION', 'Mật khẩu cần chữ hoa, chữ thường, số và ký tự đặc biệt.');
+      }
+      if (password !== rawInput.confirmPassword || rawInput.acceptedTerms !== true) {
+        fail(422, 'VALIDATION', 'Kiểm tra xác nhận mật khẩu và đồng ý điều khoản.');
+      }
+      input = { email, password, kind: 'LENDER', displayName: 'Chủ tổ chức',
+        organizationName: 'Tổ chức chưa hoàn thiện', organizationKind: 'BANK' };
+    } else {
+      input = validateRegistration(rawInput);
+    }
     let authResult;
     let recovered = false;
     try {
@@ -230,9 +250,9 @@ export function createAuthService({ db, auth }) {
       if (duplicate.rowCount) fail(409, 'CONFLICT', 'Email này đã được liên kết với một hồ sơ FinTrust.');
 
       const inserted = await client.query(
-        `INSERT INTO fintrust.users(auth_subject,email,display_name,kind)
-         VALUES($1,$2,$3,$4) RETURNING id`,
-        [subject, input.email, input.displayName, input.kind]
+        `INSERT INTO fintrust.users(auth_subject,email,display_name,kind,lender_onboarding_required)
+         VALUES($1,$2,$3,$4,$5) RETURNING id`,
+        [subject, input.email, input.displayName, input.kind, lenderOnboarding]
       );
       const userId = inserted.rows[0].id;
       let organization = null;
@@ -251,6 +271,10 @@ export function createAuthService({ db, auth }) {
           [organizationId.id, userId]
         );
         organization = { id: organizationId.id, name: input.organizationName, status: organizationId.status };
+        if (lenderOnboarding) {
+          await client.query('INSERT INTO fintrust.lender_onboarding(organization_id,owner_id) VALUES($1,$2)',
+            [organizationId.id, userId]);
+        }
         role = 'LENDER_OWNER';
       }
       await client.query(
@@ -278,7 +302,7 @@ export function createAuthService({ db, auth }) {
       fail(422, 'VALIDATION', 'Request đăng nhập chỉ nhận email và password.');
     }
     const email = normalizeEmail(rawInput.email);
-    validateCredentials(email, rawInput.password);
+    validateCredentials(email, rawInput.password, false);
     let authResult;
     try { authResult = await auth.signIn(email, rawInput.password); }
     catch (error) { throw mapProviderError(error, 'login'); }
@@ -322,7 +346,14 @@ export function createAuthService({ db, auth }) {
     );
     if (!result.rowCount) fail(401, 'UNAUTHENTICATED', 'Phiên FinTrust đã đăng xuất, hết hạn hoặc bị thu hồi.');
     const identity = await findIdentity(db, authUser.id);
-    return sessionDto(identity);
+    const session = sessionDto(identity);
+    if (session.lenderOnboardingRequired) {
+      const path = new URL(req.url, 'http://localhost').pathname;
+      if (path !== '/api/v2/auth/session' && path !== '/api/v2/lender/onboarding' && !path.startsWith('/api/v2/lender/onboarding/')) {
+        fail(403, 'FORBIDDEN', 'Tổ chức cần được FinTrust xác minh trước khi sử dụng nghiệp vụ cho vay.');
+      }
+    }
+    return session;
   }
 
   async function logout(req) {

@@ -1,5 +1,7 @@
 import { smokePhase07 } from './smoke-phase07-v02-cases.mjs';
 import assert from 'node:assert/strict';
+import { Pool } from 'pg';
+import { createAuthService, SupabaseAuthClient } from '../services/api/src/auth-v02.mjs';
 import { smokePhase06 } from './smoke-phase06-v02-cases.mjs';
 import { smokePhase05 } from './smoke-phase05-v02-cases.mjs';
 import { smokePhase04 } from './smoke-phase04-v02-cases.mjs';
@@ -33,6 +35,7 @@ const keepLendingUi = process.env.FINTRUST_LENDING_KEEP_UI === '1';
 const uiSessionFile = process.env.FINTRUST_LENDING_DEMO_SESSION_FILE || path.join(cluster, 'ui-session.json');
 let apiLogs = '';
 const authUsers = new Map();
+const receivedMail = new Map();
 const authTokens = new Map();
 const callCounts = { signUp: 0, signIn: 0, getUser: 0, logout: 0 };
 
@@ -92,6 +95,12 @@ function startFakeAuth() {
       }
     }
     catch { jsonResponse(res, 400, { msg: 'Invalid JSON' }); return; }
+    if (req.method === 'POST' && url.pathname === '/test-email') {
+      const address = body.to[0];
+      receivedMail.set(address, [...(receivedMail.get(address) ?? []), body]);
+      jsonResponse(res, 200, { id: randomUUID() });
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/auth/v1/settings') {
       jsonResponse(res, 200, { disable_signup: false, mailer_autoconfirm: true, external: { email: true } }); return;
     }
@@ -166,11 +175,24 @@ async function startApi(databaseUrl, authPort) {
   const timeoutRunner = lendingSmoke && process.env.FINTRUST_PREVIEW_EXPECT_TIMEOUT === '1'
     ? await previewTimeoutRunner() : null;
   const preload = lendingSmoke ? ['--import', path.join(root, 'services/api/test/lending-gemini-smoke-stub.mjs')] : [];
+  if (!keepLendingUi) {
+    const emailStub = path.join(cluster, 'email-test.mjs');
+    await writeFile(emailStub, `
+      const original = globalThis.fetch;
+      globalThis.fetch = (url, init) => String(url) === 'https://api.resend.com/emails'
+        ? original('http://127.0.0.1:${authPort}/test-email', {
+          ...init, headers: { ...init.headers, apikey: 'test-publishable-key' },
+        }) : original(url, init);
+    `);
+    preload.push('--import', emailStub);
+  }
   apiProcess = spawn(process.execPath, [...preload, path.join(root, 'services/api/src/v02-server.mjs')], {
     cwd: root,
     env: {
       ...process.env,
       FINTRUST_ENV: 'demo',
+      ...(!keepLendingUi ? { EMAIL_PROVIDER: 'resend', EMAIL_FROM: 'FinTrust Smoke <sender@example.test>',
+        RESEND_API_KEY: 'test-adapter', OTP_SECRET: 'local-test-otp-secret-only-32-bytes' } : {}),
       ...(timeoutRunner ? {FINTRUST_LENDING_RUNNER:timeoutRunner} : {}),
       ...(lendingSmoke ? { FINTRUST_LENDING_GEMINI_KEY: 'local-smoke-stub', FINTRUST_LENDING_GEMINI_MODEL: 'gemini-smoke', FINTRUST_LENDING_DEMO_CONTROLS: '1' } : {}),
       FINTRUST_DEBUG_ERRORS: '1',
@@ -213,6 +235,133 @@ async function request(base, method, route, { body, token, requestKey } = {}) {
 function assertOk(result, status, label) {
   assert.equal(result.status, status, `${label}: ${JSON.stringify(result.json)}\n${apiLogs}`);
   return result.json.data;
+}
+
+async function smokeLenderOnboarding(base, admin, password) {
+  const owner = '/lender/onboarding';
+  const queue = '/admin/lender-onboarding';
+  const email = 'onboarding-owner@fintrust.example';
+  const register = async (address) => assertOk(await request(base, 'POST', owner + '/register', {
+    body: { email: address, password, confirmPassword: password, acceptedTerms: true },
+  }), 201, 'register through OTP onboarding');
+  const login = async (address) => assertOk(await request(base, 'POST', '/auth/login', { body: { email: address, password } }), 200, 'company email login');
+  const codeFor = (address) => receivedMail.get(address).at(-1).text.match(/\b\d{6}\b/)[0];
+  const registration = await register(email);
+  const id = registration.organization.id;
+  assert.equal(registration.otpSent, true);
+  assert.equal(registration.code, undefined);
+  const firstCode = codeFor(email);
+  const signedIn = await login(email);
+  const auth = { token: signedIn.token };
+  assert.equal(signedIn.session.lenderOnboardingRequired, true);
+  const verify = (code, credentials = auth) => request(base, 'POST', owner + '/otp/verify', { ...credentials, body: { code } });
+  const resend = () => request(base, 'POST', owner + '/otp/send', auth);
+  const details = () => request(base, 'GET', owner, auth);
+  assert.equal(assertOk(await details(), 200, 'OTP state').status, 'EMAIL_UNVERIFIED');
+  assert.equal((await request(base, 'POST', '/auth/register', {
+    body: { kind: 'LENDER', credentials: { email, password } },
+  })).status, 422, 'legacy registration does not bypass OTP');
+  assert.equal((await request(base, 'POST', owner + '/register', {
+    body: { email, password, confirmPassword: password, acceptedTerms: true },
+  })).status, 409, 'company email duplicate');
+  assert.equal((await request(base, 'GET', '/lender/organization', auth)).status, 403);
+  assert.equal((await request(base, 'POST', '/lender/package-versions', { ...auth, body: {} })).status, 403);
+  assert.equal((await request(base, 'PUT', owner, { ...auth, body: { profile: { name: 'Bypass' } } })).status, 403);
+  assert.equal((await resend()).status, 429, 'resend cooldown');
+  const older = () => sqlAdmin(`UPDATE fintrust.email_otp_challenges SET created_at=created_at-interval '6 minutes',
+    expires_at=now()-interval '1 second' WHERE user_id='${registration.userId}' AND consumed_at IS NULL`);
+  older();
+  assert.equal((await verify(firstCode)).status, 422, 'expired code');
+  assertOk(await resend(), 200, 'resend expired challenge');
+  const secondCode = codeFor(email);
+  const wrong = secondCode === '123456' ? '234567' : '123456';
+  const invalid = firstCode === secondCode ? wrong : firstCode;
+  for (let attempt = 0; attempt < 5; attempt++) assert.equal((await verify(invalid)).status, 422, 'invalid code');
+  assert.equal((await verify(secondCode)).status, 429, 'challenge attempt limit');
+  older();
+  assertOk(await resend(), 200, 'resend after attempt limit');
+  const thirdCode = codeFor(email);
+  sqlAdmin(`INSERT INTO fintrust.email_otp_limits(scope,action)
+    SELECT scope, 'send' FROM (SELECT DISTINCT scope FROM fintrust.email_otp_limits WHERE action='send') s
+    CROSS JOIN generate_series(1,30)`);
+  older();
+  assert.equal((await resend()).status, 429, 'send limit survives cooldown');
+  sqlAdmin("DELETE FROM fintrust.email_otp_limits WHERE action='send'");
+  assertOk(await resend(), 200, 'resend after limit window');
+  const finalCode = codeFor(email);
+  assert.match(thirdCode, /^\d{6}$/);
+  const otherEmail = 'second-owner@fintrust.example';
+  const otherRegistration = await register(otherEmail);
+  const other = { token: (await login(otherEmail)).token };
+  const otherCode = codeFor(otherEmail);
+  assert.equal((await verify(finalCode === otherCode ? wrong === otherCode ? '345678' : wrong : finalCode, other)).status, 422);
+  const verifyResults = await Promise.all([verify(finalCode), verify(finalCode)]);
+  assert.deepEqual(verifyResults.map(result => result.status).sort(), [200, 409], 'atomic OTP consume');
+  assert.equal((await login(email)).session.emailVerified, true, 'verified email persisted');
+  assert.equal((await verify(finalCode)).status, 409, 'cannot replay consumed code');
+
+  const profile = { name: 'Bank Onboarding Smoke', shortName: 'BOS', kind: 'BANK',
+    registrationNumber: 'ONB-SMOKE-01', supportEmail: 'support@fintrust.example',
+    phone: '0901234567', province: 'Hà Nội', address: 'Số 1, Hà Nội' };
+  const representative = { name: 'Người đại diện mẫu', title: 'Giám đốc',
+    email: 'lead@fintrust.example', phone: '0901234567', identityNumber: 'ID999999' };
+  const submit = (credentials = auth, version = 0) => request(base, 'POST', owner + '/submit',
+    { ...credentials, body: { version, confirmAccuracy: true, acceptVerification: true } });
+  const save = (data, credentials = auth) => request(base, 'PUT', owner, { ...credentials, body: data });
+  assert.equal((await submit()).status, 422, 'missing required data');
+  assertOk(await save({ profile, representative, step: 4 }), 200, 'save verified draft');
+  assert.equal(assertOk(await details(), 200, 'resume saved draft').profile.registrationNumber, profile.registrationNumber);
+  assert.equal((await submit()).status, 422, 'missing required documents');
+  const pdf = Buffer.from('%PDF-1.4\n% synthetic test document\n%%EOF');
+  const file = (kind, name, content = pdf, credentials = auth) => fetch(base + owner + '/documents/' + kind + '?name=' + name, {
+    method: 'PUT', headers: { Authorization: 'Bearer ' + credentials.token }, body: content,
+  });
+  assert.equal((await file('LICENSE', 'bad.pdf', Buffer.from('fake'))).status, 422);
+  for (const kind of ['LICENSE', 'REGISTRATION', 'REPRESENTATIVE_ID']) {
+    assert.equal((await file(kind, kind + '.pdf')).status, 200);
+  }
+  const doc = assertOk(await details(), 200, 'document metadata').documents[0];
+  const docPath = `${owner}/${id}/document/${doc.id}`;
+  assert.equal((await fetch(base + docPath, { headers: { Authorization: 'Bearer ' + other.token } })).status, 403);
+  assert.equal((await fetch(base + docPath)).status, 401);
+  const submissions = await Promise.all([submit(), submit()]);
+  assert.ok(submissions.every(result => result.status === 200 && result.json.data.version === 1));
+  assert.equal((await save({ profile })).status, 409, 'freeze while reviewing');
+  const listed = assertOk(await request(base, 'GET', queue, admin), 200, 'Admin queue');
+  assert.equal(listed.find(application => application.id === id)?.version, 1);
+  const decide = (action, version, target = id) => request(base, 'POST', `${queue}/${target}/decision`,
+    { ...admin, body: { action, reason: 'Kiểm thử xác minh', version } });
+  const legacyDecision = await request(base, 'POST', `/admin/organizations/${id}/decision`,
+    { ...admin, requestKey: 'onboarding-bypass', body: { action: 'APPROVE', reason: 'Bypass' } });
+  assert.equal(legacyDecision.status, 409);
+  assert.equal(assertOk(await decide('REQUEST_REVISION', 1), 200, 'request revision').status, 'NEEDS_REVISION');
+  assert.equal((await file('LICENSE', 'revised.pdf')).status, 200);
+  assert.equal((await submit()).status, 409, 'old submit retries cannot resubmit a revision');
+  assert.equal(assertOk(await submit(auth, 1), 200, 'resubmit').version, 2);
+  assert.equal((await decide('APPROVE', 1)).status, 409, 'stale review decision');
+  const detail = assertOk(await request(base, 'GET', queue + '/' + id, admin), 200, 'Admin history');
+  assert.equal(detail.versions.length, 2);
+  assert.equal(detail.history.length, 3);
+  const downloaded = await fetch(base + queue + '/' + id + '/document/' + doc.id, {
+    headers: { Authorization: 'Bearer ' + admin.token },
+  });
+  assert.equal(downloaded.status, 200);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), pdf);
+  assert.equal(assertOk(await decide('APPROVE', 2), 200, 'activate verified organization').status, 'ACTIVE');
+  assert.equal((await decide('APPROVE', 2)).status, 409);
+  assert.equal((await request(base, 'GET', '/lender/organization', auth)).status, 200);
+
+  assertOk(await verify(otherCode, other), 200, 'verify second owner');
+  assertOk(await save({ profile: { ...profile, name: 'Second Bank Onboarding Smoke', registrationNumber: 'ONB-SMOKE-02' },
+    representative, step: 4 }, other), 200, 'draft second organization');
+  for (const kind of ['LICENSE', 'REGISTRATION', 'REPRESENTATIVE_ID']) {
+    assert.equal((await file(kind, kind + '.pdf', pdf, other)).status, 200);
+  }
+  assertOk(await submit(other), 200, 'submit second organization');
+  assert.equal(assertOk(await decide('DECLINE', 1, otherRegistration.organization.id), 200, 'decline second organization').status, 'REJECTED');
+  assert.equal((await request(base, 'GET', '/lender/organization', other)).status, 403);
+  assert.equal(assertOk(await request(base, 'GET', owner, other), 200, 'declined owner can track').decisionNote, 'Kiểm thử xác minh');
+  console.log('PASS lender onboarding OTP, limits, private legal documents, resume, revision, idempotent submission, rejection and activation');
 }
 
 try {
@@ -283,12 +432,24 @@ try {
   const borrower = assertOk(await request(base, 'POST', '/auth/register', { body: {
     kind: 'BORROWER', credentials: { email: borrowerEmail, password: borrowerPassword }, displayName: 'Borrower Smoke'
   } }), 201, 'register borrower');
-  const ownerA = assertOk(await request(base, 'POST', '/auth/register', { body: {
-    kind: 'LENDER', credentials: { email: ownerAEmail, password: ownerPassword }, displayName: 'Owner A Smoke', organizationName: 'Bank A Smoke', organizationKind: 'BANK'
-  } }), 201, 'register owner A');
-  const ownerB = assertOk(await request(base, 'POST', '/auth/register', { body: {
-    kind: 'LENDER', credentials: { email: ownerBEmail, password: ownerPassword }, displayName: 'Owner B Smoke', organizationName: 'Bank B Smoke', organizationKind: 'FINANCE_COMPANY'
-  } }), 201, 'register owner B');
+  const runtimePool = new Pool({ connectionString: databaseUrl });
+  let ownerA;
+  let ownerB;
+  try {
+    const legacyAuth = createAuthService({ db: runtimePool, auth: new SupabaseAuthClient({
+      url: `http://127.0.0.1:${authPort}`, publishableKey: 'test-publishable-key',
+    }) });
+    ownerA = await legacyAuth.register({
+      kind: 'LENDER', credentials: { email: ownerAEmail, password: ownerPassword },
+      displayName: 'Owner A Smoke', organizationName: 'Bank A Smoke', organizationKind: 'BANK',
+    });
+    ownerB = await legacyAuth.register({
+      kind: 'LENDER', credentials: { email: ownerBEmail, password: ownerPassword },
+      displayName: 'Owner B Smoke', organizationName: 'Bank B Smoke', organizationKind: 'FINANCE_COMPANY',
+    });
+  } finally {
+    await runtimePool.end();
+  }
   assert.equal(ownerA.role, 'LENDER_OWNER');
   assert.equal(ownerB.organization.status, 'DRAFT');
 
@@ -297,7 +458,7 @@ try {
   } });
   assert.equal(adminAttempt.status, 422, 'client cannot register a privileged role');
   const duplicate = await request(base, 'POST', '/auth/register', { body: {
-    kind: 'LENDER', credentials: { email: ownerAEmail, password: ownerPassword }, displayName: 'Duplicate Owner', organizationName: 'Duplicate Org', organizationKind: 'BANK'
+    kind: 'BORROWER', credentials: { email: ownerAEmail, password: ownerPassword }, displayName: 'Duplicate Owner'
   } });
   assert.equal(duplicate.status, 409, 'duplicate Gmail must not create a second profile');
   assert.equal(sqlAdmin(`SELECT count(*) FROM fintrust.users WHERE lower(email)=lower('${ownerAEmail}')`).trim(), '1');
@@ -360,6 +521,9 @@ try {
   assert.equal(admin.session.role, 'PLATFORM_ADMIN');
   const ownerContext = { token: ownerLogin.token };
   const adminContext = { token: admin.token };
+  if (!keepLendingUi) {
+    await smokeLenderOnboarding(base, adminContext, ownerPassword);
+  }
   const orgPath = '/lender/organization';
   const queue = '/admin/organizations';
   const orgDecision = `${queue}/${ownerA.organization.id}/decision`;
