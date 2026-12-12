@@ -326,17 +326,17 @@ export function createApplicationsService(pool, blockchain = null) {
             VALUES($1,$2,$3,$4,$5,$6)`,[id,report.id,session.userId,input.decision,reason,pdfId]);
           if (app.lending_application_id) {
             const approve=input.decision==='APPROVE';
+            const reviewed = await currentPdf(db,id);
+            if (reviewed?.template_version==='lending-demo-report-v2') {
+              await issueLendingPdf(db,id,report.id,reviewed,reviewed.narrative_override);
+              await notifyLendingReport(db,id,'ADMIN');
+            }
             await db.query(`UPDATE fintrust.lending_application_states SET status=$2,updated_at=clock_timestamp(),
               handed_off_at=CASE WHEN $3 THEN clock_timestamp() END,closed_at=CASE WHEN NOT $3 THEN clock_timestamp() END
               WHERE application_id=$1`,[id,approve?'PENDING_BANK_CONFIRMATION':'FINTRUST_DECLINED',approve]);
             if (approve && app.disbursement_mode==='AUTO') {
               await authorizeLendingBank(db,{applicationId:id,decision:'AGREE',source:'BANK_DELEGATION',
                 reason:'FinTrust phê duyệt ngoại lệ; ngân hàng ủy quyền giải ngân tự động.'});
-            }
-            const reviewed = await currentPdf(db,id);
-            if (reviewed?.template_version==='lending-demo-report-v2') {
-              await issueLendingPdf(db,id,report.id,reviewed,reviewed.narrative_override);
-              await notifyLendingReport(db,id,'ADMIN');
             }
             if (approve) await notifyLendingReport(db,id,'LENDER');
           }
