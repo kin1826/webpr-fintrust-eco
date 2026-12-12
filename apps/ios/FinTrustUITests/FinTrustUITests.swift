@@ -1344,7 +1344,7 @@ final class FinTrustUITests: XCTestCase {
             if appRow.waitForExistence(timeout: 10) {
                 appRow.tap()
             } else {
-                let waiting = app.staticTexts["Chờ FinTrust xét duyệt"].firstMatch
+                let waiting = app.staticTexts["Chờ FinTrust duyệt"].firstMatch
                 XCTAssertTrue(waiting.waitForExistence(timeout: 15))
                 waiting.tap()
             }
@@ -1448,7 +1448,7 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["pkg-ver-hai-dang-flex-v1"].waitForExistence(timeout: 5))
         scrollToAndTap(app.buttons["Xác nhận gửi hồ sơ"], in: app)
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Chờ FinTrust xét duyệt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Chờ FinTrust duyệt"].waitForExistence(timeout: 5))
         attachScreenshot(named: "v02-p06-01-submitted-application-id")
 
         scrollToAndTap(app.buttons["Xem trong Hồ sơ của tôi"], in: app)
@@ -1567,13 +1567,13 @@ final class FinTrustUITests: XCTestCase {
         scrollToAndTap(app.buttons["Xác nhận gửi hồ sơ"], in: app)
 
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Chờ FinTrust xét duyệt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Chờ FinTrust duyệt"].waitForExistence(timeout: 5))
         attachScreenshot(named: "p06-tempdb-01-submitted")
 
         // 3. View in Hồ sơ của tôi -> open newly submitted application detail
         scrollToAndTap(app.buttons["Xem trong Hồ sơ của tôi"], in: app)
         XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 5))
-        let waitingBadge = app.staticTexts["Chờ FinTrust xét duyệt"].firstMatch
+        let waitingBadge = app.staticTexts["Chờ FinTrust duyệt"].firstMatch
         XCTAssertTrue(waitingBadge.waitForExistence(timeout: 10))
         waitingBadge.tap()
         XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
@@ -1780,7 +1780,7 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(createdRow.waitForExistence(timeout: 5))
         createdRow.tap()
         XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Bước 2/4")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Bước 2/5")).firstMatch.waitForExistence(timeout: 5))
         assertNoDemoWordsVisible(in: app, context: "ApplicationDetail")
         attachScreenshot(named: "15-application-detail")
         app.navigationBars.buttons.firstMatch.tap()
@@ -1976,8 +1976,8 @@ final class FinTrustUITests: XCTestCase {
         // Case B: CONFIRMED missing txHash -> status shown, NO explorer link
         openApplication(id: "a404f0c4-5695-4f1e-8e9c-05a6dac04366")
         XCTAssertTrue(app.staticTexts["Bằng chứng Stellar"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Đã xác thực trên Stellar"))
-        XCTAssertTrue(app.staticTexts["Thời điểm xác thực"].exists)
+        XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Chờ mã giao dịch Testnet"))
+        XCTAssertTrue(app.staticTexts["Thời điểm cập nhật"].exists)
         XCTAssertFalse(app.links["stellar-proof-explorer-link"].exists)
         XCTAssertFalse(app.buttons["stellar-proof-explorer-link"].exists)
         goBackToApplications()
@@ -1994,7 +1994,7 @@ final class FinTrustUITests: XCTestCase {
         openApplication(id: "22222222-2222-4222-8222-222222222222")
         XCTAssertTrue(app.staticTexts["Bằng chứng Stellar"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["stellar-proof-status"].label.contains("Chưa thể xác thực trên Stellar"))
-        XCTAssertTrue(app.staticTexts["Chờ FinTrust xét duyệt"].exists)
+        XCTAssertTrue(app.staticTexts["Chờ FinTrust duyệt"].exists)
         XCTAssertFalse(app.links["stellar-proof-explorer-link"].exists)
         XCTAssertFalse(app.buttons["stellar-proof-explorer-link"].exists)
         goBackToApplications()

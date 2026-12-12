@@ -196,6 +196,7 @@ struct MyApplicationsView: View {
                     .disbursed,
                     .submitted,
                     .analyzing,
+                    .payoutFailed,
                     .finTrustDeclined,
                     .bankDeclined
                 ], id: \.self) { status in
@@ -279,13 +280,6 @@ private struct ApplicationRowCard: View {
         FTDisplaySanitizer.cleanOrganization(application.organizationName)
     }
 
-    private var effectiveStatusBadge: StatusBadge {
-        if let disbursement = application.disbursement {
-            return StatusBadge.disbursement(disbursement.status)
-        }
-        return StatusBadge.application(application.status)
-    }
-
     var body: some View {
         FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
@@ -314,7 +308,7 @@ private struct ApplicationRowCard: View {
                 }
 
                 HStack(spacing: BrandSpacing.xs) {
-                    effectiveStatusBadge
+                    StatusBadge.application(application)
                     Spacer(minLength: 0)
                 }
 

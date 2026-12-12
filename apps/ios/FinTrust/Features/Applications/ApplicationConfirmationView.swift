@@ -230,11 +230,7 @@ struct ApplicationConfirmationView: View {
                             Text("Gửi hồ sơ thành công")
                                 .font(.title3.weight(.bold))
                                 .foregroundStyle(BrandColors.textPrimary)
-                            Text(
-                                application.status == .analyzing || application.status == .submitted
-                                    ? "Đã nhận hồ sơ · FinTrust đang phân tích"
-                                    : "Hồ sơ của bạn đã được tiếp nhận và đang chờ xét duyệt."
-                            )
+                            Text("Theo dõi tiến độ trong Hồ sơ của tôi.")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(BrandColors.greenDeep)
                             .fixedSize(horizontal: false, vertical: true)
@@ -246,7 +242,7 @@ struct ApplicationConfirmationView: View {
 
                     FTKeyValueRow("Mã hồ sơ", value: application.id, emphasize: true)
                         .accessibilityIdentifier("submitted-application-id")
-                    FTKeyValueRow("Trạng thái", value: FTDisplaySanitizer.clean(application.status.labelVi))
+                    FTKeyValueRow("Trạng thái", value: FTDisplaySanitizer.clean(application.borrowerStatusLabelVi))
                     if let floor = application.fhsFloorAssessment, floor.outcome == .belowFloor {
                         FTKeyValueRow("Đối chiếu điểm sàn", value: floor.outcome.labelVi)
                     }

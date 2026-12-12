@@ -299,6 +299,28 @@ enum PackageSortOption: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+extension BorrowerApplication {
+    var borrowerStatus: ApplicationStatus {
+        // Older responses carried bank state separately from the application status.
+        guard status == .approved || status == .finTrustApproved,
+              let order = disbursement else { return status }
+        switch order.status {
+        case .pendingBankConfirmation: return .pendingBankConfirmation
+        case .disbursed: return .disbursed
+        case .bankDeclined: return .bankDeclined
+        }
+    }
+
+    var borrowerStatusLabelVi: String {
+        let state = borrowerStatus
+        if state == .analyzing,
+           let label = adjudication?.processingStatus.borrowerStatusLabelVi {
+            return label
+        }
+        return state.labelVi
+    }
+}
+
 enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
     case draft = "DRAFT"
     case submitted = "SUBMITTED"
@@ -320,17 +342,26 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
     case approved = "APPROVED"
     case rejected = "REJECTED"
     case cancelled = "CANCELLED"
+    case unknown = "UNKNOWN"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw {
+        case "EVALUATING", "REPORT_PENDING", "RPC_RETRY": self = .analyzing
+        default: self = Self(rawValue: raw) ?? .unknown
+        }
+    }
 
     var labelVi: String {
         switch self {
         case .draft:
             return "Bản nháp"
         case .submitted:
-            return "Đã nộp"
+            return "Đã nhận hồ sơ"
         case .analyzing:
-            return "Đang phân tích"
+            return "Đang thẩm định"
         case .waitingFinTrustAdmin:
-            return "Chờ FinTrust xét duyệt"
+            return "Chờ FinTrust duyệt"
         case .finTrustApproved:
             return "FinTrust đã duyệt"
         case .finTrustDeclined:
@@ -344,11 +375,11 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
         case .termsExpired:
             return "Điều khoản hết hạn"
         case .payoutPending:
-            return "Đang xử lý giải ngân"
+            return "Đang giải ngân"
         case .payoutUnknown:
             return "Chờ đối soát giải ngân"
         case .payoutFailed:
-            return "Giải ngân thất bại"
+            return "Cần xử lý giải ngân"
         case .disbursed:
             return "Đã giải ngân"
         case .needsMoreInfo:
@@ -363,6 +394,8 @@ enum ApplicationStatus: String, Codable, Sendable, Equatable, CaseIterable {
             return "Từ chối"
         case .cancelled:
             return "Đã hủy"
+        case .unknown:
+            return "Đang cập nhật"
         }
     }
 }
@@ -444,7 +477,34 @@ struct BlockchainProof: Codable, Sendable, Equatable, Hashable {
     }
 
     var isTestnet: Bool {
-        network?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "testnet"
+        normalizedNetwork == "testnet"
+    }
+
+    var networkLabelVi: String? {
+        switch normalizedNetwork {
+        case "testnet": return "Stellar Testnet"
+        case "local", "localnet", "soroban-local": return "Môi trường cục bộ"
+        default: return nil
+        }
+    }
+
+    var borrowerStatusLabelVi: String {
+        if isTestnet {
+            if status == .confirmed && normalizedTxHash == nil {
+                return "Chờ mã giao dịch Testnet"
+            }
+            return status.labelVi
+        }
+
+        switch status {
+        case .pending: return "Đang ghi nhận bằng chứng"
+        case .confirmed: return "Đã ghi nhận bằng chứng"
+        case .failed: return "Chưa ghi nhận được bằng chứng"
+        }
+    }
+
+    private var normalizedNetwork: String? {
+        network?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     /// Only CONFIRMED proofs on Stellar Testnet with a valid 64-character hex txHash expose an Explorer link.
@@ -506,18 +566,35 @@ enum LendingProcessingStatus: String, Codable, Sendable, Equatable, Hashable {
     case rpcRetry = "RPC_RETRY"
     case reportPending = "REPORT_PENDING"
     case complete = "COMPLETE"
+    case unknown = "UNKNOWN"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: raw) ?? .unknown
+    }
+
+    var borrowerStatusLabelVi: String? {
+        switch self {
+        case .evaluating: return "Smart Contract đang kiểm tra"
+        case .reportPending: return "Đang hoàn tất báo cáo"
+        case .rpcRetry: return "Đang đồng bộ kết quả"
+        default: return nil
+        }
+    }
 
     var borrowerHintVi: String? {
         switch self {
-        case .queued, .evaluating:
-            return "Hệ thống đang phân tích hồ sơ của bạn."
+        case .queued:
+            return "Hồ sơ đang chờ bước kiểm tra điều kiện vay."
+        case .evaluating:
+            return "Smart Contract đang kiểm tra hồ sơ theo điều kiện của gói vay."
         case .dataRequired:
             return "Hồ sơ đang chờ bổ sung dữ liệu đối chiếu từ ngân hàng."
         case .rpcRetry:
             return "Đang đồng bộ kết quả phân tích, vui lòng đợi và thử làm mới sau ít phút."
         case .reportPending:
             return "Đang hoàn tất báo cáo phân tích hồ sơ."
-        case .complete:
+        case .complete, .unknown:
             return nil
         }
     }
@@ -527,6 +604,12 @@ enum LendingAdjudicationOutcome: String, Codable, Sendable, Equatable, Hashable 
     case contractPass = "CONTRACT_PASS"
     case contractFail = "CONTRACT_FAIL"
     case floorNotMet = "FLOOR_NOT_MET"
+    case unknown = "UNKNOWN"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: raw) ?? .unknown
+    }
 }
 
 struct LendingAdjudicationDTO: Codable, Sendable, Equatable, Hashable {

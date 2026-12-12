@@ -3,6 +3,7 @@ import SwiftUI
 struct ApplicationDetailView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     let application: BorrowerApplication
     @State private var terms: V2LoanTermsDTO?
@@ -13,6 +14,7 @@ struct ApplicationDetailView: View {
     @State private var isDownloadingPDF = false
     @State private var downloadedPDFURL: URL?
     @State private var pdfDownloadError: String?
+    @State private var detailRefreshError: FinTrustAppError?
 
     private var liveApplication: BorrowerApplication {
         appState.allApplications.first(where: { $0.id == application.id }) ?? application
@@ -38,6 +40,17 @@ struct ApplicationDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 statusAndProgressCard
+
+                if let detailRefreshError {
+                    FTErrorCard(
+                        title: "Chưa cập nhật được tiến độ",
+                        message: detailRefreshError.message,
+                        retryTitle: "Thử lại"
+                    ) {
+                        Task { await refreshDetail() }
+                    }
+                    .accessibilityIdentifier("application-detail-refresh-error")
+                }
 
                 if liveApplication.status == .awaitingTermsAcceptance {
                     offeredTermsCard
@@ -75,13 +88,17 @@ struct ApplicationDetailView: View {
                     }
                 }
 
-                if let disbursement = liveApplication.disbursement {
+                if liveApplication.borrowerStatus == .disbursed, let disbursement = liveApplication.disbursement {
                     disbursementCard(disbursement)
                 } else if let payout = liveApplication.payout {
                     payoutStatusCard(payout)
+                } else if let disbursement = liveApplication.disbursement, disbursement.status != .disbursed {
+                    disbursementCard(disbursement)
                 }
 
-                milestonesCard
+                if let step = progressStepIndex {
+                    milestonesCard(currentStep: step)
+                }
 
                 if let blockchainProof = liveApplication.blockchainProof {
                     stellarProofCard(blockchainProof)
@@ -107,46 +124,56 @@ struct ApplicationDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    Task {
-                        _ = await appState.refreshApplicationDetail(id: liveApplication.id)
-                    }
+                    Task { await refreshDetail() }
                 } label: {
                     Label("Làm mới", systemImage: "arrow.clockwise")
                 }
                 .accessibilityIdentifier("refresh-application-detail")
             }
         }
-        .task(id: "\(liveApplication.id)-\(appState.currentSession?.token ?? "guest")") {
-            guard !appState.isPreview, appState.currentSession != nil else { return }
-            let previousStatus = liveApplication.status
-            if case .success(let refreshed) = await appState.refreshApplicationDetail(id: liveApplication.id) {
-                if refreshed.status != previousStatus {
-                    await appState.refreshNotifications()
-                }
-                if refreshed.status == .disbursed || refreshed.loanId != nil {
-                    await appState.refreshLoans()
-                    await appState.refreshAssessment()
-                }
-            }
-            if AppState.shouldAutoPollApplication(liveApplication) {
-                await appState.pollAutoApplicationDetail(id: liveApplication.id)
+        .task(id: foregroundRefreshKey) {
+            guard scenePhase == .active, !appState.isPreview, appState.currentSession != nil else { return }
+            await refreshDetail()
+        }
+        .task(id: foregroundPollKey) {
+            guard scenePhase == .active, !appState.isPreview, appState.currentSession != nil,
+                  AppState.shouldAutoPollApplication(liveApplication) else { return }
+            await appState.pollAutoApplicationDetail(id: liveApplication.id) { error in
+                detailRefreshError = error
             }
         }
-        .refreshable {
-            let previousStatus = liveApplication.status
-            if case .success(let refreshed) = await appState.refreshApplicationDetail(id: liveApplication.id) {
-                if refreshed.status != previousStatus {
-                    await appState.refreshNotifications()
-                }
-                if refreshed.status == .disbursed || refreshed.loanId != nil {
-                    await appState.refreshLoans()
-                    await appState.refreshAssessment()
-                }
+        .refreshable { await refreshDetail() }
+    }
+
+    private var foregroundRefreshKey: String {
+        "\(application.id)-\(appState.currentSession?.token ?? "guest")-\(scenePhase)"
+    }
+
+    private var foregroundPollKey: String {
+        "\(foregroundRefreshKey)-\(AppState.shouldAutoPollApplication(liveApplication))"
+    }
+
+    private func refreshDetail() async {
+        let previousStatus = liveApplication.status
+        let result = await appState.refreshApplicationDetail(id: application.id)
+        guard !Task.isCancelled else { return }
+        switch result {
+        case .success(let refreshed):
+            detailRefreshError = nil
+            if refreshed.status != previousStatus {
+                await appState.refreshNotifications()
             }
+            if refreshed.status == .disbursed || refreshed.loanId != nil {
+                await appState.refreshLoans()
+                await appState.refreshAssessment()
+            }
+        case .failure(let error):
+            detailRefreshError = error
         }
     }
 
     private var resolvedLoanIdForNavigation: String? {
+        guard liveApplication.borrowerStatus == .disbursed else { return nil }
         if let loanId = liveApplication.loanId, !loanId.isEmpty {
             return loanId
         }
@@ -219,47 +246,32 @@ struct ApplicationDetailView: View {
 
     // MARK: - 1. Status & Progress Stepper
 
-    private var progressStepIndex: Int {
-        if liveApplication.status == .disbursed || liveApplication.disbursement?.status == .disbursed {
-            return 4
+    private var progressStepIndex: Int? {
+        switch liveApplication.borrowerStatus {
+        case .draft, .cancelled, .unknown: return nil
+        case .submitted: return 1
+        case .analyzing, .assessing, .waitingFinTrustAdmin, .decisionPending, .needsMoreInfo,
+             .finTrustDeclined, .rejected: return 2
+        case .finTrustApproved, .approved, .pendingBankConfirmation, .bankDeclined: return 3
+        case .awaitingTermsAcceptance, .termsExpired: return 4
+        case .payoutPending, .payoutUnknown, .payoutFailed, .disbursed: return 5
         }
-        if liveApplication.status == .pendingBankConfirmation
-            || liveApplication.status == .awaitingTermsAcceptance
-            || liveApplication.status == .payoutPending
-            || liveApplication.status == .payoutUnknown
-            || liveApplication.status == .payoutFailed
-            || liveApplication.status == .bankDeclined
-            || liveApplication.disbursement != nil {
-            return 3
-        }
-        if liveApplication.status == .analyzing
-            || liveApplication.status == .waitingFinTrustAdmin
-            || liveApplication.status == .finTrustApproved
-            || liveApplication.status == .finTrustDeclined
-            || liveApplication.status == .needsMoreInfo
-            || liveApplication.status == .assessing
-            || liveApplication.status == .decisionPending
-            || liveApplication.status == .approved
-            || liveApplication.status == .rejected {
-            return 2
-        }
-        return 1
     }
 
-    private var isTerminalDeclined: Bool {
-        switch liveApplication.status {
-        case .finTrustDeclined, .bankDeclined, .rejected, .termsExpired, .payoutFailed, .cancelled:
+    private var isTerminalProblem: Bool {
+        switch liveApplication.borrowerStatus {
+        case .finTrustDeclined, .bankDeclined, .rejected, .termsExpired, .payoutFailed:
             return true
         default:
-            return liveApplication.disbursement?.status == .bankDeclined
+            return false
         }
     }
 
     private var statusAndProgressCard: some View {
-        let accent: Color = isTerminalDeclined
+        let accent: Color = isTerminalProblem
             ? BrandColors.danger
-            : (progressStepIndex == 4 ? BrandColors.success : BrandColors.greenDeep)
-        let border: Color = isTerminalDeclined ? BrandColors.dangerBorder : BrandColors.borderSubtle
+            : (liveApplication.borrowerStatus == .disbursed ? BrandColors.success : BrandColors.greenDeep)
+        let border: Color = isTerminalProblem ? BrandColors.dangerBorder : BrandColors.borderSubtle
 
         return FTCard(accentColor: accent, borderColor: border) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
@@ -277,39 +289,32 @@ struct ApplicationDetailView: View {
                         }
                     }
                     Spacer(minLength: BrandSpacing.xs)
-                    if let disbursement = liveApplication.disbursement {
-                        StatusBadge.disbursement(disbursement.status)
-                    } else {
-                        StatusBadge.application(liveApplication.status)
-                    }
+                    StatusBadge.application(liveApplication)
                 }
 
-                // Compact 4-step progress bar
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    HStack(spacing: 6) {
-                        ForEach(1...4, id: \.self) { step in
-                            Capsule()
-                                .fill(stepBarColor(step))
-                                .frame(height: 6)
+                if let step = progressStepIndex {
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        HStack(spacing: 6) {
+                            ForEach(1...5, id: \.self) { segment in
+                                Capsule()
+                                    .fill(stepBarColor(segment, current: step))
+                                    .frame(height: 6)
+                            }
                         }
-                    }
-                    .accessibilityHidden(true)
+                        .accessibilityHidden(true)
 
-                    Text("Bước \(progressStepIndex)/4 · \(stepLabel(for: progressStepIndex))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(isTerminalDeclined ? BrandColors.danger : BrandColors.greenDeep)
+                        Text("Bước \(step)/5 · \(stepLabel(for: step))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(isTerminalProblem ? BrandColors.danger : BrandColors.greenDeep)
+                            .accessibilityIdentifier("application-progress-phase")
+                    }
                 }
 
                 Text(statusDescription)
                     .font(.subheadline)
-                    .foregroundStyle(isTerminalDeclined ? BrandColors.danger : BrandColors.textSecondary)
+                    .foregroundStyle(isTerminalProblem ? BrandColors.danger : BrandColors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-
-                if liveApplication.status == .analyzing,
-                   let hint = liveApplication.adjudication?.processingStatus.borrowerHintVi {
-                    FTInlineBanner(tone: .info, message: hint)
-                        .accessibilityIdentifier("application-adjudication-hint")
-                }
+                    .accessibilityIdentifier("application-status-description")
 
                 if let publicReason = liveApplication.publicReason, !publicReason.isEmpty {
                     let cleanReason = FTDisplaySanitizer.clean(publicReason)
@@ -321,85 +326,66 @@ struct ApplicationDetailView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("application-public-reason")
                     }
-                } else if let decision = liveApplication.adminDecision {
-                    let cleanReason = FTDisplaySanitizer.clean(decision.reason)
-                    if !cleanReason.isEmpty {
-                        Divider()
-                        FTKeyValueRow("Thời điểm cập nhật", value: FinTrustFormatters.dateTime(decision.decidedAt))
-                        Text("Nội dung: \(cleanReason)")
-                            .font(.subheadline)
-                            .foregroundStyle(BrandColors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
             }
         }
     }
 
-    private func stepBarColor(_ step: Int) -> Color {
-        if step < progressStepIndex {
-            return BrandColors.green
-        }
-        if step == progressStepIndex {
-            return isTerminalDeclined ? BrandColors.danger : BrandColors.greenDeep
-        }
+    private func stepBarColor(_ step: Int, current: Int) -> Color {
+        if step < current { return BrandColors.green }
+        if step == current { return isTerminalProblem ? BrandColors.danger : BrandColors.greenDeep }
         return BrandColors.borderSubtle
     }
 
     private func stepLabel(for step: Int) -> String {
         switch step {
         case 1: return "Tiếp nhận hồ sơ"
-        case 2: return "Xét duyệt hồ sơ"
+        case 2: return "Thẩm định FinTrust"
         case 3: return "Ngân hàng xác nhận"
-        default: return "Hoàn tất giải ngân"
+        case 4: return "Xác nhận điều khoản"
+        default: return "Giải ngân"
         }
     }
 
     private var statusDescription: String {
-        if let disbursement = liveApplication.disbursement {
-            switch disbursement.status {
-            case .disbursed:
-                return "Khoản vay đã được giải ngân thành công vào tài khoản nhận của bạn."
-            case .bankDeclined:
-                return "Ngân hàng đã từ chối giải ngân cho hồ sơ này."
-            case .pendingBankConfirmation:
-                return "Hồ sơ đã được FinTrust phê duyệt và đang chờ ngân hàng xác nhận giải ngân."
-            }
-        }
-
-        switch liveApplication.status {
+        switch liveApplication.borrowerStatus {
         case .draft:
             return "Hồ sơ đang ở trạng thái bản nháp."
         case .submitted:
-            return "Hồ sơ đã nộp thành công và đang chờ hệ thống tiếp nhận xử lý."
+            return "FinTrust đã nhận hồ sơ. Hệ thống sẽ bắt đầu kiểm tra điều kiện vay."
         case .analyzing:
-            return "Hồ sơ đang được phân tích trước khi chuyển tới bộ phận xét duyệt."
+            return liveApplication.adjudication?.processingStatus.borrowerHintVi
+                ?? "FinTrust đang thẩm định hồ sơ theo điều kiện của gói vay."
         case .waitingFinTrustAdmin:
-            return "Hồ sơ đang chờ FinTrust xét duyệt. Kéo xuống để cập nhật trạng thái mới nhất."
-        case .pendingBankConfirmation, .finTrustApproved, .approved:
-            return "FinTrust đã phê duyệt hồ sơ và chuyển tới ngân hàng xác nhận giải ngân."
+            return "Hồ sơ cần FinTrust xét duyệt thủ công. Bạn có thể theo dõi kết quả tại đây."
+        case .finTrustApproved, .approved:
+            return "FinTrust đã duyệt hồ sơ. Hệ thống đang chuẩn bị bước xử lý tiếp theo."
+        case .pendingBankConfirmation:
+            return "FinTrust đã duyệt hồ sơ. Hồ sơ đang chờ ngân hàng xác nhận."
         case .finTrustDeclined, .rejected:
-            return "Hồ sơ chưa đáp ứng điều kiện xét duyệt của FinTrust."
+            return "FinTrust đã từ chối hồ sơ."
         case .bankDeclined:
-            return "Ngân hàng đã từ chối giải ngân cho hồ sơ này."
+            return "Ngân hàng đã từ chối hồ sơ."
         case .awaitingTermsAcceptance:
-            return "Ngân hàng đã đồng ý đề nghị vay. Vui lòng xem và xác nhận điều khoản bên dưới."
+            return "Vui lòng xem và xác nhận điều khoản để tiếp tục giải ngân."
         case .termsExpired:
             return "Điều khoản đề nghị cho hồ sơ này đã hết hiệu lực."
         case .payoutPending:
-            return "Lệnh giải ngân đang được xử lý tới tài khoản ngân hàng đã liên kết."
+            return "Lệnh giải ngân đang được xử lý tới tài khoản đã liên kết."
         case .payoutUnknown:
-            return "Đang đối soát kết quả giải ngân từ ngân hàng. Tiền chỉ được xác nhận khi hệ thống báo thành công."
+            return "FinTrust đang đối soát kết quả. Khi giải ngân được xác nhận, biên nhận sẽ xuất hiện tại đây."
         case .payoutFailed:
-            return "Lệnh giải ngân chưa thành công. Vui lòng kiểm tra thông báo từ FinTrust."
+            return "Giải ngân chưa thành công. Vui lòng kiểm tra thông báo từ FinTrust."
         case .disbursed:
             return "Khoản vay đã được giải ngân thành công vào tài khoản nhận của bạn."
         case .needsMoreInfo:
-            return "FinTrust yêu cầu bổ sung thêm thông tin trước khi tiếp tục xét duyệt."
+            return "FinTrust yêu cầu bổ sung thêm thông tin để tiếp tục xét duyệt."
         case .assessing, .decisionPending:
             return "Hồ sơ đang trong quá trình thẩm định và chờ quyết định."
         case .cancelled:
             return "Hồ sơ đã được hủy."
+        case .unknown:
+            return "FinTrust đang cập nhật thông tin xử lý hồ sơ."
         }
     }
 
@@ -444,11 +430,8 @@ struct ApplicationDetailView: View {
                                 case .failure(let error):
                                     termsError = error.message
                                     _ = await appState.refreshApplicationDetail(id: application.id)
-                                case .success(let detail):
+                                case .success:
                                     await appState.refreshNotifications()
-                                    if AppState.shouldAutoPollApplication(liveApplication) || detail.application.status == .payoutPending || detail.application.status == .payoutUnknown {
-                                        await appState.pollAutoApplicationDetail(id: application.id)
-                                    }
                                 }
                             }
                         }
@@ -550,65 +533,48 @@ struct ApplicationDetailView: View {
         }
     }
 
-    private var milestonesCard: some View {
-        let status = liveApplication.status
-        let isAutoApproved = liveApplication.decisions?.fintrust?.source == "CONTRACT_AUTOMATION"
-            || liveApplication.adjudication?.outcome == .contractPass
-        let reachedApproved = [
-            ApplicationStatus.finTrustApproved, .approved, .pendingBankConfirmation,
-            .awaitingTermsAcceptance, .payoutPending, .payoutUnknown, .payoutFailed, .disbursed
-        ].contains(status)
-        let reachedTerms = [
-            ApplicationStatus.awaitingTermsAcceptance, .termsExpired,
-            .payoutPending, .payoutUnknown, .payoutFailed, .disbursed
-        ].contains(status)
-        let reachedPayout = [
-            ApplicationStatus.payoutPending, .payoutUnknown, .payoutFailed, .disbursed
-        ].contains(status)
-        let payoutDone = status == .disbursed || liveApplication.payout?.status == .success
-
-        let payoutLabel: String = {
-            if status == .payoutUnknown || liveApplication.payout?.status == .unknown {
-                return "Đang đối soát"
-            }
-            return "Đang giải ngân"
-        }()
-
-        let resultLabel: String = {
-            if payoutDone { return "Kết quả giải ngân · Tiền về mô phỏng thành công" }
-            if status == .payoutFailed || liveApplication.payout?.status == .failed {
-                return "Kết quả giải ngân · Chưa thành công"
-            }
-            return "Kết quả giải ngân"
-        }()
-
-        let items: [(title: String, done: Bool, active: Bool)] = [
-            ("Đã nhận hồ sơ · FinTrust đang phân tích", true, status == .submitted || status == .analyzing),
-            (isAutoApproved ? "FinTrust tự động duyệt" : "FinTrust xét duyệt", reachedApproved, status == .waitingFinTrustAdmin),
-            ("Điều khoản đã sẵn sàng", reachedTerms, status == .awaitingTermsAcceptance),
-            (payoutLabel, reachedPayout, status == .payoutPending || status == .payoutUnknown),
-            (resultLabel, payoutDone, status == .payoutFailed)
-        ]
+    private func milestonesCard(currentStep: Int) -> some View {
+        let status = liveApplication.borrowerStatus
 
         return FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                 FTSectionHeader("Các mốc xử lý hồ sơ")
-                ForEach(Array(items.enumerated()), id: \.offset) { _, step in
+                ForEach(1...5, id: \.self) { step in
+                    let done = step == 1 || step < currentStep || (step == 5 && status == .disbursed)
+                    let active = !done && step == currentStep
+                    let problem = active && isTerminalProblem
+                    let icon = done ? "checkmark.circle.fill" : (problem ? "exclamationmark.circle.fill" : (active ? "clock.fill" : "circle"))
+                    let color: Color = done ? BrandColors.success
+                        : (problem ? BrandColors.danger : (active ? BrandColors.warning : BrandColors.textMuted))
                     HStack(spacing: BrandSpacing.xs) {
-                        Image(systemName: step.done ? "checkmark.circle.fill" : (step.active ? "clock.fill" : "circle"))
+                        Image(systemName: icon)
                             .font(.subheadline)
-                            .foregroundStyle(
-                                step.done ? BrandColors.success : (step.active ? BrandColors.warning : BrandColors.textMuted)
-                            )
+                            .foregroundStyle(color)
                             .accessibilityHidden(true)
-                        Text(step.title)
-                            .font(.subheadline.weight(step.active || step.done ? .semibold : .regular))
-                            .foregroundStyle(step.done || step.active ? BrandColors.textPrimary : BrandColors.textSecondary)
+                        Text(milestoneLabel(for: step, currentStep: currentStep))
+                            .font(.subheadline.weight(active || done ? .semibold : .regular))
+                            .foregroundStyle(done || active ? BrandColors.textPrimary : BrandColors.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(done ? "Đã hoàn tất" : (problem ? "Đã dừng" : (active ? "Bước hiện tại" : "Sắp tới")))
                 }
             }
         }
+    }
+
+    private func milestoneLabel(for step: Int, currentStep: Int) -> String {
+        if step == currentStep {
+            return liveApplication.borrowerStatusLabelVi
+        }
+        if step == 2 && currentStep > 2 {
+            return liveApplication.decisions?.fintrust?.source == "CONTRACT_AUTOMATION"
+                ? "FinTrust đã duyệt tự động" : "FinTrust đã duyệt"
+        }
+        if step == 1 { return "Đã nhận hồ sơ" }
+        if step == 3 && currentStep > 3 { return "Đã qua bước xác nhận ngân hàng" }
+        if step == 4 && currentStep > 4 { return "Đã hoàn tất bước điều khoản" }
+        return stepLabel(for: step)
     }
 
     private func payoutStatusCard(_ payout: LendingPayoutDTO) -> some View {
@@ -654,14 +620,21 @@ struct ApplicationDetailView: View {
         }
     }
 
-    private func stellarProofDescription(for status: BlockchainProofStatus) -> String {
-        switch status {
+    private func stellarProofDescription(for proof: BlockchainProof) -> String {
+        switch proof.status {
         case .pending:
-            return "Bằng chứng nộp hồ sơ đang được ghi nhận lên mạng Stellar. Trạng thái xét duyệt hồ sơ vẫn xử lý bình thường; bạn có thể kéo xuống hoặc bấm làm mới để cập nhật."
+            return proof.isTestnet
+                ? "Bằng chứng nộp hồ sơ đang được ghi nhận lên Stellar Testnet."
+                : "Hệ thống đang ghi nhận bằng chứng nộp hồ sơ."
         case .confirmed:
-            return "Bằng chứng nộp hồ sơ đã được ghi nhận trên mạng Stellar và độc lập với kết quả xét duyệt khoản vay."
+            if proof.isTestnet {
+                return proof.normalizedTxHash == nil
+                    ? "Hệ thống đang cập nhật mã giao dịch để đối chiếu trên Testnet."
+                    : "Mở giao dịch để đối chiếu bằng chứng nộp hồ sơ trên Stellar Testnet."
+            }
+            return "Hệ thống đã ghi nhận bằng chứng nộp hồ sơ."
         case .failed:
-            return "Hệ thống chưa thể hoàn tất ghi nhận bằng chứng trên Stellar. Điều này không đồng nghĩa hồ sơ vay bị từ chối — hồ sơ của bạn vẫn được xử lý bình thường."
+            return "Hệ thống chưa ghi nhận được bằng chứng nộp hồ sơ. Tiến độ khoản vay được hiển thị ở trên."
         }
     }
 
@@ -672,14 +645,16 @@ struct ApplicationDetailView: View {
             borderColor: stellarProofBorderColor(for: proof.status)
         ) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                FTSectionHeader("Bằng chứng Stellar")
+                FTSectionHeader(
+                    proof.isTestnet ? "Bằng chứng Stellar" : "Bằng chứng nộp hồ sơ",
+                    subtitle: proof.networkLabelVi
+                )
                     .accessibilityIdentifier("stellar-proof-section-title")
 
-                StatusBadge.blockchainProof(proof.status)
+                StatusBadge.blockchainProof(proof)
                     .accessibilityIdentifier("stellar-proof-status")
-                    .accessibilityLabel("Trạng thái bằng chứng Stellar: \(proof.status.labelVi)")
 
-                Text(stellarProofDescription(for: proof.status))
+                Text(stellarProofDescription(for: proof))
                     .font(.subheadline)
                     .foregroundStyle(BrandColors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -689,11 +664,14 @@ struct ApplicationDetailView: View {
                     if let confirmedAt = proof.confirmedAt,
                        FinTrustFormatters.parseISO(confirmedAt) != nil {
                         Divider()
-                        FTKeyValueRow("Thời điểm xác thực", value: FinTrustFormatters.dateTime(confirmedAt))
+                        FTKeyValueRow(
+                            proof.isTestnet && proof.normalizedTxHash == nil ? "Thời điểm cập nhật" : "Thời điểm xác thực",
+                            value: FinTrustFormatters.dateTime(confirmedAt)
+                        )
                             .accessibilityIdentifier("stellar-proof-confirmed-at")
                     }
 
-                    if let shortTxHash = proof.shortTxHash {
+                    if proof.isTestnet, let shortTxHash = proof.shortTxHash {
                         Divider()
                         FTKeyValueRow("Mã giao dịch", value: shortTxHash)
                             .accessibilityLabel("Mã giao dịch Stellar: \(shortTxHash)")

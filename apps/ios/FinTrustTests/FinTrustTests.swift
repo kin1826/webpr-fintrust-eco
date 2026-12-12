@@ -1509,7 +1509,7 @@ struct FinTrustTests {
         #expect(app1.id == "app-v02-p06-001")
         #expect(app2.id == "app-v02-p06-001")
         #expect(app1.status == .waitingFinTrustAdmin)
-        #expect(app1.status.labelVi == "Chờ FinTrust xét duyệt")
+        #expect(app1.status.labelVi == "Chờ FinTrust duyệt")
         #expect(submitKeys == ["idem-p06-1", "idem-p06-1"])
         #expect(submittedPayoutAccounts == ["bank-acc-spending-02", "bank-acc-spending-02"])
         #expect(state.currentBorrowerApplications.count == 1)
@@ -1753,6 +1753,7 @@ struct FinTrustTests {
         )
         #expect(confirmedNoHash.application.blockchainProof?.status == .confirmed)
         #expect(confirmedNoHash.application.blockchainProof?.explorerURL == nil)
+        #expect(confirmedNoHash.application.blockchainProof?.borrowerStatusLabelVi == "Chờ mã giao dịch Testnet")
 
         let confirmedBadHash = try decodeDetail(
             id: "a404f0c4-5695-4f1e-8e9c-05a6dac04367",
@@ -1765,6 +1766,12 @@ struct FinTrustTests {
             proofField: #"{"status":"CONFIRMED","network":"public","contractId":"CCFO5UOBDBKFW6M7VUGX3I3YRFBBO5BBHVADTJAUN3LUZHXUWV5LWQND","txHash":"\#(validHash)","confirmedAt":"2026-12-08T12:49:48.601Z"}"#
         )
         #expect(confirmedNonTestnet.application.blockchainProof?.explorerURL == nil)
+        let localProof = BlockchainProof(
+            status: .confirmed, network: "soroban-local", contractId: nil, txHash: validHash, confirmedAt: nil
+        )
+        #expect(localProof.networkLabelVi == "Môi trường cục bộ")
+        #expect(localProof.borrowerStatusLabelVi == "Đã ghi nhận bằng chứng")
+        #expect(localProof.explorerURL == nil)
 
         // 3. FAILED (with and without txHash) -> no link, application status stays unchanged
         let failedNullHash = try decodeDetail(
@@ -3021,6 +3028,29 @@ struct FinTrustTests {
     }
 
     @Test
+    func applicationDetailKeepsCoreStatusWhenAssessmentHasNewCodes() throws {
+        let payload = """
+        {
+          "id":"app-1","organizationId":"org-1","packageId":"pkg-1","packageVersionId":"pkg-v1",
+          "amountVnd":5000000,"termMonths":12,"status":"ANALYZING",
+          "adjudication":{"processingStatus":"NEW_PROVIDER_STEP","outcome":"NEW_OUTCOME"}
+        }
+        """
+        let decoder = JSONDecoder()
+        let data = Data(payload.utf8)
+        let application = try decoder.decode(V2ApplicationDTO.self, from: data)
+        #expect(application.status == .analyzing)
+        #expect(application.adjudication?.processingStatus == .unknown)
+        #expect(application.adjudication?.outcome == .unknown)
+
+        let legacy = try decoder.decode(ApplicationStatus.self, from: Data(#""EVALUATING""#.utf8))
+        let unknown = try decoder.decode(ApplicationStatus.self, from: Data(#""FUTURE_APPLICATION_STATUS""#.utf8))
+        #expect(legacy == .analyzing)
+        #expect(unknown.labelVi == "Đang cập nhật")
+        #expect(LendingProcessingStatus.evaluating.borrowerStatusLabelVi == "Smart Contract đang kiểm tra")
+    }
+
+    @Test
     @MainActor
     func autoApplicationDetailPollingContinuesOnInFlightStopsOnDisbursedOrFailedAndCancelsOnSessionSwitch() async throws {
         let appId = "6688beb4-49a7-4bb4-8db4-84822e8db55a"
@@ -3114,7 +3144,11 @@ struct FinTrustTests {
         state.allApplications = [initialApp]
 
         // 1a. ANALYZING -> transient 503 (keeps existing data) -> AWAITING_TERMS_ACCEPTANCE (stops & refreshes inbox)
-        await state.pollAutoApplicationDetail(id: appId, pollInterval: .milliseconds(5), maxIterations: 10)
+        var refreshErrors: [FinTrustErrorCode?] = []
+        await state.pollAutoApplicationDetail(id: appId, pollInterval: .milliseconds(5), maxIterations: 10) { error in
+            refreshErrors.append(error?.code)
+        }
+        #expect(refreshErrors == [.temporarilyUnavailable, nil])
         #expect(detailCalls == 2)
         #expect(state.allApplications.first?.status == .awaitingTermsAcceptance)
         #expect(inboxCalls == 1)

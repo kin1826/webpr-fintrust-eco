@@ -259,7 +259,7 @@ final class AppState {
             .filter { $0.borrowerUserId == session.userId }
             .filter { app in
                 if let filter = selectedApplicationStatus {
-                    return app.status == filter
+                    return app.borrowerStatus == filter || (filter == .analyzing && app.borrowerStatus == .assessing)
                 }
                 return true
             }
@@ -2815,22 +2815,22 @@ final class AppState {
     }
 
     static func shouldAutoPollApplication(_ application: BorrowerApplication) -> Bool {
-        guard application.disbursementMode != "MANUAL" else { return false }
-        switch application.status {
-        case .analyzing, .payoutPending, .payoutUnknown:
+        switch application.borrowerStatus {
+        case .submitted, .analyzing, .assessing, .decisionPending, .waitingFinTrustAdmin,
+             .finTrustApproved, .approved, .pendingBankConfirmation, .payoutPending, .payoutUnknown:
             return true
         default:
             return false
         }
     }
 
-    /// Serialized auto-refresh loop for an open AUTO application detail in in-flight states
-    /// (`ANALYZING`, `PAYOUT_PENDING`, `PAYOUT_UNKNOWN`). Stops automatically on user-action-required,
-    /// terminal/disbursed states, task cancellation (leaving screen), or session switch.
+    /// Refreshes an open application while FinTrust or the lender is processing it.
+    /// The view cancels the task in the background and restarts it on foreground entry.
     func pollAutoApplicationDetail(
         id: String,
-        pollInterval: Duration = .seconds(2.5),
-        maxIterations: Int = 120
+        pollInterval: Duration? = nil,
+        maxIterations: Int = 120,
+        onRefresh: ((FinTrustAppError?) -> Void)? = nil
     ) async {
         guard !isPreview, let initialToken = currentSession?.token else { return }
         guard !activeDetailPollAppIds.contains(id) else { return }
@@ -2849,8 +2849,11 @@ final class AppState {
             let previousPayoutStatus = current.payout?.status
             let previousLoanId = current.loanId
 
+            let waitingForReviewer = current.borrowerStatus == .waitingFinTrustAdmin
+                || current.borrowerStatus == .pendingBankConfirmation || current.borrowerStatus == .decisionPending
+            let delay = pollInterval ?? (waitingForReviewer ? .seconds(10) : .seconds(2.5))
             do {
-                try await Task.sleep(for: pollInterval)
+                try await Task.sleep(for: delay)
             } catch {
                 break
             }
@@ -2863,6 +2866,7 @@ final class AppState {
 
             switch result {
             case .success(let updated):
+                onRefresh?(nil)
                 let changed = updated.status != previousStatus
                     || updated.payout?.status != previousPayoutStatus
                     || updated.loanId != previousLoanId
@@ -2877,6 +2881,7 @@ final class AppState {
                     return
                 }
             case .failure(let error):
+                onRefresh?(error)
                 // Keep existing UI data on transient network errors; stop on auth/not-found
                 if error.code == .unauthenticated || error.code == .forbidden || error.code == .notFound {
                     return

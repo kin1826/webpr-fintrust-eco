@@ -28,32 +28,36 @@ struct StatusBadge: View {
 }
 
 extension StatusBadge {
-    static func application(_ status: ApplicationStatus) -> StatusBadge {
+    static func application(_ application: BorrowerApplication) -> StatusBadge {
+        applicationBadge(status: application.borrowerStatus, label: application.borrowerStatusLabelVi)
+    }
+
+    private static func applicationBadge(status: ApplicationStatus, label: String) -> StatusBadge {
         switch status {
-        case .draft:
+        case .draft, .unknown:
             return StatusBadge(
-                label: status.labelVi,
+                label: label,
                 systemImage: "doc.badge.ellipsis",
                 foreground: BrandColors.neutral,
                 background: BrandColors.neutralSoft
             )
         case .submitted:
             return StatusBadge(
-                label: status.labelVi,
+                label: label,
                 systemImage: "paperplane.fill",
                 foreground: BrandColors.info,
                 background: BrandColors.infoSoft
             )
         case .analyzing, .assessing, .payoutPending:
             return StatusBadge(
-                label: status.labelVi,
+                label: label,
                 systemImage: "sparkles",
                 foreground: BrandColors.info,
                 background: BrandColors.infoSoft
             )
         case .waitingFinTrustAdmin, .pendingBankConfirmation, .awaitingTermsAcceptance, .payoutUnknown, .decisionPending, .needsMoreInfo:
             return StatusBadge(
-                label: status.labelVi,
+                label: label,
                 systemImage: status == .pendingBankConfirmation
                     ? "building.columns.fill"
                     : (status == .needsMoreInfo ? "exclamationmark.bubble.fill" : "clock.fill"),
@@ -62,21 +66,21 @@ extension StatusBadge {
             )
         case .finTrustApproved, .approved, .disbursed:
             return StatusBadge(
-                label: status.labelVi,
+                label: label,
                 systemImage: status == .disbursed ? "checkmark.seal.fill" : "checkmark.circle.fill",
                 foreground: BrandColors.success,
                 background: BrandColors.successSoft
             )
         case .finTrustDeclined, .bankDeclined, .termsExpired, .payoutFailed, .rejected:
             return StatusBadge(
-                label: status.labelVi,
+                label: label,
                 systemImage: "xmark.circle.fill",
                 foreground: BrandColors.danger,
                 background: BrandColors.dangerSoft
             )
         case .cancelled:
             return StatusBadge(
-                label: status.labelVi,
+                label: label,
                 systemImage: "slash.circle",
                 foreground: BrandColors.neutral,
                 background: BrandColors.neutralSoft
@@ -179,25 +183,25 @@ extension StatusBadge {
         )
     }
 
-    static func blockchainProof(_ status: BlockchainProofStatus) -> StatusBadge {
-        switch status {
+    static func blockchainProof(_ proof: BlockchainProof) -> StatusBadge {
+        switch proof.status {
         case .pending:
             return StatusBadge(
-                label: status.labelVi,
+                label: proof.borrowerStatusLabelVi,
                 systemImage: "clock.fill",
                 foreground: BrandColors.info,
                 background: BrandColors.infoSoft
             )
         case .confirmed:
             return StatusBadge(
-                label: status.labelVi,
+                label: proof.borrowerStatusLabelVi,
                 systemImage: "checkmark.shield.fill",
-                foreground: BrandColors.success,
-                background: BrandColors.successSoft
+                foreground: proof.isTestnet && proof.normalizedTxHash == nil ? BrandColors.warning : BrandColors.success,
+                background: proof.isTestnet && proof.normalizedTxHash == nil ? BrandColors.warningSoft : BrandColors.successSoft
             )
         case .failed:
             return StatusBadge(
-                label: status.labelVi,
+                label: proof.borrowerStatusLabelVi,
                 systemImage: "exclamationmark.triangle.fill",
                 foreground: BrandColors.warning,
                 background: BrandColors.warningSoft
