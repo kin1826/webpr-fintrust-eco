@@ -13,6 +13,7 @@ struct KycVerificationView: View {
         case completed
     }
 
+    @State private var showingDemoFaceCapture = false
     @State private var step: FlowStep = .intro
     @State private var activeCameraSide: IdentityCardSide? = nil
     @State private var retakeReturningToReviewInfo: Bool = false
@@ -55,6 +56,9 @@ struct KycVerificationView: View {
         .background(BrandColors.canvas)
         .navigationTitle("Xác minh căn cước")
         .navigationBarTitleDisplayMode(.inline)
+        .demoFaceCapture(isPresented: $showingDemoFaceCapture) {
+            Task { await confirmVerification() }
+        }
         .fullScreenCover(item: Binding(
             get: { activeCameraSide.map { CameraSheetItem(side: $0) } },
             set: { item in activeCameraSide = item?.side }
@@ -86,7 +90,7 @@ struct KycVerificationView: View {
         }
         .onDisappear {
             // Ensure temporary images are always wiped if the user navigates away
-            if activeCameraSide == nil {
+            if activeCameraSide == nil && !showingDemoFaceCapture {
                 tempStore.cleanupAll()
             }
         }
@@ -456,7 +460,7 @@ struct KycVerificationView: View {
                     isLoading: isBusy,
                     isDisabled: isBusy || activeSession?.frontCaptured != true || activeSession?.backCaptured != true
                 ) {
-                    Task { await confirmVerification() }
+                    showingDemoFaceCapture = true
                 }
                 .accessibilityIdentifier("kyc-confirm-button")
 

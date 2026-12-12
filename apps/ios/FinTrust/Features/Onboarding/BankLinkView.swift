@@ -13,6 +13,7 @@ struct BankLinkView: View {
         case completed
     }
 
+    @State private var showingDemoFaceCapture = false
     @State private var step: FlowStep = .selectBank
     @State private var bankSearchText: String = ""
     @State private var isLoadingCatalog: Bool = false
@@ -85,6 +86,9 @@ struct BankLinkView: View {
         .background(BrandColors.canvas)
         .navigationTitle("Liên kết ngân hàng")
         .navigationBarTitleDisplayMode(.inline)
+        .demoFaceCapture(isPresented: $showingDemoFaceCapture) {
+            Task { await performConfirmLink() }
+        }
         .task {
             if !appState.isPreview {
                 await appState.refreshOnboarding()
@@ -478,7 +482,7 @@ struct BankLinkView: View {
 
                 VStack(spacing: BrandSpacing.sm) {
                     FTPrimaryButton("Đồng ý và liên kết", systemImage: "checkmark.shield.fill") {
-                        Task { await performConfirmLink() }
+                        showingDemoFaceCapture = true
                     }
                     .accessibilityIdentifier("bank-consent-confirm-button")
 

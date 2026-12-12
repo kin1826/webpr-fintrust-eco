@@ -138,6 +138,7 @@ final class FinTrustUITests: XCTestCase {
         app.buttons["Xem lại và xác nhận"].tap()
         XCTAssertTrue(app.navigationBars["Xác nhận gửi hồ sơ"].waitForExistence(timeout: 5))
         app.buttons["Xác nhận gửi hồ sơ"].tap()
+        completeDemoFaceCapture(in: app)
 
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 10))
         attachScreenshot(named: "04-submit-success")
@@ -282,6 +283,7 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Xem lại và xác nhận"].waitForExistence(timeout: 5))
         app.buttons["Xem lại và xác nhận"].tap()
         app.buttons["Xác nhận gửi hồ sơ"].tap()
+        completeDemoFaceCapture(in: app)
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ mẫu thành công"].waitForExistence(timeout: 10))
         app.buttons["Xem trong Hồ sơ của tôi"].tap()
 
@@ -1763,6 +1765,7 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "12-application-confirm")
 
         scrollToAndTap(app.buttons["application-confirm-submit-cta"], in: app)
+        completeDemoFaceCapture(in: app)
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ thành công"].waitForExistence(timeout: 10))
         assertNoDemoWordsVisible(in: app, context: "ApplicationSuccess")
         attachScreenshot(named: "13-application-success")
@@ -2030,6 +2033,7 @@ final class FinTrustUITests: XCTestCase {
         let submitBtn = app.buttons["application-confirm-submit-cta"]
         XCTAssertTrue(submitBtn.isEnabled)
         scrollToAndTap(submitBtn, in: app)
+        completeDemoFaceCapture(in: app)
 
         let viewAppsBtn = app.buttons["submitted-view-applications-cta"]
         XCTAssertTrue(viewAppsBtn.waitForExistence(timeout: 10))
@@ -2215,6 +2219,7 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "v04-01-identity-review-preview")
 
         scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        completeDemoFaceCapture(in: app)
         XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
         attachScreenshot(named: "v04-02-identity-completed")
         scrollToAndTap(app.buttons["kyc-done-button"], in: app)
@@ -2253,6 +2258,7 @@ final class FinTrustUITests: XCTestCase {
         scrollToAndTap(app.buttons["kyc-back-continue-button"], in: app)
         XCTAssertTrue(app.staticTexts[capturedSampleId].waitForExistence(timeout: 8))
         scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        completeDemoFaceCapture(in: app)
         XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
     }
 
@@ -2326,6 +2332,7 @@ final class FinTrustUITests: XCTestCase {
         scrollToAndTap(app.buttons["kyc-back-continue-button"], in: app)
         XCTAssertTrue(app.buttons["kyc-confirm-button"].waitForExistence(timeout: 10))
         scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        completeDemoFaceCapture(in: app)
         XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
 
         // 2. Navigate to Liên kết ngân hàng -> Search BIDV -> Test wrong sample number -> Retry with one-tap fill
@@ -2364,6 +2371,7 @@ final class FinTrustUITests: XCTestCase {
         scrollToAndTap(app.buttons["bank-prepare-link-button"], in: app)
         XCTAssertTrue(app.buttons["bank-consent-confirm-button"].waitForExistence(timeout: 10))
         scrollToAndTap(app.buttons["bank-consent-confirm-button"], in: app)
+        completeDemoFaceCapture(in: app)
         XCTAssertTrue(app.staticTexts["bank-link-completed-title"].waitForExistence(timeout: 12))
         attachScreenshot(named: "v04-bank-02-linked-completed")
 
@@ -2477,6 +2485,7 @@ final class FinTrustUITests: XCTestCase {
         scrollToAndTap(app.buttons["kyc-back-continue-button"], in: app)
         XCTAssertTrue(app.buttons["kyc-confirm-button"].waitForExistence(timeout: 10))
         scrollToAndTap(app.buttons["kyc-confirm-button"], in: app)
+        completeDemoFaceCapture(in: app)
         XCTAssertTrue(app.staticTexts["kyc-completed-title"].waitForExistence(timeout: 10))
         scrollToAndTap(app.buttons["kyc-done-button"], in: app)
 
@@ -2508,6 +2517,7 @@ final class FinTrustUITests: XCTestCase {
             scrollToAndTap(app.buttons["bank-prepare-link-button"], in: app)
             XCTAssertTrue(app.buttons["bank-consent-confirm-button"].waitForExistence(timeout: 10))
             scrollToAndTap(app.buttons["bank-consent-confirm-button"], in: app)
+            completeDemoFaceCapture(in: app)
             XCTAssertTrue(app.staticTexts["bank-link-completed-title"].waitForExistence(timeout: 12))
             scrollToAndTap(app.buttons["bank-link-calculate-fhs-cta"], in: app)
         }
@@ -2566,6 +2576,7 @@ final class FinTrustUITests: XCTestCase {
         let submitBtn = app.buttons["application-confirm-submit-cta"]
         XCTAssertTrue(submitBtn.isEnabled)
         scrollToAndTap(submitBtn, in: app)
+        completeDemoFaceCapture(in: app)
 
         XCTAssertTrue(app.staticTexts["Gửi hồ sơ thành công"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.otherElements["submitted-application-id"].exists || app.staticTexts["Mã hồ sơ"].exists)
@@ -2718,6 +2729,15 @@ final class FinTrustUITests: XCTestCase {
         }
         waitForHittable(element, timeout: 10)
         element.tap()
+    }
+
+    private func completeDemoFaceCapture(in app: XCUIApplication) {
+        let capture = app.buttons["demo-face-capture-button"]
+        guard capture.waitForExistence(timeout: 5) else {
+            XCTFail("Màn chụp khuôn mặt mô phỏng chưa mở")
+            return
+        }
+        scrollToAndTap(capture, in: app)
     }
 
     private func dismissSavePasswordIfPresent(_ app: XCUIApplication) {

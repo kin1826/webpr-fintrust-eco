@@ -13,6 +13,7 @@ struct ApplicationConfirmationView: View {
     var loanProfileDraft: LoanProfileDraft? = nil
     let onFinishDismiss: () -> Void
 
+    @State private var showingDemoFaceCapture = false
     @State private var allowsAssessment = false
     @State private var borrowerConfirmed = false
     @State private var submittedApplication: BorrowerApplication? = nil
@@ -47,6 +48,9 @@ struct ApplicationConfirmationView: View {
         .background(BrandColors.canvas)
         .navigationTitle(submittedApplication == nil ? "Xác nhận gửi hồ sơ" : "Đã gửi hồ sơ")
         .navigationBarTitleDisplayMode(.inline)
+        .demoFaceCapture(isPresented: $showingDemoFaceCapture) {
+            performSubmit()
+        }
         .navigationBarBackButtonHidden(appState.isSubmittingApplication || submittedApplication != nil)
     }
 
@@ -83,7 +87,7 @@ struct ApplicationConfirmationView: View {
                     appState.selectedTab = .applications
                     onFinishDismiss()
                 } else {
-                    performSubmit()
+                    showingDemoFaceCapture = true
                 }
             }
             .accessibilityIdentifier(isInProgress ? "application-in-progress-error-card" : "application-submit-error-card")
