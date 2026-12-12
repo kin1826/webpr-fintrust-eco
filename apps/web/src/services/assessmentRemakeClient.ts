@@ -3,6 +3,7 @@ import type { V2Application } from '../types/v2Phase06';
 import type { V2Result } from '../types/v2Auth';
 import { normalizeVietnamese } from '../utils/format';
 import { getAuthV2Mode, httpRequestV2 } from './v2AuthClient';
+import { fetchExcelBinary } from './v2LendingDashboardClient';
 import { v2Phase06Fixture } from './v2Phase06Fixture';
 import { readStoredAuthToken } from './v2SessionCache';
 
@@ -73,6 +74,14 @@ export async function listAssessmentApplications(
   }
   const result = await v2Phase06Fixture.listAllAdminApplications();
   return result.ok ? { ok: true, data: filterFixtureApplications(result.data, query) } : result;
+}
+
+export function exportAssessmentApplications(query: URLSearchParams) {
+  const filters = new URLSearchParams(query);
+  filters.delete('cursor');
+  filters.delete('limit');
+  const suffix = filters.size ? `?${filters}` : '';
+  return fetchExcelBinary(`/admin/applications.xlsx${suffix}`, 'fintrust-applications.xlsx');
 }
 
 export async function getAssessmentApplication(

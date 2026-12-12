@@ -83,6 +83,7 @@ export const REPORT_SOURCE_META: Record<
   { label: string; tone: 'info' | 'neutral' }
 > = {
   GEMINI: { label: 'Phân tích Gemini AI', tone: 'info' },
+  AI_PROVIDER: { label: 'Diễn giải FinTrustAI', tone: 'info' },
   TEMPLATE_FALLBACK: { label: 'Mẫu chuẩn (Fallback)', tone: 'neutral' },
 };
 

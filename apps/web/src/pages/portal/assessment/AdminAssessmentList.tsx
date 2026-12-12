@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeftRight, ArrowRight, Building2, RefreshCw, UserRound } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Building2, Download, RefreshCw, UserRound } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../../../components/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/StateBlocks';
 import { Badge } from '../../../components/StatusBadge';
-import { listAssessmentApplications, subscribeAssessmentInvalidations } from '../../../services/assessmentRemakeClient';
+import { exportAssessmentApplications, listAssessmentApplications, subscribeAssessmentInvalidations } from '../../../services/assessmentRemakeClient';
+import { getAuthV2Mode } from '../../../services/v2AuthClient';
 import { v2Phase04Client } from '../../../services/v2Phase04Client';
 import type { AssessmentListItem, AssessmentListPage } from '../../../types/assessmentRemake';
 import { formatDateTime, formatVnd } from '../../../utils/format';
@@ -15,7 +16,7 @@ const FILTERS = ['q', 'organizationId', 'status', 'from', 'to', 'mode', 'sort'] 
 const STATUSES = [
   'ANALYZING', 'WAITING_FINTRUST_ADMIN', 'PENDING_BANK_CONFIRMATION', 'AWAITING_TERMS_ACCEPTANCE',
   'PAYOUT_PENDING', 'PAYOUT_UNKNOWN', 'DISBURSED', 'FINTRUST_DECLINED', 'BANK_DECLINED',
-  'TERMS_EXPIRED', 'PAYOUT_FAILED', 'SETTLED',
+  'CANCELLED', 'TERMS_EXPIRED', 'PAYOUT_FAILED', 'SETTLED',
 ];
 type CursorState = { previousCursors?: string[] };
 type ReturnState = { returnTo: string; previousCursors: string[] };
@@ -28,6 +29,8 @@ export function AdminAssessmentList() {
   const [response, setResponse] = useState<{ queryKey: string; page: AssessmentListPage }>();
   const [error, setError] = useState<{ queryKey: string; message: string }>();
   const [version, setVersion] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [organizations, setOrganizations] = useState<{ id: string; name: string }[]>([]);
   const page = response?.queryKey === queryKey ? response.page : undefined;
   const failure = error?.queryKey === queryKey ? error.message : undefined;
@@ -102,6 +105,35 @@ export function AdminAssessmentList() {
     setParams(next, { state: { previousCursors: prior } satisfies CursorState });
   }
 
+  async function exportExcel() {
+    setExporting(true);
+    setExportError('');
+    try {
+      const result = await exportAssessmentApplications(params);
+      if (!result.ok) {
+        setExportError(result.error.message);
+        return;
+      }
+      const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      if (!result.data.contentType.toLowerCase().startsWith(workbookType) || !result.data.blob.size) {
+        setExportError('Máy chủ chưa trả về tệp Excel hợp lệ.');
+        return;
+      }
+      const url = URL.createObjectURL(result.data.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = result.data.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportError('Không thể tải file Excel. Vui lòng thử lại.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const byStatus = page?.summary.byStatus ?? {};
   const counts = [
     ['Tổng hồ sơ', page?.summary.total],
@@ -118,8 +150,16 @@ export function AdminAssessmentList() {
     <section className="ft-remake ft-stack-md" aria-label="Hồ sơ và thẩm định">
       <div className="ft-row-between ft-remake-wrap">
         <h2>Hồ sơ &amp; Thẩm định</h2>
-        <Button variant="outline" onClick={() => setVersion((value) => value + 1)}><RefreshCw size={16} aria-hidden="true" /> Làm mới</Button>
+        <div className="ft-row ft-remake-wrap">
+          {getAuthV2Mode() === 'api' && page && (
+            <Button variant="outline" loading={exporting} onClick={() => void exportExcel()}>
+              <Download size={16} aria-hidden="true" />{exporting ? 'Đang xuất…' : 'Xuất Excel'}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => setVersion((value) => value + 1)}><RefreshCw size={16} aria-hidden="true" /> Làm mới</Button>
+        </div>
       </div>
+      {exportError && <div className="ft-alert ft-alert-warning" role="alert">{exportError}</div>}
       <dl className="ft-remake-stats">
         {counts.map(([label, value]) => <div key={label} className="ft-card ft-card-pad"><dt>{label}</dt><dd>{page ? value ?? '—' : '—'}</dd></div>)}
       </dl>
@@ -130,7 +170,7 @@ export function AdminAssessmentList() {
           {organizations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select></label>
         <label>Trạng thái<select className="ft-select" name="status" defaultValue={params.get('status') ?? ''}><option value="">Tất cả trạng thái</option>
-          {STATUSES.map((status) => <option key={status} value={status}>{assessmentStatus(status).label}</option>)}
+          {STATUSES.map((status) => <option key={status} value={status}>{filterStatusLabel(status)}</option>)}
         </select></label>
         <label>Từ ngày<input className="ft-input" type="date" name="from" defaultValue={params.get('from') ?? ''} /></label>
         <label>Đến ngày<input className="ft-input" type="date" name="to" defaultValue={params.get('to') ?? ''} /></label>
@@ -152,6 +192,17 @@ export function AdminAssessmentList() {
       )}
     </section>
   );
+}
+
+function filterStatusLabel(status: string) {
+  switch (status) {
+    case 'AWAITING_TERMS_ACCEPTANCE': return 'Chờ người vay xác nhận điều khoản';
+    case 'PAYOUT_PENDING': return 'Đang giải ngân';
+    case 'PAYOUT_UNKNOWN': return 'Chờ đối soát giải ngân';
+    case 'FINTRUST_DECLINED': return 'FinTrust đã từ chối';
+    case 'BANK_DECLINED': return 'Ngân hàng đã từ chối';
+    default: return assessmentStatus(status).label;
+  }
 }
 
 function AssessmentCard({ item, returnState }: { item: AssessmentListItem; returnState: ReturnState }) {

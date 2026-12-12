@@ -50,7 +50,7 @@ export type V2DecisionSource =
   | 'BANK_MEMBER'
   | 'BANK_DELEGATION';
 
-export type V2ReportSource = 'GEMINI' | 'TEMPLATE_FALLBACK';
+export type V2ReportSource = 'GEMINI' | 'AI_PROVIDER' | 'TEMPLATE_FALLBACK';
 export type V2ReportAudience = 'ADMIN' | 'LENDER' | 'LENDER_STAFF';
 
 export interface V2Adjudication {

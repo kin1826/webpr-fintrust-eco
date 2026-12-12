@@ -30,10 +30,10 @@ import {
 import { formatDateTime, formatVnd } from '../../utils/format';
 import { cleanDisplayText } from '../../utils/displayText';
 import {
-  APP_STATUS_META,
   DECISION_SOURCE_LABELS,
   REPORT_SOURCE_META,
 } from '../../utils/lendingDemoMeta';
+import { assessmentStatus } from './assessment/assessmentPresentation';
 
 export function LenderApplicationsPanel() {
   const { applicationId } = useParams();
@@ -145,9 +145,7 @@ function LenderApplicationsList() {
                 const isContractPass =
                   app.adjudication?.outcome === 'CONTRACT_PASS' ||
                   app.decisions?.fintrust?.source === 'CONTRACT_AUTOMATION';
-                const statusMeta = isPreHandoff
-                  ? APP_STATUS_META.ANALYZING
-                  : APP_STATUS_META[app.status];
+                const statusMeta = assessmentStatus(isPreHandoff ? 'ANALYZING' : app.status);
                 return (
                   <tr key={app.id}>
                     <td>
@@ -494,7 +492,7 @@ function LenderApplicationDetailView({
     );
   }
 
-  const statusMeta = APP_STATUS_META[app.status];
+  const statusMeta = assessmentStatus(app.status);
   const isAutoDisbursement = app.disbursementMode === 'AUTO';
   const isAssignedToStaff = Boolean(app.assignedMemberId);
   const canDecideManual =

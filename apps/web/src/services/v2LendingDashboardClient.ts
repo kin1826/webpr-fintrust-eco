@@ -386,7 +386,7 @@ function buildFixtureExcelBlob(
   });
 }
 
-async function fetchExcelBinary(
+export async function fetchExcelBinary(
   path: string,
   fallbackFilename: string,
 ): Promise<V2Result<V2ExcelExportPayload>> {
@@ -412,7 +412,7 @@ async function fetchExcelBinary(
             ? 'FORBIDDEN'
             : response.status === 404
               ? 'NOT_FOUND'
-              : response.status === 422
+              : response.status === 400 || response.status === 422
                 ? 'VALIDATION'
                 : 'TEMPORARILY_UNAVAILABLE';
       let message = 'Không thể xuất file Excel báo cáo từ máy chủ.';
