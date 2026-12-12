@@ -1,3 +1,4 @@
+import './loan-package-wizard.css';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -8,7 +9,13 @@ import {
   CheckCircle2,
   EyeOff,
   ExternalLink,
-  FilePlus2,
+  CalendarDays,
+  Coins,
+  FileText,
+  HeartPulse,
+  Percent,
+  Save,
+  Tag,
   Gauge,
   History,
   Layers,
@@ -719,20 +726,18 @@ export function LenderPackagesPanel() {
       ? getFhsBand(parsedMinFhs)
       : null;
 
-  const progressPct = Math.round((step / WIZARD_STEPS.length) * 100);
-
   return (
     <div className="ft-stack-lg">
       {/* 5-Step Package Creation Wizard */}
       <section
-        className="ft-card ft-card-pad ft-stack-md"
+        className="ft-card ft-loan-wizard"
         aria-label="Trình tạo gói vay 5 bước"
       >
-        <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div className="ft-row" style={{ gap: 8 }}>
-            <FilePlus2 size={18} color="var(--ft-primary)" aria-hidden="true" />
+        <div className="ft-loan-wizard-header">
+          <div className="ft-loan-wizard-heading">
+            <span className="ft-loan-wizard-mark"><Layers size={23} aria-hidden="true" /></span>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
+              <h2>
                 {editingDraftId
                   ? `Chỉnh sửa bản nháp ${editingDraftId.slice(0, 12)}`
                   : targetPackageId
@@ -760,137 +765,51 @@ export function LenderPackagesPanel() {
             <Button
               size="sm"
               variant="secondary"
+              className="ft-loan-wizard-save"
               disabled={submitting}
               onClick={() => void handleSaveDraft()}
             >
+              <Save size={16} aria-hidden="true" />
               {submitting ? 'Đang lưu...' : 'Lưu bản nháp'}
             </Button>
           </div>
         </div>
 
-        {/* Progress Bar & Step Tabs */}
-        <div className="ft-stack-xs">
-          <div
-            role="progressbar"
-            aria-valuenow={step}
-            aria-valuemin={1}
-            aria-valuemax={5}
-            aria-label={`Bước ${step} trên 5`}
-            style={{
-              height: 6,
-              borderRadius: 999,
-              background: 'var(--ft-border)',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                width: `${progressPct}%`,
-                height: '100%',
-                background: 'var(--ft-primary)',
-                transition: 'width 200ms ease',
-              }}
-            />
-          </div>
-          <div
-            role="tablist"
-            aria-label="Các bước tạo gói vay"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
-              gap: 8,
-            }}
-          >
-            {WIZARD_STEPS.map((item) => {
-              const active = step === item.id;
-              const completed = step > item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    if (item.id <= step) {
-                      setFormError('');
-                      setStep(item.id);
-                    } else {
-                      const err = validateStepBeforeAdvance(step);
-                      if (err) {
-                        setFormError(err);
-                      } else {
-                        setFormError('');
-                        setStep(item.id);
-                      }
-                    }
-                  }}
-                  style={{
-                    textAlign: 'left',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    border: active
-                      ? '1.5px solid var(--ft-primary)'
-                      : '1px solid var(--ft-border)',
-                    background: active
-                      ? 'rgba(4, 120, 87, 0.08)'
-                      : completed
-                        ? 'var(--ft-bg-subtle)'
-                        : '#ffffff',
-                    cursor: 'pointer',
-                    fontSize: '0.8125rem',
-                    fontWeight: active ? 600 : 500,
-                    color: active
-                      ? 'var(--ft-primary-dark, #047857)'
-                      : 'var(--ft-text-primary)',
-                  }}
-                >
-                  <span style={{ opacity: 0.7, marginRight: 6 }}>
-                    {completed ? '✓' : `${item.id}.`}
-                  </span>
-                  {item.short}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <nav className="ft-loan-wizard-steps" aria-label="Các bước tạo gói vay">
+          {WIZARD_STEPS.map(item => (
+            <button key={item.id} type="button" aria-current={step === item.id ? 'step' : undefined}
+              className={step > item.id ? 'is-complete' : undefined}
+              onClick={() => {
+                const error = item.id > step ? validateStepBeforeAdvance(step) : '';
+                setFormError(error || '');
+                if (!error) setStep(item.id);
+              }}>
+              <span className="ft-loan-wizard-step-number">
+                {step > item.id ? <CheckCircle2 size={17} aria-hidden="true" /> : item.id}
+              </span>
+              <span>{item.short}</span>
+            </button>
+          ))}
+        </nav>
 
-        {/* Live Compact Policy Summary Strip (always visible across steps) */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            padding: '10px 14px',
-            borderRadius: 8,
-            background: 'var(--ft-bg-subtle)',
-            border: '1px solid var(--ft-border)',
-            fontSize: '0.8125rem',
-          }}
-        >
-          <div className="ft-row" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <span>
-              <strong>Điểm sàn sức khỏe tài chính (FHS):</strong>{' '}
-              {formatMinFhsLabel(
-                hasMinFhs && isMinFhsValid ? parsedMinFhs : null,
-              )}
-            </span>
-            <span>
-              <strong>Giải ngân:</strong>{' '}
-              {disbursementMode === 'AUTO' ? 'Tự động (AUTO)' : 'Thủ công (MANUAL)'}
-            </span>
-            {isSuggestionStale && (
-              <Badge tone="warning">Gợi ý điểm sàn đã cũ</Badge>
-            )}
+        <div className="ft-loan-wizard-summary">
+          <div className="ft-loan-wizard-summary-item">
+            <HeartPulse size={20} aria-hidden="true" />
+            <strong>Điểm sàn sức khỏe tài chính (FHS)</strong>
+            <Badge tone={hasMinFhs && isMinFhsValid ? 'success' : 'neutral'}>
+              {hasMinFhs && isMinFhsValid ? formatMinFhsLabel(parsedMinFhs) : 'Chưa thiết lập điểm sàn'}
+            </Badge>
           </div>
+          <div className="ft-loan-wizard-summary-item">
+            <Coins size={20} aria-hidden="true" />
+            <strong>Giải ngân</strong>
+            <Badge tone="success">{disbursementMode === 'AUTO' ? 'Tự động (AUTO)' : 'Thủ công (MANUAL)'}</Badge>
+          </div>
+          {isSuggestionStale && <Badge tone="warning">Gợi ý điểm sàn đã cũ</Badge>}
           {step !== 3 && (
-            <button
-              type="button"
-              className="ft-btn ft-btn-ghost ft-btn-sm"
-              onClick={() => setStep(3)}
-            >
-              <Sparkles size={14} aria-hidden="true" />
+            <button type="button" className="ft-btn ft-btn-outline ft-btn-sm ft-loan-wizard-suggest"
+              onClick={() => setStep(3)}>
+              <Sparkles size={15} aria-hidden="true" />
               Gợi ý điểm sàn
             </button>
           )}
@@ -899,20 +818,23 @@ export function LenderPackagesPanel() {
         {/* STEP 1: Thông tin gói */}
         {step === 1 && (
           <div className="ft-stack-md" data-wizard-step="1">
-            <h3 style={{ margin: 0, fontSize: '1rem' }}>
+            <h3 className="ft-loan-wizard-step-heading">
               Bước 1/5 — Thông tin cơ bản của gói vay
             </h3>
             <div className="ft-grid ft-grid-2">
               <FormField label="Tên gói vay" required>
                 {(props) => (
-                  <input
-                    {...props}
-                    type="text"
-                    className="ft-input"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Ví dụ: FinTrust Demo Hải Đăng"
-                  />
+                  <span className="ft-loan-wizard-input">
+                    <Tag size={18} aria-hidden="true" />
+                    <input
+                      {...props}
+                      type="text"
+                      className="ft-input"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Ví dụ: FinTrust Demo Hải Đăng"
+                    />
+                  </span>
                 )}
               </FormField>
 
@@ -921,103 +843,124 @@ export function LenderPackagesPanel() {
                 helpText="Ví dụ: Tín chấp, Tiêu dùng, Vốn lưu động."
               >
                 {(props) => (
-                  <input
-                    {...props}
-                    type="text"
-                    className="ft-input"
-                    value={productType}
-                    onChange={(e) => setProductType(e.target.value)}
-                    placeholder="Tín chấp"
-                  />
+                  <span className="ft-loan-wizard-input">
+                    <Layers size={18} aria-hidden="true" />
+                    <input
+                      {...props}
+                      type="text"
+                      className="ft-input"
+                      value={productType}
+                      onChange={(e) => setProductType(e.target.value)}
+                      placeholder="Tín chấp"
+                    />
+                  </span>
                 )}
               </FormField>
 
               <FormField label="Lãi suất năm (%/năm)" required>
                 {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    className="ft-input"
-                    value={annualInterestPct}
-                    onChange={(e) => setAnnualInterestPct(e.target.value)}
-                  />
+                  <span className="ft-loan-wizard-input">
+                    <Percent size={18} aria-hidden="true" />
+                    <input
+                      {...props}
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      className="ft-input"
+                      value={annualInterestPct}
+                      onChange={(e) => setAnnualInterestPct(e.target.value)}
+                    />
+                  </span>
                 )}
               </FormField>
 
               <FormField label="Phương thức trả nợ" required>
                 {(props) => (
-                  <select
-                    {...props}
-                    className="ft-select"
-                    value={repaymentMethod}
-                    onChange={(e) =>
-                      setRepaymentMethod(e.target.value as V2RepaymentMethod)
-                    }
-                  >
-                    <option value="AMORTIZED_FIXED">
-                      {REPAYMENT_LABELS.AMORTIZED_FIXED}
-                    </option>
-                    <option value="EQUAL_PRINCIPAL">
-                      {REPAYMENT_LABELS.EQUAL_PRINCIPAL}
-                    </option>
-                  </select>
+                  <span className="ft-loan-wizard-input">
+                    <CalendarDays size={18} aria-hidden="true" />
+                    <select
+                      {...props}
+                      className="ft-select"
+                      value={repaymentMethod}
+                      onChange={(e) =>
+                        setRepaymentMethod(e.target.value as V2RepaymentMethod)
+                      }
+                    >
+                      <option value="AMORTIZED_FIXED">
+                        {REPAYMENT_LABELS.AMORTIZED_FIXED}
+                      </option>
+                      <option value="EQUAL_PRINCIPAL">
+                        {REPAYMENT_LABELS.EQUAL_PRINCIPAL}
+                      </option>
+                    </select>
+                  </span>
                 )}
               </FormField>
 
               <FormField label="Hạn mức tối thiểu (VND)" required>
                 {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min="1000000"
-                    step="1000000"
-                    className="ft-input"
-                    value={minAmountVnd}
-                    onChange={(e) => setMinAmountVnd(e.target.value)}
-                  />
+                  <span className="ft-loan-wizard-input">
+                    <Coins size={18} aria-hidden="true" />
+                    <input
+                      {...props}
+                      type="number"
+                      min="1000000"
+                      step="1000000"
+                      className="ft-input"
+                      value={minAmountVnd}
+                      onChange={(e) => setMinAmountVnd(e.target.value)}
+                    />
+                  </span>
                 )}
               </FormField>
 
               <FormField label="Hạn mức tối đa (VND)" required>
                 {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min="1000000"
-                    step="1000000"
-                    className="ft-input"
-                    value={maxAmountVnd}
-                    onChange={(e) => setMaxAmountVnd(e.target.value)}
-                  />
+                  <span className="ft-loan-wizard-input">
+                    <Coins size={18} aria-hidden="true" />
+                    <input
+                      {...props}
+                      type="number"
+                      min="1000000"
+                      step="1000000"
+                      className="ft-input"
+                      value={maxAmountVnd}
+                      onChange={(e) => setMaxAmountVnd(e.target.value)}
+                    />
+                  </span>
                 )}
               </FormField>
 
               <FormField label="Kỳ hạn tối thiểu (tháng)" required>
                 {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min="1"
-                    className="ft-input"
-                    value={minTermMonths}
-                    onChange={(e) => setMinTermMonths(e.target.value)}
-                  />
+                  <span className="ft-loan-wizard-input">
+                    <CalendarDays size={18} aria-hidden="true" />
+                    <input
+                      {...props}
+                      type="number"
+                      min="1"
+                      className="ft-input"
+                      value={minTermMonths}
+                      onChange={(e) => setMinTermMonths(e.target.value)}
+                    />
+                  </span>
                 )}
               </FormField>
 
               <FormField label="Kỳ hạn tối đa (tháng)" required>
                 {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min="1"
-                    className="ft-input"
-                    value={maxTermMonths}
-                    onChange={(e) => setMaxTermMonths(e.target.value)}
-                  />
+                  <span className="ft-loan-wizard-input">
+                    <CalendarDays size={18} aria-hidden="true" />
+                    <input
+                      {...props}
+                      type="number"
+                      min="1"
+                      className="ft-input"
+                      value={maxTermMonths}
+                      onChange={(e) => setMaxTermMonths(e.target.value)}
+                    />
+                  </span>
                 )}
               </FormField>
             </div>
@@ -1027,14 +970,17 @@ export function LenderPackagesPanel() {
               helpText="Hiển thị trên Marketplace công khai để người vay nắm rõ yêu cầu."
             >
               {(props) => (
-                <textarea
-                  {...props}
-                  rows={2}
-                  className="ft-textarea"
-                  value={conditions}
-                  onChange={(e) => setConditions(e.target.value)}
-                  placeholder="Ví dụ: Có thu nhập ổn định qua tài khoản ngân hàng, không có nợ quá hạn."
-                />
+                <span className="ft-loan-wizard-input">
+                  <FileText size={18} aria-hidden="true" />
+                  <textarea
+                    {...props}
+                    rows={2}
+                    className="ft-textarea"
+                    value={conditions}
+                    onChange={(e) => setConditions(e.target.value)}
+                    placeholder="Ví dụ: Có thu nhập ổn định qua tài khoản ngân hàng, không có nợ quá hạn."
+                  />
+                </span>
               )}
             </FormField>
           </div>
@@ -1044,7 +990,7 @@ export function LenderPackagesPanel() {
         {step === 2 && (
           <div className="ft-stack-md" data-wizard-step="2">
             <div>
-              <h3 style={{ margin: 0, fontSize: '1rem' }}>
+              <h3 className="ft-loan-wizard-step-heading">
                 Bước 2/5 — Kỳ vọng người vay & Quy tắc hợp đồng
               </h3>
               <p
@@ -1174,7 +1120,7 @@ export function LenderPackagesPanel() {
             <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div className="ft-row" style={{ gap: 8 }}>
                 <Gauge size={18} color="var(--ft-primary)" aria-hidden="true" />
-                <h3 style={{ margin: 0, fontSize: '1rem' }}>
+                <h3 className="ft-loan-wizard-step-heading">
                   Bước 3/5 — Điểm sàn sức khỏe tài chính (FHS)
                 </h3>
               </div>
@@ -1493,7 +1439,7 @@ export function LenderPackagesPanel() {
         {step === 4 && (
           <div className="ft-stack-md" data-wizard-step="4">
             <div>
-              <h3 style={{ margin: 0, fontSize: '1rem' }}>
+              <h3 className="ft-loan-wizard-step-heading">
                 Bước 4/5 — Chọn chế độ giải ngân
               </h3>
               <p
@@ -1698,7 +1644,7 @@ export function LenderPackagesPanel() {
         {/* STEP 5: Xác nhận & Công bố */}
         {step === 5 && (
           <div className="ft-stack-md" data-wizard-step="5">
-            <h3 style={{ margin: 0, fontSize: '1rem' }}>
+            <h3 className="ft-loan-wizard-step-heading">
               Bước 5/5 — Xem lại toàn bộ chính sách & Công bố
             </h3>
 
