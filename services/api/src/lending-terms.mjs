@@ -19,18 +19,22 @@ export async function authorizeLendingBank(db, {
   }
   const app = await first(db, `SELECT a.id,a.borrower_id,a.organization_id,a.package_version_id,a.amount_vnd,
       a.term_months,v.annual_interest_pct,v.repayment_method,s.status AS lending_status,
-      s.policy_id,p.disbursement_mode,p.automatic_delegation_accepted,p.organization_id AS policy_organization_id
+      s.policy_id,s.outcome,p.disbursement_mode,p.automatic_delegation_accepted,p.organization_id AS policy_organization_id
     FROM fintrust.applications a
     JOIN fintrust.package_versions v ON v.id=a.package_version_id
     JOIN fintrust.lending_application_states s ON s.application_id=a.id
     JOIN fintrust.lending_policies p ON p.id=s.policy_id
     WHERE a.id=$1 FOR UPDATE OF s`, [applicationId]);
   if (!app) fail(404, 'NOT_FOUND', 'Không tìm thấy hồ sơ.');
-  if (source === 'BANK_MEMBER' && app.disbursement_mode !== 'MANUAL') {
+  if (source === 'BANK_MEMBER' && app.disbursement_mode !== 'MANUAL' && app.outcome!=='CONTRACT_FAIL') {
     state('Gói vay đã ủy quyền giải ngân tự động.');
   }
-  if (source !== 'BANK_MEMBER' && (app.disbursement_mode !== 'AUTO' || !app.automatic_delegation_accepted)) {
+  if (source !== 'BANK_MEMBER' && (app.outcome==='CONTRACT_FAIL' || app.disbursement_mode !== 'AUTO' || !app.automatic_delegation_accepted)) {
     state('Gói vay cần ngân hàng quyết định thủ công.');
+  }
+  if (app.outcome==='CONTRACT_FAIL' && !await first(db,
+    'SELECT 1 FROM fintrust.lending_exception_decisions WHERE application_id=$1',[applicationId])) {
+    state('Hồ sơ cần quyết định ngoại lệ hợp lệ trước khi ngân hàng xử lý.');
   }
   const existing = await first(db,
     'SELECT * FROM fintrust.lending_bank_authorizations WHERE application_id=$1', [applicationId]);

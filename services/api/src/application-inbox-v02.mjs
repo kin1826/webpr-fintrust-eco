@@ -49,7 +49,8 @@ function dto(row, role) {
     AUTOPAY_DUE:'AUTOPAY_DUE',AUTOPAY_INSUFFICIENT:'AUTOPAY_INSUFFICIENT_BALANCE'
   };
   const event = events[row.code] ?? row.event_key.split(':',1)[0];
-  const auto = row.disbursement_mode==='AUTO' && (event!=='FINTRUST_APPROVED' || !row.manually_reviewed) && autoEvents[event];
+  const lookup = event==='LOOKUP_CONSENT_REQUIRED' ? ['LOOKUP_CONSENT_REQUIRED','Vui lòng cấp quyền tra cứu dữ liệu ngân hàng'] : null;
+  const auto = lookup || row.disbursement_mode==='AUTO' && (event!=='FINTRUST_APPROVED' || !row.manually_reviewed) && autoEvents[event];
   const message = auto && (role==='BORROWER' ? auto[1] : auto[2] ?? auto[1]);
   return {
     id:row.id, applicationId:row.application_id, event, reportId:row.report_id,

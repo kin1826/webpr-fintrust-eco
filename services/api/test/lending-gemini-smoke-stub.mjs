@@ -9,10 +9,10 @@ globalThis.fetch = async (request, options) => {
         explanation:'Hai gói có kỳ hạn và hạn mức theo dữ kiện công khai. Khách hàng có thể so sánh các điều kiện hiển thị trước khi chọn gói.'
       })}}]});
     }
-    const allowed = ['components','minFhs','outcome','reasonCodes','score','thresholds'];
+    const allowed = ['components','minFts','outcome','reasonCodes','score','thresholds'];
     if (Object.keys(facts).sort().join() !== allowed.join()) return new Response('',{status:400});
     await new Promise(resolve=>setTimeout(resolve,1200));
-    if (facts.reasonCodes.includes('FHS_FLOOR')) return new Response('',{status:503});
+    if (facts.reasonCodes.includes('FTS_FLOOR')) return new Response('',{status:503});
     return Response.json({choices:[{message:{content:JSON.stringify({
       explanation:'Dữ kiện được đối chiếu với các quy tắc của gói.'
     })}}]});

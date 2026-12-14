@@ -17,7 +17,7 @@ import { useEditorialReveal } from '../../hooks/useEditorialReveal';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
 import type { V2PublicPackage } from '../../types/v2Phase04';
 import { formatCompactVnd, formatVnd } from '../../utils/format';
-import { formatMinFhsLabel, getFhsBand } from '../../utils/fhsFloor';
+import { formatMinFtsLabel, getFtsBand } from '../../utils/ftsFloor';
 import {
   REPAYMENT_EXPLANATION,
   REPAYMENT_LONG_LABEL,
@@ -199,11 +199,11 @@ export function PackageDetailPage() {
                     </div>
 
                     <div>
-                      <dt>Điểm sàn FHS tối thiểu</dt>
+                      <dt>Điểm sàn FTS tối thiểu</dt>
                       <dd>
-                        {pkg.minFhs != null ? (
+                        {pkg.minFts != null ? (
                           <>
-                            {formatMinFhsLabel(pkg.minFhs)}{' '}
+                            {formatMinFtsLabel(pkg.minFts)}{' '}
                             <span
                               style={{
                                 fontSize: '0.8125rem',
@@ -211,14 +211,14 @@ export function PackageDetailPage() {
                                 color: 'var(--ed-muted)',
                               }}
                             >
-                              ({getFhsBand(pkg.minFhs).label})
+                              ({getFtsBand(pkg.minFts).label})
                             </span>
                             <div style={{ fontSize: '0.8125rem', color: 'var(--ed-muted)' }}>
                               Dưới điểm sàn vẫn được nộp và cần xét duyệt thủ công.
                             </div>
                           </>
                         ) : (
-                          formatMinFhsLabel(null)
+                          formatMinFtsLabel(null)
                         )}
                       </dd>
                     </div>

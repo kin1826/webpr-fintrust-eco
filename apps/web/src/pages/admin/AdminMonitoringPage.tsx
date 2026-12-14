@@ -410,7 +410,7 @@ export function AdminMonitoringPage() {
             <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
               Theo dõi thành viên mẫu, toàn bộ gói vay, tham chiếu chứng cứ{' '}
               <code>SIM-*</code> và audit log từ Admin API. Không hiển thị dữ
-              liệu cá nhân hay điểm FHS của người vay.
+              liệu cá nhân hay điểm FTS của người vay.
             </p>
           </div>
 

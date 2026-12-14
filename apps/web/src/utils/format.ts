@@ -78,8 +78,10 @@ export function normalizeVietnamese(input: string): string {
     .replace(/\s+/g, ' ');
 }
 
-export function labelOrgKind(kind: OrganizationKind): string {
-  return kind === 'BANK' ? 'Ngân hàng' : 'Công ty tài chính';
+export function labelOrgKind(kind: OrganizationKind | 'OTHER_CREDIT_INSTITUTION'): string {
+  if (kind === 'BANK') return 'Ngân hàng';
+  if (kind === 'FINANCE_COMPANY') return 'Công ty tài chính';
+  return 'Tổ chức tín dụng khác';
 }
 
 export function labelOrgStatus(status: OrganizationStatus | 'CLOSED'): string {

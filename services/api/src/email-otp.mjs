@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AuthApiError } from './auth-v02.mjs';
+import { formatOtpEmail } from './email-templates.mjs';
 
 const windowSeconds = 3600;
 const expirySeconds = 300;
@@ -110,15 +111,7 @@ export function createEmailOtp(pool, { secret, mail }) {
       if (prepared.error) throw prepared.error;
       try {
         await mail.send({
-          id: prepared.id, to: account.email, subject: 'FinTrust | Xác thực địa chỉ email',
-          message: `Mã xác thực FinTrust: ${prepared.code}\nMã có hiệu lực trong 5 phút. Không chia sẻ mã này. Nếu bạn không yêu cầu, hãy bỏ qua email.`,
-          html: `<div style="font:16px system-ui;color:#0f172a;max-width:520px;margin:auto">
-            <strong style="font-size:24px;color:#047857">FinTrust</strong>
-            <h1 style="font-size:22px">Xác thực địa chỉ email</h1>
-            <p style="font-size:32px;font-weight:700;letter-spacing:0.25em">${prepared.code}</p>
-            <p>Mã có hiệu lực trong 5 phút. Không chia sẻ mã này.</p>
-            <p>Nếu bạn không yêu cầu, hãy bỏ qua email.</p>
-          </div>`,
+          id: prepared.id, to: account.email, ...formatOtpEmail(prepared.code, expirySeconds / 60, account.email),
         });
       } catch {
         await pool.query('UPDATE fintrust.email_otp_challenges SET invalidated_at=now() WHERE id=$1 AND consumed_at IS NULL', [prepared.id]);

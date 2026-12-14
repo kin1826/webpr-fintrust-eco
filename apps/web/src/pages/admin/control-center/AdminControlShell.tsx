@@ -16,6 +16,7 @@ import {
   Menu,
   Settings,
   Shield,
+  SearchCheck,
   Users,
   Wallet,
   X,
@@ -123,6 +124,12 @@ export function AdminControlShell({
           icon: <FileText size={17} aria-hidden="true" />,
         },
         {
+          key: 'lookups',
+          label: 'Tra cứu & Xác minh',
+          to: '/admin/lookups',
+          icon: <SearchCheck size={17} aria-hidden="true" />,
+        },
+        {
           key: 'organizations',
           label: 'Quản lý tổ chức',
           to: '/admin/organizations',
@@ -147,9 +154,9 @@ export function AdminControlShell({
       title: 'Tài chính & Blockchain',
       items: [
         {
-          key: 'fhs',
-          label: 'Phân tích FHS',
-          scrollToId: 'section-fhs',
+          key: 'fts',
+          label: 'Phân tích FTS',
+          scrollToId: 'section-fts',
           icon: <BarChart3 size={17} aria-hidden="true" />,
         },
         {

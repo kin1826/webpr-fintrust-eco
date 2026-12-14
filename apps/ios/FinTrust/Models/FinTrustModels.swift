@@ -52,7 +52,7 @@ struct PackageTerms: Codable, Sendable, Equatable, Hashable {
     let annualInterestPct: Double
     let minTermMonths: Int
     let maxTermMonths: Int
-    let minFhs: Int?
+    let minFts: Int?
     let repaymentMethod: RepaymentMethod
     let conditions: [String]
 
@@ -63,7 +63,7 @@ struct PackageTerms: Codable, Sendable, Equatable, Hashable {
         annualInterestPct: Double? = nil,
         minTermMonths: Int,
         maxTermMonths: Int,
-        minFhs: Int?,
+        minFts: Int?,
         repaymentMethod: RepaymentMethod,
         conditions: [String]
     ) {
@@ -73,7 +73,7 @@ struct PackageTerms: Codable, Sendable, Equatable, Hashable {
         self.annualInterestPct = annualInterestPct ?? (Double(annualRateBps) / 100.0)
         self.minTermMonths = minTermMonths
         self.maxTermMonths = maxTermMonths
-        self.minFhs = minFhs
+        self.minFts = minFts
         self.repaymentMethod = repaymentMethod
         self.conditions = conditions
     }
@@ -85,7 +85,7 @@ struct PackageTerms: Codable, Sendable, Equatable, Hashable {
         case annualInterestPct
         case minTermMonths
         case maxTermMonths
-        case minFhs
+        case minFts
         case repaymentMethod
         case conditions
     }
@@ -108,7 +108,7 @@ struct PackageTerms: Codable, Sendable, Equatable, Hashable {
         }
         self.minTermMonths = try c.decode(Int.self, forKey: .minTermMonths)
         self.maxTermMonths = try c.decode(Int.self, forKey: .maxTermMonths)
-        self.minFhs = try c.decodeIfPresent(Int.self, forKey: .minFhs)
+        self.minFts = try c.decodeIfPresent(Int.self, forKey: .minFts)
         self.repaymentMethod = try c.decodeIfPresent(RepaymentMethod.self, forKey: .repaymentMethod) ?? .amortizedFixed
         self.conditions = Self.decodeConditions(from: c, forKey: .conditions)
     }
@@ -204,7 +204,7 @@ struct PublicPackage: Codable, Sendable, Equatable, Hashable, Identifiable {
         case maxTermMonths
         case annualInterestPct
         case annualRateBps
-        case minFhs
+        case minFts
         case repaymentMethod
         case conditions
     }
@@ -234,7 +234,7 @@ struct PublicPackage: Codable, Sendable, Equatable, Hashable, Identifiable {
             let resolvedPct = pct ?? (bps.map { Double($0) / 100.0 } ?? 0)
             let resolvedBps = bps ?? Int((resolvedPct * 100.0).rounded())
             let method = try c.decodeIfPresent(RepaymentMethod.self, forKey: .repaymentMethod) ?? .amortizedFixed
-            let minFhs = try c.decodeIfPresent(Int.self, forKey: .minFhs)
+            let minFts = try c.decodeIfPresent(Int.self, forKey: .minFts)
             let conditions = PackageTerms.decodeConditions(from: c, forKey: .conditions)
             self.terms = PackageTerms(
                 minAmountVnd: minAmount,
@@ -243,7 +243,7 @@ struct PublicPackage: Codable, Sendable, Equatable, Hashable, Identifiable {
                 annualInterestPct: resolvedPct,
                 minTermMonths: minTerm,
                 maxTermMonths: maxTerm,
-                minFhs: minFhs,
+                minFts: minFts,
                 repaymentMethod: method,
                 conditions: conditions
             )
@@ -523,7 +523,7 @@ struct BlockchainProof: Codable, Sendable, Equatable, Hashable {
     }
 }
 
-enum FhsFloorOutcome: String, Codable, Sendable, Equatable, Hashable {
+enum FtsFloorOutcome: String, Codable, Sendable, Equatable, Hashable {
     case belowFloor = "BELOW_FLOOR"
     case meetsFloor = "MEETS_FLOOR"
     case noFloor = "NO_FLOOR"
@@ -535,20 +535,20 @@ enum FhsFloorOutcome: String, Codable, Sendable, Equatable, Hashable {
         case .meetsFloor:
             return "Đạt ngưỡng gói"
         case .noFloor:
-            return "Gói không đặt ngưỡng FHS"
+            return "Gói không đặt ngưỡng FTS"
         }
     }
 }
 
-struct FhsFloorAssessment: Codable, Sendable, Equatable, Hashable {
+struct FtsFloorAssessment: Codable, Sendable, Equatable, Hashable {
     let score: Int?
-    let minFhs: Int?
-    let outcome: FhsFloorOutcome
+    let minFts: Int?
+    let outcome: FtsFloorOutcome
 }
 
 struct BorrowerEligibilityFloorDTO: Codable, Sendable, Equatable, Hashable {
     let score: Int
-    let minFhs: Int
+    let minFts: Int
     let meetsFloor: Bool
 }
 
@@ -604,6 +604,7 @@ enum LendingAdjudicationOutcome: String, Codable, Sendable, Equatable, Hashable 
     case contractPass = "CONTRACT_PASS"
     case contractFail = "CONTRACT_FAIL"
     case floorNotMet = "FLOOR_NOT_MET"
+    case dataRequired = "DATA_REQUIRED"
     case unknown = "UNKNOWN"
 
     init(from decoder: Decoder) throws {
@@ -683,7 +684,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
     let submittedAt: String?
     let publicReason: String?
     let blockchainProof: BlockchainProof?
-    let fhsFloorAssessment: FhsFloorAssessment?
+    let ftsFloorAssessment: FtsFloorAssessment?
     let adjudication: LendingAdjudicationDTO?
     let decisions: LendingDecisionsDTO?
     let disbursementMode: String?
@@ -703,7 +704,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
         submittedAt: String?,
         publicReason: String?,
         blockchainProof: BlockchainProof? = nil,
-        fhsFloorAssessment: FhsFloorAssessment? = nil,
+        ftsFloorAssessment: FtsFloorAssessment? = nil,
         adjudication: LendingAdjudicationDTO? = nil,
         decisions: LendingDecisionsDTO? = nil,
         disbursementMode: String? = nil,
@@ -722,7 +723,7 @@ struct V2ApplicationDTO: Codable, Sendable, Equatable {
         self.submittedAt = submittedAt
         self.publicReason = publicReason
         self.blockchainProof = blockchainProof
-        self.fhsFloorAssessment = fhsFloorAssessment
+        self.ftsFloorAssessment = ftsFloorAssessment
         self.adjudication = adjudication
         self.decisions = decisions
         self.disbursementMode = disbursementMode
@@ -805,7 +806,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
     let adminDecision: FinTrustAdminDecision?
     let disbursement: DisbursementOrder?
     let blockchainProof: BlockchainProof?
-    let fhsFloorAssessment: FhsFloorAssessment?
+    let ftsFloorAssessment: FtsFloorAssessment?
     let adjudication: LendingAdjudicationDTO?
     let decisions: LendingDecisionsDTO?
     let disbursementMode: String?
@@ -835,7 +836,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         adminDecision: FinTrustAdminDecision? = nil,
         disbursement: DisbursementOrder? = nil,
         blockchainProof: BlockchainProof? = nil,
-        fhsFloorAssessment: FhsFloorAssessment? = nil,
+        ftsFloorAssessment: FtsFloorAssessment? = nil,
         adjudication: LendingAdjudicationDTO? = nil,
         decisions: LendingDecisionsDTO? = nil,
         disbursementMode: String? = nil,
@@ -864,7 +865,7 @@ struct BorrowerApplication: Codable, Sendable, Equatable, Hashable, Identifiable
         self.adminDecision = adminDecision
         self.disbursement = disbursement
         self.blockchainProof = blockchainProof
-        self.fhsFloorAssessment = fhsFloorAssessment
+        self.ftsFloorAssessment = ftsFloorAssessment
         self.adjudication = adjudication
         self.decisions = decisions
         self.disbursementMode = disbursementMode
@@ -1323,8 +1324,16 @@ struct LoanRoute: Hashable, Sendable {
     }
 }
 
+struct FtsComponents: Codable, Sendable, Equatable {
+    let cashFlow: Int?
+    let repaymentCapacity: Int?
+    let savings: Int?
+    let reserve: Int?
+    let incomeStability: Int?
+}
+
 struct BorrowerAssessment: Codable, Sendable, Equatable {
-    let fhs: Int?
+    let fts: Int?
     let readinessStatus: ScoreReadinessStatus?
     let mockInsight: String
     let recordedAt: String?
@@ -1332,18 +1341,22 @@ struct BorrowerAssessment: Codable, Sendable, Equatable {
     let modelVersion: String?
     let alreadyCalculated: Bool?
     let borrowerRevision: Int?
+    let components: FtsComponents?
+    let requiresConsentRefresh: Bool?
 
     init(
-        fhs: Int?,
+        fts: Int?,
         readinessStatus: ScoreReadinessStatus? = nil,
         mockInsight: String,
         recordedAt: String?,
         engineSource: String? = nil,
         modelVersion: String? = nil,
         alreadyCalculated: Bool? = nil,
-        borrowerRevision: Int? = nil
+        borrowerRevision: Int? = nil,
+        components: FtsComponents? = nil,
+        requiresConsentRefresh: Bool? = nil
     ) {
-        self.fhs = fhs
+        self.fts = fts
         self.readinessStatus = readinessStatus
         self.mockInsight = mockInsight
         self.recordedAt = recordedAt
@@ -1351,6 +1364,8 @@ struct BorrowerAssessment: Codable, Sendable, Equatable {
         self.modelVersion = modelVersion
         self.alreadyCalculated = alreadyCalculated
         self.borrowerRevision = borrowerRevision
+        self.components = components
+        self.requiresConsentRefresh = requiresConsentRefresh
     }
 }
 
@@ -1570,7 +1585,7 @@ struct BankAccountUnlinkResultDTO: Codable, Sendable, Equatable {
 }
 
 struct BorrowerScoreDTO: Codable, Sendable, Equatable {
-    let fhs: Int?
+    let fts: Int?
     let readinessStatus: ScoreReadinessStatus
     let recordedAt: String?
     let band: String?
@@ -1579,6 +1594,8 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
     let assessmentId: String?
     let engineSource: String?
     let borrowerRevision: Int?
+    let components: FtsComponents?
+    let requiresConsentRefresh: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case score
@@ -1590,13 +1607,15 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
         case assessmentId
         case engineSource
         case borrowerRevision
-        case fhs
+        case components
+        case requiresConsentRefresh
+        case fts
         case readinessStatus
         case recordedAt
     }
 
     init(
-        fhs: Int?,
+        fts: Int?,
         readinessStatus: ScoreReadinessStatus,
         recordedAt: String?,
         band: String? = nil,
@@ -1604,9 +1623,11 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
         modelVersion: String? = nil,
         assessmentId: String? = nil,
         engineSource: String? = nil,
-        borrowerRevision: Int? = nil
+        borrowerRevision: Int? = nil,
+        components: FtsComponents? = nil,
+        requiresConsentRefresh: Bool? = nil
     ) {
-        self.fhs = fhs
+        self.fts = fts
         self.readinessStatus = readinessStatus
         self.recordedAt = recordedAt
         self.band = band
@@ -1615,14 +1636,16 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
         self.assessmentId = assessmentId
         self.engineSource = engineSource
         self.borrowerRevision = borrowerRevision
+        self.components = components
+        self.requiresConsentRefresh = requiresConsentRefresh
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let scoreDouble = try c.decodeIfPresent(Double.self, forKey: .score) {
-            self.fhs = Int(scoreDouble.rounded())
+            self.fts = Int(scoreDouble.rounded())
         } else {
-            self.fhs = try c.decodeIfPresent(Int.self, forKey: .fhs)
+            self.fts = try c.decodeIfPresent(Int.self, forKey: .fts)
         }
         self.readinessStatus = try c.decodeIfPresent(ScoreReadinessStatus.self, forKey: .readiness)
             ?? (try c.decodeIfPresent(ScoreReadinessStatus.self, forKey: .readinessStatus))
@@ -1635,11 +1658,13 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
         self.assessmentId = try c.decodeIfPresent(String.self, forKey: .assessmentId)
         self.engineSource = try c.decodeIfPresent(String.self, forKey: .engineSource)
         self.borrowerRevision = try c.decodeIfPresent(Int.self, forKey: .borrowerRevision)
+        self.components = try c.decodeIfPresent(FtsComponents.self, forKey: .components)
+        self.requiresConsentRefresh = try c.decodeIfPresent(Bool.self, forKey: .requiresConsentRefresh)
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encodeIfPresent(fhs, forKey: .score)
+        try c.encodeIfPresent(fts, forKey: .score)
         try c.encode(readinessStatus, forKey: .readiness)
         try c.encodeIfPresent(recordedAt, forKey: .assessedAt)
         try c.encodeIfPresent(band, forKey: .band)
@@ -1648,6 +1673,8 @@ struct BorrowerScoreDTO: Codable, Sendable, Equatable {
         try c.encodeIfPresent(assessmentId, forKey: .assessmentId)
         try c.encodeIfPresent(engineSource, forKey: .engineSource)
         try c.encodeIfPresent(borrowerRevision, forKey: .borrowerRevision)
+        try c.encodeIfPresent(components, forKey: .components)
+        try c.encodeIfPresent(requiresConsentRefresh, forKey: .requiresConsentRefresh)
     }
 }
 
@@ -1753,6 +1780,8 @@ struct V2InboxItem: Decodable, Sendable {
                 return "Đã nhận hồ sơ · FinTrust đang phân tích."
             case "APPLICATION_ANALYZING":
                 return "Đã nhận hồ sơ · FinTrust đang phân tích."
+            case "LOOKUP_CONSENT_REQUIRED":
+                return "FinTrust cần bạn cấp quyền tra cứu dữ liệu để tiếp tục xét hồ sơ."
             case "FINTRUST_APPROVED", "FINTRUST_AUTO_APPROVED", "CONTRACT_APPROVED":
                 return "FinTrust đã tự động phê duyệt hồ sơ vay của bạn."
             case "FINTRUST_DECLINED", "BANK_DECLINED":
@@ -1816,7 +1845,7 @@ struct V2InboxItem: Decodable, Sendable {
     }
 }
 
-enum FhsTier: Sendable, Equatable {
+enum FtsTier: Sendable, Equatable {
     case good
     case fair
     case average
@@ -1922,6 +1951,14 @@ struct BankLinkConsentDTO: Codable, Sendable, Equatable {
             switch key {
             case "monthlyIncomeVnd":
                 return "Thu nhập hàng tháng (mô phỏng)"
+            case "monthlyIncomeHistoryVnd":
+                return "Thu nhập ròng sáu tháng đã kết thúc"
+            case "monthlyExpenseExcludingDebtVnd":
+                return "Chi tiêu tháng chưa gồm trả nợ"
+            case "reserveBalanceVnd":
+                return "Số dư quỹ dự phòng khả dụng"
+            case "monthlyDebtPaymentVnd":
+                return "Nghĩa vụ trả nợ tháng"
             case "monthlyEssentialExpenseVnd":
                 return "Chi tiêu thiết yếu hàng tháng (mô phỏng)"
             case "hasDebt":
@@ -2250,20 +2287,22 @@ enum FinTrustErrorCode: String, Codable, Sendable, Equatable {
     case conflict = "CONFLICT"
     case applicationInProgress = "APPLICATION_IN_PROGRESS"
     case policySyncPending = "POLICY_SYNC_PENDING"
+    case packageVersionStale = "PACKAGE_VERSION_STALE"
     case organizationIntakePaused = "ORGANIZATION_INTAKE_PAUSED"
     case organizationObligationsOpen = "ORGANIZATION_OBLIGATIONS_OPEN"
-    case fhsSuggestionStale = "FHS_SUGGESTION_STALE"
+    case ftsSuggestionStale = "FTS_SUGGESTION_STALE"
     case reportVersionStale = "REPORT_VERSION_STALE"
     case reportViewRequired = "REPORT_VIEW_REQUIRED"
     case profileVersionStale = "PROFILE_VERSION_STALE"
     case identitySessionExpired = "IDENTITY_SESSION_EXPIRED"
     case bankLinkSessionExpired = "BANK_LINK_SESSION_EXPIRED"
     case bankLinkActive = "BANK_LINK_ACTIVE"
+    case bankLinkAlreadyInUse = "BANK_LINK_ALREADY_IN_USE"
     case consentPolicyStale = "CONSENT_POLICY_STALE"
     case sampleAccountNotFound = "SAMPLE_ACCOUNT_NOT_FOUND"
     case scoreInputInvalid = "SCORE_INPUT_INVALID"
     case scoreEngineUnavailable = "SCORE_ENGINE_UNAVAILABLE"
-    case fhsBelowPackageFloor = "FHS_BELOW_PACKAGE_FLOOR"
+    case ftsBelowPackageFloor = "FTS_BELOW_PACKAGE_FLOOR"
     case invalidState = "INVALID_STATE"
     case idempotencyConflict = "IDEMPOTENCY_CONFLICT"
     case termsStale = "TERMS_STALE"

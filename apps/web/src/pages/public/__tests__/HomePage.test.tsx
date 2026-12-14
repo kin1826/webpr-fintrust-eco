@@ -25,7 +25,7 @@ function renderHomeHtml() {
 }
 
 describe('HomePage — Loan-Discovery Catalog Sync', () => {
-  it('renders compact opening, featured packages, 3-step process, clean copy, and both reveal blocks', () => {
+  it('renders the existing catalog entry points and the expanded homepage', () => {
     const html = renderHomeHtml();
 
     // 1. Compact Opening
@@ -42,13 +42,21 @@ describe('HomePage — Loan-Discovery Catalog Sync', () => {
     expect(html).toContain('href="/loans"');
     expect(html).toContain('href="/loans/compare"');
 
-    // 3. 3-step borrowing process & iOS guide CTA
+    // 3. Borrowing process & iOS guide CTA
     expect(html).toContain('Quy trình vay');
     expect(html).toContain('data-reveal-block="process"');
     expect(html).toContain('data-reveal-state="visible"');
     expect(html).toContain('Xem điều kiện vay');
     expect(html).toContain('Nộp và theo dõi hồ sơ');
+    expect(html).toContain('Quản lý khoản vay');
     expect(html).toContain('href="/app-guide"');
+
+    expect(html).toContain('id="home-calc-amount"');
+    expect(html).toContain('amountVnd=50000000&amp;termMonths=24&amp;maxAnnualInterestPct=12&amp;repaymentMethod=AMORTIZED_FIXED');
+    for (const anchor of ['home-ecosystem', 'home-technology', 'home-team', 'home-contact']) {
+      expect(html).toContain(`id="${anchor}"`);
+      expect(html).toContain(`href="/#${anchor}"`);
+    }
 
     // 4. Lender organization entry
     expect(html).toContain('Dành cho tổ chức cho vay');

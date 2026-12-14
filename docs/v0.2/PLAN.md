@@ -5,7 +5,7 @@ Bằng điều phối từng phase. Trạng thái ban đầu là **đã thiết 
 ## Phạm vi cần xác nhận
 
 1. **Tài khoản và tổ chức.** Đăng ký bằng địa chỉ Gmail và mật khẩu FinTrust, đăng nhập thật qua Auth, lưu hồ sơ vào DB. Đây là cách hiểu đề xuất của “đăng nhập bằng gmail”. Google Sign-In/OAuth là một quyết định riêng. OTP chỉ thiết kế. Provision đủ tài khoản demo, có ô điền mẫu ở màn đăng nhập, thông tin riêng lưu ngoài Git. Đổi người hoặc vai trò bằng đăng xuất và đăng nhập.
-2. **Người vay trên iOS.** Đăng ký → xác thực CCCD giả → đồng ý dùng dữ liệu giả → liên kết ngân hàng → tính FHS ngay → tìm và chọn gói → gửi hồ sơ → theo dõi → thấy số VND đã giải ngân mô phỏng vào tài khoản đã liên kết. Có thể xem gói trước khi liên kết.
+2. **Người vay trên iOS.** Đăng ký → xác thực CCCD giả → đồng ý dùng dữ liệu giả → liên kết ngân hàng → tính FTS ngay → tìm và chọn gói → gửi hồ sơ → theo dõi → thấy số VND đã giải ngân mô phỏng vào tài khoản đã liên kết. Có thể xem gói trước khi liên kết.
 3. **FinTrust và ngân hàng trên Web.** Công ty đăng ký, Admin kiểm tra tổ chức, chủ sở hữu quản lý nhân viên/gói theo quyền. Khi có báo cáo AI, FinTrust vào hàng đợi duyệt, ngân hàng nhận bản báo cáo cùng thời điểm theo quyền. Admin từ chối thì đóng hồ sơ. Admin đồng ý thì ngân hàng vẫn có thể từ chối giải ngân. Người vay xác nhận điều khoản trước khi hệ thống ghi nhận kết quả chi tiền giả.
 4. **Thông báo.** Demo trước hết cần sự kiện nghiệp vụ lưu trong DB và inbox/hàng đợi mở lại được trên cả hai tài khoản. Có thể bấm làm mới. Thông báo đẩy, subscription realtime, fan-out đa thiết bị và gửi OTP thuộc đợt sau.
 5. **Dữ liệu và cuộc thi.** Supabase Auth/PostgreSQL dùng thật trong môi trường demo. CCCD, tài khoản ngân hàng, giao dịch, tín dụng, báo cáo AI và giải ngân đều dùng dữ liệu tổng hợp. Track 5 có một quy tắc vốn chạy bằng Soroban riêng cho bản đi thi. Có bằng chứng chạy mới ghi đạt.
@@ -16,7 +16,7 @@ Bằng điều phối từng phase. Trạng thái ban đầu là **đã thiết 
 - **Phase 01–03 đã bàn giao.** Đã có schema PostgreSQL, Supabase Auth, đăng ký, đăng nhập, đăng xuất và điền tài khoản demo trên Web/iOS.
 - **Phase 04 đã tích hợp ở `0317d6c`.** Xác minh tổ chức, nhân sự và phiên bản gói dùng PostgreSQL. Web và iOS đọc cùng danh mục. Bản gom đã qua kịch bản công bố và đối chiếu trên DB thử; Supabase demo đã áp migration 006 và qua smoke đọc dữ liệu.
 - **Bằng đã test phần Phase 04 đang dùng.** Giữ ca Owner mời và thành viên nhận lời mời trong checklist nghiệm thu Phase 08.
-- **Phase 05 onboarding đã tích hợp tại `e321280`.** CCCD, consent và ngân hàng mock đã qua Simulator với DB thử. Supabase demo đã áp migration 007. FHS chờ bảng quy đổi đã duyệt.
+- **Phase 05 onboarding đã tích hợp tại `e321280`.** CCCD, consent và ngân hàng mock đã qua Simulator với DB thử. Supabase demo đã áp migration 007. FTS chờ bảng quy đổi đã duyệt.
 - **Phase 06 đã tích hợp tại `7e6b4cf`.** iOS nộp hồ sơ và đọc quyết định. Admin và ngân hàng xem PDF, tải và xác nhận riêng. Bản gom qua ca PDF và duyệt qua proxy Web trên DB thử. Supabase demo đã áp migration 008 và qua smoke đọc danh sách. Phần xác nhận ngân hàng, điều khoản, giải ngân thuộc Phase 07.
 
 ## Thứ tự giao việc
@@ -29,7 +29,7 @@ P0 cần để chạy xuyên suốt. P1 cần cho bản trình diễn đi thi. P
 | 02 · Nền DB | P0 | BE | 01 | Migration đánh số và seed rerunnable trên DB phát triển độc lập. Kiểm tra ràng buộc/tenant, chạy lại seed, restart API vẫn thấy dữ liệu. Tách tài khoản migration/runtime. |
 | 03 · Danh tính | P0 | BE → Web/iOS | 02 + contract Auth | Đăng ký, đăng nhập, logout, bootstrap tổ chức và role thực. Provision và kiểm đếm từng tài khoản mẫu. Hai client xử lý 401/403 và đổi tài khoản sạch. |
 | 04 · Tổ chức và marketplace | P0 | BE + Web | 03 | Owner thuộc tổ chức đã duyệt thêm nhân viên, tạo và công bố phiên bản gói. Guest/iOS xem, tìm, lọc và chọn được đúng gói đã công bố. |
-| 05 · Onboarding và FHS | P0 | BE + iOS | 03 + bảng quy đổi được chốt | CCCD mock thử lại được, consent và liên kết lưu DB. Một lần liên kết hợp lệ sinh đúng một kết quả FHS cho snapshot. Kiểm ca thiếu dữ liệu và retry. |
+| 05 · Onboarding và FTS | P0 | BE + iOS | 03 + bảng quy đổi được chốt | CCCD mock thử lại được, consent và liên kết lưu DB. Một lần liên kết hợp lệ sinh đúng một kết quả FTS cho snapshot. Kiểm ca thiếu dữ liệu và retry. |
 | 06 · Nộp, báo cáo, quyết định | P0 | BE → iOS/Web | 04 + 05 + contract trạng thái | Một mã hồ sơ xuyên hai client, hai đích nhận đúng quyền, báo cáo chỉ tư vấn. Admin duyệt/từ chối có audit. Ngân hàng không thể giải ngân trước duyệt. |
 | 07 · Giải ngân và giao diện | P0 | BE + Web/iOS | 06 | Ngân hàng xác nhận/từ chối, borrower xác nhận điều khoản, mock bank trả kết quả. iOS hiển thị tiền VND theo giao dịch thành công duy nhất. Kiểm tra accessibility và fallback. |
 | 08 · Nghiệm thu demo | P0 | Leader | 02–07 đã bàn giao | Chạy kịch bản liên thiết bị trong WORKFLOW, ghi bằng chứng; chỉ sau đó mới gọi bản demo DB hoàn thiện. |

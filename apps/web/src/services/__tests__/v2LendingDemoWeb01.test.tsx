@@ -75,17 +75,17 @@ describe('WEB-01 5-step package wizard, expectations, policy freeze, and hide li
       expectations: 'Thu nhập đủ để trả theo lịch.',
     };
 
-    const sug = await v2Phase04Fixture.suggestFhsFloor(base);
+    const sug = await v2Phase04Fixture.suggestFtsFloor(base);
     expect(sug.ok).toBe(true);
     if (!sug.ok) return;
 
-    // Changing expectations invalidates fingerprint -> FHS_SUGGESTION_STALE
+    // Changing expectations invalidates fingerprint -> FTS_SUGGESTION_STALE
     const staleByExpectation = await v2Phase04Fixture.createPackageVersion(
       {
         packageId: null,
         ...base,
         expectations: 'Yêu cầu rủi ro rất thấp.',
-        minFhs: sug.data.suggestedMinFhs,
+        minFts: sug.data.suggestedMinFts,
         floorConfirmed: true,
         suggestionFingerprint: sug.data.suggestionFingerprint,
       },
@@ -93,7 +93,7 @@ describe('WEB-01 5-step package wizard, expectations, policy freeze, and hide li
     );
     expect(staleByExpectation.ok).toBe(false);
     if (!staleByExpectation.ok) {
-      expect(staleByExpectation.error.code).toBe('FHS_SUGGESTION_STALE');
+      expect(staleByExpectation.error.code).toBe('FTS_SUGGESTION_STALE');
     }
 
     // Create MANUAL draft first
@@ -101,7 +101,7 @@ describe('WEB-01 5-step package wizard, expectations, policy freeze, and hide li
       {
         packageId: null,
         ...base,
-        minFhs: sug.data.suggestedMinFhs,
+        minFts: sug.data.suggestedMinFts,
         floorConfirmed: true,
         suggestionFingerprint: sug.data.suggestionFingerprint,
         disbursementMode: 'MANUAL',
@@ -117,7 +117,7 @@ describe('WEB-01 5-step package wizard, expectations, policy freeze, and hide li
       {
         packageId: draft.data.id,
         ...base,
-        minFhs: 84,
+        minFts: 84,
         floorConfirmed: true,
         disbursementMode: 'AUTO',
         rules: {
@@ -133,7 +133,7 @@ describe('WEB-01 5-step package wizard, expectations, policy freeze, and hide li
     expect(patched.ok).toBe(true);
     if (!patched.ok) return;
     expect(patched.data.disbursementMode).toBe('AUTO');
-    expect(patched.data.minFhs).toBe(84);
+    expect(patched.data.minFts).toBe(84);
 
     // Publish AUTO without automaticDelegationAccepted fails validation
     const missingAutoConsent = await v2Phase04Fixture.publishPackageVersion(
@@ -209,7 +209,7 @@ describe('WEB-01 5-step package wizard, expectations, policy freeze, and hide li
         repaymentMethod: 'EQUAL_PRINCIPAL',
         expectations: 'Thu nhập ổn định',
         disbursementMode: 'AUTO',
-        minFhs: 84,
+        minFts: 84,
         floorConfirmed: true,
       },
       'idem-patch',

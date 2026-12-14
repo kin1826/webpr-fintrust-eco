@@ -16,7 +16,7 @@ Ca UNKNOWN và FAILED dùng fixture buộc simulator trả trạng thái trên t
 
 - **API chung:** `http://127.0.0.1:4021/api/v2/`.
 - **Gói AUTO đang công bố:** package `ef39c3fb-5bd4-4abb-8476-bd14d2975610`, version `b8e7335a-bb8e-4686-baf2-1ebd81133c6f`.
-- File `ui-session.json` do harness in đường dẫn chứa login borrower đã onboarding và tài khoản Admin/Owner/Manager/Staff. Borrower có FHS 84 với BIDV mẫu `0000000001`, chưa nộp hồ sơ. Tạo hồ sơ mới cho mỗi lượt và dùng cùng ID trên Web/iOS trong lượt đó.
+- File `ui-session.json` do harness in đường dẫn chứa login borrower đã onboarding và tài khoản Admin/Owner/Manager/Staff. Borrower có FTS 84 với BIDV mẫu `0000000001`, chưa nộp hồ sơ. Tạo hồ sơ mới cho mỗi lượt và dùng cùng ID trên Web/iOS trong lượt đó.
 
 ```sh
 bc_root="$(cd ../fintrust-worktree-blockchain && pwd)"

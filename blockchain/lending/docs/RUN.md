@@ -15,6 +15,22 @@ node blockchain/lending/check-vectors.mjs --wasm
 
 `FINTRUST_LENDING_SDK_ROOT` trỏ đến dự án có `@stellar/stellar-sdk` đã cài. Có thể đặt đường dẫn tuyệt đối `FINTRUST_LENDING_RUNNER` và `FINTRUST_LENDING_WASM` nếu build ra thư mục khác. File WASM mặc định ở `blockchain/target/wasm32v1-none/release/fintrust_lending.wasm`. Runner mặc định ở `blockchain/target/debug/fintrust-lending-local`.
 
+## Xây dựng vòng tra cứu
+
+Giữ nguyên file WASM đang phục vụ v1 để giữ SHA-256 của các policy và attempt đã ghi. Build bản tra cứu từ cùng mã nguồn, với target riêng:
+
+```sh
+CARGO_TARGET_DIR="$PWD/blockchain/target/lookup" \
+  cargo build --locked --manifest-path blockchain/Cargo.toml -p fintrust_lending \
+  --features lookup-rounds --target wasm32v1-none --release
+export FINTRUST_LENDING_RUNNER="$PWD/blockchain/target/debug/fintrust-lending-local"
+export FINTRUST_LENDING_WASM="$PWD/blockchain/target/wasm32v1-none/release/fintrust_lending.wasm"
+export FINTRUST_LENDING_LOOKUP_WASM="$PWD/blockchain/target/lookup/wasm32v1-none/release/fintrust_lending.wasm"
+node blockchain/lending/check-lookup.mjs
+```
+
+Sandbox mới có thể build v1 bằng lệnh ở trên. Giữ bản WASM gốc khi tiếp tục một cơ sở dữ liệu đã ghim deployment cũ. Nếu cấu hình một WASM chung cho môi trường mới, nó cần bật feature `lookup-rounds`.
+
 ## Gọi từ Backend
 
 Runner là công cụ kiểm thử Soroban cục bộ. Mỗi tiến trình tạo một instance mới với ba vai trò giả lập. Truyền một mảng JSON qua stdin rồi đóng stdin. Mỗi phần tử có `function`, `args` (mảng từng `ScVal` XDR base64 theo thứ tự ABI), `ledger_time` (chuỗi giây Unix tùy chọn), và `auth` (`policy_writer`, `revision_writer`, `evaluator`, hoặc null). Có thể gửi chuỗi đăng ký policy, đồng bộ revision, evaluate và get_decision trong cùng tiến trình để giữ trạng thái. Vai trò runner chỉ dùng cho fixture. Trên mạng, dùng chữ ký thực theo [ABI](ABI.md).

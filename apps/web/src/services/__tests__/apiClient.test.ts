@@ -46,7 +46,7 @@ describe('apiClient.lender.getApplication', () => {
               annualRateBps: 1200,
               minTermMonths: 6,
               maxTermMonths: 36,
-              minFhs: 500,
+              minFts: 500,
               repaymentMethod: 'AMORTIZED_FIXED',
               conditions: ['Dữ liệu mô phỏng'],
             },

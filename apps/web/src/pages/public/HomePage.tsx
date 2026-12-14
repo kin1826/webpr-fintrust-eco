@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, ClipboardCheck, FileSearch, Search, Smartphone } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, ClipboardCheck, FileSearch, Search, Smartphone, Wallet } from 'lucide-react';
 import { PublicLayout } from '../../layouts/PublicLayout';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
 import type { V2PublicPackage, V2RepaymentMethod } from '../../types/v2Phase04';
 import { EmptyState, ErrorState } from '../../components/StateBlocks';
 import { formatCompactVnd } from '../../utils/format';
 import { FinancialHealthVisual } from './home/FinancialHealthVisual';
+import { HomeContactCard, HomeExpansion, HomeIOSShowcase, HomePartnerDetails, HomeTeam } from './home/HomeExpansion';
 import '../../styles/home.css';
 
 const REPAYMENT_SHORT: Record<V2RepaymentMethod, string> = {
@@ -152,6 +153,11 @@ const steps = [
     description: 'Xác thực danh tính và gửi hồ sơ trên FinTrust iOS. Bạn có thể theo dõi tiến độ ngay trong ứng dụng.',
     icon: ClipboardCheck,
   },
+  {
+    title: 'Quản lý khoản vay',
+    description: 'Sau khi khoản vay được giải ngân, xem lịch trả nợ và theo dõi các kỳ thanh toán trên iOS.',
+    icon: Wallet,
+  },
 ];
 
 const questions = [
@@ -169,6 +175,36 @@ const questions = [
     id: 'faq-compare',
     question: 'Tôi so sánh các gói vay ở đâu?',
     answer: 'Trong danh mục, chọn các gói bạn quan tâm rồi mở trang So sánh để xem lãi suất, hạn mức, kỳ hạn và phương thức trả nợ cạnh nhau.',
+  },
+  {
+    id: 'faq-direct-lending',
+    question: 'FinTrust có trực tiếp cho vay không?',
+    answer: 'FinTrust kết nối người vay với các tổ chức công bố gói vay. Điều kiện và quyết định cấp vốn thuộc tổ chức cho vay.',
+  },
+  {
+    id: 'faq-fts',
+    question: 'FinTrust Score là gì?',
+    answer: 'FTS là điểm đánh giá tài chính trên thang 100, dựa trên dòng tiền và khả năng trả nợ. Tổ chức cho vay có thể dùng điểm cùng các điều kiện khác khi thẩm định.',
+  },
+  {
+    id: 'faq-data',
+    question: 'Dữ liệu tài chính được xử lý như thế nào?',
+    answer: 'FinTrust dùng dữ liệu trong phạm vi người vay đã cấp quyền. Khi cần tra cứu bổ sung, người vay có thể xem nguồn, mục đích và quyết định có chia sẻ hay không.',
+  },
+  {
+    id: 'faq-start',
+    question: 'Tôi nộp hồ sơ vay bằng cách nào?',
+    answer: 'Chọn gói phù hợp rồi mở FinTrust iOS để xác minh danh tính, hoàn tất thông tin hồ sơ và theo dõi kết quả.',
+  },
+  {
+    id: 'faq-partner',
+    question: 'Tổ chức cho vay đăng ký tham gia bằng cách nào?',
+    answer: 'Mở mục Đăng ký tổ chức, xác thực email và gửi hồ sơ pháp lý để FinTrust xem xét.',
+  },
+  {
+    id: 'faq-support',
+    question: 'Tôi cần hỗ trợ ở đâu?',
+    answer: 'Xem hướng dẫn iOS để cài ứng dụng, xác minh danh tính và nộp hồ sơ. Với điều kiện hoặc khoản vay đã giải ngân, hãy trao đổi với tổ chức cho vay.',
   },
 ];
 
@@ -331,6 +367,8 @@ export function HomePage() {
           </div>
         </section>
 
+        <HomeExpansion />
+
         <section className="ft-home-process" aria-labelledby="home-process-title">
           <div ref={process.ref} className="ft-container" data-reveal-block="process" data-reveal-state={process.state}>
             <div className="ft-home-section-head ft-home-scroll-item">
@@ -349,9 +387,14 @@ export function HomePage() {
           </div>
         </section>
 
+        <HomeIOSShowcase />
+        <HomeTeam />
+
         <section className="ft-home-faq" aria-labelledby="home-faq-title">
           <div ref={faq.ref} className="ft-container ft-home-faq-grid" data-reveal-block="faq" data-reveal-state={faq.state}>
-            <h2 id="home-faq-title" className="ft-home-scroll-item">Câu hỏi thường gặp</h2>
+            <div className="ft-home-scroll-item">
+              <h2 id="home-faq-title">Câu hỏi thường gặp</h2>
+            </div>
             <div className="ft-home-scroll-item">
               {questions.map(({ id, question, answer }, index) => (
                 <details key={id} name="fintrust-home-faq" open={index === 0}>
@@ -360,6 +403,7 @@ export function HomePage() {
                 </details>
               ))}
             </div>
+            <HomeContactCard />
           </div>
         </section>
 
@@ -369,6 +413,7 @@ export function HomePage() {
               <h2>Dành cho tổ chức cho vay</h2>
               <Link to="/register" className="ft-home-text-link">Đăng ký tổ chức <ArrowRight size={17} aria-hidden="true" /></Link>
             </div>
+            <HomePartnerDetails />
           </div>
         </aside>
       </div>

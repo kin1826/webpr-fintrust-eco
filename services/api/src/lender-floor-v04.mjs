@@ -35,30 +35,30 @@ export function floorTerms(input, terms = packageTerms(input)) {
 }
 
 export function confirmedFloor(input, terms) {
-  const { minFhs, floorConfirmed, suggestionFingerprint } = input;
+  const { minFts, floorConfirmed, suggestionFingerprint } = input;
   if ((floorConfirmed !== undefined && typeof floorConfirmed !== 'boolean')
     || (suggestionFingerprint != null && (typeof suggestionFingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(suggestionFingerprint)))) {
     invalid('Thông tin xác nhận điểm sàn không hợp lệ.');
   }
   if (suggestionFingerprint != null && suggestionFingerprint !== fingerprint(terms)) {
-    fail(409, 'FHS_SUGGESTION_STALE', 'Thông tin gói đã đổi. Hãy lấy gợi ý mới hoặc xác nhận ngưỡng nhập tay.');
+    fail(409, 'FTS_SUGGESTION_STALE', 'Thông tin gói đã đổi. Hãy lấy gợi ý mới hoặc xác nhận ngưỡng nhập tay.');
   }
-  if (minFhs == null) {
+  if (minFts == null) {
     if (suggestionFingerprint != null || floorConfirmed === true) invalid('Chọn một điểm sàn để xác nhận.');
     return null;
   }
-  if (!integerBetween(minFhs, 0, 100) || floorConfirmed !== true) invalid('Cần xác nhận điểm sàn nguyên từ 0 đến 100.');
-  return minFhs;
+  if (!integerBetween(minFts, 0, 100) || floorConfirmed !== true) invalid('Cần xác nhận điểm sàn nguyên từ 0 đến 100.');
+  return minFts;
 }
 
 function demoSuggestion(terms) {
   const { maxAmountVnd, maxTermMonths, annualInterestPct } = terms;
-  let suggestedMinFhs = 55;
-  if (maxAmountVnd >= 150_000_000) suggestedMinFhs += 10;
-  if (maxTermMonths >= 36) suggestedMinFhs += 10;
-  if (annualInterestPct >= 20) suggestedMinFhs += 5;
+  let suggestedMinFts = 55;
+  if (maxAmountVnd >= 150_000_000) suggestedMinFts += 10;
+  if (maxTermMonths >= 36) suggestedMinFts += 10;
+  if (annualInterestPct >= 20) suggestedMinFts += 5;
   return {
-    suggestedMinFhs,
+    suggestedMinFts,
     reason: 'Gợi ý mô phỏng dựa trên hạn mức tối đa, kỳ hạn tối đa và lãi suất của gói.',
     source: 'DEMO_FALLBACK'
   };
@@ -77,13 +77,13 @@ function providerConfig(env) {
 
 async function askProvider(config, terms, fetchImpl) {
   const result = await requestJson(config,
-    'Gợi ý điểm sàn FHS mô phỏng. Trả JSON gồm suggestedMinFhs là số nguyên 0–100 và reason tiếng Việt tối đa 400 ký tự.',
+    'Gợi ý điểm sàn FTS mô phỏng. Trả JSON gồm suggestedMinFts là số nguyên 0–100 và reason tiếng Việt tối đa 400 ký tự.',
     terms,fetchImpl);
-  if (!result || Object.keys(result).length !== 2 || !integerBetween(result.suggestedMinFhs, 0, 100)
+  if (!result || Object.keys(result).length !== 2 || !integerBetween(result.suggestedMinFts, 0, 100)
     || typeof result.reason !== 'string' || !result.reason.trim() || result.reason.trim().length > 400) {
     throw new Error('Floor AI returned an invalid suggestion');
   }
-  return { suggestedMinFhs: result.suggestedMinFhs, reason: result.reason.trim(), source: 'AI_PROVIDER' };
+  return { suggestedMinFts: result.suggestedMinFts, reason: result.reason.trim(), source: 'AI_PROVIDER' };
 }
 
 export function createLenderFloorService(pool, env, fetchImpl = fetch) {
@@ -94,12 +94,12 @@ export function createLenderFloorService(pool, env, fetchImpl = fetch) {
       if (Object.keys(input).some(key => !packageKeys.includes(key))) invalid('Chỉ nhận các thông số của gói vay.');
       const terms = floorTerms(input);
       await transaction(pool, db => tenant(db, session, operatorRoles));
-      if (!config && !demoFallback) fail(503, 'FHS_SUGGESTION_UNAVAILABLE', 'Chưa cấu hình dịch vụ gợi ý. Có thể nhập điểm sàn thủ công.');
+      if (!config && !demoFallback) fail(503, 'FTS_SUGGESTION_UNAVAILABLE', 'Chưa cấu hình dịch vụ gợi ý. Có thể nhập điểm sàn thủ công.');
       let suggestion;
       try {
         suggestion = config ? await askProvider(config, terms, fetchImpl) : demoSuggestion(terms);
       } catch {
-        fail(503, 'FHS_SUGGESTION_UNAVAILABLE', 'Dịch vụ gợi ý tạm thời chưa sẵn sàng. Có thể nhập điểm sàn thủ công.');
+        fail(503, 'FTS_SUGGESTION_UNAVAILABLE', 'Dịch vụ gợi ý tạm thời chưa sẵn sàng. Có thể nhập điểm sàn thủ công.');
       }
       return { ...suggestion, suggestionFingerprint: fingerprint(terms) };
     }

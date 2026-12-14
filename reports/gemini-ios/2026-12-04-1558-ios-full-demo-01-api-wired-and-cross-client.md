@@ -14,7 +14,7 @@
 1. **`DemoAPI.swift`**
    - Bổ sung `DemoAPI.defaultBaseURL()` hỗ trợ override qua biến môi trường `FINTRUST_API_BASE_URL` (mặc định `http://127.0.0.1:4010/api/v1/`), đồng bộ được giữa môi trường dev chuẩn (4010) và API full-demo kiểm thử cách ly (4051).
 2. **`FinTrustModels.swift` & `PreviewFixtures.swift`**
-   - Bổ sung DTO đúng với `openapi.yaml` (`full-loan-demo-v1`): `BorrowerProfileDTO`, `IdentityVerificationDTO`, `DemoBankAccountDTO`, `BankDataConsentDTO`, `BankAccountLinkResultDTO`, `BankAccountUnlinkResultDTO`, `BorrowerScoreDTO` (`fhs`, `readinessStatus`), `FinTrustDecisionType` (`APPROVE`, `DECLINE`, `NEEDS_MORE_INFO`), `BorrowerApplicationOutcomeDTO` (`decision`, `disbursement`, `receipt`, `balanceVnd`), `FinTrustNotification`.
+   - Bổ sung DTO đúng với `openapi.yaml` (`full-loan-demo-v1`): `BorrowerProfileDTO`, `IdentityVerificationDTO`, `DemoBankAccountDTO`, `BankDataConsentDTO`, `BankAccountLinkResultDTO`, `BankAccountUnlinkResultDTO`, `BorrowerScoreDTO` (`fts`, `readinessStatus`), `FinTrustDecisionType` (`APPROVE`, `DECLINE`, `NEEDS_MORE_INFO`), `BorrowerApplicationOutcomeDTO` (`decision`, `disbursement`, `receipt`, `balanceVnd`), `FinTrustNotification`.
    - Bổ sung `DemoBankAccount.hasKnownBalance` & `isLinked` để phân biệt chính xác trạng thái chưa có biến động số dư vs số dư sau khi giải ngân mô phỏng từ API `/outcome`.
    - Chuẩn hóa SĐT fixture theo regex API `^\+?[0-9]{8,15}$` (`0900000101`).
 3. **`AppState.swift`**
@@ -24,7 +24,7 @@
      - `PUT /borrower/profile` (`fullName`, `phone`).
      - `POST /borrower/identity/verify` hỗ trợ cả `ID-DEMO-001` (`VERIFIED`) và `ID-DEMO-RETRY` (`RETRY_REQUIRED`).
      - `POST /borrower/bank-consents` (`purpose: LOAN_APPLICATION_ASSESSMENT`, `scope: [ACCOUNT_BALANCE, TRANSACTION_HISTORY]`, `version: demo-v1`) trước khi `POST /borrower/bank-accounts/link`, và `POST /borrower/bank-accounts/unlink`.
-     - `GET /borrower/score`: **chỉ đọc và hiển thị điểm tổng `fhs` và `readinessStatus`**; không hiển thị hay đọc điểm thành phần ở UI người vay.
+     - `GET /borrower/score`: **chỉ đọc và hiển thị điểm tổng `fts` và `readinessStatus`**; không hiển thị hay đọc điểm thành phần ở UI người vay.
      - `POST /borrower/applications` giữ nguyên `requestId` idempotent, tự đồng bộ `GET /borrower/applications/{id}/outcome` và `GET /notifications`.
 4. **Các màn hình SwiftUI (`AuthAndProfileView`, `KycVerificationView`, `BankLinkView`, `DemoAccountView`, `FinancialHealthView`, `ApplicationDetailView`)**
    - Chuyển các nút hành động onboarding/profile/KYC/bank sang `async/await` kèm trạng thái loading/lỗi.
@@ -51,7 +51,7 @@ Kiểm tra bằng `xcrun simctl list runtimes`:
   ```
 - **Kết quả**: `** TEST SUCCEEDED **` (`16 passed, 0 failed, 0 skipped`):
   - `FinTrustTests` (12/12 pass): gồm `estimatorZeroRateMatchesT09`, `estimatorStandardRateMatchesT09`, `validateTermsBoundaries`, `vietnameseSearchNormalizationHandlesDiacriticsAndD`, `selectDemoAccountAndFilterPackages`, `submitApplicationIdempotentAndErrorHandling`, `assessmentPreviewScoredMissingAndErrorStates`, `assessmentAPIDecodesScoreNullDataAndNetworkErrors` (kiểm `/borrower/score`), `contractPackagesAndApplicationSubmitPreservesRequestId`, `onboardingRegistrationKycBankLinkAndSubmissionGate`, `applicationLifecycleBankDeclineVsDisbursementReceiptAndBalance`, `fullDemoContractOnboardingProfileConsentAndOutcomeSync`.
-  - `FinTrustUITests` Preview (4/4 pass): `testFHSSelectPackageSubmitAndApplicationsFlow`, `testAccessibilityDynamicTypeOnFHSAndPackageDetail`, `testPreviewIdempotentRetryAndReduceTransparency`, `testFullOnboardingKYCBankLinkAndDisbursementLifecycle`.
+  - `FinTrustUITests` Preview (4/4 pass): `testFTSSelectPackageSubmitAndApplicationsFlow`, `testAccessibilityDynamicTypeOnFTSAndPackageDetail`, `testPreviewIdempotentRetryAndReduceTransparency`, `testFullOnboardingKYCBankLinkAndDisbursementLifecycle`.
 
 ### 2.3. Release Build (PASSED)
 - **Lệnh**:
@@ -68,7 +68,7 @@ Kiểm tra bằng `xcrun simctl list runtimes`:
     TEST_RUNNER_FINTRUST_API_BASE_URL=http://127.0.0.1:4051/api/v1/ \
     xcodebuild test -project FinTrust.xcodeproj -scheme FinTrust \
     -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' \
-    -only-testing:FinTrustUITests/FinTrustUITests/testFHSSelectPackageSubmitAndApplicationsFlow \
+    -only-testing:FinTrustUITests/FinTrustUITests/testFTSSelectPackageSubmitAndApplicationsFlow \
     -resultBundlePath /tmp/fintrust-live-api-ui.xcresult
   ```
 - **Kết quả**: `** TEST SUCCEEDED **` (`1 passed, 0 failed`).
@@ -79,7 +79,7 @@ Kiểm tra bằng `xcrun simctl list runtimes`:
   ```bash
   cd apps/ios && xcodebuild test -project FinTrust.xcodeproj -scheme FinTrust \
     -destination 'platform=iOS Simulator,name=iPhone 17e,OS=26.5' \
-    -only-testing:FinTrustUITests/FinTrustUITests/testAccessibilityDynamicTypeOnFHSAndPackageDetail \
+    -only-testing:FinTrustUITests/FinTrustUITests/testAccessibilityDynamicTypeOnFTSAndPackageDetail \
     -resultBundlePath /tmp/fintrust-small-screen.xcresult
   ```
 - **Kết quả**: `** TEST SUCCEEDED **` (`1 passed, 0 failed`).
@@ -89,7 +89,7 @@ Kiểm tra bằng `xcrun simctl list runtimes`:
    - Có mặt trong `POST /api/v1/admin/listReviewQueue` (`inAdminQueue: true`) và `POST /api/v1/lender/listApplications` (`WAITING_FINTRUST_ADMIN`, `20.000.000 ₫`, số dư ban đầu `25.000.000 ₫`).
    - Admin FinTrust duyệt (`APPROVE`) -> `FINTRUST_APPROVED`; Lender Owner xác nhận giải ngân (`confirmDemoDisbursement`) -> `DISBURSED`, sinh biên nhận **`SIM-CREDIT-d4b016b0`** (`20.000.000 ₫`), số dư demo tăng lên **`45.000.000 ₫`**, và thông báo `DEMO_DISBURSED` xuất hiện ở `GET /api/v1/notifications`.
 2. Kịch bản người dùng iOS đăng ký mới hoàn toàn (`ios.e2e.<ts>@example.invalid`):
-   - `PUT /borrower/profile` (`version: 2`) -> `ID-DEMO-RETRY` (`RETRY_REQUIRED`) -> `ID-DEMO-001` (`VERIFIED`) -> `POST /borrower/bank-consents` + `link` (`LINKED`) -> `GET /borrower/score` chỉ trả khóa `["fhs","readinessStatus","recordedAt"]` (`INCOMPLETE`, không có điểm thành phần).
+   - `PUT /borrower/profile` (`version: 2`) -> `ID-DEMO-RETRY` (`RETRY_REQUIRED`) -> `ID-DEMO-001` (`VERIFIED`) -> `POST /borrower/bank-consents` + `link` (`LINKED`) -> `GET /borrower/score` chỉ trả khóa `["fts","readinessStatus","recordedAt"]` (`INCOMPLETE`, không có điểm thành phần).
    - Nộp hồ sơ bị Admin FinTrust `DECLINE` -> `FINTRUST_DECLINED`, ngân hàng gọi giải ngân bị chặn `409 Conflict`, `receipt: null`, `balanceVnd: 0`.
    - Nộp hồ sơ được Admin `APPROVE` nhưng ngân hàng `declineDemoDisbursement` -> giữ `FINTRUST_APPROVED`, `disbursement.status: BANK_DECLINED`, `receipt: null`, `balanceVnd: 0`.
 

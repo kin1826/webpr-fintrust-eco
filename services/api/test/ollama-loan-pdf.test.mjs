@@ -6,7 +6,7 @@ import { explainLocally, localEndpoint } from '../src/ollama.mjs';
 import { validateLoanProfile } from '../src/loan-profile.mjs';
 
 const facts = {
-  outcome:'CONTRACT_FAIL',score:70,minFhs:70,
+  outcome:'CONTRACT_FAIL',score:70,minFts:70,
   components:{cashFlow:59,repaymentCapacity:96},thresholds:{cashFlow:60,repaymentCapacity:60},
   reasonCodes:['CASH_FLOW'],amountVnd:10000000,termMonths:12,packageVersion:1,
   rulesVersion:'lending-rules-v1',assessedAt:'2026-12-11T00:00:00.000Z'
@@ -21,12 +21,12 @@ test('report prints the assessed total and component threshold independently',as
   const bytes=await assessmentPdf({...options,assessment:facts,narrative:assessmentNarrative(facts),decision});
   const form=(await PDFDocument.load(bytes)).getForm();
   const field = name=>form.getTextField(name).getText();
-  assert.equal(field('fhs_total'),'70');
-  assert.equal(field('fhs_floor'),'70');
+  assert.equal(field('fts_total'),'70');
+  assert.equal(field('fts_floor'),'70');
   assert.match(field('component_details'),/Dòng tiền: 59 \/ ngưỡng 60/);
   assert.equal(field('assessment_source'),'CONTRACT');
   assert.equal(field('reason_codes'),'CASH_FLOW');
-  assert.equal(field('fintrust_decision'),'APPROVE · FINTRUST_ADMIN');
+  assert.equal(field('fintrust_decision'),'APPROVE · FINTRUST_EXCEPTION');
   assert.equal(field('decision_reason'),decision.reason);
 });
 

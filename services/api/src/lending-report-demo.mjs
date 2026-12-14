@@ -1,25 +1,27 @@
 import { renderReportPdf } from './report-pdf-v02.mjs';
+import { currentScoreModel } from './score-engine-fts.mjs';
 import { scoreModel } from './score-engine-v04.mjs';
 
 export const lendingReportTemplateVersion = 'lending-demo-report-v1';
 const outcomeLabels = {
   CONTRACT_PASS: 'The contract evaluation passed the configured rules.',
+  DATA_REQUIRED: 'Verified financial data is required for this policy.',
   CONTRACT_FAIL: 'The contract evaluation flagged rules for FinTrust review.',
-  FLOOR_NOT_MET: 'The FHS was below the package floor and the case went to FinTrust review.'
+  FLOOR_NOT_MET: 'The FTS was below the package floor and the case went to FinTrust review.'
 };
 const ruleCodes = new Set([
-  'FHS_FLOOR', 'CASH_FLOW', 'REPAYMENT_CAPACITY', 'SAVINGS', 'RESERVE', 'INCOME_STABILITY',
-  'PROJECTED_OBLIGATION', 'ACTIVE_OVERDUE', 'LATE_HISTORY', 'AMOUNT', 'TERM'
+  'FTS_FLOOR', 'CASH_FLOW', 'REPAYMENT_CAPACITY', 'SAVINGS', 'RESERVE', 'INCOME_STABILITY',
+  'DATA_REQUIRED', 'PROJECTED_OBLIGATION', 'ACTIVE_OVERDUE', 'LATE_HISTORY', 'AMOUNT', 'TERM', 'PROJECTED_DTI'
 ]);
 const componentNames = ['cashFlow', 'repaymentCapacity', 'savings', 'reserve', 'incomeStability'];
 const isScore = value => Number.isInteger(value) && value >= 0 && value <= 100;
 const isMoney = value => Number.isSafeInteger(value) && value >= 0;
 
 function demoFacts(input) {
-  const { amountVnd, termMonths, score, minFhs, outcome, reasonCodes } = input;
-  if (input.source !== 'FINTRUST_SYNTHETIC_VN' || input.modelVersion !== scoreModel
+  const { amountVnd, termMonths, score, minFts, outcome, reasonCodes } = input;
+  if (input.source !== 'FINTRUST_SYNTHETIC_VN' || ![scoreModel,currentScoreModel].includes(input.modelVersion)
     || !isMoney(amountVnd) || amountVnd === 0 || !Number.isSafeInteger(termMonths) || termMonths < 1
-    || !isScore(score) || !isScore(minFhs) || !Object.hasOwn(outcomeLabels, outcome)
+    || !isScore(score) || !isScore(minFts) || !Object.hasOwn(outcomeLabels, outcome)
     || !Array.isArray(reasonCodes) || reasonCodes.some(code => !ruleCodes.has(code))) {
     throw new TypeError('Lending report requires a finalized synthetic assessment.');
   }
@@ -29,7 +31,7 @@ function demoFacts(input) {
     return [name, value];
   }));
   return {
-    modelVersion: scoreModel, amountVnd, termMonths, score, minFhs, outcome, reasonCodes: [...new Set(reasonCodes)],
+    modelVersion: input.modelVersion, amountVnd, termMonths, score, minFts, outcome, reasonCodes: [...new Set(reasonCodes)],
     components
   };
 }
@@ -95,8 +97,11 @@ export function renderLendingReport({ assessment, narrative, audience, applicati
   const review = !reduced ? {
     heading: audience === 'ADMIN' ? 'FINTRUST REVIEW' : 'LENDER ASSESSMENT',
     lines: [
-      `Model: ${facts.modelVersion}. FHS: ${facts.score}. Package floor: ${facts.minFhs}.`,
+      `Model: ${facts.modelVersion}. FTS: ${facts.score}. Package floor: ${facts.minFts}.`,
       `Cash flow: ${facts.components.cashFlow ?? 'unavailable'}. Repayment capacity: ${facts.components.repaymentCapacity ?? 'unavailable'}.`,
+      ...(facts.modelVersion===currentScoreModel ? [
+        `Savings: ${facts.components.savings}. Reserve: ${facts.components.reserve}. Income stability: ${facts.components.incomeStability}.`
+      ] : []),
       outcomeLabels[facts.outcome],
       ...(facts.reasonCodes.length ? [`Rule flags: ${facts.reasonCodes.join(', ')}`] : [])
     ]

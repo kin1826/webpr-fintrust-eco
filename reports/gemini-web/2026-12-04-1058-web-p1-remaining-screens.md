@@ -55,7 +55,7 @@
   - Chưa có token gọi `/admin/listAuditLogs`: trả `401 UNAUTHENTICATED`.
   - Phiên `LENDER_OWNER` (`user-hd-owner`) gọi `/admin/listAuditLogs`: trả `403 FORBIDDEN`.
   - Phiên `PLATFORM_ADMIN` (`user-admin`):
-    - `admin/listMembers`: `200` (6 thành viên, không chứa trường `fhs`).
+    - `admin/listMembers`: `200` (6 thành viên, không chứa trường `fts`).
     - `admin/listPackages`: `200` (9 gói, kèm `organization`).
     - `admin/listTransactions`: `200` (`SIM-TRANSFER-001:CONFIRMED`, `SIM-TRANSFER-002:PENDING`, `SIM-TRANSFER-003:FAILED`).
     - `admin/listAuditLogs`: `200` (17 bản ghi tổng, lọc `orgId: "org-hai-dang"` còn 11 bản ghi, lọc `action: "NON_EXISTENT_ACTION"` trả `200` với mảng rỗng `0`).
@@ -72,7 +72,7 @@
    - Đảm bảo API local chạy ở cổng `4010` (`npm run dev:api`).
    - Chạy Web ở cổng `5173` (`npm run dev:web`) hoặc cổng khác nếu cổng 5173 đang bận (`cd apps/web && npx vite --port 5175 --strictPort`).
 2. **Test `/loans/compare` (So sánh 2–3 gói và loại gói bị ẩn):**
-   - Mở `/loans`, chọn 2–3 gói vào khay so sánh, bấm **Xem so sánh**. Xác nhận hiển thị bảng so sánh lãi suất năm, hạn mức VND, kỳ hạn, FHS tối thiểu và điều kiện.
+   - Mở `/loans`, chọn 2–3 gói vào khay so sánh, bấm **Xem so sánh**. Xác nhận hiển thị bảng so sánh lãi suất năm, hạn mức VND, kỳ hạn, FTS tối thiểu và điều kiện.
    - Thử chọn thêm gói thứ 4: hệ thống báo tối đa 3 gói.
    - Đổi sang Admin/Owner tạm dừng hoặc khóa tổ chức của 1 gói đã chọn, sau đó reload `/loans/compare`: gói bị ẩn tự động bị loại, xuất hiện cảnh báo gói bị loại và nếu còn dưới 2 gói thì hiện nút **Thêm gói từ Marketplace**.
 3. **Test `/lenders` và `/lenders/:orgId` (Danh bạ tổ chức):**

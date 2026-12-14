@@ -25,6 +25,26 @@ import {
   writeUserWorkspaceCache,
 } from './v2SessionCache';
 
+export const BEFORE_V2_LOGOUT = 'fintrust-v2-before-logout';
+
+async function flushBeforeLogout() {
+  if (typeof window === 'undefined') return;
+  const pending: Promise<void>[] = [];
+  window.dispatchEvent(new CustomEvent(BEFORE_V2_LOGOUT, {
+    detail: (operation: Promise<void>) => pending.push(operation),
+  }));
+  if (!pending.length) return;
+  let fallback: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.allSettled(pending),
+      new Promise<void>(resolve => { fallback = setTimeout(resolve, 1200); }),
+    ]);
+  } finally {
+    clearTimeout(fallback);
+  }
+}
+
 export function getAuthV2Mode(): AuthV2TransportMode {
   try {
     if (import.meta.env.VITE_FINTRUST_AUTH_MODE === 'api') {
@@ -44,12 +64,14 @@ export async function httpRequestV2<T>(
     token,
     idempotencyKey,
     signal,
+    keepalive,
   }: {
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
     body?: object;
     token?: string;
     idempotencyKey?: string;
     signal?: AbortSignal;
+    keepalive?: boolean;
   } = {},
 ): Promise<{ status: number; result: V2Result<T> }> {
   const headers = new Headers({
@@ -71,6 +93,7 @@ export async function httpRequestV2<T>(
       headers,
       cache: 'no-store',
       signal,
+      keepalive,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const parsed = (await response.json()) as unknown;
@@ -235,6 +258,7 @@ export const v2HttpAuthClient = {
     let result: V2Result<null> = { ok: true, data: null };
 
     if (stored?.token) {
+      await flushBeforeLogout();
       const response = await httpRequestV2<null>('/auth/logout', {
         method: 'POST',
         token: stored.token,

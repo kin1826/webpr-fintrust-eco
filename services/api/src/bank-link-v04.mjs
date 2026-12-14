@@ -1,8 +1,9 @@
 import { borrowerId, lockBorrower, requireVerified } from './borrower-v02.mjs';
 import { audit, fail, first, invalid, missing, state, transaction, uuid } from './phase04-db.mjs';
 
-export const bankPolicy = 'FINTRUST-BANK-DEMO-1';
-const scopes = ['monthlyEssentialExpenseVnd', 'hasDebt', 'outstandingDebtVnd', 'remainingDebtMonths', 'monthlyIncomeVnd'];
+export const bankPolicy = 'FINTRUST-BANK-DEMO-2';
+const scopes = ['monthlyEssentialExpenseVnd', 'hasDebt', 'outstandingDebtVnd', 'remainingDebtMonths', 'monthlyIncomeHistoryVnd',
+  'monthlyExpenseExcludingDebtVnd', 'reserveBalanceVnd', 'monthlyDebtPaymentVnd'];
 const consent = {
   policyVersion: bankPolicy,
   durationDays: 30,
@@ -17,7 +18,7 @@ const linkFrom = `FROM fintrust.demo_bank_links l
   JOIN fintrust.bank_accounts a ON a.id=l.account_id AND a.borrower_id=l.borrower_id
   JOIN fintrust.demo_bank_accounts d ON d.ref=a.demo_account_ref
   JOIN fintrust.demo_banks b ON b.code=d.bank_code`;
-const linkFields = `l.*, a.demo_account_ref,a.account_mask,b.code AS bank_code,b.name AS bank_name,c.expires_at,
+const linkFields = `l.*, a.demo_account_ref,a.account_mask,b.code AS bank_code,b.name AS bank_name,c.expires_at,c.policy_version,
   CASE WHEN c.revoked_at IS NOT NULL THEN 'CANCELLED' WHEN c.expires_at<=statement_timestamp() THEN 'EXPIRED'
        ELSE 'LINKED' END AS status`;
 const sessionFrom = `FROM fintrust.demo_bank_link_sessions s
@@ -31,7 +32,8 @@ function linkDto(row) {
     id: row.id, status: row.status, bankCode: row.bank_code, bankName: row.bank_name,
     accountMask: row.account_mask, payoutAccountId: row.account_id, consentId: row.consent_id,
     snapshotId: row.snapshot_id, linkedAt: row.linked_at.toISOString(),
-    consentExpiresAt: row.expires_at.toISOString(), simulation: true
+    consentExpiresAt: row.expires_at.toISOString(), simulation: true,
+    ftsConsentCurrent: row.policy_version === bankPolicy
   };
 }
 
@@ -61,6 +63,10 @@ function requirePending(row) {
   if (row.status !== 'PENDING') state('Phiên liên kết đã đóng.');
 }
 
+function accountAlreadyInUse() {
+  fail(409, 'BANK_LINK_ALREADY_IN_USE', 'Tài khoản ngân hàng mẫu đang được người dùng khác liên kết. Vui lòng chọn tài khoản mẫu khác.');
+}
+
 function emptyBody(input) {
   if (Object.keys(input).length) invalid('Nội dung yêu cầu hủy phải rỗng.');
 }
@@ -79,17 +85,21 @@ async function createLink(db, borrower, row) {
   [userId, row.demo_account_ref, row.account_mask]);
   const snapshot = await first(db, `INSERT INTO fintrust.financial_snapshots
     (borrower_id,source_version,captured_at,synthetic_inputs,bank_account_id,bank_read_consent_id)
-    SELECT $1,'demo-bank-v1:' || $4::uuid::text,statement_timestamp(),jsonb_build_object(
+    SELECT $1,'demo-bank-v2:' || $4::uuid::text,statement_timestamp(),jsonb_build_object(
       'source',s.source,'sourceDate',s.source_date,'scenarioCode',s.code,'datasetVersion',s.version,
       'monthlyEssentialExpenseVnd',s.monthly_essential_expense_vnd::text,'hasDebt',s.has_debt,
       'outstandingDebtVnd',s.outstanding_debt_vnd::text,'remainingDebtMonths',s.remaining_debt_months,
       'monthlyIncomeVnd',s.monthly_income_vnd::text,
+      'windowEndMonth',to_char(s.source_date-interval '1 month','YYYY-MM'),
+      'monthlyIncomeHistoryVnd',s.monthly_income_history_vnd::text[],
+      'monthlyExpenseExcludingDebtVnd',s.monthly_expense_excluding_debt_vnd::text,
+      'reserveBalanceVnd',s.available_balance_vnd::text,
       'externalObligationRef',d.ref,
       'monthlyDebtPaymentVnd',s.monthly_debt_payment_vnd::text,
       'paymentStatus',s.payment_status,
       'paymentHistoryDaysLate',s.payment_history_days_late
     ),$3,$4 FROM fintrust.demo_bank_accounts d JOIN fintrust.synthetic_financial_scenarios s
-      ON (s.code,s.version)=(d.scenario_code,d.dataset_version)
+      ON s.code=d.scenario_code AND s.version=2
     WHERE d.ref=$2 AND s.source_date IS NOT NULL RETURNING id`, [userId, row.demo_account_ref, accountId, consentId]);
   if (!snapshot) fail(503, 'TEMPORARILY_UNAVAILABLE', 'Dữ liệu ngân hàng mẫu chưa sẵn sàng.');
   const { id } = await first(db, `INSERT INTO fintrust.demo_bank_links(borrower_id,account_id,consent_id,snapshot_id)
@@ -150,6 +160,14 @@ export function createBankLinkService(pool) {
         const mapping = await first(db, 'SELECT ref FROM fintrust.demo_bank_accounts WHERE bank_code=$1 AND account_number=$2',
           [bankCode, accountNumber]);
         if (!mapping) fail(422, 'SAMPLE_ACCOUNT_NOT_FOUND', 'Số tài khoản mẫu không khớp với ngân hàng đã chọn.');
+        const existing = await first(db, `SELECT 1
+          FROM fintrust.bank_accounts a
+          JOIN fintrust.demo_bank_links l ON (l.account_id,l.borrower_id)=(a.id,a.borrower_id)
+          JOIN fintrust.consents c ON (c.id,c.borrower_id)=(l.consent_id,l.borrower_id)
+          WHERE a.demo_account_ref=$1 AND a.borrower_id<>$2 AND a.linked
+            AND c.revoked_at IS NULL AND c.granted_at<=statement_timestamp() AND c.expires_at>statement_timestamp()
+          LIMIT 1`, [mapping.ref, userId]);
+        if (existing) accountAlreadyInUse();
         const current = await first(db, `SELECT ${sessionFields} ${sessionFrom}
           WHERE s.borrower_id=$1 AND s.demo_account_ref=$2 AND s.identity_profile_version=$3
             AND s.link_id IS NULL AND s.cancelled_at IS NULL AND s.expires_at>statement_timestamp()
@@ -190,7 +208,14 @@ export function createBankLinkService(pool) {
           await db.query('UPDATE fintrust.bank_accounts SET linked=false,is_primary=false WHERE id=$1 AND borrower_id=$2',
             [current.account_id, userId]);
         }
-        const linkId = current?.status === 'LINKED' ? current.id : await createLink(db, borrower, row);
+        let linkId;
+        try {
+          linkId = current?.status === 'LINKED' && current.policy_version === bankPolicy
+            ? current.id : await createLink(db, borrower, row);
+        } catch (error) {
+          if (error.constraint === 'exclusive_demo_bank_link') accountAlreadyInUse();
+          throw error;
+        }
         const confirmed = await first(db, `UPDATE fintrust.demo_bank_link_sessions SET link_id=$1
           WHERE id=$2 AND borrower_id=$3 AND expires_at>statement_timestamp() RETURNING id`, [linkId, row.id, userId]);
         if (!confirmed) requirePending({ status: 'EXPIRED' });
@@ -219,8 +244,15 @@ export function createBankLinkService(pool) {
         const link = await readLink(db, userId, id);
         if (!link) missing();
         if (link.status !== 'LINKED') return linkDto(link);
-        await db.query('UPDATE fintrust.consents SET revoked_at=statement_timestamp() WHERE id=$1 AND borrower_id=$2', [link.consent_id, userId]);
-        await db.query('UPDATE fintrust.bank_accounts SET linked=false,is_primary=false WHERE id=$1 AND borrower_id=$2', [link.account_id, userId]);
+        const current = await latestLink(db, userId);
+        if (current?.id === link.id) {
+          await db.query(`UPDATE fintrust.consents c SET revoked_at=statement_timestamp()
+            FROM fintrust.demo_bank_links l WHERE c.id=l.consent_id AND l.account_id=$1
+              AND c.borrower_id=$2 AND c.revoked_at IS NULL`, [link.account_id, userId]);
+          await db.query('UPDATE fintrust.bank_accounts SET linked=false,is_primary=false WHERE id=$1 AND borrower_id=$2', [link.account_id, userId]);
+        } else {
+          await db.query(`UPDATE fintrust.consents SET revoked_at=statement_timestamp() WHERE id=$1 AND borrower_id=$2`, [link.consent_id, userId]);
+        }
         await audit(db, userId, null, 'DEMO_BANK_LINK_CANCELLED', id);
         return linkDto({ ...link, status: 'CANCELLED' });
       });

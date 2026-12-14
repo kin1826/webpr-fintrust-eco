@@ -68,7 +68,7 @@ struct RootTabView: View {
             .tabItem {
                 Label("Sức khỏe", systemImage: "heart.text.square")
             }
-            .tag(RootTab.fhs)
+            .tag(RootTab.fts)
 
             NavigationStack {
                 DemoAccountView()
@@ -91,12 +91,27 @@ struct RootTabView: View {
         .task {
             await appState.restoreSessionIfNeeded()
         }
+        .task(id: scenePhase == .active && appState.shouldRetryStoredSession) {
+            guard scenePhase == .active, appState.shouldRetryStoredSession else { return }
+            var delay = 2
+            while appState.shouldRetryStoredSession, !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard !Task.isCancelled, appState.shouldRetryStoredSession else { return }
+                // A successful check changes the task ID. Let its profile refresh finish.
+                await Task { await appState.verifyStoredSession() }.value
+                delay = min(delay * 2, 15)
+            }
+        }
+        .task(id: appState.currentSession?.userId) {
+            await appState.refreshLookupRequests()
+        }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active, appState.currentSession != nil, !appState.isPreview else { return }
             Task {
                 await appState.refreshApplications()
                 await appState.refreshLoans()
                 await appState.refreshNotifications()
+                await appState.refreshLookupRequests()
             }
         }
     }

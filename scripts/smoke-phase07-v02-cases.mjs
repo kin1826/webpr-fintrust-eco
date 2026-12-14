@@ -21,9 +21,9 @@ export async function smokePhase07({send,sqlAdmin,adminContext,lender,outsider})
   await call('POST',identityPath+'/complete',borrower,{confirmed:true});
   const bankSession = await call('POST',root+'/bank-link/sessions',borrower,{bankCode:'BIDV',accountNumber:'0000000001'});
   await call('POST',root+'/bank-link/sessions/'+bankSession.id+'/confirm',borrower,{
-    accepted:true,consentPolicyVersion:'FINTRUST-BANK-DEMO-1'
+    accepted:true,consentPolicyVersion:'FINTRUST-BANK-DEMO-2'
   });
-  assert.equal((await call('POST',root+'/score/calculate',borrower)).score,84);
+  assert.equal((await call('POST',root+'/score/calculate',borrower)).score,92);
   const linked = await call('GET',root+'/onboarding',borrower);
   const account = linked.accounts.find(item=>item.primary).id;
   const organizations = await call('GET','/public/packages');

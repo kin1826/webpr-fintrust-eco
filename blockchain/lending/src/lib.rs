@@ -1,6 +1,10 @@
 #![no_std]
 
 mod eligibility;
+#[cfg(feature = "lookup-rounds")]
+mod lookup;
+#[cfg(feature = "projected-dti")]
+mod projected_dti;
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, xdr::ToXdr, Address, Bytes,

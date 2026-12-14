@@ -434,7 +434,7 @@ struct BorrowerHomeView: View {
         .accessibilityLabel("Bước \(stepNumber): \(title). \(detail)")
     }
 
-    // MARK: - 4. Personal Area (Next Action, FHS Total, Latest Application)
+    // MARK: - 4. Personal Area (Next Action, FTS Total, Latest Application)
 
     private var personalAreaSection: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
@@ -446,7 +446,7 @@ struct BorrowerHomeView: View {
                     .accessibilityIdentifier("home-greeting-title")
 
                 nextActionCard
-                fhsOverviewCard
+                ftsOverviewCard
                 latestApplicationCard
             } else {
                 homeCtaButton("Đăng nhập", systemImage: "person.crop.circle") {
@@ -561,7 +561,7 @@ struct BorrowerHomeView: View {
             return NextActionPresentation(
                 symbolName: "building.columns.fill",
                 title: "Liên kết tài khoản ngân hàng",
-                message: "Đồng ý sử dụng dữ liệu và liên kết tài khoản nhận giải ngân để hệ thống tính điểm FHS tổng.",
+                message: "Đồng ý sử dụng dữ liệu và liên kết tài khoản nhận giải ngân để hệ thống tính điểm FTS tổng.",
                 ctaTitle: "Liên kết ngân hàng",
                 ctaSymbol: "link.circle.fill",
                 accessibilityHint: "Mở màn hình đồng ý dữ liệu và liên kết ngân hàng",
@@ -610,28 +610,28 @@ struct BorrowerHomeView: View {
         }
     }
 
-    // MARK: - Overall FHS Card (No sub-scores on Home)
+    // MARK: - Overall FTS Card (No sub-scores on Home)
 
-    private var fhsOverviewCard: some View {
+    private var ftsOverviewCard: some View {
         flatCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 HStack(alignment: .firstTextBaseline) {
-                    Label("Điểm sức khỏe tài chính (FHS)", systemImage: "heart.text.square.fill")
+                    Label("Điểm sức khỏe tài chính (FTS)", systemImage: "heart.text.square.fill")
                         .font(.headline)
                         .foregroundStyle(HomeColors.navy)
                     Spacer(minLength: BrandSpacing.xs)
                     Button("Chi tiết") {
-                        appState.selectedTab = .fhs
+                        appState.selectedTab = .fts
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HomeColors.emerald)
                     .frame(minHeight: 44)
-                    .accessibilityIdentifier("home-open-fhs-button")
+                    .accessibilityIdentifier("home-open-fts-button")
                     .accessibilityLabel("Mở tab Sức khỏe tài chính")
                 }
 
                 if appState.currentSession == nil {
-                    Text("Đăng nhập và liên kết ngân hàng để hệ thống tính điểm tổng FHS của bạn.")
+                    Text("Đăng nhập và liên kết ngân hàng để hệ thống tính điểm tổng FTS của bạn.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -639,13 +639,13 @@ struct BorrowerHomeView: View {
                     HStack(spacing: BrandSpacing.sm) {
                         ProgressView()
                             .accessibilityHidden(true)
-                        Text("Đang tải điểm tổng FHS...")
+                        Text("Đang tải điểm tổng FTS...")
                             .font(.subheadline)
                             .foregroundStyle(BrandColors.textSecondary)
                     }
                     .padding(.vertical, BrandSpacing.xs)
                     .accessibilityElement(children: .combine)
-                } else if let assessment = appState.assessment, let score = assessment.fhs {
+                } else if let assessment = appState.assessment, let score = assessment.fts {
                     let maxScale = score > 100 ? 1000 : 100
                     let scaleText = score > 100 ? "1.000" : "100"
                     let ratio = min(max(Double(score) / Double(maxScale), 0), 1)
@@ -670,24 +670,24 @@ struct BorrowerHomeView: View {
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if case .failed = appState.assessmentPhase {
-                    Text("Không thể tải điểm tổng FHS lúc này. Mở mục Sức khỏe để thử lại.")
+                    Text("Không thể tải điểm tổng FTS lúc này. Mở mục Sức khỏe để thử lại.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Button("Mở màn hình Sức khỏe") {
-                        appState.selectedTab = .fhs
+                        appState.selectedTab = .fts
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HomeColors.emerald)
                     .frame(minHeight: 44)
                 } else {
-                    Text("Chưa có điểm FHS")
+                    Text("Chưa có điểm FTS")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(HomeColors.navy)
-                        .accessibilityIdentifier("home-fhs-unavailable")
+                        .accessibilityIdentifier("home-fts-unavailable")
 
-                    Text("Hoàn tất xác minh căn cước và liên kết tài khoản ngân hàng để nhận điểm tổng FHS.")
+                    Text("Hoàn tất xác minh căn cước và liên kết tài khoản ngân hàng để nhận điểm tổng FTS.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -708,13 +708,13 @@ struct BorrowerHomeView: View {
                     .font(.largeTitle.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(HomeColors.emerald)
-                    .accessibilityIdentifier("home-fhs-score-value")
+                    .accessibilityIdentifier("home-fts-score-value")
                 Text("/ \(scaleText)")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(BrandColors.textSecondary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Điểm tổng FHS \(score) trên \(scaleText)")
+            .accessibilityLabel("Điểm tổng FTS \(score) trên \(scaleText)")
 
             if !dynamicTypeSize.isAccessibilitySize {
                 Spacer(minLength: BrandSpacing.xs)

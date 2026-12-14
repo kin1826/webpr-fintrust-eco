@@ -1,10 +1,10 @@
-# API v2 · Xét duyệt thủ công với hồ sơ dưới sàn FHS
+# API v2 · Xét duyệt thủ công với hồ sơ dưới sàn FTS
 
-Phiên bản bàn giao `fintrust-floor-manual-review-v1`. `POST /api/v2/borrower/applications` trả HTTP 201 khi điểm FHS hợp lệ và hồ sơ đủ điều kiện nộp, kể cả khi dưới sàn của phiên bản gói. Hồ sơ vào trạng thái `WAITING_FINTRUST_ADMIN` và chỉ chuyển sang chờ ngân hàng khi Admin có scope đã xem PDF hiện hành và quyết định phê duyệt. Luồng hiện có áp dụng cho cả ca dưới sàn, đạt sàn và gói không đặt sàn.
+Phiên bản bàn giao `fintrust-floor-manual-review-v1`. `POST /api/v2/borrower/applications` trả HTTP 201 khi điểm FTS hợp lệ và hồ sơ đủ điều kiện nộp, kể cả khi dưới sàn của phiên bản gói. Hồ sơ vào trạng thái `WAITING_FINTRUST_ADMIN` và chỉ chuyển sang chờ ngân hàng khi Admin có scope đã xem PDF hiện hành và quyết định phê duyệt. Luồng hiện có áp dụng cho cả ca dưới sàn, đạt sàn và gói không đặt sàn.
 
-DTO hồ sơ thêm `fhsFloorAssessment`, gồm điểm thực tế `score`, điểm sàn `minFhs` và cờ `outcome`. `BELOW_FLOOR` ứng với điểm thấp hơn sàn. `MEETS_FLOOR` áp dụng khi điểm bằng hoặc cao hơn sàn. `NO_FLOOR` có `minFhs: null`. Các giá trị được khóa khi nộp. Khi tính lại điểm hoặc liên kết nguồn khác, hồ sơ đã nộp giữ nguyên kết quả đối chiếu.
+DTO hồ sơ thêm `ftsFloorAssessment`, gồm điểm thực tế `score`, điểm sàn `minFts` và cờ `outcome`. `BELOW_FLOOR` ứng với điểm thấp hơn sàn. `MEETS_FLOOR` áp dụng khi điểm bằng hoặc cao hơn sàn. `NO_FLOOR` có `minFts: null`. Các giá trị được khóa khi nộp. Khi tính lại điểm hoặc liên kết nguồn khác, hồ sơ đã nộp giữ nguyên kết quả đối chiếu.
 
-Người vay đọc trường này qua response nộp hồ sơ, danh sách và chi tiết của mình. FinTrust Admin có scope và Owner/Manager của đúng tổ chức đọc trong DTO hồ sơ của các route xét duyệt hiện có. `fhsFloorAssessment` là `null` cho Staff, bản nháp và hồ sơ lịch sử thiếu điểm tại lần nộp. Admin ngoài scope tiếp tục nhận DTO trạng thái rút gọn.
+Người vay đọc trường này qua response nộp hồ sơ, danh sách và chi tiết của mình. FinTrust Admin có scope và Owner/Manager của đúng tổ chức đọc trong DTO hồ sơ của các route xét duyệt hiện có. `ftsFloorAssessment` là `null` cho Staff, bản nháp và hồ sơ lịch sử thiếu điểm tại lần nộp. Admin ngoài scope tiếp tục nhận DTO trạng thái rút gọn.
 
 Ví dụ response của `POST /api/v2/borrower/applications` khi điểm 32 và sàn 70.
 
@@ -22,7 +22,7 @@ Ví dụ response của `POST /api/v2/borrower/applications` khi điểm 32 và 
     "submittedAt": "2026-12-10T03:00:00.000Z",
     "publicReason": null,
     "assignedMemberId": null,
-    "fhsFloorAssessment": {"score": 32, "minFhs": 70, "outcome": "BELOW_FLOOR"}
+    "ftsFloorAssessment": {"score": 32, "minFts": 70, "outcome": "BELOW_FLOOR"}
   }
 }
 ```

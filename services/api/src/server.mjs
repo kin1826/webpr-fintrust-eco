@@ -26,8 +26,8 @@ const statusFor = { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, VALIDA
 const ok = (data) => ({ ok: true, data });
 const slugId = (prefix) => prefix + '-' + randomUUID().slice(0, 8);
 
-const makeTerms = (minAmountVnd, maxAmountVnd, annualRateBps, minTermMonths, maxTermMonths, minFhs = null, conditions = ['Dữ liệu mô phỏng, không phải cam kết cấp vốn.']) => ({
-  minAmountVnd, maxAmountVnd, annualRateBps, minTermMonths, maxTermMonths, minFhs,
+const makeTerms = (minAmountVnd, maxAmountVnd, annualRateBps, minTermMonths, maxTermMonths, minFts = null, conditions = ['Dữ liệu mô phỏng, không phải cam kết cấp vốn.']) => ({
+  minAmountVnd, maxAmountVnd, annualRateBps, minTermMonths, maxTermMonths, minFts,
   repaymentMethod: 'AMORTIZED_FIXED', conditions
 });
 
@@ -79,9 +79,9 @@ function seedState() {
     { id: 'app-demo-004', orgId: 'org-moc-anh', packageId: 'pkg-ma-family', borrowerUserId: 'user-borrower-1', borrowerLabel: 'Minh Anh Demo', requestedAmountVnd: 20000000, termMonths: 24, termsSnapshot: clone(packages[2].terms), assigneeUserId: null, status: 'SUBMITTED', workProgress: 'NEW', submittedAt: now }
   ];
   const assessments = [
-    { id: 'assessment-001', applicationId: 'app-demo-001', fhs: 720, checks: [{ label: 'Lịch sử thanh toán mô phỏng', outcome: 'PASS', detail: 'Không ghi nhận khoản quá hạn trong dữ liệu demo.' }, { label: 'Thông tin hồ sơ', outcome: 'UNKNOWN', detail: 'Cần kiểm tra thủ công trong kịch bản demo.' }], mockInsight: 'Hồ sơ mô phỏng có một số tiêu chí đạt; cần nhân viên xem xét.', recordedAt: now },
-    { id: 'assessment-002', applicationId: 'app-demo-002', fhs: 430, checks: [{ label: 'Khả năng trả nợ mô phỏng', outcome: 'FAIL', detail: 'Chỉ là kết quả giả lập, không phải quyết định tín dụng.' }], mockInsight: 'Một số tiêu chí cần quản lý xem xét.', recordedAt: now },
-    { id: 'assessment-003', applicationId: 'app-demo-003', fhs: null, checks: [{ label: 'Dữ liệu đánh giá', outcome: 'UNKNOWN', detail: 'Chưa có dữ liệu đánh giá.' }], mockInsight: 'Chưa có kết quả mô phỏng.', recordedAt: now }
+    { id: 'assessment-001', applicationId: 'app-demo-001', fts: 720, checks: [{ label: 'Lịch sử thanh toán mô phỏng', outcome: 'PASS', detail: 'Không ghi nhận khoản quá hạn trong dữ liệu demo.' }, { label: 'Thông tin hồ sơ', outcome: 'UNKNOWN', detail: 'Cần kiểm tra thủ công trong kịch bản demo.' }], mockInsight: 'Hồ sơ mô phỏng có một số tiêu chí đạt; cần nhân viên xem xét.', recordedAt: now },
+    { id: 'assessment-002', applicationId: 'app-demo-002', fts: 430, checks: [{ label: 'Khả năng trả nợ mô phỏng', outcome: 'FAIL', detail: 'Chỉ là kết quả giả lập, không phải quyết định tín dụng.' }], mockInsight: 'Một số tiêu chí cần quản lý xem xét.', recordedAt: now },
+    { id: 'assessment-003', applicationId: 'app-demo-003', fts: null, checks: [{ label: 'Dữ liệu đánh giá', outcome: 'UNKNOWN', detail: 'Chưa có dữ liệu đánh giá.' }], mockInsight: 'Chưa có kết quả mô phỏng.', recordedAt: now }
   ];
   const transactions = [
     { id: 'tx-demo-001', orgId: 'org-hai-dang', applicationId: 'app-demo-001', reference: 'SIM-TRANSFER-001', status: 'CONFIRMED', createdAt: now },
@@ -122,8 +122,8 @@ function seedState() {
     sessions: {},
     idempotency: {},
     borrowerAssessments: {
-      'user-borrower-1': { fhs: 720, readinessStatus: 'READY', mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: now },
-      'user-borrower-2': { fhs: null, readinessStatus: 'INSUFFICIENT_DATA', mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: now }
+      'user-borrower-1': { fts: 720, readinessStatus: 'READY', mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: now },
+      'user-borrower-2': { fts: null, readinessStatus: 'INSUFFICIENT_DATA', mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: now }
     },
     authCredentials: {},
     borrowerProfiles: {
@@ -196,6 +196,16 @@ async function initialize() {
 
 function migrateSnapshot(snapshot) {
   let changed = false;
+  function renameField(record, previous, current) {
+    if (!record || !Object.hasOwn(record, previous)) return;
+    if (!Object.hasOwn(record, current)) record[current] = record[previous];
+    delete record[previous];
+    changed = true;
+  }
+  for (const item of snapshot.packages) renameField(item.terms, 'minFhs', 'minFts');
+  for (const name of ['borrowerAssessments', 'assessments', 'assessmentReports']) {
+    for (const item of Object.values(snapshot[name] ?? {})) renameField(item, 'fhs', 'fts');
+  }
   const defaults = {
     authCredentials: {}, borrowerProfiles: {}, identityVerifications: {}, bankConsents: [], demoBankAccounts: [],
     bankLinks: [], borrowerScoreComponents: {}, assessmentReports: [], adminDecisions: [], disbursements: [], ledgerEntries: []
@@ -314,7 +324,7 @@ function registerAccount(snapshot, input) {
     snapshot.identityVerifications[user.id] = { status: 'UNVERIFIED', reference: null, verifiedAt: null };
     snapshot.demoBankAccounts.push({ id: slugId('bank-account'), userId: user.id, institutionName: 'Ngân hàng Demo', label: 'Tài khoản thanh toán demo', last4: '0000', status: 'ACTIVE', balanceVnd: 0 });
     snapshot.demoBankAccounts.push({ id: slugId('bank-account'), userId: user.id, institutionName: 'Ngân hàng Demo', label: 'Tài khoản thanh toán dự phòng demo', last4: '0001', status: 'ACTIVE', balanceVnd: 0 });
-    snapshot.borrowerAssessments[user.id] = { fhs: null, readinessStatus: 'INCOMPLETE', mockInsight: 'Chưa có dữ liệu đánh giá mô phỏng.', recordedAt: nowIso() };
+    snapshot.borrowerAssessments[user.id] = { fts: null, readinessStatus: 'INCOMPLETE', mockInsight: 'Chưa có dữ liệu đánh giá mô phỏng.', recordedAt: nowIso() };
     snapshot.borrowerScoreComponents[user.id] = { version: 'score-fixture-v1', cashflow: null, debtObligations: null, repaymentHistory: null, dataCompleteness: null, notes: ['Chưa có dữ liệu đánh giá mô phỏng.'] };
   }
   audit(snapshot, { userId: user.id }, orgId, 'ACCOUNT_REGISTERED', user.id);
@@ -356,12 +366,12 @@ function assessmentReportFor(snapshot, applicationId) {
   return snapshot.assessmentReports.find((item) => item.applicationId === applicationId) || null;
 }
 function generateAssessmentReport(snapshot, application) {
-  const assessment = snapshot.borrowerAssessments[application.borrowerUserId] || { fhs: null, readinessStatus: 'INSUFFICIENT_DATA' };
+  const assessment = snapshot.borrowerAssessments[application.borrowerUserId] || { fts: null, readinessStatus: 'INSUFFICIENT_DATA' };
   const components = snapshot.borrowerScoreComponents[application.borrowerUserId] || { version: 'score-fixture-v1', cashflow: null, debtObligations: null, repaymentHistory: null, dataCompleteness: null, notes: ['Thiếu fixture điểm thành phần.'] };
   const report = {
     id: slugId('report'), applicationId: application.id, version: 'demo-ai-v1', generatedBy: 'SIMULATED_AI',
-    fhs: assessment.fhs, readinessStatus: assessment.readinessStatus || 'INSUFFICIENT_DATA', scoreFixtureVersion: components.version,
-    components: clone(components), summary: assessment.fhs === null
+    fts: assessment.fts, readinessStatus: assessment.readinessStatus || 'INSUFFICIENT_DATA', scoreFixtureVersion: components.version,
+    components: clone(components), summary: assessment.fts === null
       ? 'Dữ liệu mô phỏng chưa đủ để đưa ra điểm tổng; cần thẩm định thủ công.'
       : 'Báo cáo phân tích giả lập đã tạo từ fixture phiên bản ' + components.version + '.',
     limitation: 'Báo cáo do bộ mô phỏng tất định tạo; không ra quyết định tín dụng.', generatedAt: nowIso()
@@ -480,7 +490,7 @@ function validateTerms(terms) {
   if (Number.isInteger(terms?.minTermMonths) && (terms.minTermMonths < 1 || terms.minTermMonths > 120)) errors.minTermMonths = 'Kỳ hạn phải từ 1 đến 120 tháng.';
   if (Number.isInteger(terms?.maxTermMonths) && (terms.maxTermMonths < 1 || terms.maxTermMonths > 120)) errors.maxTermMonths = 'Kỳ hạn phải từ 1 đến 120 tháng.';
   if (Number.isInteger(terms?.minTermMonths) && Number.isInteger(terms?.maxTermMonths) && terms.minTermMonths > terms.maxTermMonths) errors.minTermMonths = 'Kỳ hạn tối thiểu không được lớn hơn tối đa.';
-  if (terms?.minFhs !== null && terms?.minFhs !== undefined && (!Number.isInteger(terms.minFhs) || terms.minFhs < 0 || terms.minFhs > 1000)) errors.minFhs = 'FHS phải là số nguyên từ 0 đến 1000 hoặc để trống.';
+  if (terms?.minFts !== null && terms?.minFts !== undefined && (!Number.isInteger(terms.minFts) || terms.minFts < 0 || terms.minFts > 1000)) errors.minFts = 'FTS phải là số nguyên từ 0 đến 1000 hoặc để trống.';
   if (terms?.repaymentMethod !== 'AMORTIZED_FIXED') errors.repaymentMethod = 'Phương thức chưa được hỗ trợ.';
   if (!Array.isArray(terms?.conditions) || terms.conditions.some((item) => typeof item !== 'string')) errors.conditions = 'Điều kiện phải là danh sách chuỗi.';
   ensure(Object.keys(errors).length === 0, 'VALIDATION', 'Điều khoản gói vay chưa hợp lệ.', errors);
@@ -969,7 +979,7 @@ function submitApplication(snapshot, session, input) {
   const readiness = requireApplicationReadiness(snapshot, session.userId);
   const borrower = byId(snapshot.users, session.userId);
   const profile = snapshot.borrowerProfiles[session.userId] || { version: 0 };
-  const assessment = snapshot.borrowerAssessments[session.userId] || { fhs: null, readinessStatus: 'INSUFFICIENT_DATA' };
+  const assessment = snapshot.borrowerAssessments[session.userId] || { fts: null, readinessStatus: 'INSUFFICIENT_DATA' };
   const recipientAccount = byId(snapshot.demoBankAccounts, readiness.linkedAccountId);
   const app = {
     id: slugId('app'), orgId: pkg.orgId, packageId: pkg.id, borrowerUserId: session.userId, borrowerLabel: borrower.displayName,
@@ -1210,7 +1220,7 @@ async function dispatch(req, res) {
     if (req.method === 'GET' && route === '/borrower/score') {
       const session = currentSession(req); requireBorrower(session);
       const score = state.borrowerAssessments[session.userId];
-      send(res, 200, ok(score ? { fhs: score.fhs, readinessStatus: score.readinessStatus || 'INSUFFICIENT_DATA', recordedAt: score.recordedAt } : null)); return;
+      send(res, 200, ok(score ? { fts: score.fts, readinessStatus: score.readinessStatus || 'INSUFFICIENT_DATA', recordedAt: score.recordedAt } : null)); return;
     }
     if (req.method === 'GET' && route === '/borrower/notifications') {
       const session = currentSession(req); requireBorrower(session);

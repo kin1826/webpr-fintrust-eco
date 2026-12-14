@@ -38,7 +38,7 @@
   1. Đăng ký tài khoản Borrower mới → lưu Keychain → đăng xuất → **đăng nhập** lại đúng tài khoản vừa đăng ký.
   2. CCCD giả lập: ca lỗi `ID-DEMO-RETRY` (`Cần thử lại`) → thử lại `ID-DEMO-001` (`Đã xác minh`).
   3. Đồng ý dùng dữ liệu (`DEMO-1`) → liên kết tài khoản ngân hàng demo (`Tài khoản chính`, `Đã đồng ý`, `Đã đồng bộ dữ liệu mô phỏng`).
-  4. Xem điểm FHS mẫu do API trả về (`82`), đóng mở lại app xác nhận giữ trạng thái `Hoàn tất (3/3)` và FHS `82`.
+  4. Xem điểm FTS mẫu do API trả về (`82`), đóng mở lại app xác nhận giữ trạng thái `Hoàn tất (3/3)` và FTS `82`.
   5. Chọn gói công bố Hải Đăng → đồng ý chia sẻ (`application-assessment-consent`) → nộp hồ sơ → lấy đúng mã hồ sơ (`9f81395b-cde4-44e0-a8ee-dad5baf1ee32`) → mở `Chi tiết hồ sơ`.
   6. Admin FinTrust & Ngân hàng Hải Đăng lần lượt xác nhận xem PDF và duyệt cùng mã hồ sơ (`APPROVE` → `AGREE`).
   7. Trên iOS bấm **Làm mới** → mở thẻ `Điều khoản vay mô phỏng` → **Chấp nhận điều khoản** → **Xác nhận**.

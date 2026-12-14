@@ -41,6 +41,10 @@ struct ApplicationDetailView: View {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
                 statusAndProgressCard
 
+                ForEach(appState.lookupRequests.filter { $0.applicationId == liveApplication.id }) { request in
+                    LookupRequestCard(request: request)
+                }
+
                 if let detailRefreshError {
                     FTErrorCard(
                         title: "Chưa cập nhật được tiến độ",
@@ -110,7 +114,7 @@ struct ApplicationDetailView: View {
 
                 termsSnapshotCard
 
-                fhsSummaryCard
+                ftsSummaryCard
             }
             .frame(maxWidth: 640)
             .padding(.horizontal, BrandSpacing.md)
@@ -142,6 +146,16 @@ struct ApplicationDetailView: View {
                 detailRefreshError = error
             }
         }
+        .task(id: foregroundRefreshKey) {
+            guard scenePhase == .active, appState.supportsLookupRequests else { return }
+            for _ in 0..<180 {
+                if Task.isCancelled { return }
+                let request = appState.lookupRequests.first { $0.applicationId == liveApplication.id }
+                guard request?.isProcessing == true || AppState.shouldAutoPollApplication(liveApplication) else { return }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                await appState.refreshLookupRequests()
+            }
+        }
         .refreshable { await refreshDetail() }
     }
 
@@ -157,6 +171,7 @@ struct ApplicationDetailView: View {
         let previousStatus = liveApplication.status
         let result = await appState.refreshApplicationDetail(id: application.id)
         guard !Task.isCancelled else { return }
+        await appState.refreshLookupRequests()
         switch result {
         case .success(let refreshed):
             detailRefreshError = nil
@@ -777,8 +792,8 @@ struct ApplicationDetailView: View {
                 FTKeyValueRow("Phương thức trả", value: liveApplication.termsSnapshot.repaymentMethod.labelVi)
                 Divider()
                 FTKeyValueRow(
-                    "FHS tối thiểu",
-                    value: liveApplication.termsSnapshot.minFhs.map { "\($0) điểm" } ?? "Không yêu cầu"
+                    "FTS tối thiểu",
+                    value: liveApplication.termsSnapshot.minFts.map { "\($0) điểm" } ?? "Không yêu cầu"
                 )
 
                 if !cleanConditions.isEmpty {
@@ -804,19 +819,19 @@ struct ApplicationDetailView: View {
         }
     }
 
-    // MARK: - 6. FHS Summary Link
+    // MARK: - 6. FTS Summary Link
 
-    private var fhsSummaryCard: some View {
+    private var ftsSummaryCard: some View {
         FTCard {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                FTSectionHeader("Sức khỏe tài chính (FHS)")
+                FTSectionHeader("Sức khỏe tài chính (FTS)")
 
                 if let assessment = appState.assessment {
-                    if let fhs = assessment.fhs {
-                        let scaleText = fhs > 100 ? "1.000" : "100"
-                        FTKeyValueRow("Điểm tổng FHS", value: "\(fhs) / \(scaleText)", emphasize: true, valueColor: BrandColors.greenDeep)
+                    if let fts = assessment.fts {
+                        let scaleText = fts > 100 ? "1.000" : "100"
+                        FTKeyValueRow("Điểm tổng FTS", value: "\(fts) / \(scaleText)", emphasize: true, valueColor: BrandColors.greenDeep)
                     } else {
-                        FTKeyValueRow("Điểm tổng FHS", value: "Chưa có dữ liệu")
+                        FTKeyValueRow("Điểm tổng FTS", value: "Chưa có dữ liệu")
                     }
                     let cleanInsight = FTDisplaySanitizer.clean(assessment.mockInsight)
                     if !cleanInsight.isEmpty {
@@ -826,13 +841,13 @@ struct ApplicationDetailView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    Text("Mở mục Sức khỏe để theo dõi điểm tổng FHS của tài khoản.")
+                    Text("Mở mục Sức khỏe để theo dõi điểm tổng FTS của tài khoản.")
                         .font(.subheadline)
                         .foregroundStyle(BrandColors.textSecondary)
                 }
 
                 FTSecondaryButton("Xem Sức khỏe tài chính", systemImage: "heart.text.square") {
-                    appState.selectedTab = .fhs
+                    appState.selectedTab = .fts
                     dismiss()
                 }
             }

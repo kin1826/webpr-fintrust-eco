@@ -1,4 +1,4 @@
-# FinTrust v0.4 · Liên kết ngân hàng, FHS và điểm sàn
+# FinTrust v0.4 · Liên kết ngân hàng, FTS và điểm sàn
 
 [Bank-link DTO](../../../packages/contracts/v0.2/BANK-LINK-API.md) · [Score DTO](../../../packages/contracts/v0.2/SCORE-API.md) · [Lender floor DTO](../../../packages/contracts/v0.2/LENDER-FLOOR-API.md) · [OpenAPI](../../../packages/contracts/v0.2/openapi.yaml).
 
@@ -49,7 +49,7 @@ Dùng runner và WASM ở commit Blockchain `d1fe65d`; hướng dẫn build nằ
 | `FINTRUST_FLOOR_AI_KEY` | Khóa API chỉ lưu trong cấu hình server |
 | `FINTRUST_FLOOR_DEMO_FALLBACK` | `1` để bật gợi ý mô phỏng khi môi trường chưa cấu hình cả ba biến AI |
 
-API giữ nguồn thực tế của lần tính cùng kết quả. Runner lỗi trả `SCORE_ENGINE_UNAVAILABLE`, client có thể thử lại. Gợi ý từ nhà cung cấp lỗi trả `FHS_SUGGESTION_UNAVAILABLE`, người dùng có thể nhập tay. Gợi ý demo và nhà cung cấp dùng chung DTO. [Chat Completions API](https://platform.openai.com/docs/api-reference/chat/create).
+API giữ nguồn thực tế của lần tính cùng kết quả. Runner lỗi trả `SCORE_ENGINE_UNAVAILABLE`, client có thể thử lại. Gợi ý từ nhà cung cấp lỗi trả `FTS_SUGGESTION_UNAVAILABLE`, người dùng có thể nhập tay. Gợi ý demo và nhà cung cấp dùng chung DTO. [Chat Completions API](https://platform.openai.com/docs/api-reference/chat/create).
 
 ## Kiểm thử với tài khoản mới
 

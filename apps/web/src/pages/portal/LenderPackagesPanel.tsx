@@ -1,6 +1,7 @@
 import { useBackgroundRefresh, usePageScroll, usePageSnapshot } from '../../hooks/usePageSnapshot';
+import { usePackageWizardDraft } from '../../hooks/usePackageWizardDraft';
 import './loan-package-wizard.css';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -34,7 +35,7 @@ import { useToast } from '../../context/ToastContext';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
 import type {
   V2DisbursementMode,
-  V2FhsFloorSuggestion,
+  V2FtsFloorSuggestion,
   V2ManagedPackageVersion,
   V2PackagePolicy,
   V2PackagePolicyRules,
@@ -43,11 +44,18 @@ import type {
   V2RepaymentMethod,
 } from '../../types/v2Phase04';
 import {
-  formatMinFhsLabel,
-  getFhsBand,
+  formatMinFtsLabel,
+  getFtsBand,
   getFloorSourceLabel,
-} from '../../utils/fhsFloor';
+} from '../../utils/ftsFloor';
 import { formatVnd } from '../../utils/format';
+
+function parseDtiLimit(value: string) {
+  const normalized = value.trim().replace(',', '.');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(normalized)) return null;
+  const bps = Math.round(Number(normalized) * 100);
+  return bps <= 10_000 ? bps : null;
+}
 
 const POLICY_VERSION = 'LENDING-DEMO-POLICY-1';
 
@@ -59,7 +67,7 @@ const REPAYMENT_LABELS: Record<V2RepaymentMethod, string> = {
 const WIZARD_STEPS = [
   { id: 1, title: 'Thông tin gói', short: 'Thông tin' },
   { id: 2, title: 'Kỳ vọng & Quy tắc', short: 'Kỳ vọng' },
-  { id: 3, title: 'Điểm sàn FHS', short: 'Điểm sàn' },
+  { id: 3, title: 'Điểm sàn FTS', short: 'Điểm sàn' },
   { id: 4, title: 'Chế độ giải ngân', short: 'Giải ngân' },
   { id: 5, title: 'Xác nhận & Công bố', short: 'Xác nhận' },
 ] as const;
@@ -70,7 +78,7 @@ type FloorMode = 'MANUAL' | 'AI';
 interface FloorConfirmationState {
   confirmed: boolean;
   paramsKey: string;
-  minFhsValue: string;
+  minFtsValue: string;
 }
 
 function parseOptionalInt(raw: string): number | null {
@@ -81,8 +89,12 @@ function parseOptionalInt(raw: string): number | null {
 }
 
 export function LenderPackagesPanel() {
+  const { packageId } = useParams();
+  return <LenderPackageWizard key={packageId ?? 'new'} routePackageId={packageId} />;
+}
+
+function LenderPackageWizard({ routePackageId }: { routePackageId?: string }) {
   const { pushToast } = useToast();
-  const { packageId: routePackageId } = useParams();
 
   const [cached, setVersions] = usePageSnapshot<V2ManagedPackageVersion[] | null>('lender-packages', null);
   const versions = cached ?? [];
@@ -117,16 +129,17 @@ export function LenderPackagesPanel() {
     useState('');
   const [maxMonthlyObligationInput, setMaxMonthlyObligationInput] =
     useState('');
+  const [maxProjectedDtiInput, setMaxProjectedDtiInput] = useState('');
   const [maxActiveOverdueDaysInput, setMaxActiveOverdueDaysInput] =
     useState('0');
   const [maxLateInstallmentsInput, setMaxLateInstallmentsInput] =
     useState('1');
 
-  // Step 3 — Điểm sàn FHS
+  // Step 3 — Điểm sàn FTS
   const [floorMode, setFloorMode] = useState<FloorMode>('MANUAL');
   const [showFormulaPanel, setShowFormulaPanel] = useState(false);
-  const [minFhsInput, setMinFhsInput] = useState('');
-  const [suggestion, setSuggestion] = useState<V2FhsFloorSuggestion | null>(
+  const [minFtsInput, setMinFtsInput] = useState('');
+  const [suggestion, setSuggestion] = useState<V2FtsFloorSuggestion | null>(
     null,
   );
   const [suggestionParamsKey, setSuggestionParamsKey] = useState<string | null>(
@@ -163,11 +176,42 @@ export function LenderPackagesPanel() {
     null,
   );
 
-  useEffect(() => {
-    if (routePackageId) {
-      setTargetPackageId(routePackageId);
-    }
-  }, [routePackageId]);
+
+  const draftFields = {
+    step, editingDraftId, targetPackageId, name, productType, minAmountVnd, maxAmountVnd, minTermMonths,
+    maxTermMonths, annualInterestPct, repaymentMethod, conditions, expectations, minCashFlowInput,
+    minRepaymentCapacityInput, maxMonthlyObligationInput, maxProjectedDtiInput, maxActiveOverdueDaysInput, maxLateInstallmentsInput,
+    floorMode, minFtsInput, suggestion, suggestionParamsKey, confirmationState, disbursementMode, autoDelegationAccepted,
+  };
+  const wizardDraft = usePackageWizardDraft(routePackageId ?? 'new', draftFields, (saved) => {
+    if (!WIZARD_STEPS.some(({ id }) => id === saved.step) || typeof saved.name !== 'string') return;
+    setStep(saved.step);
+    setEditingDraftId(saved.editingDraftId);
+    setTargetPackageId(saved.targetPackageId);
+    setName(saved.name);
+    setProductType(saved.productType);
+    setMinAmountVnd(saved.minAmountVnd);
+    setMaxAmountVnd(saved.maxAmountVnd);
+    setMinTermMonths(saved.minTermMonths);
+    setMaxTermMonths(saved.maxTermMonths);
+    setAnnualInterestPct(saved.annualInterestPct);
+    setRepaymentMethod(saved.repaymentMethod);
+    setConditions(saved.conditions);
+    setExpectations(saved.expectations);
+    setMinCashFlowInput(saved.minCashFlowInput);
+    setMinRepaymentCapacityInput(saved.minRepaymentCapacityInput);
+    setMaxMonthlyObligationInput(saved.maxMonthlyObligationInput);
+    setMaxProjectedDtiInput(saved.maxProjectedDtiInput ?? '');
+    setMaxActiveOverdueDaysInput(saved.maxActiveOverdueDaysInput);
+    setMaxLateInstallmentsInput(saved.maxLateInstallmentsInput);
+    setFloorMode(saved.floorMode);
+    setMinFtsInput(saved.minFtsInput);
+    setSuggestion(saved.suggestion);
+    setSuggestionParamsKey(saved.suggestionParamsKey);
+    setConfirmationState(saved.confirmationState);
+    setDisbursementMode(saved.disbursementMode);
+    setAutoDelegationAccepted(saved.autoDelegationAccepted);
+  });
 
   const refresh = useCallback(async () => {
     const result = await v2Phase04Client.lender.listPackageVersions();
@@ -200,25 +244,25 @@ export function LenderPackagesPanel() {
     suggestion && suggestionParamsKey !== currentPackageParamsKey,
   );
 
-  const trimmedMinFhs = minFhsInput.trim();
-  const hasMinFhs = trimmedMinFhs !== '';
-  const parsedMinFhs = hasMinFhs ? Number(trimmedMinFhs) : null;
-  const isMinFhsValid =
-    !hasMinFhs ||
-    (parsedMinFhs !== null &&
-      Number.isInteger(parsedMinFhs) &&
-      parsedMinFhs >= 0 &&
-      parsedMinFhs <= 100);
+  const trimmedMinFts = minFtsInput.trim();
+  const hasMinFts = trimmedMinFts !== '';
+  const parsedMinFts = hasMinFts ? Number(trimmedMinFts) : null;
+  const isMinFtsValid =
+    !hasMinFts ||
+    (parsedMinFts !== null &&
+      Number.isInteger(parsedMinFts) &&
+      parsedMinFts >= 0 &&
+      parsedMinFts <= 100);
   const isFloorConfirmed = Boolean(
     confirmationState?.confirmed &&
       confirmationState.paramsKey === currentPackageParamsKey &&
-      confirmationState.minFhsValue === trimmedMinFhs,
+      confirmationState.minFtsValue === trimmedMinFts,
   );
   const isEditedFromSuggestion = Boolean(
     suggestion &&
       !isSuggestionStale &&
-      hasMinFhs &&
-      parsedMinFhs !== suggestion.suggestedMinFhs,
+      hasMinFts &&
+      parsedMinFts !== suggestion.suggestedMinFts,
   );
 
   const drafts = versions.filter((v) => v.status === 'DRAFT');
@@ -240,6 +284,7 @@ export function LenderPackagesPanel() {
   };
 
   const resetWizard = () => {
+    wizardDraft.clear();
     setStep(1);
     setEditingDraftId(null);
     setTargetPackageId('');
@@ -256,11 +301,12 @@ export function LenderPackagesPanel() {
     setMinCashFlowInput('');
     setMinRepaymentCapacityInput('');
     setMaxMonthlyObligationInput('');
+    setMaxProjectedDtiInput('');
     setMaxActiveOverdueDaysInput('0');
     setMaxLateInstallmentsInput('1');
     setFloorMode('MANUAL');
     setShowFormulaPanel(false);
-    setMinFhsInput('');
+    setMinFtsInput('');
     setSuggestion(null);
     setSuggestionParamsKey(null);
     setSuggestionError('');
@@ -302,6 +348,7 @@ export function LenderPackagesPanel() {
         ? String(pkg.rules.maxMonthlyObligationVnd)
         : '',
     );
+    setMaxProjectedDtiInput(pkg.rules?.maxProjectedDtiBps == null ? '' : String(pkg.rules.maxProjectedDtiBps / 100));
     setMaxActiveOverdueDaysInput(
       pkg.rules?.maxActiveOverdueDays != null
         ? String(pkg.rules.maxActiveOverdueDays)
@@ -312,7 +359,7 @@ export function LenderPackagesPanel() {
         ? String(pkg.rules.maxLateInstallments)
         : '1',
     );
-    setMinFhsInput(pkg.minFhs != null ? String(pkg.minFhs) : '');
+    setMinFtsInput(pkg.minFts != null ? String(pkg.minFts) : '');
     setSuggestion(null);
     setSuggestionParamsKey(null);
     setSuggestionError('');
@@ -392,6 +439,7 @@ export function LenderPackagesPanel() {
     minReserve: null,
     minIncomeStability: null,
     maxMonthlyObligationVnd: parseOptionalInt(maxMonthlyObligationInput),
+    ...(maxProjectedDtiInput.trim() ? { maxProjectedDtiBps: parseDtiLimit(maxProjectedDtiInput) } : {}),
     maxActiveOverdueDays: parseOptionalInt(maxActiveOverdueDaysInput),
     maxLateInstallments: parseOptionalInt(maxLateInstallmentsInput),
   });
@@ -408,7 +456,7 @@ export function LenderPackagesPanel() {
 
     const requestParamsKey = currentPackageParamsKey;
     setSuggesting(true);
-    const result = await v2Phase04Client.lender.suggestFhsFloor(
+    const result = await v2Phase04Client.lender.suggestFtsFloor(
       validated.values,
     );
     setSuggesting(false);
@@ -422,7 +470,7 @@ export function LenderPackagesPanel() {
 
     setSuggestion(result.data);
     setSuggestionParamsKey(requestParamsKey);
-    setMinFhsInput(String(result.data.suggestedMinFhs));
+    setMinFtsInput(String(result.data.suggestedMinFts));
     setConfirmationState(null);
   };
 
@@ -475,14 +523,17 @@ export function LenderPackagesPanel() {
       const validated = validateBasePackageParams();
       return validated.ok ? null : validated.error;
     }
-    if (current === 3 && hasMinFhs) {
-      if (!isMinFhsValid || parsedMinFhs === null) {
-        return 'Điểm sàn FHS phải là số nguyên từ 0 đến 100.';
+    if (current === 2 && maxProjectedDtiInput.trim() && parseDtiLimit(maxProjectedDtiInput) === null) {
+      return 'Ngưỡng DTI dự kiến phải từ 0 đến 100%, tối đa hai chữ số thập phân.';
+    }
+    if (current === 3 && hasMinFts) {
+      if (!isMinFtsValid || parsedMinFts === null) {
+        return 'Điểm sàn FTS phải là số nguyên từ 0 đến 100.';
       }
       if (!isFloorConfirmed) {
         return isSuggestionStale
           ? 'Thông số gói vay hoặc kỳ vọng đã thay đổi sau khi lấy gợi ý điểm sàn. Vui lòng bấm Gợi ý điểm sàn lại hoặc bỏ gợi ý cũ và xác nhận ngưỡng thủ công.'
-          : 'Vui lòng đánh dấu xác nhận điểm sàn FHS trước khi sang bước tiếp theo.';
+          : 'Vui lòng đánh dấu xác nhận điểm sàn FTS trước khi sang bước tiếp theo.';
       }
     }
     if (
@@ -524,11 +575,14 @@ export function LenderPackagesPanel() {
     const validated = validateBasePackageParams();
     if (!validated.ok) return validated;
 
-    if (hasMinFhs) {
-      if (!isMinFhsValid || parsedMinFhs === null) {
+    const ruleError = validateStepBeforeAdvance(2);
+    if (ruleError) return { ok: false, error: ruleError };
+
+    if (hasMinFts) {
+      if (!isMinFtsValid || parsedMinFts === null) {
         return {
           ok: false,
-          error: 'Điểm sàn FHS phải là số nguyên từ 0 đến 100.',
+          error: 'Điểm sàn FTS phải là số nguyên từ 0 đến 100.',
         };
       }
       if (!isFloorConfirmed) {
@@ -536,7 +590,7 @@ export function LenderPackagesPanel() {
           ok: false,
           error: isSuggestionStale
             ? 'Thông số gói vay đã thay đổi sau khi lấy gợi ý điểm sàn. Vui lòng lấy gợi ý lại hoặc xác nhận ngưỡng thủ công trước khi lưu.'
-            : 'Vui lòng xác nhận điểm sàn FHS trước khi lưu bản nháp.',
+            : 'Vui lòng xác nhận điểm sàn FTS trước khi lưu bản nháp.',
         };
       }
     }
@@ -552,12 +606,12 @@ export function LenderPackagesPanel() {
     const payload: V2PackageVersionInput = {
       packageId: targetPackageId.trim() ? targetPackageId.trim() : null,
       ...validated.values,
-      minFhs: hasMinFhs && parsedMinFhs !== null ? parsedMinFhs : null,
+      minFts: hasMinFts && parsedMinFts !== null ? parsedMinFts : null,
       disbursementMode,
       rules: buildRulesPayload(),
     };
 
-    if (hasMinFhs && parsedMinFhs !== null) {
+    if (hasMinFts && parsedMinFts !== null) {
       payload.floorConfirmed = true;
       if (suggestion && !isSuggestionStale) {
         payload.suggestionFingerprint = suggestion.suggestionFingerprint;
@@ -602,7 +656,7 @@ export function LenderPackagesPanel() {
     setSubmitting(false);
 
     if (!result.ok) {
-      if (result.error.code === 'FHS_SUGGESTION_STALE') {
+      if (result.error.code === 'FTS_SUGGESTION_STALE') {
         setConfirmationState(null);
       }
       setFormError(result.error.message);
@@ -614,15 +668,7 @@ export function LenderPackagesPanel() {
     return result.data;
   };
 
-  const handleSaveDraft = async () => {
-    const saved = await saveDraftInternal();
-    if (!saved) return;
-    pushToast(
-      `Đã lưu bản nháp phiên bản v${saved.versionNumber} (${saved.packageVersionId}).`,
-      'success',
-    );
-    reload();
-  };
+  const handleSaveDraft = () => wizardDraft.save();
 
   const handleSaveAndPublish = async () => {
     setFormError('');
@@ -722,9 +768,16 @@ export function LenderPackagesPanel() {
   };
 
   const currentFloorBand =
-    hasMinFhs && isMinFhsValid && parsedMinFhs !== null
-      ? getFhsBand(parsedMinFhs)
+    hasMinFts && isMinFtsValid && parsedMinFts !== null
+      ? getFtsBand(parsedMinFts)
       : null;
+
+  if (!wizardDraft.ready) return (
+    <section className="ft-card ft-card-pad ft-stack-sm" aria-label="Bản nháp gói vay">
+      <p role="status">{wizardDraft.message || 'Đang tải bản nháp gói vay…'}</p>
+      {wizardDraft.hydrationError && <Button variant="outline" onClick={wizardDraft.retry}>Thử lại</Button>}
+    </section>
+  );
 
   return (
     <div className="ft-stack-lg">
@@ -775,6 +828,7 @@ export function LenderPackagesPanel() {
           </div>
         </div>
 
+        {wizardDraft.message && <small role="status">{wizardDraft.message}</small>}
         <nav className="ft-loan-wizard-steps" aria-label="Các bước tạo gói vay">
           {WIZARD_STEPS.map(item => (
             <button key={item.id} type="button" aria-current={step === item.id ? 'step' : undefined}
@@ -795,9 +849,9 @@ export function LenderPackagesPanel() {
         <div className="ft-loan-wizard-summary">
           <div className="ft-loan-wizard-summary-item">
             <HeartPulse size={20} aria-hidden="true" />
-            <strong>Điểm sàn sức khỏe tài chính (FHS)</strong>
-            <Badge tone={hasMinFhs && isMinFhsValid ? 'success' : 'neutral'}>
-              {hasMinFhs && isMinFhsValid ? formatMinFhsLabel(parsedMinFhs) : 'Chưa thiết lập điểm sàn'}
+            <strong>Điểm sàn sức khỏe tài chính (FTS)</strong>
+            <Badge tone={hasMinFts && isMinFtsValid ? 'success' : 'neutral'}>
+              {hasMinFts && isMinFtsValid ? formatMinFtsLabel(parsedMinFts) : 'Chưa thiết lập điểm sàn'}
             </Badge>
           </div>
           <div className="ft-loan-wizard-summary-item">
@@ -1081,6 +1135,19 @@ export function LenderPackagesPanel() {
                     />
                   )}
                 </FormField>
+                <FormField label="DTI dự kiến tối đa (%)">
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="text"
+                      inputMode="decimal"
+                      className="ft-input"
+                      value={maxProjectedDtiInput}
+                      onChange={(event) => setMaxProjectedDtiInput(event.target.value)}
+                      placeholder="Tùy chọn"
+                    />
+                  )}
+                </FormField>
                 <FormField label="Số ngày quá hạn đang mở tối đa">
                   {(props) => (
                     <input
@@ -1114,14 +1181,14 @@ export function LenderPackagesPanel() {
           </div>
         )}
 
-        {/* STEP 3: Điểm sàn FHS */}
+        {/* STEP 3: Điểm sàn FTS */}
         {step === 3 && (
           <div className="ft-stack-md" data-wizard-step="3">
             <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div className="ft-row" style={{ gap: 8 }}>
                 <Gauge size={18} color="var(--ft-primary)" aria-hidden="true" />
                 <h3 className="ft-loan-wizard-step-heading">
-                  Bước 3/5 — Điểm sàn sức khỏe tài chính (FHS)
+                  Bước 3/5 — Điểm sàn sức khỏe tài chính (FTS)
                 </h3>
               </div>
               <Button
@@ -1132,8 +1199,8 @@ export function LenderPackagesPanel() {
               >
                 <BookOpen size={14} aria-hidden="true" />
                 {showFormulaPanel
-                  ? 'Ẩn công thức FHS-DEMO-5-V1'
-                  : 'Xem công thức FHS-DEMO-5-V1'}
+                  ? 'Ẩn công thức FTS-DEMO-0.2'
+                  : 'Xem công thức FTS-DEMO-0.2'}
               </Button>
             </div>
 
@@ -1153,7 +1220,7 @@ export function LenderPackagesPanel() {
             {showFormulaPanel && (
               <div
                 role="region"
-                aria-label="Bảng công thức FHS-DEMO-5-V1"
+                aria-label="Bảng công thức FTS-DEMO-0.2"
                 className="ft-stack-sm"
                 style={{
                   padding: '16px',
@@ -1164,7 +1231,7 @@ export function LenderPackagesPanel() {
               >
                 <div className="ft-row-between">
                   <strong style={{ fontSize: '0.9375rem' }}>
-                    Công thức tính điểm FHS (`FHS-DEMO-5-V1`)
+                    Công thức tính điểm FTS (`FTS-DEMO-0.2`)
                   </strong>
                   <Badge tone="info">Thang 0–100</Badge>
                 </div>
@@ -1177,40 +1244,12 @@ export function LenderPackagesPanel() {
                     color: 'var(--ft-text-primary)',
                   }}
                 >
-                  <li>
-                    <strong>Nghĩa vụ trả nợ ước tính:</strong>{' '}
-                    <code>
-                      estimatedPayment = ceil(dư nợ còn lại / số tháng còn lại)
-                    </code>{' '}
-                    (bằng 0 nếu không có dư nợ).
-                  </li>
-                  <li>
-                    <strong>Dòng tiền (70%):</strong>{' '}
-                    <code>
-                      cashFlow = clamp(floor(200 × max(thu nhập − chi tiêu thiết
-                      yếu − estimatedPayment, 0) / thu nhập), 0, 100)
-                    </code>
-                  </li>
-                  <li>
-                    <strong>Khả năng trả nợ (30%):</strong>{' '}
-                    <code>
-                      repaymentCapacity = clamp(100 − floor(200 ×
-                      estimatedPayment / thu nhập), 0, 100)
-                    </code>
-                  </li>
-                  <li>
-                    <strong>Điểm tổng hợp:</strong>{' '}
-                    <code>
-                      FHS = floor((7 × cashFlow + 3 × repaymentCapacity + 5) /
-                      10)
-                    </code>
-                  </li>
-                  <li>
-                    <strong>3 thành phần mở rộng:</strong> Tiết kiệm (
-                    <code>savings</code>), Dự phòng (<code>reserve</code>), Ổn
-                    định thu nhập (<code>incomeStability</code>) được ghi nhận
-                    khi có dữ liệu nguồn.
-                  </li>
+                  <li><strong>Khả năng trả nợ (30%)</strong> · Nghĩa vụ trả nợ tháng chia cho thu nhập ròng trung bình.</li>
+                  <li><strong>Khả năng tích lũy (25%)</strong> · Thu nhập còn lại sau chi tiêu và trả nợ chia cho thu nhập ròng trung bình.</li>
+                  <li><strong>Quỹ dự phòng (25%)</strong> · Số dư dự phòng chia cho chi thiết yếu trung bình, chưa gồm trả nợ.</li>
+                  <li><strong>Ổn định thu nhập (20%)</strong> · Độ lệch chuẩn tổng thể chia cho thu nhập ròng trung bình trong sáu tháng.</li>
+                  <li>Mỗi chỉ số được quy đổi thành điểm 0–100. Điểm FTS là tổng có trọng số, làm tròn đến số nguyên gần nhất.</li>
+                  <li>Điểm dòng tiền vẫn có thể dùng làm điều kiện riêng của gói vay.</li>
                 </ul>
                 <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
                   <Button
@@ -1296,14 +1335,14 @@ export function LenderPackagesPanel() {
                 >
                   <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <strong>
-                      Điểm sàn gợi ý: {suggestion.suggestedMinFhs}/100
+                      Điểm sàn gợi ý: {suggestion.suggestedMinFts}/100
                     </strong>
                     <Badge tone="info">
                       {getFloorSourceLabel(suggestion.source)}
                     </Badge>
                     {isSuggestionStale && (
                       <Badge tone="warning">
-                        Đã cũ · cần lấy lại gợi ý (FHS_SUGGESTION_STALE)
+                        Đã cũ · cần lấy lại gợi ý (FTS_SUGGESTION_STALE)
                       </Badge>
                     )}
                     {isEditedFromSuggestion && (
@@ -1346,14 +1385,14 @@ export function LenderPackagesPanel() {
 
             <div className="ft-grid ft-grid-2">
               <FormField
-                label="Điểm sàn FHS áp dụng (0–100, để trống nếu không đặt)"
+                label="Điểm sàn FTS áp dụng (0–100, để trống nếu không đặt)"
                 helpText={
                   currentFloorBand
                     ? `Phân loại: ${currentFloorBand.label} (${currentFloorBand.range})`
                     : 'Đang để trống: Không đặt điểm sàn.'
                 }
                 error={
-                  hasMinFhs && !isMinFhsValid
+                  hasMinFts && !isMinFtsValid
                     ? 'Nhập số nguyên từ 0 đến 100.'
                     : undefined
                 }
@@ -1366,9 +1405,9 @@ export function LenderPackagesPanel() {
                     max="100"
                     step="1"
                     className="ft-input"
-                    value={minFhsInput}
+                    value={minFtsInput}
                     onChange={(e) => {
-                      setMinFhsInput(e.target.value);
+                      setMinFtsInput(e.target.value);
                       setConfirmationState(null);
                     }}
                     placeholder="Ví dụ: 70 hoặc 84"
@@ -1382,8 +1421,8 @@ export function LenderPackagesPanel() {
               >
                 <div>
                   <strong>Hiển thị công khai:</strong>{' '}
-                  {formatMinFhsLabel(
-                    hasMinFhs && isMinFhsValid ? parsedMinFhs : null,
+                  {formatMinFtsLabel(
+                    hasMinFts && isMinFtsValid ? parsedMinFts : null,
                   )}
                 </div>
                 <div style={{ color: 'var(--ft-text-secondary)' }}>
@@ -1393,7 +1432,7 @@ export function LenderPackagesPanel() {
               </div>
             </div>
 
-            {hasMinFhs && isMinFhsValid && parsedMinFhs !== null && (
+            {hasMinFts && isMinFtsValid && parsedMinFts !== null && (
               <label
                 style={{
                   display: 'flex',
@@ -1417,7 +1456,7 @@ export function LenderPackagesPanel() {
                         ? {
                             confirmed: true,
                             paramsKey: currentPackageParamsKey,
-                            minFhsValue: trimmedMinFhs,
+                            minFtsValue: trimmedMinFts,
                           }
                         : null,
                     )
@@ -1425,8 +1464,8 @@ export function LenderPackagesPanel() {
                   style={{ marginTop: 3 }}
                 />
                 <span>
-                  Tôi xác nhận áp dụng điểm sàn FHS{' '}
-                  <strong>≥ {parsedMinFhs}/100</strong> cho phiên bản gói vay
+                  Tôi xác nhận áp dụng điểm sàn FTS{' '}
+                  <strong>≥ {parsedMinFts}/100</strong> cho phiên bản gói vay
                   này. Hồ sơ dưới điểm sàn vẫn được nộp và chuyển sang xét duyệt
                   ngoại lệ thủ công.
                 </span>
@@ -1598,7 +1637,7 @@ export function LenderPackagesPanel() {
                   }}
                 >
                   <li>
-                    <strong>Smart Contract (lending-rules-v1):</strong> Tự động
+                    <strong>Smart Contract ({maxProjectedDtiInput.trim() ? 'lending-rules-v2' : 'lending-rules-v1'})</strong> · Tự động
                     ghi nhận chấp thuận của tổ chức khi hồ sơ vượt điểm sàn và
                     đạt toàn bộ quy tắc đã khóa (TH1).
                   </li>
@@ -1676,10 +1715,13 @@ export function LenderPackagesPanel() {
                 <strong>Trả nợ:</strong> {REPAYMENT_LABELS[repaymentMethod]}
               </div>
               <div>
-                <strong>Điểm sàn FHS:</strong>{' '}
-                {formatMinFhsLabel(
-                  hasMinFhs && isMinFhsValid ? parsedMinFhs : null,
+                <strong>Điểm sàn FTS:</strong>{' '}
+                {formatMinFtsLabel(
+                  hasMinFts && isMinFtsValid ? parsedMinFts : null,
                 )}
+              </div>
+              <div>
+                <strong>DTI dự kiến tối đa</strong> · {maxProjectedDtiInput.trim() ? `${maxProjectedDtiInput.trim()}%` : 'Không áp dụng'}
               </div>
               <div>
                 <strong>Chế độ giải ngân:</strong>{' '}
@@ -1720,7 +1762,7 @@ export function LenderPackagesPanel() {
                 style={{ marginTop: 3 }}
               />
               <span>
-                Tôi đã kiểm tra toàn bộ thông số gói, điểm sàn FHS, quy tắc
+                Tôi đã kiểm tra toàn bộ thông số gói, điểm sàn FTS, quy tắc
                 thẩm định và đồng ý đóng băng chính sách phiên bản{' '}
                 <code>{POLICY_VERSION}</code> khi công bố gói vay lên FinTrust.
               </span>
@@ -1851,8 +1893,12 @@ export function LenderPackagesPanel() {
               <strong>Policy ID:</strong> <code>{inspectedPolicy.id}</code>
             </div>
             <div>
-              <strong>Điểm sàn FHS:</strong>{' '}
-              {formatMinFhsLabel(inspectedPolicy.minFhs)}
+              <strong>Điểm sàn FTS:</strong>{' '}
+              {formatMinFtsLabel(inspectedPolicy.minFts)}
+            </div>
+            <div>
+              <strong>DTI dự kiến tối đa</strong> · {inspectedPolicy.rules.maxProjectedDtiBps == null
+                ? 'Không áp dụng' : `${(inspectedPolicy.rules.maxProjectedDtiBps / 100).toLocaleString('vi-VN')}%`}
             </div>
             <div>
               <strong>Giải ngân:</strong> {inspectedPolicy.disbursementMode}{' '}
@@ -1936,7 +1982,7 @@ export function LenderPackagesPanel() {
                           color: 'var(--ft-text-secondary)',
                         }}
                       >
-                        {formatMinFhsLabel(v.minFhs)} ·{' '}
+                        {formatMinFtsLabel(v.minFts)} ·{' '}
                         {v.disbursementMode === 'AUTO'
                           ? 'Giải ngân tự động'
                           : 'Giải ngân thủ công'}
@@ -2017,8 +2063,8 @@ export function LenderPackagesPanel() {
                       >
                         {formatVnd(v.minAmountVnd)} – {formatVnd(v.maxAmountVnd)}{' '}
                         · {v.minTermMonths}–{v.maxTermMonths} tháng ·{' '}
-                        {v.annualInterestPct}%/năm · FHS:{' '}
-                        {formatMinFhsLabel(v.minFhs)}
+                        {v.annualInterestPct}%/năm · FTS:{' '}
+                        {formatMinFtsLabel(v.minFts)}
                       </div>
                     </div>
 
@@ -2105,8 +2151,8 @@ export function LenderPackagesPanel() {
                         }}
                       >
                         {formatVnd(v.minAmountVnd)} – {formatVnd(v.maxAmountVnd)}{' '}
-                        · {v.annualInterestPct}%/năm · FHS:{' '}
-                        {formatMinFhsLabel(v.minFhs)}
+                        · {v.annualInterestPct}%/năm · FTS:{' '}
+                        {formatMinFtsLabel(v.minFts)}
                       </div>
                     </div>
                     <div className="ft-row" style={{ gap: 6 }}>
@@ -2168,7 +2214,7 @@ export function LenderPackagesPanel() {
                         }}
                       >
                         {formatVnd(v.minAmountVnd)} – {formatVnd(v.maxAmountVnd)}{' '}
-                        · FHS: {formatMinFhsLabel(v.minFhs)}
+                        · FTS: {formatMinFtsLabel(v.minFts)}
                       </div>
                     </div>
                     <Button

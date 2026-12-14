@@ -58,7 +58,7 @@
 ### B. Kiểm thử UI fixture & hồi quy
 - `testPhase06SubmitPinVersionStatusAndSwitchBorrowerIsolationFixture`: **PASSED**
 - `testPhase06LiveNoPreviewApplicationsAndAuthRegressionOn4421`: **PASSED**
-- `testFHSSelectPackageSubmitAndApplicationsFlow`: **PASSED**
+- `testFTSSelectPackageSubmitAndApplicationsFlow`: **PASSED**
 
 ### C. Release Build
 - `xcodebuild build -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/ft-p06-release-dd` → **`RELEASE_BUILD_EXIT=0`** (bundle `Release-iphonesimulator/FinTrust.app` không chứa `LocalDemoBorrowers.debug.json`).

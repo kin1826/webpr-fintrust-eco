@@ -34,26 +34,26 @@ test('sends only normalized package terms and validates the provider result', as
     assert.deepEqual(JSON.parse(body.messages[1].content), terms);
     assert.ok(!options.body.includes(actor.userId));
     assert.ok(!options.body.includes(actor.organizationId));
-    return answer({ suggestedMinFhs: 70, reason: ' Hạn mức và kỳ hạn ' });
+    return answer({ suggestedMinFts: 70, reason: ' Hạn mức và kỳ hạn ' });
   });
   const result = await service.suggest(actor, { ...terms, name: '  Gói mẫu  ' });
   assert.equal(result.source, 'AI_PROVIDER');
-  assert.equal(result.suggestedMinFhs, 70);
+  assert.equal(result.suggestedMinFts, 70);
   assert.equal(result.reason, 'Hạn mức và kỳ hạn');
-  assert.equal(confirmedFloor({ minFhs: 60, floorConfirmed: true, suggestionFingerprint: result.suggestionFingerprint }, packageTerms(terms)), 60);
+  assert.equal(confirmedFloor({ minFts: 60, floorConfirmed: true, suggestionFingerprint: result.suggestionFingerprint }, packageTerms(terms)), 60);
 });
 
 test('rejects out-of-range or malformed provider results and leaves manual entry available', async () => {
   for (const result of [
-    { suggestedMinFhs: 101, reason: 'Lỗi' },
-    { suggestedMinFhs: 69.5, reason: 'Lỗi' },
-    { suggestedMinFhs: '60', reason: 'Lỗi' },
-    { suggestedMinFhs: 60, reason: '', extra: 'Lỗi' }
+    { suggestedMinFts: 101, reason: 'Lỗi' },
+    { suggestedMinFts: 69.5, reason: 'Lỗi' },
+    { suggestedMinFts: '60', reason: 'Lỗi' },
+    { suggestedMinFts: 60, reason: '', extra: 'Lỗi' }
   ]) {
     const service = createLenderFloorService(pool(), env, async () => answer(result));
-    await assert.rejects(service.suggest(actor, terms), { code: 'FHS_SUGGESTION_UNAVAILABLE' });
+    await assert.rejects(service.suggest(actor, terms), { code: 'FTS_SUGGESTION_UNAVAILABLE' });
   }
-  assert.equal(confirmedFloor({ minFhs: 0, floorConfirmed: true }, packageTerms(terms)), 0);
+  assert.equal(confirmedFloor({ minFts: 0, floorConfirmed: true }, packageTerms(terms)), 0);
 });
 
 test('staff cannot send package data and unconfigured demo fallback is clearly labeled', async () => {

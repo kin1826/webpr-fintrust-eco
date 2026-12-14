@@ -12,7 +12,7 @@ import type {
   AdminDateRangeKey,
   ApplicationStatusSlice,
   CapitalOverviewData,
-  FhsAnalyticsSummary,
+  FtsAnalyticsSummary,
   LoanActivityPoint,
 } from '../../../services/adminDashboardAdapter';
 import { formatVnd } from '../../../utils/format';
@@ -437,9 +437,9 @@ export function ApplicationStatusChart({
   );
 }
 
-export function FHSDistributionChart({ fhs }: { fhs: FhsAnalyticsSummary }) {
+export function FTSDistributionChart({ fts }: { fts: FtsAnalyticsSummary }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const maxCount = Math.max(1, ...fhs.buckets.map((b) => b.count));
+  const maxCount = Math.max(1, ...fts.buckets.map((b) => b.count));
 
   const width = 380;
   const height = 185;
@@ -447,20 +447,20 @@ export function FHSDistributionChart({ fhs }: { fhs: FhsAnalyticsSummary }) {
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const barGap = 14;
-  const barW = (plotW - barGap * (fhs.buckets.length - 1)) / fhs.buckets.length;
+  const barW = (plotW - barGap * (fts.buckets.length - 1)) / fts.buckets.length;
 
   return (
     <section
-      id="section-fhs"
+      id="section-fts"
       className="ft-acc-card ft-acc-enter ft-acc-enter-d2"
-      aria-labelledby="acc-fhs-title"
+      aria-labelledby="acc-fts-title"
     >
       <div className="ft-acc-card-header">
         <div>
           <div className="ft-acc-card-title-row">
             <BarChart3 size={17} color="#047857" aria-hidden="true" />
-            <h2 id="acc-fhs-title" className="ft-acc-card-title">
-              Phân bố điểm FHS
+            <h2 id="acc-fts-title" className="ft-acc-card-title">
+              Phân bố điểm FTS
             </h2>
           </div>
           <p className="ft-acc-card-sub">
@@ -469,12 +469,12 @@ export function FHSDistributionChart({ fhs }: { fhs: FhsAnalyticsSummary }) {
         </div>
       </div>
 
-      <div className="ft-acc-fhs-layout">
+      <div className="ft-acc-fts-layout">
         <div className="ft-acc-chart-wrap" onMouseLeave={() => setHoveredIdx(null)}>
           <svg
             viewBox={`0 0 ${width} ${height}`}
             role="img"
-            aria-label="Biểu đồ phân bố điểm Financial Health Score thang 0 đến 100"
+            aria-label="Biểu đồ phân bố điểm FinTrust Score thang 0 đến 100"
             style={{ width: '100%', height: 'auto', display: 'block' }}
           >
             {[0, 0.5, 1].map((ratio) => {
@@ -492,7 +492,7 @@ export function FHSDistributionChart({ fhs }: { fhs: FhsAnalyticsSummary }) {
               );
             })}
 
-            {fhs.buckets.map((bucket, idx) => {
+            {fts.buckets.map((bucket, idx) => {
               const x = pad.left + idx * (barW + barGap);
               const barH =
                 bucket.count > 0
@@ -541,14 +541,14 @@ export function FHSDistributionChart({ fhs }: { fhs: FhsAnalyticsSummary }) {
           </svg>
         </div>
 
-        <div className="ft-acc-fhs-summary">
+        <div className="ft-acc-fts-summary">
           <div style={{ fontSize: '0.8125rem', color: '#64748B', fontWeight: 600 }}>
-            Điểm FHS trung bình
+            Điểm FTS trung bình
           </div>
-          <div className="ft-acc-fhs-avg">
-            {fhs.averageScore !== null ? (
+          <div className="ft-acc-fts-avg">
+            {fts.averageScore !== null ? (
               <>
-                {fhs.averageScore}
+                {fts.averageScore}
                 <span
                   style={{
                     fontSize: '0.9375rem',
@@ -557,7 +557,7 @@ export function FHSDistributionChart({ fhs }: { fhs: FhsAnalyticsSummary }) {
                   }}
                 >
                   {' '}
-                  / {fhs.scaleMax}
+                  / {fts.scaleMax}
                 </span>
               </>
             ) : (
@@ -566,11 +566,11 @@ export function FHSDistributionChart({ fhs }: { fhs: FhsAnalyticsSummary }) {
           </div>
           <div style={{ fontSize: '0.8125rem', color: '#475569' }}>
             Đã đánh giá:{' '}
-            <strong className="tabular-nums">{fhs.evaluatedCount}</strong> hồ sơ
+            <strong className="tabular-nums">{fts.evaluatedCount}</strong> hồ sơ
           </div>
           <div style={{ fontSize: '0.75rem', color: '#64748B', lineHeight: 1.45 }}>
             {hoveredIdx !== null
-              ? `Nhóm ${fhs.buckets[hoveredIdx].rangeLabel} (${fhs.buckets[hoveredIdx].tierLabel}): ${fhs.buckets[hoveredIdx].count} hồ sơ.`
+              ? `Nhóm ${fts.buckets[hoveredIdx].rangeLabel} (${fts.buckets[hoveredIdx].tierLabel}): ${fts.buckets[hoveredIdx].count} hồ sơ.`
               : 'Điểm tổng hợp từ 4 trụ cột D · A · R · I của báo cáo thẩm định.'}
           </div>
         </div>

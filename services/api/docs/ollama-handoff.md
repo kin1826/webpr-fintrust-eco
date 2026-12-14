@@ -37,7 +37,7 @@ Chạy lệnh HTTP với `FINTRUST_OLLAMA_ENABLED=1` để kiểm model. Phiên 
 
 ## Kết quả local
 
-- Test tập trung 6/6. Kiểm PDF với FHS 70/sàn 70 và dòng tiền 59/ngưỡng 60, mã CASH_FLOW, nguồn đánh giá CONTRACT và nguồn duyệt ngoại lệ FINTRUST_ADMIN.
+- Test tập trung 6/6. Kiểm PDF với FTS 70/sàn 70 và dòng tiền 59/ngưỡng 60, mã CASH_FLOW, nguồn đánh giá CONTRACT và nguồn duyệt ngoại lệ FINTRUST_ADMIN.
 - Soroban WASM checker 32 chuỗi, 62 lời gọi, gồm ngưỡng CASH_FLOW. Smoke HTTP tắt Ollama qua Phase 04–07, TH1–TH3 và OL-02. So sánh trả RULE_BASED. Profile hợp lệ, sai kiểu, trường Backend bị giả mạo, replay, snapshot cũ, quyền trước/sau handoff và chéo tenant đều được kiểm.
-- Smoke HTTP bật Ollama qua cùng luồng. So sánh và phát hành lại báo cáo trả AI_PROVIDER. Kiểm FHS floor riêng qua HTTP trả 200, điểm 70, fingerprint hợp lệ sau 5,056 giây. Lần probe đầu module Ollama trả JSON hợp lệ sau 11,980 giây với dữ kiện giả. Đây là thời gian end-to-end lần gọi đầu trong phiên kiểm, không có số riêng cho tải weights.
+- Smoke HTTP bật Ollama qua cùng luồng. So sánh và phát hành lại báo cáo trả AI_PROVIDER. Kiểm FTS floor riêng qua HTTP trả 200, điểm 70, fingerprint hợp lệ sau 5,056 giây. Lần probe đầu module Ollama trả JSON hợp lệ sau 11,980 giây với dữ kiện giả. Đây là thời gian end-to-end lần gọi đầu trong phiên kiểm, không có số riêng cho tải weights.
 - Đã mở cả 3 trang đề nghị vay và 1 trang báo cáo render bằng Poppler. Test đọc lại giá trị AcroForm tiếng Việt. UI tích hợp Web/iOS giao lượt sau.

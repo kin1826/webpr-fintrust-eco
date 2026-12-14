@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ApplicationConfirmationView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
 
     let package: PublicPackage
     let amountVnd: Int
@@ -11,9 +10,13 @@ struct ApplicationConfirmationView: View {
     let payoutAccountLabel: String
     let requestId: String
     var loanProfileDraft: LoanProfileDraft? = nil
+    var draftStatus: String = ""
+    var onSaveDraft: (() -> Void)? = nil
+    var onSubmitted: (() -> Void)? = nil
+    let onEdit: (LoanApplicationStep?, [String: String]) -> Void
     let onFinishDismiss: () -> Void
 
-    @State private var showingDemoFaceCapture = false
+    @State private var isSending = false
     @State private var allowsAssessment = false
     @State private var borrowerConfirmed = false
     @State private var submittedApplication: BorrowerApplication? = nil
@@ -32,6 +35,22 @@ struct ApplicationConfirmationView: View {
         FTDisplaySanitizer.cleanOrganization(package.organization.name) ?? package.organization.kind.labelVi
     }
 
+    private var canSubmit: Bool {
+        !isSending && !appState.isSubmittingApplication && (appState.isPreview || allowsAssessment)
+            && (loanProfileDraft == nil || borrowerConfirmed)
+    }
+
+    private var reviewFieldErrors: [String: String] {
+        var errors = loanProfileDraft?.validateAllInputSteps() ?? [:]
+        errors.merge(LoanEstimator.validate(amountVnd: amountVnd, termMonths: termMonths, against: package.terms)) {
+            current, _ in current
+        }
+        if !appState.linkedBankAccounts.contains(where: { $0.id == payoutAccountId }) {
+            errors["payoutAccountId"] = "Tài khoản nhận giải ngân không còn khả dụng. Vui lòng chọn lại."
+        }
+        return errors
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
@@ -48,35 +67,60 @@ struct ApplicationConfirmationView: View {
         .background(BrandColors.canvas)
         .navigationTitle(submittedApplication == nil ? "Xác nhận gửi hồ sơ" : "Đã gửi hồ sơ")
         .navigationBarTitleDisplayMode(.inline)
-        .demoFaceCapture(isPresented: $showingDemoFaceCapture) {
-            performSubmit()
+        .toolbar {
+            if submittedApplication == nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        onEdit(nil, [:])
+                    } label: {
+                        Label("Quay lại", systemImage: "chevron.left")
+                    }
+                    .disabled(isSending)
+                    .accessibilityIdentifier("application-confirm-nav-back")
+                }
+            }
+            if let onSaveDraft, submittedApplication == nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Lưu nháp", action: onSaveDraft)
+                        .disabled(isSending)
+                }
+            }
         }
-        .navigationBarBackButtonHidden(appState.isSubmittingApplication || submittedApplication != nil)
+        .navigationBarBackButtonHidden()
+        .interactiveDismissDisabled(isSending)
     }
 
     private var isBelowPackageFloor: Bool {
-        guard let minFhs = package.terms.minFhs,
-              let currentScore = appState.assessment?.fhs else {
+        guard let minFts = package.terms.minFts,
+              let currentScore = appState.assessment?.fts else {
             return false
         }
-        return currentScore < minFhs
+        return currentScore < minFts
     }
 
     @ViewBuilder
     private var reviewStateView: some View {
+        if !draftStatus.isEmpty {
+            Text(draftStatus).font(.caption).foregroundStyle(BrandColors.textSecondary)
+                .accessibilityIdentifier("application-confirmation-draft-status")
+        }
         if let submissionError {
             let isInProgress = submissionError.code == .applicationInProgress
+            let isStalePackage = submissionError.code == .packageVersionStale
             let displayMessage = isInProgress
                 ? (submissionError.message.isEmpty ? "Bạn đang có gói vay cần xử lý, vui lòng đợi" : submissionError.message)
                 : FTDisplaySanitizer.clean(submissionError.message)
+            let returnToEdit = !submissionError.fieldErrors.isEmpty ||
+                [.validation, .preconditionFailed, .invalidState, .notFound, .idempotencyConflict].contains(submissionError.code)
             let actionTitle: String = {
                 if submissionError.code == .unauthenticated { return "Đăng nhập lại" }
                 if isInProgress { return "Xem hồ sơ đang xử lý" }
-                return "Thử gửi lại"
+                if isStalePackage { return "Mở phiên bản mới" }
+                return returnToEdit ? "Quay lại chỉnh sửa" : "Thử gửi lại"
             }()
 
             FTErrorCard(
-                title: isInProgress ? "Đã có hồ sơ đang xử lý" : "Gửi hồ sơ chưa thành công",
+                title: isStalePackage ? "Gói vay đã cập nhật" : isInProgress ? "Đã có hồ sơ đang xử lý" : "Gửi hồ sơ chưa thành công",
                 message: displayMessage,
                 retryTitle: actionTitle
             ) {
@@ -86,8 +130,13 @@ struct ApplicationConfirmationView: View {
                 } else if isInProgress {
                     appState.selectedTab = .applications
                     onFinishDismiss()
+                } else if isStalePackage {
+                    onSaveDraft?()
+                    onFinishDismiss()
+                } else if returnToEdit {
+                    onEdit(nil, submissionError.fieldErrors)
                 } else {
-                    showingDemoFaceCapture = true
+                    performSubmit()
                 }
             }
             .accessibilityIdentifier(isInProgress ? "application-in-progress-error-card" : "application-submit-error-card")
@@ -110,12 +159,31 @@ struct ApplicationConfirmationView: View {
             }
         }
 
+        if !isSending {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text("Bước 5/5 · Xem lại và xác nhận")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(BrandColors.textSecondary)
+                ForEach(LoanApplicationStep.inputSteps) { step in
+                    Button {
+                        onEdit(step, [:])
+                    } label: {
+                        Label("Sửa bước \(step.rawValue) · \(step.shortTitleVi)", systemImage: "pencil")
+                    }
+                    .font(.subheadline)
+                    .tint(BrandColors.greenDeep)
+                    .accessibilityIdentifier("application-confirm-edit-step-\(step.rawValue)")
+                }
+            }
+            .padding(.vertical, BrandSpacing.xs)
+        }
+
         if isBelowPackageFloor {
             FTInlineBanner(
                 tone: .warning,
                 message: "Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công."
             )
-            .accessibilityIdentifier("confirmation-min-fhs-warning")
+            .accessibilityIdentifier("confirmation-min-fts-warning")
         }
 
         FTCard {
@@ -199,22 +267,27 @@ struct ApplicationConfirmationView: View {
             }
         }
 
-        let needsBorrowerConfirm = loanProfileDraft != nil && !borrowerConfirmed
-
         VStack(spacing: BrandSpacing.sm) {
             FTPrimaryButton(
-                appState.isSubmittingApplication ? "Đang gửi hồ sơ..." : "Xác nhận gửi hồ sơ",
+                isSending ? "Đang gửi hồ sơ..." : "Xác nhận gửi hồ sơ",
                 systemImage: "paperplane.fill",
-                isLoading: appState.isSubmittingApplication,
-                isDisabled: appState.isSubmittingApplication || (!appState.isPreview && !allowsAssessment) || needsBorrowerConfirm
+                isLoading: isSending,
+                isDisabled: !canSubmit
             ) {
                 performSubmit()
             }
             .accessibilityIdentifier("application-confirm-submit-cta")
 
-            if !appState.isSubmittingApplication {
+            if !isSending {
                 FTSecondaryButton("Quay lại chỉnh sửa", systemImage: "chevron.left") {
-                    dismiss()
+                    onEdit(nil, [:])
+                }
+                .accessibilityIdentifier("application-confirm-back-cta")
+
+                if !borrowerConfirmed || (!appState.isPreview && !allowsAssessment) {
+                    Text("Kiểm tra và chọn các ô xác nhận ở trên để gửi hồ sơ.")
+                        .font(.footnote)
+                        .foregroundStyle(BrandColors.textSecondary)
                 }
             }
         }
@@ -247,7 +320,7 @@ struct ApplicationConfirmationView: View {
                     FTKeyValueRow("Mã hồ sơ", value: application.id, emphasize: true)
                         .accessibilityIdentifier("submitted-application-id")
                     FTKeyValueRow("Trạng thái", value: FTDisplaySanitizer.clean(application.borrowerStatusLabelVi))
-                    if let floor = application.fhsFloorAssessment, floor.outcome == .belowFloor {
+                    if let floor = application.ftsFloorAssessment, floor.outcome == .belowFloor {
                         FTKeyValueRow("Đối chiếu điểm sàn", value: floor.outcome.labelVi)
                     }
                     FTKeyValueRow("Gói vay", value: FTDisplaySanitizer.cleanPackageName(application.packageName))
@@ -273,11 +346,17 @@ struct ApplicationConfirmationView: View {
     }
 
     private func performSubmit() {
-        guard appState.isPreview || allowsAssessment else { return }
-        if loanProfileDraft != nil, !borrowerConfirmed { return }
+        guard canSubmit else { return }
+        let errors = reviewFieldErrors
+        guard errors.isEmpty else {
+            onEdit(nil, errors)
+            return
+        }
+        isSending = true
         submissionError = nil
         let loanProfile = loanProfileDraft?.toLoanProfilePayload(borrowerConfirmed: borrowerConfirmed)
         Task {
+            defer { isSending = false }
             let result = await appState.submitApplication(
                 package: package,
                 amountVnd: amountVnd,
@@ -288,6 +367,7 @@ struct ApplicationConfirmationView: View {
             )
             switch result {
             case .success(let created):
+                onSubmitted?()
                 submittedApplication = created
             case .failure(let error):
                 submissionError = error

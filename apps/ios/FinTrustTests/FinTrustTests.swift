@@ -44,11 +44,35 @@ private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
 struct FinTrustTests {
 
     @Test
+    func fourFactorScoreDecodesCurrentComponentsAndHistoricalConsent() throws {
+        let current = Data("""
+        {
+          "score":92,"readiness":"READY","modelVersion":"FTS-DEMO-0.2",
+          "components":{"repaymentCapacity":85,"savings":85,"reserve":100,"incomeStability":100}
+        }
+        """.utf8)
+        let saved = Data("""
+        {"score":84,"readiness":"READY","modelVersion":"FTS-DEMO-5-V1","requiresConsentRefresh":true}
+        """.utf8)
+        let decoder = JSONDecoder()
+        let score = try decoder.decode(BorrowerScoreDTO.self, from: current)
+        #expect(score.fts == 92)
+        #expect(score.components?.repaymentCapacity == 85)
+        #expect(score.components?.savings == 85)
+        #expect(score.components?.reserve == 100)
+        #expect(score.components?.incomeStability == 100)
+        let historical = try decoder.decode(BorrowerScoreDTO.self, from: saved)
+        #expect(historical.fts == 84)
+        #expect(historical.components == nil)
+        #expect(historical.requiresConsentRefresh == true)
+    }
+
+    @Test
     func publicPackageDecodesV2TextAndLegacyConditionList() throws {
         let base: [String: Any] = [
             "id": "package-1", "organizationId": "lender-1", "name": "Vay tiêu dùng",
             "minAmountVnd": 10_000_000, "maxAmountVnd": 150_000_000,
-            "minTermMonths": 6, "maxTermMonths": 24, "minFhs": 70
+            "minTermMonths": 6, "maxTermMonths": 24, "minFts": 70
         ]
 
         let examples: [(Any, [String])] = [
@@ -63,7 +87,7 @@ struct FinTrustTests {
             let data = try JSONSerialization.data(withJSONObject: payload)
             let pack = try JSONDecoder().decode(PublicPackage.self, from: data)
             #expect(pack.terms.conditions == expected)
-            #expect(pack.terms.minFhs == 70)
+            #expect(pack.terms.minFts == 70)
         }
     }
 
@@ -373,6 +397,64 @@ struct FinTrustTests {
 
     @MainActor
     @Test
+    func v02SessionSurvivesTransientOutagesAndClearsAfterRevocation() async throws {
+        let store = InMemorySessionStore()
+        let credential = StoredAuthSession(token: "session-token", expiresAt: "2099-01-01T00:00:00Z",
+                                           userId: "borrower-a", email: "borrower@gmail.com")
+        try store.save(credential)
+        var sessionRequests = 0
+        let api = makeMockedAPI { request in
+            let url = try #require(request.url)
+            let response: (Int, String)
+            if url.path == "/api/v2/auth/session" {
+                sessionRequests += 1
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer session-token")
+                switch sessionRequests {
+                case 1: throw URLError(.cannotConnectToHost)
+                case 3:
+                    response = (503, #"{"ok":false,"error":{"code":"TEMPORARILY_UNAVAILABLE","message":"Auth unavailable"}}"#)
+                case 5:
+                    response = (401, #"{"ok":false,"error":{"code":"UNAUTHENTICATED","message":"Revoked"}}"#)
+                default:
+                    response = (200, #"{"ok":true,"data":{"userId":"borrower-a","displayName":"Borrower A","role":"BORROWER","emailVerified":true}}"#)
+                }
+            } else {
+                response = (403, #"{"ok":false,"error":{"code":"FORBIDDEN","message":"Access denied"}}"#)
+            }
+            return (try #require(HTTPURLResponse(url: url, statusCode: response.0, httpVersion: nil, headerFields: nil)),
+                    Data(response.1.utf8))
+        }
+
+        let state = AppState(isPreview: false, api: api, tokenStore: store)
+        await state.restoreSessionIfNeeded()
+        #expect(state.isAwaitingStoredSessionVerification)
+        #expect(state.shouldRetryStoredSession)
+        #expect(state.currentSession == nil)
+        #expect(store.load() == credential)
+        state.openAuthModal()
+        #expect(!state.showAuthSheet)
+
+        await state.verifyStoredSession()
+        #expect(state.currentSession?.token == credential.token)
+        #expect(!state.shouldRetryStoredSession)
+
+        await state.verifyStoredSession()
+        #expect(state.currentSession?.token == credential.token)
+        #expect(state.shouldRetryStoredSession)
+        #expect(store.load() == credential)
+
+        await state.verifyStoredSession()
+        #expect(state.sessionRestorePhase == .loaded)
+        #expect(!state.shouldRetryStoredSession)
+
+        await state.verifyStoredSession()
+        #expect(state.currentSession == nil)
+        #expect(store.load() == nil)
+        #expect(!state.isAwaitingStoredSessionVerification)
+    }
+
+    @MainActor
+    @Test
     func v02ErrorEnvelopeDecodesAllContractErrorCodes() async throws {
         let codes: [(Int, String, FinTrustErrorCode)] = [
             (409, "CONFLICT", .conflict),
@@ -412,7 +494,7 @@ struct FinTrustTests {
             return
         }
         #expect(session1.userId == "user-borrower-1")
-        #expect(state.assessment?.fhs == 82)
+        #expect(state.assessment?.fts == 82)
         #expect(state.storedCredentialMetadata != nil)
 
         state.searchText = "hai dang"
@@ -437,6 +519,17 @@ struct FinTrustTests {
         let pkg = PreviewFixtures.publicPackages[0]
         let initialCount = state.currentBorrowerApplications.count
         let requestId = "test-req-id-001"
+
+        let invalidAccount = await state.submitApplication(
+            package: pkg, amountVnd: 20_000_000, termMonths: 12,
+            requestId: "stale-payout", payoutAccountId: "unlinked-account"
+        )
+        guard case .failure(let accountError) = invalidAccount else {
+            Issue.record("An invalid payout account must not be replaced with the primary account")
+            return
+        }
+        #expect(accountError.fieldErrors["payoutAccountId"] != nil)
+        #expect(state.currentBorrowerApplications.count == initialCount)
 
         state.previewSubmitBehavior = .connectionError
         let errResult = await state.submitApplication(
@@ -486,14 +579,14 @@ struct FinTrustTests {
         _ = await state.signInWithDemoEmail(email: tile1.email, password: "FinTrustDemo1234")
         await state.refreshAssessment()
         #expect(state.assessmentPhase == .loaded)
-        #expect(state.assessment?.fhs == 82)
-        #expect(FhsTier(score: 82) == .fair)
+        #expect(state.assessment?.fts == 82)
+        #expect(FtsTier(score: 82) == .fair)
 
         let missingTile = try #require(state.sampleTiles.first { $0.id == "user-borrower-missing" })
         _ = await state.signInWithDemoEmail(email: missingTile.email, password: "FinTrustDemo1234")
         await state.refreshAssessment()
         #expect(state.assessmentPhase == .loaded)
-        #expect(state.assessment?.fhs == nil)
+        #expect(state.assessment?.fts == nil)
 
         state.previewAssessmentMode = .networkError
         await state.refreshAssessment()
@@ -507,7 +600,7 @@ struct FinTrustTests {
     @MainActor
     @Test
     func assessmentAPIDecodesScoreNullDataAndNetworkErrors() async throws {
-        let scoredJSON = #"{"ok":true,"data":{"fhs":82,"readinessStatus":"READY","recordedAt":"2026-12-04T09:00:00Z"}}"#
+        let scoredJSON = #"{"ok":true,"data":{"fts":82,"readinessStatus":"READY","recordedAt":"2026-12-04T09:00:00Z"}}"#
         let scoredAPI = makeMockedAPI { request in
             #expect(request.url?.path.hasSuffix("/borrower/score") == true)
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")
@@ -518,7 +611,7 @@ struct FinTrustTests {
         scoredState.currentSession = DemoSession(userId: "user-borrower-1", displayName: "Minh Anh", role: "BORROWER", orgId: nil, token: "tok-1")
         await scoredState.refreshAssessment()
         #expect(scoredState.assessmentPhase == .loaded)
-        #expect(scoredState.assessment?.fhs == 82)
+        #expect(scoredState.assessment?.fts == 82)
         #expect(scoredState.assessment?.readinessStatus == .ready)
 
         let nullDataJSON = #"{"ok":true,"data":null}"#
@@ -550,7 +643,7 @@ struct FinTrustTests {
             return (response, Data(unauthJSON.utf8))
         }
         let unauthState = AppState(isPreview: false, api: unauthAPI, tokenStore: InMemorySessionStore())
-        unauthState.selectedTab = .fhs
+        unauthState.selectedTab = .fts
         unauthState.currentSession = DemoSession(userId: "user-borrower-1", displayName: "Minh Anh", role: "BORROWER", orgId: nil, token: "expired")
         await unauthState.refreshAssessment()
         #expect(unauthState.currentSession == nil)
@@ -691,11 +784,11 @@ struct FinTrustTests {
         }
         #expect(state.isEligibleToSubmit)
 
-        let fhsBeforePrimarySwitch = state.assessment?.fhs
+        let ftsBeforePrimarySwitch = state.assessment?.fts
         if let secondary = state.bankLinkState.accounts.last {
             await state.selectPrimaryBankAccount(id: secondary.id)
             #expect(state.bankLinkState.primaryAccount?.id == secondary.id)
-            #expect(state.assessment?.fhs == fhsBeforePrimarySwitch)
+            #expect(state.assessment?.fts == ftsBeforePrimarySwitch)
         }
     }
 
@@ -1288,7 +1381,7 @@ struct FinTrustTests {
         #expect(state1.consentStatus == .active)
         #expect(state1.bankLinkState.status == .linked)
         #expect(state1.onboardingProgressCount == 3)
-        #expect(state1.assessment?.fhs == nil)
+        #expect(state1.assessment?.fts == nil)
         #expect(state1.assessment?.readinessStatus == .pending)
 
         // 3. Close & reopen app (fresh AppState with same tokenStore) -> restores onboarding + READY score
@@ -1299,7 +1392,7 @@ struct FinTrustTests {
         #expect(reopened.kycRecord.status == .verified)
         #expect(reopened.consentStatus == .active)
         #expect(reopened.bankLinkState.status == .linked)
-        #expect(reopened.assessment?.fhs == 82)
+        #expect(reopened.assessment?.fts == 82)
         #expect(reopened.assessment?.readinessStatus == .ready)
 
         // 4. Logout & switch to Borrower 2 -> zero leakage from Borrower 1
@@ -1319,7 +1412,7 @@ struct FinTrustTests {
         #expect(reopened.kycRecord.status == .unverified)
         #expect(reopened.consentStatus == .missing)
         #expect(reopened.bankLinkState.status == .unlinked)
-        #expect(reopened.assessment?.fhs == nil)
+        #expect(reopened.assessment?.fts == nil)
         #expect(reopened.assessment?.readinessStatus == .insufficientData)
     }
 
@@ -1567,7 +1660,7 @@ struct FinTrustTests {
         }
         #expect(state.selectedTab == .home)
         #expect(state.homeNextAction == .verifyIdentity)
-        #expect(state.assessment?.fhs == nil)
+        #expect(state.assessment?.fts == nil)
 
         // 3. After CCCD verified, next action becomes linkBankAccount
         state.kycRecord = BorrowerKycRecord(status: .verified, referenceCode: "ID-DEMO-001", verifiedAt: "2026-12-07T00:00:00Z", note: nil)
@@ -1596,7 +1689,7 @@ struct FinTrustTests {
         )
         #expect(state.homeNextAction == .explorePackages)
 
-        // 5. Switch to Borrower 1 (linked + FHS 82 + existing disbursed app)
+        // 5. Switch to Borrower 1 (linked + FTS 82 + existing disbursed app)
         await state.beginSwitchBorrower(prefillEmail: "fintrust.demo.minhanh@gmail.com")
         let login1 = await state.signInWithDemoEmail(email: "fintrust.demo.minhanh@gmail.com", password: "FinTrustHome!2026")
         guard case .success = login1 else {
@@ -1604,7 +1697,7 @@ struct FinTrustTests {
             return
         }
         #expect(state.selectedTab == .home)
-        #expect(state.assessment?.fhs == 82)
+        #expect(state.assessment?.fts == 82)
         #expect(state.latestBorrowerApplication != nil)
         #expect((state.homeTotalDisbursedVnd ?? 0) > 0)
 
@@ -2075,15 +2168,15 @@ struct FinTrustTests {
     }
 
     @Test
-    func fhsTierDemoLabelsMatchFourTierSpec() {
-        #expect(FhsTier(score: 100).labelVi == "Tốt")
-        #expect(FhsTier(score: 85).labelVi == "Tốt")
-        #expect(FhsTier(score: 84).labelVi == "Khá")
-        #expect(FhsTier(score: 70).labelVi == "Khá")
-        #expect(FhsTier(score: 69).labelVi == "Trung bình")
-        #expect(FhsTier(score: 50).labelVi == "Trung bình")
-        #expect(FhsTier(score: 49).labelVi == "Yếu")
-        #expect(FhsTier(score: 0).labelVi == "Yếu")
+    func ftsTierDemoLabelsMatchFourTierSpec() {
+        #expect(FtsTier(score: 100).labelVi == "Tốt")
+        #expect(FtsTier(score: 85).labelVi == "Tốt")
+        #expect(FtsTier(score: 84).labelVi == "Khá")
+        #expect(FtsTier(score: 70).labelVi == "Khá")
+        #expect(FtsTier(score: 69).labelVi == "Trung bình")
+        #expect(FtsTier(score: 50).labelVi == "Trung bình")
+        #expect(FtsTier(score: 49).labelVi == "Yếu")
+        #expect(FtsTier(score: 0).labelVi == "Yếu")
     }
 
     @MainActor
@@ -2154,11 +2247,11 @@ struct FinTrustTests {
             }
 
             if method == "GET", path == "/api/v2/borrower/score" {
-                return respond(#"{"ok":true,"data":{"fhs":null,"readinessStatus":"PENDING","recordedAt":null}}"#)
+                return respond(#"{"ok":true,"data":{"fts":null,"readinessStatus":"PENDING","recordedAt":null}}"#)
             }
 
             if method == "POST", path == "/api/v2/borrower/score/calculate" {
-                return respond(#"{"ok":true,"data":{"fhs":84,"readinessStatus":"READY","recordedAt":"2026-12-09T14:50:00.000Z"}}"#)
+                return respond(#"{"ok":true,"data":{"fts":84,"readinessStatus":"READY","recordedAt":"2026-12-09T14:50:00.000Z"}}"#)
             }
 
             return respond(#"{"ok":true,"data":null}"#)
@@ -2209,7 +2302,7 @@ struct FinTrustTests {
         #expect(linkedState.primaryAccount?.maskedAccountNumber == "****0001")
         #expect(linkedState.primaryAccount?.id == payoutAccountId)
         #expect(linkedState.consentId == consentId)
-        #expect(state.assessment?.fhs == nil)
+        #expect(state.assessment?.fts == nil)
 
         // 5. Re-login restores linked bank & masked account
         let state2 = AppState(isPreview: false, api: api, tokenStore: store)
@@ -2224,8 +2317,8 @@ struct FinTrustTests {
             Issue.record("Expected POST /borrower/score/calculate to succeed")
             return
         }
-        #expect(scored.fhs == 84)
-        #expect(FhsTier(score: scored.fhs ?? 0).labelVi == "Khá")
+        #expect(scored.fts == 84)
+        #expect(FtsTier(score: scored.fts ?? 0).labelVi == "Khá")
 
         // 7. Unlink revokes link
         await state2.disconnectDemoBank()
@@ -2254,7 +2347,7 @@ struct FinTrustTests {
                       {"ok":true,"data":{"canSubmit":false,"code":"APPLICATION_IN_PROGRESS","message":"Bạn đang có gói vay cần xử lý, vui lòng đợi","floor":null}}
                       """
                     : """
-                      {"ok":true,"data":{"canSubmit":true,"code":null,"message":null,"floor":{"score":32,"minFhs":84,"meetsFloor":false}}}
+                      {"ok":true,"data":{"canSubmit":true,"code":null,"message":null,"floor":{"score":32,"minFts":84,"meetsFloor":false}}}
                       """
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
             }
@@ -2284,7 +2377,7 @@ struct FinTrustTests {
                     "status": "ANALYZING",
                     "submittedAt": "2026-12-10T03:00:00.000Z",
                     "publicReason": null,
-                    "fhsFloorAssessment": {"score": 32, "minFhs": 84, "outcome": "BELOW_FLOOR"},
+                    "ftsFloorAssessment": {"score": 32, "minFts": 84, "outcome": "BELOW_FLOOR"},
                     "adjudication": {
                       "processingStatus": "RPC_RETRY",
                       "outcome": null,
@@ -2320,7 +2413,7 @@ struct FinTrustTests {
                       "status": "FINTRUST_DECLINED",
                       "submittedAt": "2026-12-10T03:00:00.000Z",
                       "publicReason": "Hồ sơ chưa đáp ứng điều kiện dòng tiền hiện tại.",
-                      "fhsFloorAssessment": {"score": 32, "minFhs": 84, "outcome": "BELOW_FLOOR"},
+                      "ftsFloorAssessment": {"score": 32, "minFts": 84, "outcome": "BELOW_FLOOR"},
                       "adjudication": {
                         "processingStatus": "COMPLETE",
                         "outcome": "FLOOR_NOT_MET",
@@ -2392,7 +2485,7 @@ struct FinTrustTests {
                 annualRateBps: 1200,
                 minTermMonths: 6,
                 maxTermMonths: 24,
-                minFhs: 84,
+                minFts: 84,
                 repaymentMethod: .equalPrincipal,
                 conditions: ["Dữ liệu mô phỏng."]
             ),
@@ -2408,7 +2501,7 @@ struct FinTrustTests {
         }
         #expect(precheck.canSubmit == true)
         #expect(precheck.floor?.score == 32)
-        #expect(precheck.floor?.minFhs == 84)
+        #expect(precheck.floor?.minFts == 84)
         #expect(precheck.floor?.meetsFloor == false)
 
         // 2. First submit -> 201 ANALYZING with RPC_RETRY adjudication hint
@@ -2610,7 +2703,7 @@ struct FinTrustTests {
             if path.hasSuffix("/borrower/score") && method == "GET" {
                 scoreRefreshCount += 1
                 let json = """
-                {"ok":true,"data":{"score":80,"readiness":"READY","assessedAt":"2026-12-10T04:05:00.000Z","band":"KHA","modelVersion":"FHS-DEMO-5-V1","engineSource":"soroban-local","borrowerRevision":2}}
+                {"ok":true,"data":{"score":80,"readiness":"READY","assessedAt":"2026-12-10T04:05:00.000Z","band":"KHA","modelVersion":"FTS-DEMO-5-V1","engineSource":"soroban-local","borrowerRevision":2}}
                 """
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
             }
@@ -2632,7 +2725,7 @@ struct FinTrustTests {
         }
         #expect(initialInsts[0].status == .overdue)
 
-        // 2. Manual payment with Idempotency-Key confirms receipt & refreshes FHS
+        // 2. Manual payment with Idempotency-Key confirms receipt & refreshes FTS
         guard case .success(let payment) = await state.payInstallment(
             loanId: loanId,
             installmentId: instId,
@@ -3020,7 +3113,7 @@ struct FinTrustTests {
     @Test
     func borrowerApplicationsDecodeConfirmedAutoPayoutAndLoan() throws {
         let payload = """
-        [{"id":"6688beb4-49a7-4bb4-8db4-84822e8db55a","organizationId":"c7026c7d-9ce4-4a01-9d96-e8302077ab58","packageId":"ef39c3fb-5bd4-4abb-8476-bd14d2975610","packageVersionId":"b8e7335a-bb8e-4686-baf2-1ebd81133c6f","amountVnd":5000000,"termMonths":12,"status":"DISBURSED","submittedAt":"2026-12-10T16:40:18.266Z","fhsFloorAssessment":{"score":84,"minFhs":84,"outcome":"MEETS_FLOOR"},"publicReason":null,"assignedMemberId":null,"adjudication":{"processingStatus":"COMPLETE","outcome":"CONTRACT_PASS","source":"CONTRACT","reasonCodes":null,"policyId":"6b77636c-88c5-480d-b5f1-d98fd49b21e9","policyVersion":1,"borrowerRevision":1,"assessedAt":"2026-12-10T16:40:18.000Z"},"decisions":{"fintrust":{"stage":"FINTRUST","decision":"APPROVE","source":"CONTRACT_AUTOMATION","actorId":null,"reason":null,"decidedAt":"2026-12-10T16:40:18.653Z"},"bank":{"stage":"BANK","decision":"AGREE","source":"BANK_DELEGATION","actorId":null,"reason":null,"decidedAt":"2026-12-10T16:40:18.655Z"}},"payout":{"status":"SUCCESS","amountVnd":5000000,"providerReference":null,"confirmedAt":"2026-12-10T16:40:34.621Z"},"loan":{"id":"3be8c1f7-1546-403c-8ee5-989297fbd94a","status":"ACTIVE","disbursedAt":"2026-12-10T16:40:34.618Z"},"lenderHandedOffAt":"2026-12-10T16:40:18.653Z","updatedAt":"2026-12-10T16:40:34.625Z","disbursementMode":"AUTO"}]
+        [{"id":"6688beb4-49a7-4bb4-8db4-84822e8db55a","organizationId":"c7026c7d-9ce4-4a01-9d96-e8302077ab58","packageId":"ef39c3fb-5bd4-4abb-8476-bd14d2975610","packageVersionId":"b8e7335a-bb8e-4686-baf2-1ebd81133c6f","amountVnd":5000000,"termMonths":12,"status":"DISBURSED","submittedAt":"2026-12-10T16:40:18.266Z","ftsFloorAssessment":{"score":84,"minFts":84,"outcome":"MEETS_FLOOR"},"publicReason":null,"assignedMemberId":null,"adjudication":{"processingStatus":"COMPLETE","outcome":"CONTRACT_PASS","source":"CONTRACT","reasonCodes":null,"policyId":"6b77636c-88c5-480d-b5f1-d98fd49b21e9","policyVersion":1,"borrowerRevision":1,"assessedAt":"2026-12-10T16:40:18.000Z"},"decisions":{"fintrust":{"stage":"FINTRUST","decision":"APPROVE","source":"CONTRACT_AUTOMATION","actorId":null,"reason":null,"decidedAt":"2026-12-10T16:40:18.653Z"},"bank":{"stage":"BANK","decision":"AGREE","source":"BANK_DELEGATION","actorId":null,"reason":null,"decidedAt":"2026-12-10T16:40:18.655Z"}},"payout":{"status":"SUCCESS","amountVnd":5000000,"providerReference":null,"confirmedAt":"2026-12-10T16:40:34.621Z"},"loan":{"id":"3be8c1f7-1546-403c-8ee5-989297fbd94a","status":"ACTIVE","disbursedAt":"2026-12-10T16:40:34.618Z"},"lenderHandedOffAt":"2026-12-10T16:40:18.653Z","updatedAt":"2026-12-10T16:40:34.625Z","disbursementMode":"AUTO"}]
         """
         let applications = try JSONDecoder().decode([V2ApplicationDTO].self, from: Data(payload.utf8))
         #expect(applications.first?.payout?.status == .success)
@@ -3135,7 +3228,7 @@ struct FinTrustTests {
             borrowerLabel: "Minh An",
             requestedAmountVnd: 5_000_000,
             termMonths: 12,
-            termsSnapshot: PackageTerms(minAmountVnd: 1_000_000, maxAmountVnd: 50_000_000, annualRateBps: 1200, minTermMonths: 6, maxTermMonths: 24, minFhs: 84, repaymentMethod: .equalPrincipal, conditions: []),
+            termsSnapshot: PackageTerms(minAmountVnd: 1_000_000, maxAmountVnd: 50_000_000, annualRateBps: 1200, minTermMonths: 6, maxTermMonths: 24, minFts: 84, repaymentMethod: .equalPrincipal, conditions: []),
             status: .analyzing,
             submittedAt: "2026-12-10T16:40:18.266Z",
             requestId: "req-auto-1",
@@ -3245,6 +3338,43 @@ struct FinTrustTests {
     }
 
     // MARK: - OL-02 Multi-Step Loan Profile & PDF Tests
+
+    @Test func validatesLoanProfileFieldsBeforeReviewAndNormalizesMoney() {
+        var draft = LoanProfileDraft()
+        draft.borrowerDob = "31/02/1995"
+        draft.borrowerId = "ID-DEMO-001"
+        draft.borrowerEmail = "an@@example.com"
+        draft.borrowerIdIssueDate = "2099-01-01"
+        #expect(draft.validate(step: .personal)["borrower_dob"] != nil)
+        #expect(draft.validate(step: .personal)["borrower_id"] != nil)
+        #expect(draft.validate(step: .personal)["borrower_id_issue_date"] != nil)
+        #expect(draft.validate(step: .personal)["borrower_email"] != nil)
+
+        draft.hasEmployerDetails = true
+        draft.contractExpiry = "2026-12-31"
+        draft.monthlySalary = "18.000.000"
+        draft.monthlyLivingExpenses = "7 000 000"
+        draft.monthlyOtherIncome = "-100000"
+        draft.hasExistingDebts = true
+        draft.existingDebts = [ExistingDebtEntry(lender: "Hải Đăng", limitVnd: "50.000.000", balanceVnd: "12.50")]
+        draft.loanPurpose = String(repeating: "a", count: 181)
+
+        #expect(draft.validate(step: .employment)["monthly_other_income"] != nil)
+        #expect(draft.validate(step: .debts)["debt_1_balance_vnd"] != nil)
+        #expect(draft.validate(step: .purpose)["loan_purpose"] != nil)
+        #expect(LoanProfileDraft.parseDigits(String(Int.max)) == nil)
+        #expect(LoanApplicationStep.inputStep(for: "debt_1_balance_vnd") == .debts)
+        #expect(LoanApplicationStep.inputStep(for: "payoutAccountId") == .purpose)
+
+        draft.monthlyOtherIncome = "0"
+        draft.existingDebts[0].balanceVnd = "12,500,000"
+        let fields = draft.toLoanProfilePayload(borrowerConfirmed: true).fields
+        #expect(fields["monthly_salary"] == .text("18000000"))
+        #expect(fields["monthly_living_expenses"] == .text("7000000"))
+        #expect(fields["monthly_net_income"] == .text("11000000"))
+        #expect(fields["debt_1_balance_vnd"] == .text("12500000"))
+        #expect(fields["contract_expiry"] == nil)
+    }
 
     @Test func loanProfileDraftPrefillValidationAndPayloadMapping() throws {
         let profile = BorrowerProfile(
@@ -3566,4 +3696,21 @@ struct FinTrustTests {
         }
         #expect(nfErr.code == .notFound)
     }
+}
+
+@Test func loanWizardDraftRoundTripsIncompleteReview() throws {
+    var profile = LoanProfileDraft()
+    profile.borrowerAddress = "Địa chỉ chưa nhập xong"
+    profile.maritalStatus = .married
+    profile.existingDebts = [ExistingDebtEntry(lender: "Ngân hàng demo", balanceVnd: "1200")]
+    let payload = LoanWizardPayload(step: .review, profile: profile, amountText: "20",
+                                    termText: "", payoutAccountId: "demo-account",
+                                    requestId: UUID().uuidString)
+    let version = LoanWizardVersion(revision: 123, data: payload)
+    let decoded = try JSONDecoder().decode(LoanWizardVersion.self, from: JSONEncoder().encode(version))
+    #expect(decoded.revision == 123)
+    #expect(decoded.data == payload)
+    let server = try #require(URL(string: "https://example.test/api/v2/"))
+    #expect(LoanWizardDraft.key(server: server, borrower: "a", packageVersion: "v1") !=
+            LoanWizardDraft.key(server: server, borrower: "b", packageVersion: "v1"))
 }

@@ -7,11 +7,11 @@
 
 ## 1. Tóm tắt triển khai theo phase
 
-### IOS-01 · FHS tổng, cảnh báo dưới sàn, nộp/retry an toàn, 409 & trạng thái hồ sơ
-- **FHS tổng**: giữ nguyên giao diện chỉ hiển thị điểm tổng FHS (`0–100`) và trạng thái thiếu dữ liệu (`INSUFFICIENT_DATA`), decode thêm `borrowerRevision` (optional) từ `GET /borrower/score`, không hiển thị điểm thành phần nội bộ cho người vay.
+### IOS-01 · FTS tổng, cảnh báo dưới sàn, nộp/retry an toàn, 409 & trạng thái hồ sơ
+- **FTS tổng**: giữ nguyên giao diện chỉ hiển thị điểm tổng FTS (`0–100`) và trạng thái thiếu dữ liệu (`INSUFFICIENT_DATA`), decode thêm `borrowerRevision` (optional) từ `GET /borrower/score`, không hiển thị điểm thành phần nội bộ cho người vay.
 - **Advisory Eligibility & cảnh báo dưới sàn**: nối `GET /borrower/application-eligibility?packageVersionId=...`; khi điểm dưới sàn vẫn cho phép nộp và hiển thị cảnh báo *“Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công.”*.
 - **Idempotency & 409 `APPLICATION_IN_PROGRESS`**: giữ ổn định `Idempotency-Key` (`requestId`) qua các lần retry cùng thao tác; khi server trả `409 APPLICATION_IN_PROGRESS`, hiển thị đúng thông điệp **“Bạn đang có gói vay cần xử lý, vui lòng đợi”** kèm nút **Xem hồ sơ đang xử lý** điều hướng thẳng sang tab Hồ sơ.
-- **Trạng thái & lý do phù hợp quyền**: decode additive các trường `adjudication` (`QUEUED`/`EVALUATING`/`DATA_REQUIRED`/`RPC_RETRY`/`REPORT_PENDING`/`COMPLETE`), `decisions` (`fintrust`/`bank`), `disbursementMode`, `payout`, `loanId`, `updatedAt`. Hiển thị gợi ý trạng thái đang xử lý có thể phục hồi (`DATA_REQUIRED`, `RPC_RETRY`, `REPORT_PENDING`), lý do từ chối công khai `publicReason` phù hợp quyền người vay, và tự động đồng bộ lại FHS + khoản vay khi hồ sơ ở trạng thái `DISBURSED`.
+- **Trạng thái & lý do phù hợp quyền**: decode additive các trường `adjudication` (`QUEUED`/`EVALUATING`/`DATA_REQUIRED`/`RPC_RETRY`/`REPORT_PENDING`/`COMPLETE`), `decisions` (`fintrust`/`bank`), `disbursementMode`, `payout`, `loanId`, `updatedAt`. Hiển thị gợi ý trạng thái đang xử lý có thể phục hồi (`DATA_REQUIRED`, `RPC_RETRY`, `REPORT_PENDING`), lý do từ chối công khai `publicReason` phù hợp quyền người vay, và tự động đồng bộ lại FTS + khoản vay khi hồ sơ ở trạng thái `DISBURSED`.
 
 ### IOS-02 · Điều khoản, tiền về mô phỏng, khoản vay, lịch trả, trả thủ công, AutoPay 19.000 ₫ & thông báo
 - **Điều khoản & giải ngân mô phỏng**: nối `GET /borrower/applications/{id}/terms`, `POST /borrower/applications/{id}/terms/accept` (hỗ trợ cả `PAYOUT_PENDING`/`PAYOUT_UNKNOWN` khi `receipt: null`, cũng như `DISBURSED` mở thẳng sang màn khoản vay).
@@ -48,7 +48,7 @@
 - **Blocker cho test tích hợp live chéo với Web (IOS-03)**:
   1. Chưa có tín hiệu `READY BE-04` (terms/disbursement/payout) và `READY BE-05` (loans/installments/AutoPay/reminders) từ Backend trong `mes.md`.
   2. Chưa có runtime API live dùng chung (`http://127.0.0.1:4020/api/v2`) được Backend bật sẵn để nộp một `applicationId` live từ Simulator iOS và đối chiếu chéo sang Web Admin/Lender (`http://127.0.0.1:5184/`).
-  - Ngay khi Backend bật runtime dùng chung và phát `READY BE-04`/`BE-05`, iOS chỉ cần trỏ `FINTRUST_API_BASE_URL` tới URL đó để chạy test chéo `applicationId`, giải ngân, trả nợ, AutoPay và vay lại sau cập nhật FHS.
+  - Ngay khi Backend bật runtime dùng chung và phát `READY BE-04`/`BE-05`, iOS chỉ cần trỏ `FINTRUST_API_BASE_URL` tới URL đó để chạy test chéo `applicationId`, giải ngân, trả nợ, AutoPay và vay lại sau cập nhật FTS.
 
 ---
 
@@ -85,9 +85,9 @@
   - `FinTrustTests`: **38/38 PASS**, gồm `lendingIdempotencyKeyLifecycleForManualPayAndAutopay()` kiểm đủ chuỗi mất phản hồi / `PENDING` / `UNKNOWN` (giữ key) → `FAILED` / `INSUFFICIENT_FUNDS` / `SUCCESS` / `CANCELLED` (đổi key mới).
   - `Release build`: **BUILD SUCCEEDED**.
   - **Simulator live trên API dùng chung `http://127.0.0.1:4020/api/v2/`** (`iPhone 17`, `iOS 26.5`):
-    - Lệnh: `TEST_RUNNER_FINTRUST_UI_V04_POLISH=1 TEST_RUNNER_FINTRUST_TARGET_PACKAGE_ID="48eaaa92-0cc1-4f9e-95bd-4004cab2dde8" TEST_RUNNER_FINTRUST_API_BASE_URL="http://127.0.0.1:4020/api/v2/" xcodebuild test -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -destination "platform=iOS Simulator,id=04AC6403-01DA-4988-BF3B-1795CE0226A7" -derivedDataPath /tmp/ft-lending-dd -only-testing:FinTrustUITests/FinTrustUITests/testV04PolishAccountEmeraldFhs32And84AndManualReviewSubmit -resultBundlePath /tmp/ft-lending-live-4020.xcresult`
+    - Lệnh: `TEST_RUNNER_FINTRUST_UI_V04_POLISH=1 TEST_RUNNER_FINTRUST_TARGET_PACKAGE_ID="48eaaa92-0cc1-4f9e-95bd-4004cab2dde8" TEST_RUNNER_FINTRUST_API_BASE_URL="http://127.0.0.1:4020/api/v2/" xcodebuild test -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -destination "platform=iOS Simulator,id=04AC6403-01DA-4988-BF3B-1795CE0226A7" -derivedDataPath /tmp/ft-lending-dd -only-testing:FinTrustUITests/FinTrustUITests/testV04PolishAccountEmeraldFts32And84AndManualReviewSubmit -resultBundlePath /tmp/ft-lending-live-4020.xcresult`
     - Kết quả: **1/1 PASS** (115.6s).
-    - **Application ID live bàn giao cho Web đối chiếu**: `bc8e271b-45b5-4336-8406-bb9b64b3b066` (gói `QA reviewed TH1` `48eaaa92-0cc1-4f9e-95bd-4004cab2dde8`, version `e8c559fc-a0eb-49f5-9210-d676d9e44d2d`, tài khoản nhận `BIDV (****0003)`, điểm FHS `32`, trạng thái `ANALYZING`, `BELOW_FLOOR`).
+    - **Application ID live bàn giao cho Web đối chiếu**: `bc8e271b-45b5-4336-8406-bb9b64b3b066` (gói `QA reviewed TH1` `48eaaa92-0cc1-4f9e-95bd-4004cab2dde8`, version `e8c559fc-a0eb-49f5-9210-d676d9e44d2d`, tài khoản nhận `BIDV (****0003)`, điểm FTS `32`, trạng thái `ANALYZING`, `BELOW_FLOOR`).
     - Ảnh bằng chứng: `/tmp/ft-live-4020-shots/live-4020-submitted.png`.
 
 ---

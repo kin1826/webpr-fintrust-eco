@@ -7,13 +7,13 @@ Codex chuẩn bị đầu vào để hai Gemini tự phát triển Web và iOS. 
 | Ưu tiên | Việc | Cần trước | Đầu ra nghiệm thu |
 |---|---|---|---|
 | 1 | Kiểm Git, Node/npm và Xcode, xác định API local và kiểm runtime Simulator nếu môi trường cho phép | Baseline và đúng worktree | Report môi trường kèm trở ngại liên quan hai Gemini |
-| 2 | Chuẩn hóa OpenAPI, envelope JSON, DTO, enum và fixture preview cho cả hai client | 1 và tài liệu contract | Có response mẫu cho session mỗi client, danh mục, hồ sơ, FHS, loading/empty/error scenario |
+| 2 | Chuẩn hóa OpenAPI, envelope JSON, DTO, enum và fixture preview cho cả hai client | 1 và tài liệu contract | Có response mẫu cho session mỗi client, danh mục, hồ sơ, FTS, loading/empty/error scenario |
 | 3 | Dựng cấu hình root, workspace API/contracts, scripts `dev:api`, thiết lập dependency lock và health endpoint | 2 | API chạy local ở cổng 4010, smoke health và commit checkpoint để Web/iOS nối |
 | 4 | Làm fixture giả lập dùng chung, snapshot API và API phiên Web/iOS | 3 | Dữ liệu seed và account đủ cho các màn hình P0, scope lấy từ phiên |
 | 5 | Làm các endpoint tổ chức, tạo/công bố gói, Marketplace, estimator và audit | 4 | Kịch bản Admin duyệt → Lender công bố → cả hai client đọc gói qua cùng URL |
 | 6 | Làm endpoint Borrower gửi và theo dõi hồ sơ, Lender query cùng mã hồ sơ, xử lý thử lại qua requestId | 5 | Smoke một gói Web được dùng để nộp từ iOS, cách ly khác borrower và tổ chức |
 | 7 | Hoàn thiện reset, lưu trữ sau khởi động lại và checkpoint API P0 | 6 | Gửi Leader hash và URL, cách khởi động, tài khoản, dữ liệu mẫu và kết quả smoke để mở khóa mục 5 của hai Gemini |
-| 8 | Làm API P1 cho nhân viên, FHS, theo dõi hồ sơ và giám sát | 7 | Fixture trạng thái đa dạng và DTO truy cập đúng vai trò |
+| 8 | Làm API P1 cho nhân viên, FTS, theo dõi hồ sơ và giám sát | 7 | Fixture trạng thái đa dạng và DTO truy cập đúng vai trò |
 | 9 | Chạy hồi quy API, phối hợp xử lý lỗi hợp đồng và tích hợp hai client | 8 và có checkpoint UI | Bằng chứng nhánh tích hợp, kết quả quyền/reset/luồng dọc |
 | 10 | Chốt handoff kỹ thuật | 9 | Report, commit, lệnh khởi động API và từng smoke check đã chạy |
 

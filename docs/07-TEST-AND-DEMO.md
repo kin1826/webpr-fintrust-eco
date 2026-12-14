@@ -17,7 +17,7 @@ Các lệnh này là hợp đồng sau khi triển khai. Trong mốc nền, Code
 | T11 | Owner mời Staff, chấp nhận, chuyển phiên, đổi thành Manager, thu hồi | Hiệu lực theo vai trò mới. Sau thu hồi, request bị từ chối và tài khoản không dùng được |
 | T12 | Staff truy cập deep link package và gọi mutation; Staff truy cập hồ sơ chưa được giao | Phân quyền service chặn. Giao diện phản ánh quyền của Staff |
 | T13 | Từ tổ chức A mở ID hồ sơ/gói nội bộ của B. Admin gọi service hồ sơ lender | A nhận `NOT_FOUND` đối với tài nguyên ngoài phạm vi. Admin nhận `FORBIDDEN` |
-| T14 | Xem FHS đạt, không đạt, thiếu. Sau khi sửa gói xem lại hồ sơ cũ. Xem chứng cứ failed cạnh hồ sơ đã duyệt | Giữ snapshot cũ. FHS hiển thị đúng kết quả giả lập. Trạng thái chứng cứ và hồ sơ độc lập |
+| T14 | Xem FTS đạt, không đạt, thiếu. Sau khi sửa gói xem lại hồ sơ cũ. Xem chứng cứ failed cạnh hồ sơ đã duyệt | Giữ snapshot cũ. FTS hiển thị đúng kết quả giả lập. Trạng thái chứng cứ và hồ sơ độc lập |
 | T15 | Lọc về rỗng, cắt một lần query hoặc giả lập kết quả lỗi, xem trạng thái tải và retry | Empty có cách trở lại, loading có trạng thái rõ, lỗi có hướng thử lại và form giữ dữ liệu |
 | T16 | Thêm 2, 3, rồi thử 4 gói để so sánh, pause một gói đã chọn, mở một trang tổ chức | Giới hạn 3, loại mục không còn công khai, tránh so sánh dưới 2 mục, danh bạ dùng dữ liệu cùng nguồn |
 | T17 | Mở mọi route P0 ở 390/768/1440, kiểm thử P1 tiêu biểu bằng chuột và bàn phím, tải lại route sâu | Điều hướng, focus, lỗi và nội dung hoạt động. Không tràn ngang toàn trang. Bảng cuộn trong vùng của bảng nếu cần |
@@ -42,10 +42,10 @@ Unit ưu tiên T01, T05, T08–T09, T11–T14. Playwright ưu tiên T02, T04, T0
 2. Phân công một hồ sơ cho tài khoản mới. Chuyển phiên sang Staff, mở hồ sơ được giao và gửi trạng thái “Cần quản lý xem”.
 3. Thử mở URL quản lý gói và một hồ sơ chưa được giao. Về Owner, thu hồi quyền rồi thử chọn lại tài khoản.
 
-## Kịch bản C — FHS và chứng cứ mô phỏng
+## Kịch bản C — FTS và chứng cứ mô phỏng
 
-1. Chọn Manager Hải Đăng, lọc hồ sơ và mở một trường hợp có FHS và điều kiện đạt/chưa đạt. Đối chiếu điều khoản tại thời điểm nộp.
+1. Chọn Manager Hải Đăng, lọc hồ sơ và mở một trường hợp có FTS và điều kiện đạt/chưa đạt. Đối chiếu điều khoản tại thời điểm nộp.
 2. Mở một hồ sơ có chứng cứ `SIM-*`, đọc trạng thái hồ sơ và trạng thái chứng cứ độc lập. Mở hồ sơ thiếu đánh giá để thấy UI fallback.
-3. Chuyển Admin, kiểm tra log và giám sát chứng cứ. Admin dùng metadata giám sát, phần FHS tiếp tục nằm trong Lender view được phép.
+3. Chuyển Admin, kiểm tra log và giám sát chứng cứ. Admin dùng metadata giám sát, phần FTS tiếp tục nằm trong Lender view được phép.
 
 Với iOS, chạy luồng chính trên iOS 26+ và iOS 17/18 để đối chiếu Liquid Glass và fallback theo bản giao việc. Ghi chính xác runtime đã kiểm. Kết thúc bằng cách reset sau buổi thử. Khi trình diễn chính thức có thể giữ nguyên bước cuối đã thống nhất với người trình bày.

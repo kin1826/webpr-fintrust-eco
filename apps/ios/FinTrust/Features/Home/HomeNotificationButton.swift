@@ -27,6 +27,7 @@ struct HomeNotificationButton: View {
     private var hasUnread: Bool {
         let seen = readIDs
         return notices.contains { $0.readAt == nil && !seen.contains($0.id) }
+            || (userID != nil && appState.lookupRequests.contains(where: \.needsConsent))
     }
 
     var body: some View {

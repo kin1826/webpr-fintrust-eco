@@ -1,14 +1,17 @@
 import type { AuthV2TransportMode, V2Result } from '../types/v2Auth';
 import type {
   V2AcceptInvitationInput,
-  V2FhsFloorSuggestion,
-  V2FhsFloorSuggestionInput,
+  V2FtsFloorSuggestion,
+  V2FtsFloorSuggestionInput,
   V2InvitationCreated,
   V2InviteMemberInput,
   V2ManagedPackageVersion,
   V2MemberPatchInput,
   V2Membership,
   V2OrganizationDetail,
+  V2OrganizationBrandProfile,
+  V2OrganizationBrandUpdate,
+  V2PublicOrganizationBrand,
   V2OrganizationLendingStatus,
   V2OrganizationReviewAction,
   V2PackagePolicy,
@@ -43,6 +46,18 @@ export const v2HttpPhase04Client = {
       const { result } = await httpRequestV2<V2OrganizationDetail>(
         '/lender/organization',
         { method: 'GET', token: tokenOrEmpty() },
+      );
+      return result;
+    },
+    async getBrandProfile() {
+      const { result } = await httpRequestV2<V2OrganizationBrandProfile>(
+        '/lender/organization/profile', { token: tokenOrEmpty() },
+      );
+      return result;
+    },
+    async updateBrandProfile(body: V2OrganizationBrandUpdate) {
+      const { result } = await httpRequestV2<V2OrganizationBrandProfile>(
+        '/lender/organization/profile', { method: 'PATCH', token: tokenOrEmpty(), body },
       );
       return result;
     },
@@ -100,9 +115,9 @@ export const v2HttpPhase04Client = {
       );
       return result;
     },
-    async suggestFhsFloor(
-      input: V2FhsFloorSuggestionInput,
-    ): Promise<V2Result<V2FhsFloorSuggestion>> {
+    async suggestFtsFloor(
+      input: V2FtsFloorSuggestionInput,
+    ): Promise<V2Result<V2FtsFloorSuggestion>> {
       const body: Record<string, unknown> = {
         name: input.name.trim(),
         productType: input.productType?.trim()
@@ -123,8 +138,8 @@ export const v2HttpPhase04Client = {
           ? input.expectations.trim()
           : null;
       }
-      const { result } = await httpRequestV2<V2FhsFloorSuggestion>(
-        '/lender/fhs-floor/suggestions',
+      const { result } = await httpRequestV2<V2FtsFloorSuggestion>(
+        '/lender/fts-floor/suggestions',
         {
           method: 'POST',
           token: tokenOrEmpty(),
@@ -175,11 +190,11 @@ export const v2HttpPhase04Client = {
       if (input.rules !== undefined) {
         body.rules = input.rules;
       }
-      if (input.minFhs !== undefined) {
-        if (input.minFhs === null) {
-          body.minFhs = null;
+      if (input.minFts !== undefined) {
+        if (input.minFts === null) {
+          body.minFts = null;
         } else {
-          body.minFhs = Math.round(input.minFhs);
+          body.minFts = Math.round(input.minFts);
           body.floorConfirmed = Boolean(input.floorConfirmed);
           if (input.suggestionFingerprint?.trim()) {
             body.suggestionFingerprint = input.suggestionFingerprint.trim();
@@ -234,11 +249,11 @@ export const v2HttpPhase04Client = {
       if (input.rules !== undefined) {
         body.rules = input.rules;
       }
-      if (input.minFhs !== undefined) {
-        if (input.minFhs === null) {
-          body.minFhs = null;
+      if (input.minFts !== undefined) {
+        if (input.minFts === null) {
+          body.minFts = null;
         } else {
-          body.minFhs = Math.round(input.minFhs);
+          body.minFts = Math.round(input.minFts);
           body.floorConfirmed = Boolean(input.floorConfirmed);
           if (input.suggestionFingerprint?.trim()) {
             body.suggestionFingerprint = input.suggestionFingerprint.trim();
@@ -373,6 +388,18 @@ export const v2HttpPhase04Client = {
     },
   },
   public: {
+    async listOrganizationBrands() {
+      const { result } = await httpRequestV2<V2PublicOrganizationBrand[]>('/public/organizations/brands');
+      if (!result.ok) return result;
+      return { ok: true as const, data: result.data.map(withBrandMediaUrls) };
+    },
+    async getOrganizationBrand(id: string) {
+      const { result } = await httpRequestV2<V2PublicOrganizationBrand>(
+        `/public/organizations/${encodeURIComponent(id)}/brand`,
+      );
+      if (!result.ok) return result;
+      return { ok: true as const, data: withBrandMediaUrls(result.data) };
+    },
     async listPackages(
       query?: V2PublicCatalogQuery,
     ): Promise<V2Result<V2PublicPackage[]>> {
@@ -419,6 +446,14 @@ export const v2HttpPhase04Client = {
   },
 };
 
+function withBrandMediaUrls(brand: V2PublicOrganizationBrand): V2PublicOrganizationBrand {
+  return {
+    ...brand,
+    avatarUrl: brand.avatarUrl && `/api/v2${brand.avatarUrl}`,
+    coverUrl: brand.coverUrl && `/api/v2${brand.coverUrl}`,
+  };
+}
+
 export function createV2Phase04Client(
   mode: AuthV2TransportMode = getAuthV2Mode(),
 ) {
@@ -432,6 +467,8 @@ export function createV2Phase04Client(
     mode,
     lender: {
       getOrganization: () => v2Phase04Fixture.getLenderOrganization(),
+      getBrandProfile: () => v2Phase04Fixture.getBrandProfile(),
+      updateBrandProfile: (body: V2OrganizationBrandUpdate) => v2Phase04Fixture.updateBrandProfile(body),
       submitOrganization: (summary: string) =>
         v2Phase04Fixture.submitLenderOrganization(summary),
       listMembers: () => v2Phase04Fixture.listMembers(),
@@ -444,8 +481,8 @@ export function createV2Phase04Client(
         patch: V2MemberPatchInput,
         idempotencyKey = makeIdempotencyKey('member'),
       ) => v2Phase04Fixture.updateMember(memberId, patch, idempotencyKey),
-      suggestFhsFloor: (input: V2FhsFloorSuggestionInput) =>
-        v2Phase04Fixture.suggestFhsFloor(input),
+      suggestFtsFloor: (input: V2FtsFloorSuggestionInput) =>
+        v2Phase04Fixture.suggestFtsFloor(input),
       listPackageVersions: () => v2Phase04Fixture.listPackageVersions(),
       createPackageVersion: (
         input: V2PackageVersionInput,
@@ -516,6 +553,8 @@ export function createV2Phase04Client(
       ) => v2Phase04Fixture.acceptInvitation(input, idempotencyKey),
     },
     public: {
+      listOrganizationBrands: () => v2Phase04Fixture.listOrganizationBrands(),
+      getOrganizationBrand: (id: string) => v2Phase04Fixture.getOrganizationBrand(id),
       listPackages: (query?: V2PublicCatalogQuery) =>
         v2Phase04Fixture.listPublicPackages(query),
       getPackage: (packageId: string) =>

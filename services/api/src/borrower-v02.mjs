@@ -33,7 +33,7 @@ async function onboarding(db, userId) {
         SELECT CASE WHEN ${currentConsent} THEN 'ACTIVE'
                     WHEN revoked_at IS NOT NULL THEN 'REVOKED' ELSE 'EXPIRED' END
           FROM fintrust.consents
-         WHERE borrower_id=b.user_id AND ((${bankConsent}) OR (purpose='BANK_READ' AND policy_version='FINTRUST-BANK-DEMO-1'))
+         WHERE borrower_id=b.user_id AND ((${bankConsent}) OR (purpose='BANK_READ' AND policy_version IN ('FINTRUST-BANK-DEMO-1','FINTRUST-BANK-DEMO-2')))
            AND granted_at<=statement_timestamp()
          ORDER BY (${currentConsent}) DESC,granted_at DESC,id LIMIT 1
       ),'MISSING') AS consent_status,
@@ -95,9 +95,9 @@ async function createMockSnapshot(db, userId, accountId, consentId) {
   await audit(db, userId, null, 'MOCK_BANK_SNAPSHOT_CAPTURED', snapshot.id);
   const ready = snapshot.synthetic_inputs.monthlyIncomeVnd != null;
   // Use the existing synthetic persona score. No production model is active.
-  await db.query(`INSERT INTO fintrust.fhs_assessments
+  await db.query(`INSERT INTO fintrust.fts_assessments
     (borrower_id,snapshot_id,model_version,readiness,score,assessed_at,is_fixture)
-    VALUES ($1,$2,'FHS-DEMO-0.1',$3,$4,clock_timestamp(),true)`,
+    VALUES ($1,$2,'FTS-DEMO-0.1',$3,$4,clock_timestamp(),true)`,
     [userId,snapshot.id,ready ? 'READY' : 'INSUFFICIENT_DATA',ready ? 82 : null]);
 }
 
@@ -110,7 +110,7 @@ export function createBorrowerService(pool) {
     async score(session, db = pool) {
       const userId = borrowerId(session);
       const row = await first(db,`SELECT f.score,f.readiness,f.assessed_at
-        FROM fintrust.fhs_assessments f JOIN fintrust.financial_snapshots s ON s.id=f.snapshot_id
+        FROM fintrust.fts_assessments f JOIN fintrust.financial_snapshots s ON s.id=f.snapshot_id
         JOIN fintrust.bank_accounts a ON a.id=s.bank_account_id AND a.linked
         WHERE f.borrower_id=$1 AND f.is_fixture ORDER BY f.assessed_at DESC,f.id DESC LIMIT 1`,[userId]);
       return {score:row?.score == null ? null : Number(row.score),

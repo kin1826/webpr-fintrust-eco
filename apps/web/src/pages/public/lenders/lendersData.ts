@@ -1,19 +1,10 @@
-import type { V2PublicPackage, V2RepaymentMethod } from '../../../types/v2Phase04';
+import type { V2PublicOrganizationBrand, V2PublicPackage, V2RepaymentMethod } from '../../../types/v2Phase04';
 import {
   REPAYMENT_SHORT_LABEL,
   formatCleanOrgName,
   formatCleanPackageName,
 } from '../../../utils/displayText';
 import { formatCompactVnd, normalizeVietnamese } from '../../../utils/format';
-
-export interface PublicLenderProfileMeta {
-  coverUrl?: string | null;
-  avatarUrl?: string | null;
-  shortDescription?: string | null;
-  detailedDescription?: string | null;
-  website?: string | null;
-  publicContact?: string | null;
-}
 
 export interface PublicLenderSummary {
   id: string;
@@ -30,7 +21,7 @@ export interface PublicLenderSummary {
   packageNames: string[];
   /** Neutral summary derived strictly from real published packages (no fabricated ad copy) */
   summaryDescription: string;
-  profile: PublicLenderProfileMeta;
+  profile: V2PublicOrganizationBrand | null;
 }
 
 export type LenderSortOption =
@@ -76,7 +67,9 @@ export function getOrgCoverVariant(orgId: string): 0 | 1 | 2 {
 
 export function buildPublicLenderSummaries(
   packages: V2PublicPackage[],
+  brands: V2PublicOrganizationBrand[] = [],
 ): PublicLenderSummary[] {
+  const brandsById = new Map(brands.map(brand => [brand.id, brand]));
   const grouped = new Map<string, V2PublicPackage[]>();
   for (const pkg of packages) {
     const bucket = grouped.get(pkg.organizationId) ?? [];
@@ -85,8 +78,9 @@ export function buildPublicLenderSummaries(
   }
 
   return Array.from(grouped.entries()).map(([orgId, orgPackages]) => {
+    const profile = brandsById.get(orgId) ?? null;
     const displayName =
-      formatCleanOrgName(orgPackages[0]?.organizationName) ??
+      formatCleanOrgName(profile?.name ?? orgPackages[0]?.organizationName) ??
       'Tổ chức cho vay';
     const lowestRatePct = Math.min(
       ...orgPackages.map((p) => p.annualInterestPct),
@@ -121,14 +115,7 @@ export function buildPublicLenderSummaries(
       repaymentLabels,
       packageNames,
       summaryDescription,
-      profile: {
-        coverUrl: null,
-        avatarUrl: null,
-        shortDescription: null,
-        detailedDescription: null,
-        website: null,
-        publicContact: null,
-      },
+      profile,
     };
   });
 }
@@ -146,7 +133,7 @@ export function filterAndSortLenders(
   const filtered = lenders.filter((org) => {
     if (needle) {
       const haystack = normalizeVietnamese(
-        `${org.displayName} ${org.packageNames.join(' ')} ${org.repaymentLabels.join(' ')} ${org.summaryDescription}`,
+        `${org.displayName} ${org.packageNames.join(' ')} ${org.repaymentLabels.join(' ')} ${org.profile?.shortDescription || org.summaryDescription}`,
       );
       if (!haystack.includes(needle)) return false;
     }

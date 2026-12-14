@@ -1,3 +1,5 @@
+import type { AssessmentCheck } from './assessmentRemake';
+
 export const V2_PHASE06_CONTRACT_VERSION = 'fintrust-v0.2-phase06.1' as const;
 
 export type V2ApplicationStatus =
@@ -27,18 +29,20 @@ export type V2AdjudicationProcessingStatus =
 export type V2AdjudicationOutcome =
   | 'CONTRACT_PASS'
   | 'CONTRACT_FAIL'
-  | 'FLOOR_NOT_MET';
+  | 'FLOOR_NOT_MET'
+  | 'DATA_REQUIRED';
 
 export type V2AdjudicationSource = 'CONTRACT' | 'BACKEND_FLOOR' | 'ADMIN';
 
 export type V2DomainReasonCode =
-  | 'FHS_FLOOR'
+  | 'FTS_FLOOR'
   | 'CASH_FLOW'
   | 'REPAYMENT_CAPACITY'
   | 'SAVINGS'
   | 'RESERVE'
   | 'INCOME_STABILITY'
   | 'PROJECTED_OBLIGATION'
+  | 'PROJECTED_DTI'
   | 'ACTIVE_OVERDUE'
   | 'LATE_HISTORY'
   | 'AMOUNT'
@@ -81,6 +85,8 @@ export interface V2ApplicationDecisions {
 export interface V2PayoutDetail {
   status: 'PAYOUT_PENDING' | 'PAYOUT_UNKNOWN' | 'PAYOUT_FAILED' | 'DISBURSED' | 'SETTLED';
   disbursedAmountVnd?: number | null;
+  amountVnd?: number | null;
+  providerReference?: string | null;
   reference?: string | null;
   accountMask?: string | null;
   confirmedAt?: string | null;
@@ -110,12 +116,12 @@ export type V2AdminDecisionAction = 'APPROVE' | 'DECLINE';
 
 export type V2BlockchainProofStatus = 'PENDING' | 'CONFIRMED' | 'FAILED';
 
-export type V2FhsFloorOutcome = 'NO_FLOOR' | 'MEETS_FLOOR' | 'BELOW_FLOOR';
+export type V2FtsFloorOutcome = 'NO_FLOOR' | 'MEETS_FLOOR' | 'BELOW_FLOOR';
 
-export interface V2FhsFloorAssessment {
+export interface V2FtsFloorAssessment {
   score: number;
-  minFhs: number | null;
-  outcome: V2FhsFloorOutcome;
+  minFts: number | null;
+  outcome: V2FtsFloorOutcome;
 }
 
 export interface V2BlockchainProof {
@@ -152,10 +158,14 @@ export interface V2Application {
   /** Optional display metadata when returned by fixture or enriched view */
   borrowerName?: string;
   packageName?: string;
+  packageVersionNumber?: number;
+  annualInterestPct?: number;
+  lenderContractStatus?: string;
+  lenderChecks?: AssessmentCheck[];
   organizationName?: string;
   assignedMemberName?: string | null;
-  /** v0.4 FLOOR-MANUAL-REVIEW: FHS score vs package version floor at submission (null when hidden by role or unset) */
-  fhsFloorAssessment?: V2FhsFloorAssessment | null;
+  /** v0.4 FLOOR-MANUAL-REVIEW: FTS score vs package version floor at submission (null when hidden by role or unset) */
+  ftsFloorAssessment?: V2FtsFloorAssessment | null;
   /** lending-demo-api-v1 adjudication, decisions, disbursement & handoff metadata */
   adjudication?: V2Adjudication | null;
   decisions?: V2ApplicationDecisions | null;
@@ -163,6 +173,7 @@ export interface V2Application {
   lenderHandedOffAt?: string | null;
   payout?: V2PayoutDetail | null;
   loanId?: string | null;
+  loan?: { id?: string; status?: string; disbursedAt?: string | null } | null;
   updatedAt?: string | null;
   /** BE-05 Stellar blockchain proof (null for legacy, omitted when integration disabled) */
   blockchainProof?: V2BlockchainProof | null;
@@ -186,6 +197,14 @@ export interface V2ReportComponents {
   incomeStability?: number | null;
 }
 
+export interface ProjectedDtiEvidence {
+  formula: string;
+  actual: string | null;
+  limit: string;
+  status: string;
+  roundedToLimit?: boolean;
+}
+
 export interface V2Report {
   id: string;
   applicationId: string;
@@ -193,6 +212,7 @@ export interface V2Report {
   modelVersion: string;
   score: number | null;
   components: V2ReportComponents | null;
+  projectedDti?: ProjectedDtiEvidence;
   summary: string;
   generatedAt: string;
   /** fintrust-v0.2-phase06.1 PDF & per-user acknowledgement fields */

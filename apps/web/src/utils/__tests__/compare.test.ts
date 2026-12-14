@@ -12,7 +12,7 @@ const makePkg = (id: string, orgId: string): PublicPackage => ({
     annualRateBps: 1200,
     minTermMonths: 6,
     maxTermMonths: 24,
-    minFhs: 500,
+    minFts: 500,
     repaymentMethod: 'AMORTIZED_FIXED',
     conditions: [],
   },

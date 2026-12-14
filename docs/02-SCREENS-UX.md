@@ -4,7 +4,7 @@ Các route dưới đây thuộc Web. App iOS có điều hướng và màn hìn
 
 | Route | Ưu tiên | Màn hình và tương tác |
 |---|---|---|
-| `/` | P0 | Giá trị FinTrust, tìm gói theo từ khóa, chọn gói nổi bật từ cùng nguồn Marketplace. Gộp quy trình, FHS, giới thiệu, FAQ và liên kết hướng dẫn ứng dụng |
+| `/` | P0 | Giá trị FinTrust, tìm gói theo từ khóa, chọn gói nổi bật từ cùng nguồn Marketplace. Gộp quy trình, FTS, giới thiệu, FAQ và liên kết hướng dẫn ứng dụng |
 | `/loans` | P0 | Tìm theo tên gói hoặc tổ chức, lọc số tiền/lãi suất/kỳ hạn, sắp xếp và xóa bộ lọc. Kết quả có empty state. Chọn tối đa ba gói để so sánh ở P1 |
 | `/loans/:packageId` | P0 | Tổ chức, hạn mức, lãi suất năm, kỳ hạn, điều kiện, phương thức trả, ngày hiệu lực và ngày hết hạn. Ước tính khoản trả theo số tiền/kỳ hạn. CTA sang `/app-guide?packageId=…` |
 | `/app-guide` | P0 | Giải thích bước tiếp theo bằng tiếng Việt. Giữ ngữ cảnh gói nếu còn công khai. Hiển thị hướng dẫn mở bản iOS demo bằng Xcode và chạy Simulator |
@@ -15,7 +15,7 @@ Các route dưới đây thuộc Web. App iOS có điều hướng và màn hìn
 | `/lender/organization` | P0 | Thông tin và tiến độ xác minh. Owner có thể gửi hồ sơ mẫu từ draft/rejected; biểu mẫu dùng giá trị minh họa, không có upload |
 | `/lender/packages`, `/lender/packages/new`, `/lender/packages/:packageId/edit` | P0 | Danh sách có trạng thái, biểu mẫu dùng lại cho tạo/sửa, xem trước trong form, lưu nháp, công bố, tạm dừng, mở lại hoặc đóng theo quyền |
 | `/admin`, `/admin/organizations`, `/admin/organizations/:orgId` | P0 | Tổng quan, hàng đợi xác minh, chi tiết tổ chức mẫu, phê duyệt/từ chối/tạm khóa/mở lại có xác nhận |
-| `/lender/applications`, `/lender/applications/:applicationId` | P0 danh sách, P1 chi tiết | Danh sách hiện mã hồ sơ vừa gửi từ iOS và lọc theo trạng thái. Chi tiết hiện snapshot điều khoản, FHS, điều kiện đạt/chưa đạt, trạng thái xét duyệt và bằng chứng giả lập. Owner/Manager phân công, Staff cập nhật tiến độ nội bộ |
+| `/lender/applications`, `/lender/applications/:applicationId` | P0 danh sách, P1 chi tiết | Danh sách hiện mã hồ sơ vừa gửi từ iOS và lọc theo trạng thái. Chi tiết hiện snapshot điều khoản, FTS, điều kiện đạt/chưa đạt, trạng thái xét duyệt và bằng chứng giả lập. Owner/Manager phân công, Staff cập nhật tiến độ nội bộ |
 | `/lender/staff` | P1 | Owner mời, chấp nhận giả lập, đổi vai trò, thu hồi. Hiển thị lời mời đang chờ và thành viên hiện hữu |
 | `/lender/activity` | P1 | Hai khu vực đọc gồm khoản vay/kỳ trả theo tổ chức và thông báo của phiên hiện tại |
 | `/admin/monitoring` | P1 | Các tab tài khoản/thành viên mẫu chỉ đọc, giám sát gói, chứng cứ giả lập và audit log. Lọc nhật ký theo hành động/tổ chức |
@@ -38,7 +38,7 @@ Các route dưới đây thuộc Web. App iOS có điều hướng và màn hìn
 | Gói vay và chi tiết | P0 | Đọc cùng danh mục gói công khai từ API, xem hạn mức, kỳ hạn, lãi suất và trạng thái khả dụng |
 | Gửi hồ sơ mẫu | P0 | Nhập số tiền và kỳ hạn, xem lại, gửi vào API và nhận mã hồ sơ. Khi nhấn gửi, khóa nút đến lúc nhận kết quả |
 | Hồ sơ của tôi | P0 | Xem danh sách, mở chi tiết, thấy trạng thái và snapshot điều khoản. Kéo để cập nhật sau thay đổi ở Web |
-| Sức khỏe tài chính | P1 | Hiển thị FHS mẫu, giải thích theo fixture, trạng thái thiếu dữ liệu và nhãn giả lập |
+| Sức khỏe tài chính | P1 | Hiển thị FTS mẫu, giải thích theo fixture, trạng thái thiếu dữ liệu và nhãn giả lập |
 
 Dùng SwiftUI với NavigationStack, thành phần native, hỗ trợ Dynamic Type và VoiceOver cho luồng chính. Dùng tiếng Việt và hệ màu đồng bộ thương hiệu giữa hai app.
 

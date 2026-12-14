@@ -90,7 +90,7 @@ final class FinTrustUITests: XCTestCase {
     }
 
     @MainActor
-    func testFHSSelectPackageSubmitAndApplicationsFlow() throws {
+    func testFTSSelectPackageSubmitAndApplicationsFlow() throws {
         let useLiveAPI = ProcessInfo.processInfo.environment["FINTRUST_UI_LIVE_API"] == "1"
         let app = makeApp(preview: !useLiveAPI)
         app.launch()
@@ -109,18 +109,18 @@ final class FinTrustUITests: XCTestCase {
             return
         }
 
-        // 1. Sign in via sample Gmail tile 1 (FHS 82/100)
+        // 1. Sign in via sample Gmail tile 1 (FTS 82/100)
         scrollToAndTap(app.buttons["sample-tile-user-borrower-1"], in: app)
         enterPasswordAndSubmit(app: app, password: "FinTrustDemo1234")
         XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
 
-        // 2. FHS tab shows 82 / 100 (total score only)
+        // 2. FTS tab shows 82 / 100 (total score only)
         app.tabBars.buttons["Sức khỏe"].tap()
         XCTAssertTrue(app.navigationBars["Sức khỏe tài chính"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 10))
-        attachScreenshot(named: "01-fhs-scored")
+        attachScreenshot(named: "01-fts-scored")
 
-        // 3. Navigate from FHS to Gói vay -> open first package detail
+        // 3. Navigate from FTS to Gói vay -> open first package detail
         let choosePackageButton = app.buttons["Chọn gói vay phù hợp"]
         scrollToAndTap(choosePackageButton, in: app)
         XCTAssertTrue(app.staticTexts["packages-hero-title"].waitForExistence(timeout: 5))
@@ -146,19 +146,108 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Hồ sơ của tôi"].waitForExistence(timeout: 5))
         attachScreenshot(named: "05-my-applications")
 
-        // 5. Switch to missing-data borrower -> old session wiped, FHS shows missing data
+        // 5. Switch to missing-data borrower -> old session wiped, FTS shows missing data
         app.tabBars.buttons["Tài khoản"].tap()
         scrollToAndTap(app.buttons["sample-tile-user-borrower-missing"], in: app)
         enterPasswordAndSubmit(app: app, password: "FinTrustDemo1234")
         XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
 
         app.tabBars.buttons["Sức khỏe"].tap()
-        XCTAssertTrue(app.staticTexts["Thiếu thông tin điểm FHS"].waitForExistence(timeout: 10))
-        attachScreenshot(named: "06-fhs-missing-data")
+        XCTAssertTrue(app.staticTexts["Thiếu thông tin điểm FTS"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "06-fts-missing-data")
     }
 
     @MainActor
-    func testAccessibilityDynamicTypeOnFHSAndPackageDetail() throws {
+    func testLoanWizardReviewBackKeepsDraftAndCanSubmitAgain() {
+        let app = makeApp(
+            preview: true,
+            extraEnv: ["FINTRUST_API_BASE_URL": "http://127.0.0.1:1/wizard-test/\(UUID().uuidString)/"]
+        )
+        app.launch()
+        app.tabBars.buttons["Tài khoản"].tap()
+        scrollToAndTap(app.buttons["sample-tile-user-borrower-1"], in: app)
+        let password = app.secureTextFields["auth-password-field"]
+        XCTAssertTrue(password.waitForExistence(timeout: 5))
+        password.tap()
+        password.typeText("FinTrustDemo1234")
+        app.buttons["auth-submit-button"].tap()
+        dismissSavePasswordIfPresent(app)
+        app.tabBars.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.buttons["account-signout-button"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Gói vay"].tap()
+        scrollToAndTap(app.buttons["package-row-pkg-hai-dang-flex"], in: app)
+        scrollToAndTap(app.buttons["apply-package-cta"], in: app)
+
+        func tapInForm(_ element: XCUIElement) {
+            let scroll = app.scrollViews.firstMatch
+            for _ in 0..<12 {
+                if element.exists && element.isHittable {
+                    element.tap()
+                    return
+                }
+                let above = element.exists && element.frame.midY < scroll.frame.minY + 50
+                let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.29))
+                let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+                if above { upper.press(forDuration: 0.05, thenDragTo: lower) }
+                else { lower.press(forDuration: 0.05, thenDragTo: upper) }
+            }
+            XCTAssertTrue(element.isHittable, "\(element.identifier) should be reachable")
+            element.tap()
+        }
+
+        func fill(_ id: String, _ value: String) {
+            let field = app.textFields[id]
+            tapInForm(field)
+            field.typeText(value)
+            XCTAssertEqual(field.value as? String, value)
+            let done = app.buttons["loan-wizard-keyboard-done"]
+            if done.exists { done.tap() }
+        }
+
+        let registration = app.navigationBars["Đăng ký gói vay"]
+        let confirmation = app.navigationBars["Xác nhận gửi hồ sơ"]
+        let next = app.buttons["application-step-next-cta"]
+        let review = app.buttons["application-form-continue-cta"]
+        let submit = app.buttons["application-confirm-submit-cta"]
+        XCTAssertTrue(registration.waitForExistence(timeout: 5))
+
+        fill("loan-field-borrower-dob", "20/08/1995")
+        fill("loan-field-borrower-id", "040195001234")
+        fill("loan-field-borrower-address", "12 Nguyen Hue")
+        tapInForm(next)
+        XCTAssertTrue(app.switches["loan-toggle-employer"].waitForExistence(timeout: 5),
+                      app.staticTexts.allElementsBoundByIndex.map(\.label).filter { $0.hasPrefix("•") }.joined(separator: " "))
+        tapInForm(app.switches["loan-toggle-employer"])
+        fill("loan-field-monthly-salary", "18000000")
+        fill("loan-field-monthly-living", "7000000")
+        tapInForm(next)
+        tapInForm(next)
+        fill("loan-field-purpose", "Mua thiet bi")
+        fill("loan-field-repayment-source", "Luong hang thang")
+        tapInForm(review)
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+
+        app.buttons["application-confirm-nav-back"].tap()
+        XCTAssertTrue(registration.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["loan-field-purpose"].value as? String, "Mua thiet bi")
+        tapInForm(review)
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+
+        tapInForm(app.buttons["application-confirm-back-cta"])
+        XCTAssertTrue(registration.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["loan-field-repayment-source"].value as? String, "Luong hang thang")
+        tapInForm(review)
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertFalse(submit.isEnabled)
+
+        let accepted = app.switches["application-borrower-confirmed-toggle"]
+        tapInForm(accepted)
+        tapInForm(submit)
+        XCTAssertTrue(app.staticTexts["Gửi hồ sơ thành công"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testAccessibilityDynamicTypeOnFTSAndPackageDetail() throws {
         let app = makeApp(
             preview: true,
             extraArgs: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
@@ -174,7 +263,7 @@ final class FinTrustUITests: XCTestCase {
             app.staticTexts["82 / 100"].waitForExistence(timeout: 10) ||
             app.staticTexts["82"].waitForExistence(timeout: 2)
         )
-        attachScreenshot(named: "07-ax-fhs")
+        attachScreenshot(named: "07-ax-fts")
 
         app.tabBars.buttons["Gói vay"].tap()
         let pkg = app.staticTexts["Gói Khởi Đầu 0% Lãi Suất Demo — Mộc Ánh"].firstMatch
@@ -836,7 +925,7 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Đã xác minh"].waitForExistence(timeout: 5))
         attachScreenshot(named: "v02-p05-02-kyc-verified")
 
-        // 3. Consent -> Link mock bank account -> FHS total score
+        // 3. Consent -> Link mock bank account -> FTS total score
         scrollToAndTap(app.buttons["kyc-next-bank-link"], in: app)
         XCTAssertTrue(app.navigationBars["Liên kết ngân hàng"].waitForExistence(timeout: 5))
         let consentSwitch = app.switches.firstMatch
@@ -847,10 +936,10 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Đã đồng ý"].waitForExistence(timeout: 5))
         attachScreenshot(named: "v02-p05-03-bank-linked")
 
-        scrollToAndTap(app.buttons["bank-link-open-fhs"], in: app)
+        scrollToAndTap(app.buttons["bank-link-open-fts"], in: app)
         XCTAssertTrue(app.navigationBars["Sức khỏe tài chính"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["52"].waitForExistence(timeout: 5))
-        attachScreenshot(named: "v02-p05-04-fhs-total-only")
+        attachScreenshot(named: "v02-p05-04-fts-total-only")
 
         // 4. Terminate & relaunch app -> state persists across restart!
         app.terminate()
@@ -879,7 +968,7 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Hoàn tất (3/3)"].exists)
 
         app.tabBars.buttons["Sức khỏe"].tap()
-        XCTAssertTrue(app.staticTexts["Thiếu thông tin điểm FHS"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Thiếu thông tin điểm FTS"].waitForExistence(timeout: 10))
         attachScreenshot(named: "v02-p05-06-switched-borrower-isolated")
 
         // Clean final logout
@@ -927,14 +1016,14 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
         attachScreenshot(named: "v02-p05-live-4421-relaunch-restored")
 
-        // 3. Check FHS tab cleanly shows live score / pending / insufficient or explicit 404 phase-gate
+        // 3. Check FTS tab cleanly shows live score / pending / insufficient or explicit 404 phase-gate
         app.tabBars.buttons["Sức khỏe"].tap()
         XCTAssertTrue(app.navigationBars["Sức khỏe tài chính"].waitForExistence(timeout: 10))
-        let fhsReadyOrError = app.staticTexts["Điểm FHS giả lập"].waitForExistence(timeout: 5)
-            || app.staticTexts["Đang chờ tính điểm FHS"].exists
-            || app.staticTexts["Thiếu thông tin điểm FHS"].exists
-            || app.staticTexts["Không tải được chỉ số FHS"].exists
-        XCTAssertTrue(fhsReadyOrError)
+        let ftsReadyOrError = app.staticTexts["Điểm FTS giả lập"].waitForExistence(timeout: 5)
+            || app.staticTexts["Đang chờ tính điểm FTS"].exists
+            || app.staticTexts["Thiếu thông tin điểm FTS"].exists
+            || app.staticTexts["Không tải được chỉ số FTS"].exists
+        XCTAssertTrue(ftsReadyOrError)
 
         // 4. Logout & switch to Borrower 2 -> confirm clean user switch with no leakage
         app.tabBars.buttons["Tài khoản"].tap()
@@ -1007,7 +1096,7 @@ final class FinTrustUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.staticTexts["home-brand"].waitForExistence(timeout: 5))
 
-        // 3. Switch to Borrower 1 (linked + FHS 82 + Disbursed app) -> returns to Trang chủ with clean greeting
+        // 3. Switch to Borrower 1 (linked + FTS 82 + Disbursed app) -> returns to Trang chủ with clean greeting
         app.tabBars.buttons["Tài khoản"].tap()
         XCTAssertTrue(app.navigationBars["Tài khoản"].waitForExistence(timeout: 5))
         scrollToAndTap(app.buttons["sample-tile-user-borrower-1"], in: app)
@@ -1020,7 +1109,7 @@ final class FinTrustUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Bạn chưa có thông báo."].waitForExistence(timeout: 5))
         app.buttons["Đóng"].tap()
 
-        XCTAssertTrue(app.staticTexts["home-fhs-score-value"].exists)
+        XCTAssertTrue(app.staticTexts["home-fts-score-value"].exists)
         scrollToAndTap(app.buttons["home-latest-application-card"], in: app)
         XCTAssertTrue(app.navigationBars["Chi tiết hồ sơ"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -1302,10 +1391,10 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "p05-tempdb-04-bank-linked-synced")
 
         // 4. Confirm the API-derived synthetic score.
-        scrollToAndTap(app.buttons["bank-link-open-fhs"], in: app)
+        scrollToAndTap(app.buttons["bank-link-open-fts"], in: app)
         XCTAssertTrue(app.navigationBars["Sức khỏe tài chính"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["82"].waitForExistence(timeout: 10))
-        attachScreenshot(named: "p05-tempdb-05-fhs-ready")
+        attachScreenshot(named: "p05-tempdb-05-fts-ready")
 
         // 5. Close & reopen app -> opens on Trang chủ with Keychain + PostgreSQL temp DB preserving state!
         app.terminate()
@@ -1314,7 +1403,7 @@ final class FinTrustUITests: XCTestCase {
         waitForHomeGreeting(app.staticTexts["home-greeting-title"], in: app)
         attachScreenshot(named: "p05-tempdb-06-relaunch-persisted")
 
-        // Also confirm Tài khoản Keychain & 3/3 readiness + Sức khỏe FHS after relaunch
+        // Also confirm Tài khoản Keychain & 3/3 readiness + Sức khỏe FTS after relaunch
         app.tabBars.buttons["Tài khoản"].tap()
         XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Đã lưu trong Keychain"].waitForExistence(timeout: 5))
@@ -1538,7 +1627,7 @@ final class FinTrustUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Chưa đăng nhập tài khoản Borrower"].waitForExistence(timeout: 10))
         }
 
-        // 1. Login seeded Borrower 1 (already VERIFIED + linked bank account + READY FHS + consents)
+        // 1. Login seeded Borrower 1 (already VERIFIED + linked bank account + READY FTS + consents)
         app.buttons["Đăng nhập bằng Gmail"].tap()
         signInInSheet(app: app, email: b1Email, password: password)
         XCTAssertTrue(app.buttons["Đăng xuất"].waitForExistence(timeout: 15))
@@ -1784,11 +1873,11 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "15-application-detail")
         app.navigationBars.buttons.firstMatch.tap()
 
-        // 6. Financial Health (FHS)
+        // 6. Financial Health (FTS)
         app.tabBars.buttons["Sức khỏe"].tap()
         XCTAssertTrue(app.navigationBars["Sức khỏe tài chính"].waitForExistence(timeout: 5))
         assertNoDemoWordsVisible(in: app, context: "FinancialHealth")
-        attachScreenshot(named: "16-fhs")
+        attachScreenshot(named: "16-fts")
 
         // 7. Notification Inbox from Home Bell
         app.tabBars.buttons["Trang chủ"].tap()
@@ -2376,19 +2465,19 @@ final class FinTrustUITests: XCTestCase {
         attachScreenshot(named: "v04-bank-02-linked-completed")
 
         // 5. Tap Tính điểm sức khỏe tài chính -> Calculate score on live SCORE-API
-        scrollToAndTap(app.buttons["bank-link-calculate-fhs-cta"], in: app)
-        if app.buttons["fhs-calculate-button"].waitForExistence(timeout: 8) {
-            scrollToAndTap(app.buttons["fhs-calculate-button"], in: app)
-            let scoreText = app.staticTexts["fhs-score-value"]
-            XCTAssertTrue(scoreText.waitForExistence(timeout: 12), "Expected calculated FHS score to appear")
+        scrollToAndTap(app.buttons["bank-link-calculate-fts-cta"], in: app)
+        if app.buttons["fts-calculate-button"].waitForExistence(timeout: 8) {
+            scrollToAndTap(app.buttons["fts-calculate-button"], in: app)
+            let scoreText = app.staticTexts["fts-score-value"]
+            XCTAssertTrue(scoreText.waitForExistence(timeout: 12), "Expected calculated FTS score to appear")
             // Wait ~1s for 600ms count-up animation to settle on final server score 84
             let settled = NSPredicate(format: "label == '84'")
             let exp = expectation(for: settled, evaluatedWith: scoreText)
             wait(for: [exp], timeout: 5)
             XCTAssertTrue(app.staticTexts["Khá"].exists)
-            attachScreenshot(named: "v04-bank-03-fhs-scored")
+            attachScreenshot(named: "v04-bank-03-fts-scored")
         } else if env["FINTRUST_UI_EXPECT_SCORE_84"] == "1" {
-            XCTFail("Expected fhs-calculate-button to appear after linking BIDV 0000000001")
+            XCTFail("Expected fts-calculate-button to appear after linking BIDV 0000000001")
         }
 
         // 6. Sign out and sign back in -> Linked bank & masked number persist from Backend
@@ -2417,7 +2506,7 @@ final class FinTrustUITests: XCTestCase {
     }
 
     @MainActor
-    func testV04PolishAccountEmeraldFhs32And84AndManualReviewSubmit() throws {
+    func testV04PolishAccountEmeraldFts32And84AndManualReviewSubmit() throws {
         let env = ProcessInfo.processInfo.environment
         guard env["FINTRUST_UI_V04_POLISH"] == "1" else {
             throw XCTSkip("Set FINTRUST_UI_V04_POLISH=1 to run Emerald polish, 84/32 score & below-floor manual review submission test.")
@@ -2519,31 +2608,31 @@ final class FinTrustUITests: XCTestCase {
             scrollToAndTap(app.buttons["bank-consent-confirm-button"], in: app)
             completeDemoFaceCapture(in: app)
             XCTAssertTrue(app.staticTexts["bank-link-completed-title"].waitForExistence(timeout: 12))
-            scrollToAndTap(app.buttons["bank-link-calculate-fhs-cta"], in: app)
+            scrollToAndTap(app.buttons["bank-link-calculate-fts-cta"], in: app)
         }
 
         // 2. Link BIDV 0000000001 -> Calculate 84 (Khá, blue)
         linkBidvSample(accountNumber: "0000000001")
-        XCTAssertTrue(app.buttons["fhs-calculate-button"].waitForExistence(timeout: 8))
-        scrollToAndTap(app.buttons["fhs-calculate-button"], in: app)
-        let scoreText = app.staticTexts["fhs-score-value"]
+        XCTAssertTrue(app.buttons["fts-calculate-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["fts-calculate-button"], in: app)
+        let scoreText = app.staticTexts["fts-score-value"]
         XCTAssertTrue(scoreText.waitForExistence(timeout: 12))
         let settled84 = expectation(for: NSPredicate(format: "label == '84'"), evaluatedWith: scoreText)
         wait(for: [settled84], timeout: 5)
         XCTAssertTrue(app.staticTexts["Khá"].exists)
-        attachScreenshot(named: "v04-polish-02-fhs-84-blue")
+        attachScreenshot(named: "v04-polish-02-fts-84-blue")
 
         // 3. Switch to BIDV 0000000003 -> Calculate 32 (Yếu, red)
         app.tabBars.buttons["Tài khoản"].tap()
         XCTAssertTrue(app.staticTexts["account-hero-title"].waitForExistence(timeout: 5))
         linkBidvSample(accountNumber: "0000000003")
-        XCTAssertTrue(app.buttons["fhs-calculate-button"].waitForExistence(timeout: 8))
-        scrollToAndTap(app.buttons["fhs-calculate-button"], in: app)
+        XCTAssertTrue(app.buttons["fts-calculate-button"].waitForExistence(timeout: 8))
+        scrollToAndTap(app.buttons["fts-calculate-button"], in: app)
         XCTAssertTrue(scoreText.waitForExistence(timeout: 12))
         let settled32 = expectation(for: NSPredicate(format: "label == '32'"), evaluatedWith: scoreText)
         wait(for: [settled32], timeout: 5)
         XCTAssertTrue(app.staticTexts["Yếu"].exists)
-        attachScreenshot(named: "v04-polish-03-fhs-32-red")
+        attachScreenshot(named: "v04-polish-03-fts-32-red")
 
         // 4. Submit loan application with score 32 on a package with floor -> manual review allowed
         app.tabBars.buttons["Gói vay"].tap()

@@ -41,17 +41,17 @@ export const applicationQuery = `
     ORDER BY (status IN ('PENDING','SENT','UNKNOWN','SUCCESS')) DESC,created_at DESC,id DESC LIMIT 1
   ) p ON true`;
 
-export function applicationDto(row, { hideAssignment = false, hideFhsFloor = false } = {}) {
-  const floorScore = row.lending_fhs_total ?? Number(row.fhs_score_at_submission);
-  const floorOutcome = row.lending_fhs_total == null ? row.fhs_floor_outcome
-    : floorScore < row.min_fhs_at_submission ? 'BELOW_FLOOR' : 'MEETS_FLOOR';
+export function applicationDto(row, { hideAssignment = false, hideFtsFloor = false } = {}) {
+  const floorScore = row.lending_fts_total ?? Number(row.fts_score_at_submission);
+  const floorOutcome = row.lending_fts_total == null ? row.fts_floor_outcome
+    : floorScore < row.min_fts_at_submission ? 'BELOW_FLOOR' : 'MEETS_FLOOR';
   return {
     id:row.id, organizationId:row.organization_id, packageId:row.package_id, packageVersionId:row.package_version_id,
     amountVnd:Number(row.amount_vnd), termMonths:row.term_months, status:row.status,
     submittedAt:row.submitted_at?.toISOString() ?? null,
-    fhsFloorAssessment:hideFhsFloor || floorOutcome == null ? null : {
+    ftsFloorAssessment:hideFtsFloor || floorOutcome == null ? null : {
       score:floorScore,
-      minFhs:row.min_fhs_at_submission,
+      minFts:row.min_fts_at_submission,
       outcome:floorOutcome
     },
     publicReason:({
@@ -59,7 +59,7 @@ export function applicationDto(row, { hideAssignment = false, hideFhsFloor = fal
       BANK_DECLINED:'Ngân hàng từ chối giải ngân mô phỏng.'
     })[row.status] ?? null,
     assignedMemberId:hideAssignment ? null : row.assigned_member_id ?? null,
-    ...lendingReviewDto(row,{restricted:hideFhsFloor,borrower:hideAssignment})
+    ...lendingReviewDto(row,{restricted:hideFtsFloor,borrower:hideAssignment})
   };
 }
 
@@ -94,7 +94,7 @@ export async function reviewAccess(db, session, audience, id, { lock = false, op
         SELECT 1 FROM fintrust.assignments x WHERE x.application_id=a.id AND x.member_id=$3
           AND NOT EXISTS (SELECT 1 FROM fintrust.lending_application_states f
             JOIN fintrust.lending_policies p ON p.id=f.policy_id
-            WHERE f.application_id=a.id AND (f.handed_off_at IS NULL OR p.disbursement_mode<>'MANUAL'))
+            WHERE f.application_id=a.id AND (f.handed_off_at IS NULL OR (p.disbursement_mode<>'MANUAL' AND f.outcome IS DISTINCT FROM 'CONTRACT_FAIL')))
       ))
     ${lock ? 'FOR UPDATE OF a' : ''}`, [id,organizationId,actor?.staff ? actor.memberId : null]);
   if (!app) missing();

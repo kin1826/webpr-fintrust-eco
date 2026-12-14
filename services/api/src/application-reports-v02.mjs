@@ -49,9 +49,9 @@ export async function issuePdf(db, application, reportId, prior, actorId) {
 
 async function reportRow(db,id) {
   const row = await first(db,`
-    SELECT r.*,coalesce((li.facts->>'score')::numeric,a.fhs_score_at_submission,f.score) AS score,f.model_version,li.narrative
+    SELECT r.*,coalesce((li.facts->>'score')::numeric,a.fts_score_at_submission,f.score) AS score,f.model_version,li.narrative,li.facts->'projectedDti' AS projected_dti
       FROM fintrust.assessment_reports r JOIN fintrust.applications a ON a.id=r.application_id
-      JOIN fintrust.fhs_assessments f ON f.id=a.fhs_assessment_id
+      JOIN fintrust.fts_assessments f ON f.id=a.fts_assessment_id
       LEFT JOIN fintrust.lending_report_inputs li ON li.application_id=a.id
      WHERE r.application_id=$1`,[id]);
   if (!row) missing();
@@ -71,6 +71,7 @@ function reportDto(report,pdf,viewed,scope,role) {
     id:report.id, applicationId:report.application_id, version:report.version, modelVersion:report.model_version,
     score:reduced || report.score === null ? null : Number(report.score), components:reduced ? null : report.components,
     summary:reduced ? report.staff_summary : narrative?.summary ?? report.reviewer_summary,
+    ...(!reduced && report.projected_dti ? { projectedDti:report.projected_dti } : {}),
     generatedAt:report.generated_at.toISOString(),
     pdfVersionId:pdf.id, pdfVersion:pdf.version_no,
     pdfPath:`/api/v2/${scope}/applications/${report.application_id}/report/versions/${pdf.id}/pdf`,

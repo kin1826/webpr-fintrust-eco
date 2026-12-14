@@ -13,7 +13,7 @@ function offer(row) {
     packageVersionId: row.id, name: row.name, minAmountVnd: Number(row.min_vnd), maxAmountVnd: Number(row.max_vnd),
     minTermMonths: row.min_months, maxTermMonths: row.max_months, annualInterestPct: Number(row.annual_interest_pct),
     repaymentMethod: row.repayment_method,
-    productType: row.product_type ?? null, conditions: row.offer_conditions ?? null, minFhs: row.min_fhs ?? null,
+    productType: row.product_type ?? null, conditions: row.offer_conditions ?? null, minFts: row.min_fts ?? null,
     ...(row.disbursement_mode ? { disbursementMode: row.disbursement_mode } : {})
   };
 }
@@ -37,18 +37,18 @@ const numberFilter = (value, valid) => value === null || (value.trim() && valid(
 function draftInput(input, editing = false) {
   const { packageId } = input;
   const terms = packageTerms(input);
-  const allowed = ['packageId', ...Object.keys(terms), 'minFhs', 'floorConfirmed', 'suggestionFingerprint',
+  const allowed = ['packageId', ...Object.keys(terms), 'minFts', 'floorConfirmed', 'suggestionFingerprint',
     'expectations', 'disbursementMode', 'rules'];
   if (((!editing || packageId !== undefined) && packageId !== null && !uuid(packageId))
     || Object.keys(input).some(key => !allowed.includes(key))) {
     invalid('Thông tin phiên bản gói không hợp lệ.');
   }
   const normalizedTerms = floorTerms(input, terms);
-  const minFhs = confirmedFloor(input, normalizedTerms);
+  const minFts = confirmedFloor(input, normalizedTerms);
   const lending = lendingDraftInput(input, normalizedTerms);
   const values = [packageId?.toLowerCase() ?? null, ...Object.values(terms)];
-  const persisted = lending || terms.productType !== null || terms.conditions !== null || minFhs !== null
-    ? [...values,minFhs] : values.slice(0,8);
+  const persisted = lending || terms.productType !== null || terms.conditions !== null || minFts !== null
+    ? [...values,minFts] : values.slice(0,8);
   return { values: persisted, lending };
 }
 
@@ -141,7 +141,7 @@ export function createCatalogService(pool) {
           }
           const row = await first(db,`INSERT INTO fintrust.package_versions
             (package_id,organization_id,version_no,name,min_vnd,max_vnd,min_months,max_months,annual_interest_pct,
-             repayment_method,product_type,offer_conditions,min_fhs)
+             repayment_method,product_type,offer_conditions,min_fts)
             SELECT $1,$2,coalesce(max(version_no),0)+1,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
             FROM fintrust.package_versions WHERE package_id=$1 RETURNING *`,
           [packageId,org.id,...values.slice(1,8),values[8] ?? null,values[9] ?? null,values[10] ?? null]);
@@ -166,7 +166,7 @@ export function createCatalogService(pool) {
           if (values[0] && values[0] !== row.package_id) invalid('Mã gói của bản nháp đã được xác định.');
           if (row.disbursement_mode && !lending) invalid('Cần giữ cấu hình Lending Demo khi sửa bản nháp.');
           await db.query(`UPDATE fintrust.package_versions SET name=$2,min_vnd=$3,max_vnd=$4,min_months=$5,max_months=$6,
-            annual_interest_pct=$7,repayment_method=$8,product_type=$9,offer_conditions=$10,min_fhs=$11 WHERE id=$1`,
+            annual_interest_pct=$7,repayment_method=$8,product_type=$9,offer_conditions=$10,min_fts=$11 WHERE id=$1`,
           [id,...values.slice(1,8),values[8] ?? null,values[9] ?? null,values[10] ?? null]);
           if (lending) await saveLendingDraft(db,id,lending);
           await audit(db,session.userId,org.id,'PACKAGE_DRAFT_UPDATED',id);

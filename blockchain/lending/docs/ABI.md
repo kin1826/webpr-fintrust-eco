@@ -1,6 +1,6 @@
 # LendingRules · lending-rules-v1
 
-**BC-01 · ABI đã được Backend ACK.** Run `fintrust-lending-demo-01`, baseline `6ee7f27`. Dữ liệu trên wire là dữ liệu tổng hợp giả lập. Backend lưu ánh xạ với hồ sơ, xác minh nguồn, tính FHS và xử lý TH3, ngoại lệ Admin, chuyển tiền và trả nợ. Contract áp dụng policy cho đầu vào có chữ ký của evaluator.
+**BC-01 · ABI đã được Backend ACK.** Run `fintrust-lending-demo-01`, baseline `6ee7f27`. Dữ liệu trên wire là dữ liệu tổng hợp giả lập. Backend lưu ánh xạ với hồ sơ, xác minh nguồn, tính FTS và xử lý TH3, ngoại lệ Admin, chuyển tiền và trả nợ. Contract áp dụng policy cho đầu vào có chữ ký của evaluator.
 
 ## Hàm và quyền
 
@@ -33,18 +33,18 @@ Các struct là `SCV_MAP` có đúng tập trường bên dưới, key là `SCV_
 
 `borrower_ref` ổn định cho một borrower trong môi trường demo. Đồng bộ revision dưới khóa DB hoặc một outbox có thứ tự, từ revision bất biến do DB cấp. Revision bằng hiện tại thành công idempotent, thấp hơn trả lỗi, cao hơn thay thế bằng revision lớn hơn. Backend xác nhận sync trước khi evaluate. Mỗi thay đổi ảnh hưởng dữ liệu xác nhận, gồm liên kết nguồn, giải ngân, cập nhật quá hạn hoặc trả bù, phải tạo revision mới trước khi dùng snapshot tiếp theo. Backend giữ phép ánh xạ application/borrower và attempt trong DB.
 
-`issued_at` là lúc Backend chốt snapshot, `expires_at` lấy min của các hạn nguồn dữ liệu áp dụng và `issued_at + 900` giây. Dùng một đồng hồ UTC cho ghi assessment/outbox và mốc hết hạn. Ngày nghiệp vụ tại `Asia/Ho_Chi_Minh` dùng để tính chậm trả và proof. Contract dùng thời gian đóng ledger: `issued_at <= ledger.timestamp < expires_at`, `issued_at < expires_at` và TTL dữ liệu tối đa 900 giây. Nếu ledger còn đứng trước `issued_at`, đợi ledger hoặc thử lại sau đối soát với nguyên request; không đổi timestamp cho bản đã ký. Khi hết hạn, đối soát attempt cũ rồi cấp attempt mới với snapshot còn hiệu lực. Chế độ local đặt đồng hồ ledger từ fixture tương ứng với mốc UTC của Backend. Sau giải ngân, Backend giữ gate cho đến khi cập nhật nghĩa vụ/FHS và revision mới đã sẵn sàng.
+`issued_at` là lúc Backend chốt snapshot, `expires_at` lấy min của các hạn nguồn dữ liệu áp dụng và `issued_at + 900` giây. Dùng một đồng hồ UTC cho ghi assessment/outbox và mốc hết hạn. Ngày nghiệp vụ tại `Asia/Ho_Chi_Minh` dùng để tính chậm trả và proof. Contract dùng thời gian đóng ledger: `issued_at <= ledger.timestamp < expires_at`, `issued_at < expires_at` và TTL dữ liệu tối đa 900 giây. Nếu ledger còn đứng trước `issued_at`, đợi ledger hoặc thử lại sau đối soát với nguyên request; không đổi timestamp cho bản đã ký. Khi hết hạn, đối soát attempt cũ rồi cấp attempt mới với snapshot còn hiệu lực. Chế độ local đặt đồng hồ ledger từ fixture tương ứng với mốc UTC của Backend. Sau giải ngân, Backend giữ gate cho đến khi cập nhật nghĩa vụ/FTS và revision mới đã sẵn sàng.
 
 ## Thực thi và lỗi
 
 - Kiểm chữ ký trước, sau đó kiểm application ref/lần xét đủ miền và tính fingerprint. Khóa quyết định là `(application_ref, attempt)` trong một Contract ID. Thấy cùng fingerprint thì trả quyết định cũ, kể cả policy mới, revision cũ hay snapshot đã hết hạn. Cùng key khác fingerprint trả `DECISION_CONFLICT`. Hai trường hợp này không ghi quyết định hoặc phát event mới.
 - Với request mới, kiểm các ID/phiên bản, snapshot khớp borrower và policy của request, policy có bản đã đăng ký, revision đúng revision hiện hành của borrower, snapshot còn hiệu lực, các trường hợp lệ. Số tiền/kỳ hạn bằng 0 là lỗi dữ liệu; giá trị dương ngoài khoảng policy đóng hai đầu trả FAIL với mã rule tương ứng. Điểm thành phần bật mà thiếu thì `DATA_REQUIRED`. Điểm có mặt ngoài 0–100, khoản trả mới bằng 0, tổng nghĩa vụ bị tràn hoặc đang quá hạn mà lịch sử bằng 0 là dữ liệu sai. Số liệu tổng hợp do Backend xác nhận và gộp nguồn; contract cộng `current_monthly_obligation_vnd + proposed_monthly_payment_vnd` bằng số học kiểm tràn và so với giới hạn. Dư nợ gốc có thể dương khi đi qua tất cả rule.
-- `active_overdue_days` là số ngày nghiệp vụ trễ lớn nhất trong các kỳ còn quá hạn, 0 khi đã xử lý hết. `late_installments` là số kỳ đã từng ghi quá hạn trong lịch sử xác nhận, gồm kỳ còn quá hạn và kỳ trả bù. Một kỳ tăng một lần ở ngày phát hiện, không tăng mỗi ngày. Ngưỡng option `None` tắt rule tương ứng, ngưỡng `0` bật rule với mức 0. Sau trả bù số ngày hiện tại về 0, số kỳ lịch sử được giữ. FHS sàn và giới hạn nghĩa vụ luôn bật.
+- `active_overdue_days` là số ngày nghiệp vụ trễ lớn nhất trong các kỳ còn quá hạn, 0 khi đã xử lý hết. `late_installments` là số kỳ đã từng ghi quá hạn trong lịch sử xác nhận, gồm kỳ còn quá hạn và kỳ trả bù. Một kỳ tăng một lần ở ngày phát hiện, không tăng mỗi ngày. Ngưỡng option `None` tắt rule tương ứng, ngưỡng `0` bật rule với mức 0. Sau trả bù số ngày hiện tại về 0, số kỳ lịch sử được giữ. FTS sàn và giới hạn nghĩa vụ luôn bật.
 - Kết quả `1 = PASS` có vector lý do rỗng. `2 = FAIL` có tất cả mã rule không đạt, một lần mỗi mã theo thứ tự tăng dần. Điểm bằng sàn và số liệu bằng giới hạn đạt rule. Backend ánh xạ PASS/FAIL thành `CONTRACT_PASS`/`CONTRACT_FAIL`. TH3 là `FLOOR_NOT_MET` trước `evaluate`. Vector dưới sàn gọi contract trực tiếp để kiểm guard.
 
 | Mã reason | Rule | Điều kiện FAIL |
 | --- | --- | --- |
-| 1 | `FHS_FLOOR` | Tổng điểm thấp hơn sàn. |
+| 1 | `FTS_FLOOR` | Tổng điểm thấp hơn sàn. |
 | 2 | `CASH_FLOW` | Điểm dòng tiền thấp hơn sàn đã bật. |
 | 3 | `REPAYMENT_CAPACITY` | Điểm khả năng trả nợ thấp hơn sàn đã bật. |
 | 4 | `SAVINGS` | Điểm tiết kiệm thấp hơn sàn đã bật. |
@@ -109,3 +109,23 @@ node blockchain/lending/check-vectors.mjs
 ```
 
 Nếu dependency nằm ở worktree khác, đặt `FINTRUST_LENDING_SDK_ROOT` là đường dẫn tuyệt đối tới thư mục dự án có `node_modules/@stellar/stellar-sdk`. Checker BC-01 kiểm bytes, fingerprint, decode fixture và proof hashes. Dùng [hướng dẫn chạy local](RUN.md) để kiểm thực thi contract và event trên WASM.
+
+The v1 wire symbols `fhs_floor` and `fhs_total` are stable. FinTrust clients expose the corresponding FTS fields without changing XDR fingerprints.
+
+## Hai vòng khi có yêu cầu tra cứu
+
+Bản WASM bật feature `lookup-rounds` bổ sung `evaluate_lookup(EvaluationRequest)` và
+`get_lookup_decision(application_ref, round)`. Hai hàm dùng các kiểu XDR hiện có và không
+can thiệp vào storage của `evaluate` và `get_decision`.
+
+- `attempt` trong lời gọi mới là vòng 1 hoặc 2. Vòng 2 cần biên nhận vòng 1, cùng
+  borrower, khoản đề nghị, kỳ hạn và phiên bản chính sách. Revision tài chính phải tăng.
+- Kết quả `1` là PASS, `2` là FAIL, `3` là DATA_REQUIRED. Trường hợp thiếu điểm
+  thành phần bắt buộc ghi biên nhận với danh sách mã lý do rỗng. Vòng hai có thể làm kết quả tốt hơn hoặc xấu đi.
+- Gọi lại cùng fingerprint trả biên nhận cũ. Đổi request của một vòng đã ghi trả `DecisionConflict`.
+- Công thức fingerprint dùng tiền tố ASCII `fintrust/lending-rules-v1/evaluate-lookup\0`
+  và XDR của request. `LookupRoundRecorded` chỉ xuất hiện ở lần ghi đầu tiên.
+- Sandbox tái dựng vòng 1 từ request đã lưu trước khi gọi vòng 2 trên Soroban cục bộ.
+  Postgres giữ biên nhận và các chi tiết tra cứu. Khi cấu hình Testnet được bật, Proof v1
+  hiện có nhận tham chiếu ngẫu nhiên và digest đã salt của số vòng cùng fingerprint.
+  Đọc lại giao dịch trên Testnet trước khi gắn tx hash đã xác nhận vào biên nhận.

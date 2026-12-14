@@ -114,7 +114,7 @@ async function recomputeFinancialState(db, borrowerId) {
   if (!current) return null;
   const snapshot = await first(db, 'SELECT * FROM fintrust.financial_snapshots WHERE id=$1',
     [current.bank_snapshot_id]);
-  const assessment = await first(db, 'SELECT * FROM fintrust.fhs_assessments WHERE id=$1',
+  const assessment = await first(db, 'SELECT * FROM fintrust.fts_assessments WHERE id=$1',
     [current.assessment_id]);
   if (!snapshot || !assessment) return null;
   return pinLendingFinancialState(db, borrowerId, snapshot, assessment);
@@ -431,7 +431,7 @@ export function createLendingLifecycle(pool, { simulator, demoControls = false }
       return idempotent(db, { actor: session.userId, scope: access.applicationId, operation: 'lending.bank-decision', key,
         input: [input.decision, reason, input.reportVersionId.toLowerCase()] }, async () => {
         const row = await lendingState(db, id, true);
-        if (!row.handed_off_at || row.disbursement_mode !== 'MANUAL') missing();
+        if (!row.handed_off_at || (row.disbursement_mode !== 'MANUAL' && row.outcome!=='CONTRACT_FAIL')) missing();
         if (row.status !== 'PENDING_BANK_CONFIRMATION') state('Hồ sơ không còn chờ ngân hàng xác nhận.');
         await requirePdfView(db, access, input.reportVersionId.toLowerCase());
         await authorizeLendingBank(db, {

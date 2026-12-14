@@ -57,7 +57,7 @@ export function LenderPackageFormPage() {
   const [annualRateBps, setAnnualRateBps] = useState('1200');
   const [minTermMonths, setMinTermMonths] = useState('6');
   const [maxTermMonths, setMaxTermMonths] = useState('36');
-  const [minFhs, setMinFhs] = useState('600');
+  const [minFts, setMinFts] = useState('600');
   const [expiresDate, setExpiresDate] = useState('');
   const [conditionsText, setConditionsText] = useState(
     'Thu nhập ổn định hàng tháng (giả lập)\nKhông có nợ quá hạn trong 12 tháng gần nhất',
@@ -96,7 +96,7 @@ export function LenderPackageFormPage() {
       setAnnualRateBps(String(pkg.terms.annualRateBps));
       setMinTermMonths(String(pkg.terms.minTermMonths));
       setMaxTermMonths(String(pkg.terms.maxTermMonths));
-      setMinFhs(pkg.terms.minFhs !== null ? String(pkg.terms.minFhs) : '');
+      setMinFts(pkg.terms.minFts !== null ? String(pkg.terms.minFts) : '');
       setExpiresDate(toLocalDateInputValue(pkg.expiresAt));
       setConditionsText(pkg.terms.conditions.join('\n'));
     }
@@ -113,7 +113,7 @@ export function LenderPackageFormPage() {
   }, [isStaff, loadInitial]);
 
   const buildPayload = (): PackageInput => {
-    const parsedMinFhs = minFhs.trim() === '' ? null : Number(minFhs);
+    const parsedMinFts = minFts.trim() === '' ? null : Number(minFts);
     const expiresAtIso =
       expiresDate.trim() === ''
         ? null
@@ -128,7 +128,7 @@ export function LenderPackageFormPage() {
         annualRateBps: Number(annualRateBps),
         minTermMonths: Number(minTermMonths),
         maxTermMonths: Number(maxTermMonths),
-        minFhs: parsedMinFhs,
+        minFts: parsedMinFts,
         repaymentMethod: 'AMORTIZED_FIXED',
         conditions: conditionsText
           .split('\n')
@@ -387,9 +387,9 @@ export function LenderPackageFormPage() {
                 </FormField>
 
                 <FormField
-                  label="Điểm sàn FHS (tùy chọn)"
+                  label="Điểm sàn FTS (tùy chọn)"
                   helpText="Hồ sơ dưới ngưỡng vẫn được nộp và chuyển sang xét duyệt thủ công."
-                  error={fieldErrors.minFhs}
+                  error={fieldErrors.minFts}
                 >
                   {(props) => (
                     <input
@@ -400,8 +400,8 @@ export function LenderPackageFormPage() {
                       className="ft-input tabular-nums"
                       disabled={isReadOnly || saving}
                       placeholder="Không yêu cầu"
-                      value={minFhs}
-                      onChange={(e) => setMinFhs(e.target.value)}
+                      value={minFts}
+                      onChange={(e) => setMinFts(e.target.value)}
                     />
                   )}
                 </FormField>

@@ -8,7 +8,7 @@ Hợp đồng `fintrust-bank-link-v1`. Dùng prefix `/api/v2` và Bearer token c
 | GET `/borrower/bank-link` | — | `{status, link, pendingSession}` |
 | POST `/borrower/bank-link/sessions` | `{"bankCode":"BIDV","accountNumber":"0000000001"}` | Session |
 | GET `/borrower/bank-link/sessions/{id}` | — | Session do người vay sở hữu |
-| POST `/borrower/bank-link/sessions/{id}/confirm` | `{"accepted":true,"consentPolicyVersion":"FINTRUST-BANK-DEMO-1"}` | Link |
+| POST `/borrower/bank-link/sessions/{id}/confirm` | `{"accepted":true,"consentPolicyVersion":"FINTRUST-BANK-DEMO-2"}` | Link |
 | POST `/borrower/bank-link/sessions/{id}/cancel` | Rỗng hoặc `{}` | Session |
 | POST `/borrower/bank-link/links/{id}/cancel` | Rỗng hoặc `{}` | Link đã thu hồi |
 
@@ -28,9 +28,9 @@ Ví dụ `data` khi kiểm tra thành công:
   "expiresAt": "2026-12-09T15:00:00.000Z",
   "simulation": true,
   "consent": {
-    "policyVersion": "FINTRUST-BANK-DEMO-1",
+    "policyVersion": "FINTRUST-BANK-DEMO-2",
     "durationDays": 30,
-    "scopes": ["monthlyEssentialExpenseVnd","hasDebt","outstandingDebtVnd","remainingDebtMonths","monthlyIncomeVnd"],
+    "scopes": ["monthlyEssentialExpenseVnd","hasDebt","outstandingDebtVnd","remainingDebtMonths","monthlyIncomeHistoryVnd","monthlyExpenseExcludingDebtVnd","reserveBalanceVnd","monthlyDebtPaymentVnd"],
     "purpose": "Tính điểm sức khỏe tài chính mô phỏng",
     "access": "FinTrust xử lý dữ liệu mẫu. Đối tác xem kết quả theo quyền chia sẻ của từng hồ sơ vay.",
     "revocation": "Hủy liên kết trong Tài khoản để ngừng sử dụng nguồn dữ liệu này."

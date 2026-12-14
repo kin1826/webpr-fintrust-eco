@@ -13,6 +13,8 @@ serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
 [features]
+lookup-rounds = []
+projected-dti = ["lookup-rounds"]
 local-runner = ["soroban-sdk/testutils", "dep:serde", "dep:serde_json"]
 
 [[bin]]

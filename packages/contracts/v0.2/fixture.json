@@ -107,7 +107,7 @@
       "id": "report-demo-001",
       "applicationId": "app-v02-demo-001",
       "version": "demo-report-v1",
-      "modelVersion": "FHS-DEMO-0.1",
+      "modelVersion": "FTS-DEMO-0.1",
       "score": 82,
       "components": {
         "D": 80,

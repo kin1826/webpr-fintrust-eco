@@ -28,7 +28,7 @@ export function validatePackageInput(
     annualRateBps,
     minTermMonths,
     maxTermMonths,
-    minFhs,
+    minFts,
   } = input.terms;
 
   if (
@@ -89,10 +89,10 @@ export function validatePackageInput(
   }
 
   if (
-    minFhs !== null &&
-    (!Number.isInteger(minFhs) || minFhs < 0 || minFhs > 1000)
+    minFts !== null &&
+    (!Number.isInteger(minFts) || minFts < 0 || minFts > 1000)
   ) {
-    errors.minFhs = 'FHS tối thiểu để trống hoặc là số nguyên từ 0 đến 1000.';
+    errors.minFts = 'FTS tối thiểu để trống hoặc là số nguyên từ 0 đến 1000.';
   }
 
   if (input.expiresAt !== null && input.expiresAt.trim() !== '') {

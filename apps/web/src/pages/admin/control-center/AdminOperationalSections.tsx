@@ -20,7 +20,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { FhsFloorBadge } from '../../../components/FhsFloorBadge';
+import { FtsFloorBadge } from '../../../components/FtsFloorBadge';
 import { Badge, RoleBadge } from '../../../components/StatusBadge';
 import type { V2Session } from '../../../types/v2Auth';
 import {
@@ -34,7 +34,7 @@ import {
 import { formatCleanPersonName } from '../../../utils/displayText';
 import { formatDate, formatDateTime, formatVnd } from '../../../utils/format';
 
-function getFhsBadgeColors(score: number | null): {
+function getFtsBadgeColors(score: number | null): {
   bg: string;
   color: string;
 } {
@@ -256,7 +256,7 @@ export function PendingApplicationsTable({
               <tr>
                 <th>Mã hồ sơ</th>
                 <th>Người vay</th>
-                <th>Điểm FHS</th>
+                <th>Điểm FTS</th>
                 <th>Khoản vay</th>
                 <th>Gói vay / Mục đích</th>
                 <th>Ngày nộp</th>
@@ -267,7 +267,7 @@ export function PendingApplicationsTable({
             <tbody>
               {rows.map((row) => {
                 const statusMeta = getApplicationStatusMeta(row.status);
-                const fhsColors = getFhsBadgeColors(row.fhsScore);
+                const ftsColors = getFtsBadgeColors(row.ftsScore);
                 return (
                   <tr key={row.id}>
                     <td>
@@ -281,13 +281,13 @@ export function PendingApplicationsTable({
                     </td>
                     <td>
                       <span
-                        className="ft-acc-fhs-chip"
+                        className="ft-acc-fts-chip"
                         style={{
-                          background: fhsColors.bg,
-                          color: fhsColors.color,
+                          background: ftsColors.bg,
+                          color: ftsColors.color,
                         }}
                       >
-                        {row.fhsScore !== null ? `${row.fhsScore} / 100` : 'Chưa có'}
+                        {row.ftsScore !== null ? `${row.ftsScore} / 100` : 'Chưa có'}
                       </span>
                     </td>
                     <td className="tabular-nums" style={{ fontWeight: 600 }}>
@@ -300,7 +300,7 @@ export function PendingApplicationsTable({
                     <td>
                       <div className="ft-stack-sm" style={{ gap: 4 }}>
                         <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                        <FhsFloorBadge assessment={row.fhsFloorAssessment} />
+                        <FtsFloorBadge assessment={row.ftsFloorAssessment} />
                       </div>
                     </td>
                     <td style={{ textAlign: 'right' }}>

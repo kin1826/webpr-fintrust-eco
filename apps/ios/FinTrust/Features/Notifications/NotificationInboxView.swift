@@ -17,6 +17,18 @@ struct NotificationInboxSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                    if userID != nil, appState.supportsLookupRequests {
+                        if !appState.lookupRequests.isEmpty {
+                            FTSectionHeader("Lịch sử tra cứu")
+                            ForEach(appState.lookupRequests) { request in
+                                LookupRequestCard(request: request)
+                            }
+                        } else if case .failed(let message) = appState.lookupRequestsPhase {
+                            FTErrorCard(title: "Chưa tải được yêu cầu tra cứu", message: message, retryTitle: "Thử lại") {
+                                Task { await appState.refreshLookupRequests() }
+                            }
+                        }
+                    }
                     if userID == nil {
                         FTEmptyCard(
                             title: "Đăng nhập để xem thông báo",
@@ -74,12 +86,14 @@ struct NotificationInboxSheet: View {
             .refreshable {
                 if userID != nil {
                     await appState.refreshNotifications()
+                    await appState.refreshLookupRequests()
                 }
             }
         }
         .task {
             if userID != nil {
                 await appState.refreshNotifications()
+                await appState.refreshLookupRequests()
             }
         }
     }

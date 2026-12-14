@@ -10,13 +10,13 @@
 | `Organization` | `id`, `name`, `kind: 'BANK' \| 'FINANCE_COMPANY'`, `summary`, `verificationRef`, `status: 'DRAFT' \| 'PENDING_VERIFICATION' \| 'ACTIVE' \| 'REJECTED' \| 'SUSPENDED'` |
 | `OrganizationMember` | `orgId`, `userId`, `role: 'LENDER_OWNER' \| 'LENDER_MANAGER' \| 'LENDER_STAFF'`, `status: 'ACTIVE' \| 'REVOKED'`. Tối đa một membership cho mỗi cặp |
 | `OrganizationInvitation` | `id`, `orgId`, `email`, `role: 'LENDER_MANAGER' \| 'LENDER_STAFF'`, `status: 'PENDING' \| 'ACCEPTED' \| 'REVOKED'`, `createdAt` |
-| `PackageTerms` | `minAmountVnd`, `maxAmountVnd`, `annualRateBps`, `minTermMonths`, `maxTermMonths`, `minFhs: number \| null`, `repaymentMethod: 'AMORTIZED_FIXED'`, `conditions: string[]` |
+| `PackageTerms` | `minAmountVnd`, `maxAmountVnd`, `annualRateBps`, `minTermMonths`, `maxTermMonths`, `minFts: number \| null`, `repaymentMethod: 'AMORTIZED_FIXED'`, `conditions: string[]` |
 | `LoanPackage` | `id`, `orgId`, `name`, `description`, `terms: PackageTerms`, `status: 'DRAFT' \| 'OPEN' \| 'PAUSED' \| 'CLOSED'`, `publishedAt: string \| null`, `expiresAt: string \| null`, `createdBy`, `createdAt`, `updatedAt`. `EXPIRED` là trạng thái hiệu lực tính khi đọc |
 | `LoanApplication` | `id`, `orgId`, `packageId`, `borrowerUserId`, `borrowerLabel`, `requestedAmountVnd`, `termMonths`, `termsSnapshot: PackageTerms`, `assigneeUserId: string \| null`, `status: 'SUBMITTED' \| 'ASSESSING' \| 'DECISION_PENDING' \| 'APPROVED' \| 'REJECTED' \| 'CANCELLED'`, `workProgress: 'NEW' \| 'IN_PROGRESS' \| 'NEEDS_MANAGER'`, `submittedAt` |
-| `FinancialAssessment` | `id`, `applicationId`, `fhs: number \| null`, `checks: { label: string; outcome: 'PASS' \| 'FAIL' \| 'UNKNOWN'; detail: string }[]`, `mockInsight`, `recordedAt` |
+| `FinancialAssessment` | `id`, `applicationId`, `fts: number \| null`, `checks: { label: string; outcome: 'PASS' \| 'FAIL' \| 'UNKNOWN'; detail: string }[]`, `mockInsight`, `recordedAt` |
 | `Loan`, `Repayment` | Khoản vay có `id`, `applicationId`, `orgId`, `principalVnd`, `status: 'PENDING_DISBURSEMENT' \| 'ACTIVE' \| 'REPAYING' \| 'OVERDUE' \| 'SETTLED'`. Kỳ trả có `id`, `loanId`, `dueAt`, `amountVnd`, `status: 'DUE' \| 'PAID' \| 'OVERDUE'` |
 | `MockTransaction` | `id`, `orgId`, `applicationId`, `reference` dạng `SIM-*`, `status: 'PENDING' \| 'CONFIRMED' \| 'FAILED'`, `createdAt`. Có thể vắng ở một hồ sơ |
-| `Notification`, `AuditLog` | Thông báo gồm `id`, `userId`, `orgId`, `message`, `createdAt`. Nhật ký gồm `id`, `orgId`, `actorId`, `action`, `targetId`, `createdAt`. Nội dung nhật ký tránh sao chép hồ sơ và FHS |
+| `Notification`, `AuditLog` | Thông báo gồm `id`, `userId`, `orgId`, `message`, `createdAt`. Nhật ký gồm `id`, `orgId`, `actorId`, `action`, `targetId`, `createdAt`. Nội dung nhật ký tránh sao chép hồ sơ và FTS |
 
 ID và ngày là chuỗi, ngày lưu dạng ISO UTC. Tiền là số nguyên VND, lãi suất lưu basis points (1.250 bps = 12,50%/năm), kỳ hạn là số tháng nguyên. Giờ dùng cho rule là clock được tiêm vào service để test được biên hết hạn. Seed dùng mốc tương đối lúc tạo/reset, giữ nguyên trên reload.
 
@@ -55,10 +55,10 @@ Dashboard tổng hợp từ query được cấp quyền. Ở Phase 01, API và 
 
 - Các truy vấn nội bộ dùng `orgId` từ phiên. ID tài nguyên ngoài scope trả `NOT_FOUND`. Role thiếu năng lực trả `FORBIDDEN`. Owner dự thảo/chờ duyệt/bị từ chối chỉ xem tổ chức và dùng nháp theo quy tắc. Tổ chức suspended được xem tiến độ xác minh, các thao tác vận hành bị chặn. Gửi hồ sơ từ `DRAFT/REJECTED → PENDING_VERIFICATION`; Admin duyệt/từ chối từ pending, khóa từ active, mở lại từ suspended.
 - Gói công khai khi tổ chức `ACTIVE`, gói `OPEN`, `publishedAt <= now` và `expiresAt` rỗng hoặc `now < expiresAt`. Điều kiện dùng chung cho mọi truy cập công khai. `EXPIRED` áp dụng khi đến hạn với gói `OPEN/PAUSED` và không lưu đè trạng thái gốc. Publish từ draft, pause từ open, resume từ paused, close từ open/paused. Gói đã hết hạn hoặc đóng chỉ đọc trong demo. Publish/resume cần tổ chức active. Thao tác không hợp lệ trả `CONFLICT`. Sửa gói cập nhật bản hiện tại, hồ sơ giữ snapshot.
-- Validate tên sau trim, chuỗi hiển thị có giới hạn 120 ký tự cho tên và 500 cho mô tả, số tiền nguyên dương tới 10 tỷ VND, min ≤ max, kỳ hạn 1–120 tháng, lãi 0–10.000 bps, FHS rỗng hoặc nguyên 0–1000. Nếu có ngày hết hạn khi lưu, ngày phải hợp lệ và trong tương lai. Form hiển thị lỗi theo field. Kỳ hạn và số tiền đưa vào estimator phải thuộc điều khoản gói.
+- Validate tên sau trim, chuỗi hiển thị có giới hạn 120 ký tự cho tên và 500 cho mô tả, số tiền nguyên dương tới 10 tỷ VND, min ≤ max, kỳ hạn 1–120 tháng, lãi 0–10.000 bps, FTS rỗng hoặc nguyên 0–1000. Nếu có ngày hết hạn khi lưu, ngày phải hợp lệ và trong tương lai. Form hiển thị lỗi theo field. Kỳ hạn và số tiền đưa vào estimator phải thuộc điều khoản gói.
 - Ước tính theo công thức `A = P × r / (1 − (1+r)^(-n))`, `r = annualRateBps / 10000 / 12`. Với `r = 0`, dùng `P/n`. Tính tổng từ giá trị chưa làm tròn, sau đó làm tròn VND ở đầu ra. Không dùng công cụ này để đánh giá khả năng trả hoặc cam kết hạn mức.
 - Chấp nhận lời mời là thao tác mô phỏng của Owner, tạo hoặc kích hoạt lại membership cho địa chỉ demo. Chặn lời mời trùng đang chờ hoặc thành viên đã active. Email được chuẩn hóa và giới hạn ở `example.invalid`. Chỉ gán hồ sơ cho Staff active trong cùng tổ chức. Nếu thu hồi Staff hoặc đổi Staff thành Manager, bỏ phân công hiện tại của họ trong cùng thao tác. Quyền Owner được giữ riêng. Mỗi mutation nghiệp vụ ghi audit cùng lần commit store. Reset do Platform Admin thực hiện và chỉ thao tác dữ liệu demo.
-- UI có thể ẩn/khóa nút theo quyền, service vẫn xác thực cả query và mutation. Admin DTO chỉ chứa dữ liệu cần cho giám sát, tham chiếu chứng cứ là ID giả lập, không đọc borrower hay FHS.
+- UI có thể ẩn/khóa nút theo quyền, service vẫn xác thực cả query và mutation. Admin DTO chỉ chứa dữ liệu cần cho giám sát, tham chiếu chứng cứ là ID giả lập, không đọc borrower hay FTS.
 
 ## Bộ seed và tình huống
 
@@ -67,10 +67,10 @@ Dashboard tổng hợp từ query được cấp quyền. Ở Phase 01, API và 
 | Tổ chức | Hải Đăng Demo và Mộc Ánh Demo đang active, Bến Mây Demo chờ duyệt, Đồi Gió Demo suspended. Thêm Vườn Sáng Demo ở draft để diễn luồng gửi hồ sơ |
 | Phiên | Owner/Manager/Staff Hải Đăng, Owner hoặc Staff Mộc Ánh cho thử nghiệm cách ly, Owner Vườn Sáng, Owner Bến Mây, Platform Admin và hai tài khoản Borrower. Người dùng mới xuất hiện sau chấp nhận lời mời |
 | Gói | Tối thiểu ba gói công khai để so sánh, một nháp tổ chức chờ duyệt, một paused, một hết hạn, một thuộc tổ chức suspended, một closed |
-| Hồ sơ | Ít nhất một hàng cho ba trạng thái đang xử lý/duyệt/từ chối và một ở tổ chức khác. Các trường hợp FHS đạt/chưa đạt/thiếu. Một hồ sơ được giao Staff và một chưa giao |
+| Hồ sơ | Ít nhất một hàng cho ba trạng thái đang xử lý/duyệt/từ chối và một ở tổ chức khác. Các trường hợp FTS đạt/chưa đạt/thiếu. Một hồ sơ được giao Staff và một chưa giao |
 | Hoạt động | Khoản vay đang trả và đã tất toán, kỳ đến hạn và đã trả. Thông báo theo người dùng. Ba trạng thái chứng cứ `SIM-*`. Audit mẫu và audit sinh từ mutation |
 
-Khi chuyển sang Backend, giữ envelope/DTO hoặc version hóa có chủ đích. Server suy ra actor và scope từ phiên xác thực, giữ quyền và audit cùng giao dịch nghiệp vụ. Không đưa dữ liệu định danh, tài chính cá nhân hay FHS lên blockchain công khai.
+Khi chuyển sang Backend, giữ envelope/DTO hoặc version hóa có chủ đích. Server suy ra actor và scope từ phiên xác thực, giữ quyền và audit cùng giao dịch nghiệp vụ. Không đưa dữ liệu định danh, tài chính cá nhân hay FTS lên blockchain công khai.
 
 ## Hợp đồng HTTP dùng chung
 
@@ -81,9 +81,9 @@ Prefix `/api/v1`. Trả Result JSON và HTTP status tương ứng, gồm 401 cho
 | Phiên | `GET /demo/accounts?client=web\|ios` lọc theo client, `POST /demo/sessions` nhận `{client,userId,orgId?}` và trả `{token,session}`, `GET /demo/session` đọc phiên, `DELETE /demo/session` kết thúc phiên |
 | Public | `GET /public/packages`, `GET /public/packages/:id`, `GET /public/organizations`, `GET /public/organizations/:id`, `POST /public/packages/:id/estimate` |
 | Lender/Admin | Các method trong bảng nội bộ đi qua `POST /lender/:operation` hoặc `POST /admin/:operation`. Danh sách operation là allowlist tên method. Body JSON dùng object gồm các tham số theo tên, ví dụ `{ "id": "demo-package", "action": "PUBLISH" }`. API kiểm quyền từng operation, scope lấy từ token |
-| Borrower | `GET /borrower/assessment` trả `BorrowerAssessment` hoặc null. DTO gồm `fhs: number \| null`, `mockInsight: string`, `recordedAt: string`. `GET /borrower/applications` và `GET /borrower/applications/:id` trả hồ sơ của phiên hiện tại. `POST /borrower/applications` nhận `{packageId,amountVnd,termMonths,requestId}` và trả hồ sơ vừa tạo |
+| Borrower | `GET /borrower/assessment` trả `BorrowerAssessment` hoặc null. DTO gồm `fts: number \| null`, `mockInsight: string`, `recordedAt: string`. `GET /borrower/applications` và `GET /borrower/applications/:id` trả hồ sơ của phiên hiện tại. `POST /borrower/applications` nhận `{packageId,amountVnd,termMonths,requestId}` và trả hồ sơ vừa tạo |
 | Reset | `POST /demo/reset` với token Platform Admin. Reset phục hồi seed và vô hiệu hóa các phiên hiện tại |
 
 Bearer token do API sinh cho từng phiên demo. Endpoint chọn tài khoản giới hạn vai trò theo client, Web nhận vai trò nhân sự và iOS nhận Borrower. Đây là cơ chế trình diễn trong môi trường local. Mọi lần đọc hoặc ghi đều áp dụng scope và DTO, kể cả gọi HTTP trực tiếp. Phiên Borrower đọc hồ sơ có `borrowerUserId` trùng với user hiện tại. DTO của Borrower gồm mã hồ sơ, gói vay, số tiền, kỳ hạn, snapshot, trạng thái và ngày gửi. DTO bỏ thông tin nhân sự và ghi chú nội bộ.
 
-Khi nhận hồ sơ mới, API kiểm gói đang công khai và số tiền/kỳ hạn trong khoảng cho phép, lấy chủ hồ sơ từ token, lấy tổ chức từ gói, sao chép điều khoản và đặt `SUBMITTED`. Hồ sơ xuất hiện trong danh sách Lender của tổ chức tương ứng. `requestId` là khóa thử lại theo borrower. Cùng khóa và cùng nội dung trả lại cùng hồ sơ, còn cùng khóa khác nội dung trả 409. Hồ sơ mới được hiển thị với trạng thái chưa đánh giá. FHS của Borrower dùng fixture riêng và không tạo quyết định cấp vốn.
+Khi nhận hồ sơ mới, API kiểm gói đang công khai và số tiền/kỳ hạn trong khoảng cho phép, lấy chủ hồ sơ từ token, lấy tổ chức từ gói, sao chép điều khoản và đặt `SUBMITTED`. Hồ sơ xuất hiện trong danh sách Lender của tổ chức tương ứng. `requestId` là khóa thử lại theo borrower. Cùng khóa và cùng nội dung trả lại cùng hồ sơ, còn cùng khóa khác nội dung trả 409. Hồ sơ mới được hiển thị với trạng thái chưa đánh giá. FTS của Borrower dùng fixture riêng và không tạo quyết định cấp vốn.

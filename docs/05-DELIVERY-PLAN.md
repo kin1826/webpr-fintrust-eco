@@ -17,7 +17,7 @@ Codex là người cập nhật lockfile chung. Nếu Web cần dependency, Gemi
 |---|---|---|---|
 | A. Chuẩn bị song song | Ưu tiên 1–4. Checkpoint contract/fixture và chạy API từ một lệnh | Ưu tiên 1–4. Scaffold, Design System, màn hình P0 và trạng thái chọn vai trò | Ưu tiên 1–4. Project SwiftUI, navigation, Liquid Glass/fallback và màn hình P0 |
 | B. Nối dữ liệu | Ưu tiên 5–7. Nghiệp vụ tổ chức/gói, Borrower, session, reset và seed | Ưu tiên 5. Nối phiên Web, danh mục, Admin, Lender và danh sách hồ sơ | Ưu tiên 5. Nối phiên iOS, danh mục và gửi/theo dõi hồ sơ |
-| C. Hoàn thành UI | Ưu tiên 8–9. API P1 và smoke hồi quy | Ưu tiên 6–8. Hoàn thiện chi tiết P1, responsive/bàn phím và UI hoàn thành | Ưu tiên 6–8. FHS, accessibility và kiểm Glass/fallback |
+| C. Hoàn thành UI | Ưu tiên 8–9. API P1 và smoke hồi quy | Ưu tiên 6–8. Hoàn thiện chi tiết P1, responsive/bàn phím và UI hoàn thành | Ưu tiên 6–8. FTS, accessibility và kiểm Glass/fallback |
 | D. Nghiệm thu tích hợp | Ưu tiên 10. Báo cách chạy và bằng chứng API | Ưu tiên 9–10. Thử chung, report và cách test Web | Ưu tiên 9–10. Thử chung, report và cách test Xcode |
 
 Hai Gemini bắt đầu từ sitemap và các tình huống mô tả trong Markdown. Dùng preview fixture cục bộ để dựng lớp hiển thị. Khi Codex bàn giao fixture, đối chiếu lại kiểu và dữ liệu. Ở mục 5, chỉ tiếp tục khi có checkpoint API thật của demo và smoke được đầu vào cần dùng. Nếu thiếu, chốt phần mục 4, viết report và đợi checkpoint. Không mở mục sau khi mục trước đang bị chặn.

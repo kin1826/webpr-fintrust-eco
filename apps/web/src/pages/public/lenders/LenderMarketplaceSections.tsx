@@ -15,7 +15,7 @@ import {
 import { Button } from '../../../components/Button';
 import { EmptyState, ErrorState } from '../../../components/StateBlocks';
 import { formatRateValue } from '../../../utils/displayText';
-import { formatCompactVnd } from '../../../utils/format';
+import { formatCompactVnd, labelOrgKind } from '../../../utils/format';
 import {
   getOrgCoverVariant,
   type LenderFilterState,
@@ -225,9 +225,9 @@ function OrganizationBrandCard({ org }: { org: PublicLenderSummary }) {
   return (
     <article className="ft-lp-org-card ft-ed-scroll-item">
       <div className="ft-lp-org-cover">
-        {org.profile.coverUrl ? (
+        {org.profile?.coverUrl ? (
           <img
-            src={org.profile.coverUrl}
+            src={org.profile?.coverUrl}
             alt={`Ảnh bìa ${org.displayName}`}
             className="ft-lp-org-cover-visual"
             loading="lazy"
@@ -242,9 +242,9 @@ function OrganizationBrandCard({ org }: { org: PublicLenderSummary }) {
       <div className="ft-lp-org-body">
         <div className="ft-lp-org-avatar-row">
           <div className="ft-lp-org-avatar">
-            {org.profile.avatarUrl ? (
+            {org.profile?.avatarUrl ? (
               <img
-                src={org.profile.avatarUrl}
+                src={org.profile?.avatarUrl}
                 alt={`Logo ${org.displayName}`}
                 loading="lazy"
                 width={60}
@@ -264,8 +264,11 @@ function OrganizationBrandCard({ org }: { org: PublicLenderSummary }) {
         </div>
 
         <h3 className="ft-lp-org-name">{org.displayName}</h3>
+        {org.profile?.kind && (
+          <span className="ft-lp-org-metric-lbl">{labelOrgKind(org.profile.kind)}</span>
+        )}
         <p className="ft-lp-org-desc">
-          {org.profile.shortDescription || org.summaryDescription}
+          {org.profile?.shortDescription || org.summaryDescription}
         </p>
 
         <div className="ft-lp-org-metrics">

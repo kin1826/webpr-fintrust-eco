@@ -195,7 +195,7 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-  /lender/fhs-floor/suggestions:
+  /lender/fts-floor/suggestions:
     post:
       operationId: suggestFloor
       x-fintrust-phase: BE-02
@@ -1846,7 +1846,7 @@ paths:
               example: |
                 id: 42
                 event: preview
-                data: {"id":"42","applicationId":"c1000000-0000-4000-8000-000000000001","packageName":"Vay linh hoạt","phase":"CONTRACT_RESULT","status":"CONTRACT_FAIL","occurredAt":"2026-12-11T03:00:02.000Z","checks":[{"code":"FHS_FLOOR","status":"FAIL"}]}
+                data: {"id":"42","applicationId":"c1000000-0000-4000-8000-000000000001","packageName":"Vay linh hoạt","phase":"CONTRACT_RESULT","status":"CONTRACT_FAIL","occurredAt":"2026-12-11T03:00:02.000Z","checks":[{"code":"FTS_FLOOR","status":"FAIL"}]}
 
         '401':
           $ref: '#/components/responses/Error'
@@ -2186,12 +2186,12 @@ components:
     FloorSuggestion:
       type: object
       required:
-        - suggestedMinFhs
+        - suggestedMinFts
         - reason
         - source
         - suggestionFingerprint
       properties:
-        suggestedMinFhs:
+        suggestedMinFts:
           type: integer
           minimum: 0
           maximum: 100
@@ -2251,6 +2251,22 @@ components:
           type: integer
           minimum: 0
           maximum: 9007199254740991
+        exceptionLimits:
+          type: object
+          description: Giới hạn ngoại lệ theo từng mã Soft Rule. Bỏ trống để tắt xét ngoại lệ.
+          additionalProperties: false
+          properties:
+            FTS_FLOOR: { type: integer, minimum: 0, maximum: 100 }
+            PROJECTED_DTI: { type: integer, minimum: 0, maximum: 10000 }
+            PROJECTED_OBLIGATION: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            LATE_HISTORY: { type: integer, minimum: 0, maximum: 4294967295 }
+        maxProjectedDtiBps:
+          description: Ngưỡng DTI dự kiến tùy chọn. Ví dụ 3500 tương ứng 35%.
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 10000
+            - type: 'null'
         maxActiveOverdueDays:
           anyOf:
             - type: integer
@@ -2320,7 +2336,7 @@ components:
             - type: string
               format: uuid
             - type: 'null'
-        minFhs:
+        minFts:
           anyOf:
             - type: integer
               minimum: 0
@@ -2360,7 +2376,7 @@ components:
         - packageVersionId
         - version
         - policyVersion
-        - minFhs
+        - minFts
         - rules
         - disbursementMode
         - syncStatus
@@ -2379,7 +2395,7 @@ components:
           minimum: 1
         policyVersion:
           const: LENDING-DEMO-POLICY-1
-        minFhs:
+        minFts:
           type: integer
           minimum: 0
           maximum: 100
@@ -2418,7 +2434,7 @@ components:
         - maxTermMonths
         - annualInterestPct
         - repaymentMethod
-        - minFhs
+        - minFts
       properties:
         id:
           type: string
@@ -2469,7 +2485,7 @@ components:
             - type: string
               maxLength: 800
             - type: 'null'
-        minFhs:
+        minFts:
           anyOf:
             - type: integer
               minimum: 0
@@ -2533,14 +2549,14 @@ components:
             - type: object
               required:
                 - score
-                - minFhs
+                - minFts
                 - meetsFloor
               properties:
                 score:
                   type: integer
                   minimum: 0
                   maximum: 100
-                minFhs:
+                minFts:
                   type: integer
                   minimum: 0
                   maximum: 100
@@ -2734,19 +2750,19 @@ components:
             - type: string
               format: uuid
             - type: 'null'
-        fhsFloorAssessment:
+        ftsFloorAssessment:
           anyOf:
             - type: object
               required:
                 - score
-                - minFhs
+                - minFts
                 - outcome
               properties:
                 score:
                   type: number
                   minimum: 0
                   maximum: 100
-                minFhs:
+                minFts:
                   anyOf:
                     - type: integer
                       minimum: 0
@@ -2948,6 +2964,20 @@ components:
           type: integer
           minimum: 0
           maximum: 9007199254740991
+    ProjectedDtiEvidence:
+      type: object
+      required: [formula, actual, limit, status]
+      properties:
+        formula:
+          type: string
+        actual:
+          type: [string, 'null']
+        limit:
+          type: string
+        status:
+          enum: [PASS, FAIL, DATA_REQUIRED, UNKNOWN]
+        roundedToLimit:
+          type: boolean
     Report:
       type: object
       required:
@@ -3015,6 +3045,8 @@ components:
             - LENDER
         templateVersion:
           type: string
+        projectedDti:
+          $ref: '#/components/schemas/ProjectedDtiEvidence'
         narrativeModel:
           anyOf:
             - type: string
@@ -3404,8 +3436,8 @@ components:
             properties:
               code:
                 type: string
-                enum: [FHS_FLOOR, CASH_FLOW, REPAYMENT_CAPACITY, SAVINGS, RESERVE, INCOME_STABILITY,
-                       PROJECTED_OBLIGATION, ACTIVE_OVERDUE, LATE_HISTORY, AMOUNT, TERM]
+                enum: [FTS_FLOOR, CASH_FLOW, REPAYMENT_CAPACITY, SAVINGS, RESERVE, INCOME_STABILITY,
+                       PROJECTED_OBLIGATION, ACTIVE_OVERDUE, LATE_HISTORY, AMOUNT, TERM, PROJECTED_DTI]
               status: {type: string, enum: [PASS, FAIL, SKIPPED, UNKNOWN]}
     AdminDashboard:
       allOf:

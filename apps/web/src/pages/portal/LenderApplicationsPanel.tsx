@@ -1,20 +1,17 @@
 import { usePageScroll, usePageSnapshot, useBackgroundRefresh } from '../../hooks/usePageSnapshot';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  FileText,
+  ArrowRight,
   Info,
   RefreshCw,
   UserCheck,
 } from 'lucide-react';
-import { AutoDisbursementProgress } from '../../components/AutoDisbursementProgress';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
-import { FhsFloorAssessmentBanner, FhsFloorBadge } from '../../components/FhsFloorBadge';
-import { LoanApplicationPdfAction } from '../../components/LoanApplicationPdfAction';
+import { FtsFloorAssessmentBanner } from '../../components/FtsFloorBadge';
 import { ReportPdfPanel } from '../../components/ReportPdfPanel';
-import { StellarProofSection } from '../../components/StellarProofSection';
 import { Badge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
@@ -28,13 +25,16 @@ import {
   type V2LenderAnalysisNotice,
   type V2Report,
 } from '../../types/v2Phase06';
-import { formatDateTime, formatVnd } from '../../utils/format';
+import { normalizeVietnamese } from '../../utils/format';
 import { cleanDisplayText } from '../../utils/displayText';
 import {
   DECISION_SOURCE_LABELS,
-  REPORT_SOURCE_META,
+  getInboxEventMeta,
 } from '../../utils/lendingDemoMeta';
-import { assessmentStatus } from './assessment/assessmentPresentation';
+import type { AssessmentEvent } from '../../types/assessmentRemake';
+import { AssessmentCard } from './assessment/AssessmentCard';
+import { AssessmentDetailTabs } from './assessment/AssessmentDetailTabs';
+import { applicationContractStatus, bankApplicationStatus } from './assessment/assessmentPresentation';
 
 export function LenderApplicationsPanel() {
   const { applicationId } = useParams();
@@ -44,221 +44,156 @@ export function LenderApplicationsPanel() {
   return <LenderApplicationsList />;
 }
 
+const waitingPayoutStatuses = new Set(['AWAITING_TERMS_ACCEPTANCE', 'PAYOUT_PENDING', 'PAYOUT_UNKNOWN']);
+const approvedStatuses = new Set(['APPROVED', 'DISBURSED', 'SETTLED']);
+
+const lenderFilters = [
+  ['', 'Tất cả'],
+  ['ANALYZING', 'Chờ FinTrust bàn giao'],
+  ['PENDING_BANK_CONFIRMATION', 'Chờ ngân hàng duyệt'],
+  ['WAITING_PAYOUT', 'Chờ giải ngân'],
+  ['APPROVED', 'Đã duyệt / Hoàn tất'],
+  ['BANK_DECLINED', 'Từ chối giải ngân'],
+  ['FINTRUST_DECLINED', 'FinTrust từ chối'],
+  ['PAYOUT_FAILED', 'Giải ngân thất bại'],
+  ['TERMS_EXPIRED', 'Điều khoản hết hạn'],
+  ['CANCELLED', 'Đã hủy'],
+] as const;
+
+function lenderStatus(app: V2Application | V2LenderAnalysisNotice) {
+  if (isLenderAnalysisNotice(app) || app.lenderHandedOffAt === null) return 'ANALYZING';
+  return app.status;
+}
+
+function matchesStatus(status: string, filter: string) {
+  if (filter === 'WAITING_PAYOUT') return waitingPayoutStatuses.has(status);
+  if (filter === 'APPROVED') return approvedStatuses.has(status);
+  if (filter === 'DECLINED') return status === 'BANK_DECLINED' || status === 'FINTRUST_DECLINED';
+  return !filter || status === filter;
+}
+
 function LenderApplicationsList() {
   const { session } = useSession();
+  const [params, setParams] = useSearchParams();
   const isStaff = session?.role === 'LENDER_STAFF';
-  const [cachedItems, setItems] = usePageSnapshot<V2Application[] | null>('lender-applications', null);
-  const items = cachedItems ?? [];
-  usePageScroll('lender-list', cachedItems !== null);
-  const [loading, setLoading] = useState(true);
+  const [cachedItems, setItems] = usePageSnapshot<Array<V2Application | V2LenderAnalysisNotice> | null>('lender-applications', null);
   const [error, setError] = useState('');
-  const [tick, setTick] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const query = params.get('q') ?? '';
+  const status = params.get('status') ?? '';
+  const mode = params.get('mode') ?? '';
+  const unassigned = params.get('assignment') === 'unassigned';
+  const items = (cachedItems ?? []).filter(app => !isStaff ||
+    (!isLenderAnalysisNotice(app) && app.lenderHandedOffAt !== null && (app.disbursementMode !== 'AUTO' || app.adjudication?.outcome === 'CONTRACT_FAIL')));
+  const matchingItems = items.filter(app => {
+    const notice = isLenderAnalysisNotice(app) || app.lenderHandedOffAt === null;
+    const searchable = notice ? app.id : [app.id, app.packageName, isStaff ? null : app.borrowerName].filter(Boolean).join(' ');
+    return normalizeVietnamese(searchable).includes(normalizeVietnamese(query)) &&
+      (!mode || (!notice && app.disbursementMode === mode)) &&
+      (!unassigned || (!isStaff && !notice && (app.disbursementMode !== 'AUTO' || app.adjudication?.outcome === 'CONTRACT_FAIL') && !app.assignedMemberId));
+  });
+  const shown = matchingItems.filter(app => matchesStatus(lenderStatus(app), status));
+  const filters = lenderFilters.filter(([value]) => !isStaff || value !== 'ANALYZING');
+  const returnTo = `/lender/applications${params.size ? '?' + params.toString() : ''}`;
+  usePageScroll('lender-list:' + params.toString(), cachedItems !== null);
 
   const refreshList = useCallback(async () => {
     const res = await v2Phase06Client.lender.listApplications();
     if (res.ok) {
-      setItems(isStaff ? res.data.filter(app => app.disbursementMode !== 'AUTO') : res.data);
+      setItems(res.data);
       setError('');
     } else {
       if (['UNAUTHENTICATED', 'FORBIDDEN'].includes(res.error.code)) setItems(null);
       setError(res.error.message);
     }
-    setLoading(false);
-  }, [isStaff, setItems]);
-  const refreshForTick = useCallback(() => refreshList(), [refreshList, tick]);
-  useBackgroundRefresh(refreshForTick);
+  }, [setItems]);
+  useBackgroundRefresh(refreshList);
 
+  function filter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const next = new URLSearchParams(params);
+    for (const name of ['q', 'status', 'mode', 'assignment']) {
+      const value = String(data.get(name) ?? '').trim();
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
+    setParams(next);
+  }
+
+  const counts = [
+    ['Tổng hồ sơ', items.length],
+    ['Chờ ngân hàng duyệt', items.filter(app => lenderStatus(app) === 'PENDING_BANK_CONFIRMATION').length],
+    ['Chờ giải ngân', items.filter(app => waitingPayoutStatuses.has(lenderStatus(app))).length],
+    ['Đã giải ngân', items.filter(app => lenderStatus(app) === 'DISBURSED').length],
+  ] as const;
   return (
-    <section
-      className="ft-card ft-card-pad ft-stack-md"
-      aria-label="Danh sách hồ sơ vay của tổ chức"
-    >
-      <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div className="ft-row" style={{ gap: 8 }}>
-          <FileText size={18} color="var(--ft-primary)" aria-hidden="true" />
-          <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-            {isStaff
-              ? `Hồ sơ được phân công cho bạn (${items.length})`
-              : `Hồ sơ vay trong tổ chức (${items.length})`}
-          </h2>
+    <section className="ft-remake ft-stack-md" aria-label="Danh sách hồ sơ vay của tổ chức">
+      <div className="ft-row-between ft-remake-wrap">
+        <div className="ft-stack-xs">
+          <h2>Hồ sơ vay</h2>
+          {isStaff && <small>Hồ sơ xét duyệt thủ công được phân công cho bạn.</small>}
         </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={loading}
-          onClick={() => {
-            setLoading(true);
-            setTick((v) => v + 1);
-          }}
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-          Làm mới
-        </Button>
+        <Button variant="outline" loading={refreshing} onClick={async () => {
+          setRefreshing(true);
+          try { await refreshList(); } finally { setRefreshing(false); }
+        }}><RefreshCw size={16} aria-hidden="true" /> Làm mới</Button>
       </div>
-
-      {isStaff && (
-        <div className="ft-alert ft-alert-info" role="note">
-          <Info size={16} aria-hidden="true" />
-          <span>
-            Vai trò <code>LENDER_STAFF</code> chỉ xem các hồ sơ đã được Owner
-            hoặc Manager phân công trực tiếp.
-          </span>
-        </div>
-      )}
-
-      {error && cachedItems && <p role="status">Chưa đồng bộ: {error}</p>}
-      {loading && !cachedItems ? (
-        <p role="status" style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-          Đang tải danh sách hồ sơ vay...
-        </p>
-      ) : error && !cachedItems ? (
-        <div className="ft-alert ft-alert-danger" role="alert">
-          {error}
-        </div>
-      ) : items.length === 0 ? (
-        <p style={{ margin: 0, color: 'var(--ft-text-secondary)' }}>
-          {isStaff
-            ? 'Hiện chưa có hồ sơ nào được phân công cho bạn.'
-            : 'Tổ chức chưa có hồ sơ vay nào.'}
-        </p>
-      ) : (
-        <div className="ft-table-wrap">
-          <table className="ft-table">
-            <thead>
-              <tr>
-                <th>Mã hồ sơ &amp; Người vay</th>
-                <th>Gói vay</th>
-                <th>Số tiền &amp; Kỳ hạn</th>
-                <th>Nhân viên phụ trách</th>
-                <th>Trạng thái</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((app) => {
-                const isPreHandoff =
-                  app.status === 'ANALYZING' || app.lenderHandedOffAt === null;
-                const isContractPass =
-                  app.adjudication?.outcome === 'CONTRACT_PASS' ||
-                  app.decisions?.fintrust?.source === 'CONTRACT_AUTOMATION';
-                const statusMeta = assessmentStatus(isPreHandoff ? 'ANALYZING' : app.status);
-                return (
-                  <tr key={app.id}>
-                    <td>
-                      <code>{app.id}</code>
-                      {app.borrowerName && (
-                        <div
-                          style={{
-                            fontSize: '0.8125rem',
-                            color: 'var(--ft-text-secondary)',
-                          }}
-                        >
-                          {app.borrowerName}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>
-                        {cleanDisplayText(app.packageName) ||
-                          app.packageId ||
-                          'Đang phân tích'}
-                      </div>
-                      {app.packageVersionId && (
-                        <div
-                          style={{
-                            fontSize: '0.75rem',
-                            color: 'var(--ft-text-muted)',
-                          }}
-                        >
-                          Ver: <code>{app.packageVersionId}</code>
-                        </div>
-                      )}
-                    </td>
-                    <td className="tabular-nums">
-                      <strong>
-                        {typeof app.amountVnd === 'number'
-                          ? formatVnd(app.amountVnd)
-                          : '—'}
-                      </strong>
-                      {typeof app.termMonths === 'number' && (
-                        <div
-                          style={{
-                            fontSize: '0.8125rem',
-                            color: 'var(--ft-text-secondary)',
-                          }}
-                        >
-                          {app.termMonths} tháng
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      {app.disbursementMode === 'AUTO' ? (
-                        <span style={{ color: 'var(--ft-text-muted)' }}>
-                          Không cần phân công (AUTO)
-                        </span>
-                      ) : (
-                        app.assignedMemberName ??
-                        (app.assignedMemberId ? (
-                          <code>{app.assignedMemberId}</code>
-                        ) : (
-                          <span style={{ color: 'var(--ft-text-muted)' }}>
-                            Chưa phân công
-                          </span>
-                        ))
-                      )}
-                    </td>
-                    <td>
-                      <div className="ft-stack-sm" style={{ gap: 6 }}>
-                        <div className="ft-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                          {app.disbursementMode && (
-                            <Badge
-                              tone={
-                                app.disbursementMode === 'AUTO'
-                                  ? 'info'
-                                  : 'neutral'
-                              }
-                            >
-                              {app.disbursementMode === 'AUTO'
-                                ? 'Giải ngân tự động'
-                                : 'Thủ công'}
-                            </Badge>
-                          )}
-                          {!isPreHandoff && isContractPass && (
-                            <Badge tone="success">FinTrust tự động duyệt</Badge>
-                          )}
-                        </div>
-                        {isPreHandoff && (
-                          <div
-                            style={{
-                              fontSize: '0.75rem',
-                              color: 'var(--ft-text-secondary)',
-                            }}
-                          >
-                            FinTrust đang phân tích hồ sơ.
-                          </div>
-                        )}
-                        {!isPreHandoff && (
-                          <FhsFloorBadge assessment={app.fhsFloorAssessment} />
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <Link
-                        to={`/lender/applications/${encodeURIComponent(app.id)}`}
-                        className="ft-btn ft-btn-primary ft-btn-sm"
-                      >
-                        Chi tiết
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <dl className="ft-remake-stats">
+        {counts.map(([label, total]) => <div className="ft-card ft-card-pad" key={label}><dt>{label}</dt><dd>{cachedItems ? total : '—'}</dd></div>)}
+      </dl>
+      <form key={JSON.stringify([query, status, mode, unassigned])} className="ft-card ft-card-pad ft-remake-filters" onSubmit={filter}>
+        <label>Tìm hồ sơ<input name="q" type="search" className="ft-input" defaultValue={query}
+          placeholder={isStaff ? 'Mã hồ sơ hoặc tên gói' : 'Mã hồ sơ, người vay hoặc gói vay'} /></label>
+        <label>Trạng thái<select className="ft-select" name="status" defaultValue={status}>
+          {filters.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+          {status && !filters.some(([value]) => value === status) &&
+            <option value={status}>{status === 'DECLINED' ? 'Đã từ chối' : bankApplicationStatus(status).label}</option>}
+        </select></label>
+        {!isStaff && <>
+          <label>Giải ngân<select className="ft-select" name="mode" defaultValue={mode}>
+            <option value="">Tất cả chế độ</option><option value="MANUAL">Thủ công</option><option value="AUTO">Tự động</option>
+          </select></label>
+          <label>Phân công<select className="ft-select" name="assignment" defaultValue={unassigned ? 'unassigned' : ''}>
+            <option value="">Tất cả hồ sơ</option><option value="unassigned">Chưa phân công</option>
+          </select></label>
+        </>}
+        <div className="ft-row ft-remake-wrap"><Button type="submit">Áp dụng</Button>
+          <Button variant="ghost" onClick={() => setParams(new URLSearchParams())}>Xóa lọc</Button></div>
+      </form>
+      {error && <div className="ft-alert ft-alert-danger" role="alert">{error}</div>}
+      {!cachedItems && !error && <p role="status">Đang tải danh sách hồ sơ vay…</p>}
+      {cachedItems && shown.length === 0 && <p className="ft-card ft-card-pad">Chưa có hồ sơ phù hợp.</p>}
+      {shown.map(app => {
+        const to = `/lender/applications/${encodeURIComponent(app.id)}`;
+        const returnState = { returnTo };
+        if (isLenderAnalysisNotice(app) || app.lenderHandedOffAt === null) return (
+          <Link key={app.id} className="ft-card ft-remake-card" data-lender-card-tone="info" to={to} state={returnState}>
+            <div className="ft-remake-card-top">
+              <div className="ft-remake-card-code"><strong>{app.id}</strong></div>
+              <Badge tone={bankApplicationStatus('ANALYZING').tone}>Chờ FinTrust bàn giao</Badge>
+            </div>
+            <div className="ft-remake-card-bottom">
+              <p>{isLenderAnalysisNotice(app) ? app.message : 'FinTrust đang phân tích hồ sơ.'}</p>
+              <span className="ft-btn ft-btn-outline ft-remake-detail-button" aria-hidden="true">Chi tiết <ArrowRight size={17} /></span>
+            </div>
+          </Link>
+        );
+        return <AssessmentCard scope="lender" key={app.id} to={to} returnState={returnState}
+          mode={app.disbursementMode} showFts={!isStaff}
+          assignment={(app.disbursementMode === 'AUTO' && app.adjudication?.outcome !== 'CONTRACT_FAIL') ? 'Xử lý tự động' :
+            isStaff ? 'Phân công cho bạn' : app.assignedMemberName ?? (app.assignedMemberId ? 'Đã phân công' : 'Chưa phân công')}
+          item={{
+            id: app.id, status: app.status, submittedAt: app.submittedAt, updatedAt: app.updatedAt ?? null,
+            borrower: { displayName: isStaff ? null : app.borrowerName ?? null },
+            lender: { id: app.organizationId, name: app.organizationName ?? null },
+            package: { name: cleanDisplayText(app.packageName) || null, version: app.packageVersionNumber ?? null },
+            amountVnd: app.amountVnd, termMonths: app.termMonths, ftsAtSubmission: app.ftsFloorAssessment?.score ?? null,
+            contract: { status: app.lenderContractStatus ?? applicationContractStatus(app) ?? '',
+              policyVersion: app.adjudication?.policyVersion ?? null, txHashShort: null },
+          }}
+        />;
+      })}
     </section>
   );
 }
@@ -269,6 +204,9 @@ function LenderApplicationDetailView({
   applicationId: string;
 }) {
   const { session } = useSession();
+  const location = useLocation();
+  const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
+  const listPath = returnTo?.startsWith('/lender/applications?') ? returnTo : '/lender/applications';
   const { pushToast } = useToast();
   const canAssign =
     session?.role === 'LENDER_OWNER' || session?.role === 'LENDER_MANAGER';
@@ -390,7 +328,8 @@ function LenderApplicationDetailView({
       setAssignError(res.error.message);
       return;
     }
-    setApp(res.data);
+    setApp(current => current && { ...current, ...res.data,
+      assignedMemberName: staffOptions.find(member => member.id === selectedStaffId)?.displayName ?? null });
     pushToast(
       selectedStaffId
         ? 'Đã cập nhật nhân viên phụ trách hồ sơ.'
@@ -419,8 +358,9 @@ function LenderApplicationDetailView({
       }
       return;
     }
-    setApp(result.data);
+    setApp(current => current && { ...current, ...result.data });
     setReason('');
+    void loadDetail();
     pushToast(
       decision === 'AGREE'
         ? 'Đã gửi điều khoản cho người vay.'
@@ -444,7 +384,7 @@ function LenderApplicationDetailView({
       <div className="ft-stack-lg">
         <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <Link
-            to="/lender/applications"
+            to={listPath}
             className="ft-btn ft-btn-ghost ft-btn-sm"
           >
             <ArrowLeft size={15} aria-hidden="true" />
@@ -464,7 +404,7 @@ function LenderApplicationDetailView({
             <h2 style={{ margin: 0, fontSize: '1.25rem' }}>
               Hồ sơ <code>{analysisNotice.id}</code>
             </h2>
-            <Badge tone="info">Đang phân tích</Badge>
+            <Badge tone={bankApplicationStatus('ANALYZING').tone}>Chờ FinTrust bàn giao</Badge>
           </div>
           <div className="ft-alert ft-alert-info" role="status">
             <Info size={18} aria-hidden="true" />
@@ -482,7 +422,7 @@ function LenderApplicationDetailView({
   if (!app) {
     return (
       <section className="ft-card ft-card-pad ft-stack-md">
-        <Link to="/lender/applications" className="ft-btn ft-btn-ghost ft-btn-sm">
+        <Link to={listPath} className="ft-btn ft-btn-ghost ft-btn-sm">
           <ArrowLeft size={15} aria-hidden="true" />
           Quay lại danh sách hồ sơ
         </Link>
@@ -493,313 +433,168 @@ function LenderApplicationDetailView({
     );
   }
 
-  const statusMeta = assessmentStatus(app.status);
-  const isAutoDisbursement = app.disbursementMode === 'AUTO';
-  const isAssignedToStaff = Boolean(app.assignedMemberId);
-  const canDecideManual =
-    !isAutoDisbursement &&
-    app.status === 'PENDING_BANK_CONFIRMATION' &&
-    (canAssign || (isStaff && isAssignedToStaff));
-
-  return (
-    <div className="ft-stack-lg">
-      {error && <p role="status">Chưa đồng bộ: {error}</p>}
-      <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <Link to="/lender/applications" className="ft-btn ft-btn-ghost ft-btn-sm">
-          <ArrowLeft size={15} aria-hidden="true" />
-          Quay lại danh sách hồ sơ
-        </Link>
-        <Button variant="outline" size="sm" onClick={() => void loadDetail()}>
-          <RefreshCw size={14} aria-hidden="true" />
-          Làm mới
-        </Button>
-      </div>
-
-      {/* Summary Card */}
-      <section
-        className="ft-card ft-card-pad ft-stack-md"
-        aria-label="Thông tin chi tiết hồ sơ vay (Ngân hàng)"
-      >
-        <div className="ft-row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '1.25rem' }}>
-              Hồ sơ <code>{app.id}</code>
-            </h2>
-            <div style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
-              Gói vay: <strong>{app.packageName ?? app.packageId}</strong>
-              {app.borrowerName ? ` · Người vay: ${app.borrowerName}` : ''}
-            </div>
-          </div>
-          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-        </div>
-
-        <div className="ft-grid ft-grid-3">
-          <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Số tiền &amp; Kỳ hạn
-            </div>
-            <strong className="tabular-nums">
-              {formatVnd(app.amountVnd)} · {app.termMonths} tháng
-            </strong>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Phiên bản gói vay
-            </div>
-            <code style={{ overflowWrap: 'anywhere' }}>{app.packageVersionId}</code>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--ft-text-muted)' }}>
-              Thời điểm nộp
-            </div>
-            <span>{app.submittedAt ? formatDateTime(app.submittedAt) : '—'}</span>
-          </div>
-        </div>
-
-        <FhsFloorAssessmentBanner assessment={app.fhsFloorAssessment} />
-
-        {app.publicReason && (
-          <div className="ft-alert ft-alert-info" role="status">
-            <span>
-              <strong>Ghi chú / Lý do từ FinTrust Admin:</strong>{' '}
-              {app.publicReason}
-            </span>
-          </div>
-        )}
-
-        <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <Button
-            aria-haspopup="dialog"
-            onClick={() => setReportPanelOpen(true)}
-          >
-            <FileText size={16} aria-hidden="true" />
-            {isStaff ? 'Xem báo cáo rút gọn (PDF)' : 'Xem báo cáo'}
-          </Button>
-          <LoanApplicationPdfAction scope="lender" applicationId={app.id} />
-          {report && (
-            <>
-              <Badge tone={report.viewedAt ? 'success' : 'warning'}>
-                {report.viewedAt
-                  ? `Bạn đã xác nhận xem báo cáo v${report.pdfVersion}`
-                  : `Chưa xác nhận xem báo cáo v${report.pdfVersion}`}
-              </Badge>
-              {report.source && (
-                <Badge tone={REPORT_SOURCE_META[report.source].tone}>
-                  {REPORT_SOURCE_META[report.source].label}
-                </Badge>
-              )}
-              {report.audience === 'LENDER_STAFF' && (
-                <Badge tone="neutral">Bản rút gọn cho Staff</Badge>
-              )}
-            </>
-          )}
-        </div>
-
-        {(app.disbursementMode || app.decisions || app.payout) && (
-          <div
-            className="ft-grid ft-grid-2"
-            style={{
-              padding: '12px 14px',
-              borderRadius: 10,
-              border: '1px solid var(--ft-border)',
-              background: 'var(--ft-bg-subtle)',
-              fontSize: '0.8125rem',
-            }}
-          >
-            <div>
-              <strong>Chế độ giải ngân:</strong>{' '}
-              {isAutoDisbursement ? 'Tự động (AUTO)' : 'Thủ công (MANUAL)'}
-            </div>
-            <div>
-              <strong>Nguồn quyết định FinTrust:</strong>{' '}
-              {app.decisions?.fintrust
-                ? `${DECISION_SOURCE_LABELS[app.decisions.fintrust.source]} (${app.decisions.fintrust.decision})`
-                : '—'}
-            </div>
-            <div>
-              <strong>Nguồn quyết định Tổ chức:</strong>{' '}
-              {app.decisions?.bank
-                ? `${DECISION_SOURCE_LABELS[app.decisions.bank.source]} (${app.decisions.bank.decision})`
-                : 'Chưa có'}
-            </div>
-            {app.payout && (
-              <div>
-                <strong>Giải ngân thực tế:</strong>{' '}
-                {app.payout.disbursedAmountVnd != null
-                  ? formatVnd(app.payout.disbursedAmountVnd)
-                  : app.payout.status}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* AUTO-01 Progress, Decision Source & Durable History */}
-      <AutoDisbursementProgress
-        app={app}
-        receipt={receipt}
-        inboxEvents={inboxEvents}
-      />
-
-      {/* BE-05 Bằng chứng Stellar (tách biệt với trạng thái xét duyệt hồ sơ) */}
-      <StellarProofSection proof={app.blockchainProof} />
-
-      {/* AUTO Mode Read-Only Banner */}
-      {isAutoDisbursement && (
-        <div className="ft-alert ft-alert-info" role="note">
-          <Info size={16} aria-hidden="true" />
+  const isAutoDisbursement = (app.disbursementMode === 'AUTO' && app.adjudication?.outcome !== 'CONTRACT_FAIL');
+  const canDecideManual = !isAutoDisbursement && app.status === 'PENDING_BANK_CONFIRMATION' &&
+    (canAssign || (isStaff && Boolean(app.assignedMemberId)));
+  const timeline = buildLenderHistory(app, inboxEvents, receipt?.confirmedAt);
+  const reviewAction = canDecideManual && (
+    <section
+      className="ft-card ft-card-pad ft-stack-md"
+      aria-label="Quyết định của ngân hàng"
+    >
+      <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
+        {isStaff
+          ? 'Quyết định hồ sơ thủ công được phân công'
+          : 'Quyết định của tổ chức cho vay'}
+      </h2>
+      {!report?.viewedAt && (
+        <div className="ft-alert ft-alert-warning" role="status">
           <span>
-            <strong>Chế độ giải ngân tự động (AUTO):</strong> Chấp thuận đã
-            được ủy quyền tự động (<code>BANK_DELEGATION</code>) theo chính sách
-            gói vay. Nhân sự tổ chức chỉ theo dõi tiến độ, không cần thao tác
-            duyệt thủ công.
+            Hãy mở báo cáo PDF và đánh dấu đã xem trước khi quyết định.
           </span>
         </div>
       )}
+      <FormField label="Lý do quyết định" required>
+        {(props) => (
+          <textarea
+            {...props}
+            id="bank-decision-reason"
+            rows={3}
+            maxLength={1000}
+            className="ft-input"
+            disabled={!report?.viewedAt || deciding}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Nhập lý do đồng ý hoặc từ chối giải ngân..."
+          />
+        )}
+      </FormField>
+      {decisionError && (
+        <div className="ft-alert ft-alert-danger" role="alert">
+          {decisionError}
+        </div>
+      )}
+      <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <Button
+          disabled={!report?.viewedAt || !reason.trim() || deciding}
+          onClick={() => void handleDecision('AGREE')}
+        >
+          Đồng ý giải ngân
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!report?.viewedAt || !reason.trim() || deciding}
+          onClick={() => void handleDecision('DECLINE')}
+        >
+          Từ chối giải ngân
+        </Button>
+      </div>
+    </section>
+  );
 
-      {/* Bank Decision Section (Manual cases: Owner / Manager / Assigned Staff) */}
-      {canDecideManual && (
-          <section
-            className="ft-card ft-card-pad ft-stack-md"
-            aria-label="Quyết định của ngân hàng"
-          >
-            <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-              {isStaff
-                ? 'Quyết định hồ sơ thủ công được phân công'
-                : 'Quyết định của tổ chức cho vay'}
-            </h2>
-            {!report?.viewedAt && (
-              <div className="ft-alert ft-alert-warning" role="status">
-                <span>
-                  Hãy mở báo cáo PDF và đánh dấu đã xem trước khi quyết định.
-                </span>
-              </div>
-            )}
-            <FormField label="Lý do quyết định" required>
-              {(props) => (
-                <textarea
-                  {...props}
-                  id="bank-decision-reason"
-                  rows={3}
-                  maxLength={1000}
-                  className="ft-input"
-                  disabled={!report?.viewedAt || deciding}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  placeholder="Nhập lý do đồng ý hoặc từ chối giải ngân..."
-                />
-              )}
-            </FormField>
-            {decisionError && (
-              <div className="ft-alert ft-alert-danger" role="alert">
-                {decisionError}
-              </div>
-            )}
-            <div className="ft-row" style={{ gap: 10, flexWrap: 'wrap' }}>
-              <Button
-                disabled={!report?.viewedAt || !reason.trim() || deciding}
-                onClick={() => void handleDecision('AGREE')}
-              >
-                Đồng ý giải ngân
-              </Button>
-              <Button
-                variant="outline"
-                disabled={!report?.viewedAt || !reason.trim() || deciding}
-                onClick={() => void handleDecision('DECLINE')}
-              >
-                Từ chối giải ngân
-              </Button>
-            </div>
-          </section>
+  const assignment = canAssign && !isAutoDisbursement && app.status === 'PENDING_BANK_CONFIRMATION' && (
+    <section
+      className="ft-card ft-card-pad ft-stack-md"
+      aria-label="Phân công nhân viên xử lý hồ sơ"
+    >
+      <div className="ft-row" style={{ gap: 8 }}>
+        <UserCheck size={18} color="var(--ft-primary)" aria-hidden="true" />
+        <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
+          Phân công Nhân viên (Staff) trong tổ chức
+        </h2>
+      </div>
+
+      <form onSubmit={handleAssign} className="ft-stack-md" noValidate>
+        <FormField label="Chọn Nhân viên đang hoạt động">
+          {(props) => (
+            <select
+              {...props}
+              className="ft-select"
+              value={selectedStaffId}
+              onChange={(e) => setSelectedStaffId(e.target.value)}
+            >
+              <option value="">-- Chưa phân công (gỡ phân công) --</option>
+              {staffOptions.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.displayName ?? member.userId} ({member.id})
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
+
+        {assignError && (
+          <div className="ft-alert ft-alert-danger" role="alert">
+            {assignError}
+          </div>
         )}
 
-      {/* Simulated Disbursement Receipt */}
-      {receipt && (
-        <section
-          className="ft-card ft-card-pad ft-stack-sm"
-          aria-label="Biên nhận giải ngân"
-        >
-          <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-            Biên nhận giải ngân
-          </h2>
-          <div className="tabular-nums" style={{ fontWeight: 700, fontSize: '1.0625rem' }}>
-            {formatVnd(receipt.amountVnd)} · {receipt.accountMask}
-          </div>
-          <div style={{ fontSize: '0.875rem', color: 'var(--ft-text-secondary)' }}>
-            Mã biên nhận: <code>{receipt.reference}</code>
-            {receipt.confirmedAt && (
-              <> · Xác nhận lúc: {formatDateTime(receipt.confirmedAt)}</>
-            )}
-          </div>
-        </section>
-      )}
+        <div className="ft-row">
+          <Button type="submit" size="sm" disabled={assigning}>
+            {assigning ? 'Đang phân công...' : 'Lưu phân công Staff'}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
 
-      {/* Floating PDF Report Dialog */}
-      {reportPanelOpen && (
-        <ReportPdfPanel
-          scope="lender"
-          applicationId={app.id}
-          onClose={() => setReportPanelOpen(false)}
-          onReportUpdated={setReport}
-        />
-      )}
-
-      {/* Staff Assignment (Owner / Manager only, hidden on AUTO cases so Staff is never assigned AUTO) */}
-      {canAssign && !isAutoDisbursement && (
-        <section
-          className="ft-card ft-card-pad ft-stack-md"
-          aria-label="Phân công nhân viên xử lý hồ sơ"
-        >
-          <div className="ft-row" style={{ gap: 8 }}>
-            <UserCheck size={18} color="var(--ft-primary)" aria-hidden="true" />
-            <h2 style={{ margin: 0, fontSize: '1.125rem' }}>
-              Phân công Nhân viên (Staff) trong tổ chức
-            </h2>
-          </div>
-
-          <form onSubmit={handleAssign} className="ft-stack-md" noValidate>
-            <FormField label="Chọn Nhân viên đang hoạt động">
-              {(props) => (
-                <select
-                  {...props}
-                  className="ft-select"
-                  value={selectedStaffId}
-                  onChange={(e) => setSelectedStaffId(e.target.value)}
-                >
-                  <option value="">-- Chưa phân công (gỡ phân công) --</option>
-                  {staffOptions.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.displayName ?? member.userId} ({member.id})
-                    </option>
-                  ))}
-                </select>
-              )}
-            </FormField>
-
-            {assignError && (
-              <div className="ft-alert ft-alert-danger" role="alert">
-                {assignError}
-              </div>
-            )}
-
-            <div className="ft-row">
-              <Button type="submit" size="sm" disabled={assigning}>
-                {assigning ? 'Đang phân công...' : 'Lưu phân công Staff'}
-              </Button>
-            </div>
-          </form>
-        </section>
-      )}
-
-      {/* Scope Note */}
-      <div className="ft-alert ft-alert-info" role="note">
-        <Info size={16} aria-hidden="true" />
-        <span>
-          Chủ tổ chức và Quản lý cần tự xem báo cáo PDF phiên bản hiện hành và
-          bấm <strong>Đánh dấu đã xem</strong> trước khi thực hiện Đồng ý hoặc
-          Từ chối giải ngân.
-        </span>
+  return (
+    <div className="ft-remake ft-stack-md">
+      <div className="ft-row-between ft-remake-wrap">
+        <Link to={listPath} className="ft-btn ft-btn-ghost ft-btn-sm">
+          <ArrowLeft size={15} aria-hidden="true" /> Quay lại danh sách hồ sơ
+        </Link>
+        <Button variant="outline" size="sm" onClick={() => void loadDetail()}>
+          <RefreshCw size={14} aria-hidden="true" /> Làm mới
+        </Button>
       </div>
+      {error && <p role="status">Chưa đồng bộ: {error}</p>}
+      <AssessmentDetailTabs
+        scope="lender"
+        app={app}
+        report={report}
+        lender={{ isStaff, timeline, receipt }}
+        onOpenReport={() => setReportPanelOpen(true)}
+        reviewAction={(
+          <>
+            <FtsFloorAssessmentBanner assessment={isStaff ? null : app.ftsFloorAssessment} />
+            {reviewAction}
+          </>
+        )}
+        nextActions={(
+          <>
+            {canDecideManual && reviewAction}
+            {assignment}
+          </>
+        )}
+      />
+      {reportPanelOpen && (
+        <ReportPdfPanel scope="lender" applicationId={app.id} onClose={() => setReportPanelOpen(false)} onReportUpdated={setReport} />
+      )}
     </div>
   );
+}
+
+function buildLenderHistory(app: V2Application, inbox: V2InboxItem[], receiptAt?: string): AssessmentEvent[] {
+  const events: AssessmentEvent[] = inbox.map(event => ({
+    id: event.id, status: 'Đã ghi nhận', occurredAt: event.createdAt,
+    message: event.title ?? getInboxEventMeta(event.event).title,
+  }));
+  if (app.submittedAt) events.push({ id: 'submitted', phase: 'SUBMITTED', status: 'Đã tiếp nhận',
+    occurredAt: app.submittedAt, from: 'BORROWER', to: 'FINTRUST', message: 'Người vay nộp hồ sơ' });
+  if (app.adjudication?.assessedAt) events.push({ id: 'contract', phase: 'CONTRACT',
+    status: app.adjudication.outcome ?? 'Đã ghi nhận', occurredAt: app.adjudication.assessedAt,
+    actor: app.adjudication.source === 'CONTRACT' ? 'CONTRACT' : 'FINTRUST', message: 'FinTrust ghi nhận kết quả thẩm định' });
+  if (app.lenderHandedOffAt) events.push({ id: 'handoff', phase: 'HANDOFF', status: 'Đã bàn giao',
+    occurredAt: app.lenderHandedOffAt, from: 'FINTRUST', to: 'LENDER', message: 'FinTrust chuyển hồ sơ vay và báo cáo thẩm định sang ngân hàng' });
+  for (const decision of [app.decisions?.fintrust, app.decisions?.bank]) {
+    if (!decision) continue;
+    events.push({ id: decision.stage, phase: decision.stage === 'BANK' ? 'LENDER' : 'FINTRUST',
+      status: decision.decision === 'DECLINE' ? 'Từ chối' : 'Chấp thuận', occurredAt: decision.decidedAt, actor: decision.source,
+      message: `${decision.stage === 'BANK' ? 'Ngân hàng' : 'FinTrust'} · ${DECISION_SOURCE_LABELS[decision.source]}` });
+  }
+  const confirmedAt = receiptAt ?? app.payout?.confirmedAt;
+  if (confirmedAt && ['DISBURSED', 'SETTLED'].includes(app.status)) events.push({ id: 'payout', phase: 'PAYOUT',
+    status: 'Đã giải ngân', occurredAt: confirmedAt, from: 'LENDER', to: 'BORROWER', message: 'Xác nhận giải ngân' });
+  return events.sort((left, right) => (left.occurredAt ?? '').localeCompare(right.occurredAt ?? ''));
 }

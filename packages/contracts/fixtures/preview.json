@@ -23,7 +23,7 @@
       "annualRateBps": 1200,
       "minTermMonths": 6,
       "maxTermMonths": 36,
-      "minFhs": 500,
+      "minFts": 500,
       "repaymentMethod": "AMORTIZED_FIXED",
       "conditions": [
         "Dữ liệu demo tổng hợp"
@@ -53,7 +53,7 @@
       "annualRateBps": 1200,
       "minTermMonths": 6,
       "maxTermMonths": 36,
-      "minFhs": 500,
+      "minFts": 500,
       "repaymentMethod": "AMORTIZED_FIXED",
       "conditions": [
         "Dữ liệu demo tổng hợp"
@@ -81,7 +81,7 @@
     }
   },
   "borrowerAssessment": {
-    "fhs": 720,
+    "fts": 720,
     "mockInsight": "Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.",
     "recordedAt": "2026-12-03T09:00:00.000Z"
   },
@@ -101,7 +101,7 @@
         "annualRateBps": 1200,
         "minTermMonths": 6,
         "maxTermMonths": 36,
-        "minFhs": 500,
+        "minFts": 500,
         "repaymentMethod": "AMORTIZED_FIXED",
         "conditions": [
           "Dữ liệu demo tổng hợp"
@@ -115,7 +115,7 @@
     "assessment": {
       "id": "assessment-001",
       "applicationId": "app-demo-001",
-      "fhs": 720,
+      "fts": 720,
       "checks": [
         {
           "label": "Lịch sử thanh toán mô phỏng",
@@ -156,7 +156,7 @@
         "annualRateBps": 1200,
         "minTermMonths": 6,
         "maxTermMonths": 36,
-        "minFhs": 500,
+        "minFts": 500,
         "repaymentMethod": "AMORTIZED_FIXED",
         "conditions": [
           "Dữ liệu demo tổng hợp"

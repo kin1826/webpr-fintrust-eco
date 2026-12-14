@@ -149,7 +149,10 @@ export function OrganizationReview({ scope }: { scope: 'lender' | 'admin' }) {
           )}
           {scope === 'lender' && (
             <OrganizationBrandProfilePanel
+              key={selected.id}
+              organizationId={selected.id}
               organizationName={cleanDisplayText(selected.name) || selected.name}
+              isPublic={selected.status === 'ACTIVE'}
               canEdit={
                 session?.role === 'LENDER_OWNER' ||
                 session?.role === 'LENDER_MANAGER'

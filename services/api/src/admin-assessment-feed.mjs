@@ -63,6 +63,7 @@ export function parseAssessmentFeed(params) {
 export function assessmentContractStatus(row) {
   if (!row.lending_application_id || row.lending_outcome === 'FLOOR_NOT_MET') return 'NOT_RUN';
   if (row.lending_outcome === 'CONTRACT_PASS') return row.has_receipt ? 'PASS' : 'UNKNOWN';
+  if (row.lending_outcome === 'DATA_REQUIRED' || row.reason_codes?.includes('DATA_REQUIRED')) return 'DATA_REQUIRED';
   if (row.lending_outcome === 'CONTRACT_FAIL') return row.has_receipt ? 'FAIL' : 'UNKNOWN';
   if (row.processing_status === 'DATA_REQUIRED') return 'ERROR';
   return row.status === 'CANCELLED' ? 'NOT_RUN' : 'PENDING';
@@ -79,18 +80,18 @@ export function assessmentListItem(row) {
     lender:{id:row.organization_id,name:row.lender_name ?? null},
     package:{name:row.package_name ?? null,version:row.package_version_no ?? null},
     amountVnd:Number(row.amount_vnd), termMonths:row.term_months,
-    fhsAtSubmission:nullableNumber(row.lending_fhs_total ?? row.fhs_score_at_submission),
+    ftsAtSubmission:nullableNumber(row.lending_fts_total ?? row.fts_score_at_submission),
     contract:{status:assessmentContractStatus(row),policyVersion:row.lending_policy_version ?? null,txHashShort:null}
   };
 }
 
 // This predicate is for a persisted, verified adapter decision and never maps
 // an intake proof transaction to a lending rules evaluation.
-export const receiptMatches = alias => `
+export const receiptMatches = (alias, revision = 'fresh.borrower_revision', outcome = 'fresh.outcome') => `
   ${alias}.decision->>'fingerprint'=${alias}.fingerprint
-  AND ${alias}.decision->>'borrower_revision'=fresh.borrower_revision::text
+  AND ${alias}.decision->>'borrower_revision'=${revision}::text
   AND ${alias}.decision->'policy_ref'=${alias}.request->'policy_ref'
-  AND ${alias}.decision->>'outcome'=CASE fresh.outcome WHEN 'CONTRACT_PASS' THEN '1' WHEN 'CONTRACT_FAIL' THEN '2' END`;
+  AND ${alias}.decision->>'outcome'=CASE ${outcome} WHEN 'CONTRACT_PASS' THEN '1' WHEN 'CONTRACT_FAIL' THEN '2' END`;
 
 export const adminFeedIdentityFields = `
   coalesce(b.full_name,u.display_name) AS borrower_display_name,o.name AS lender_name,
@@ -126,7 +127,7 @@ export async function adminAssessmentFeed(db, session, params, {exportWorkbook=f
       SELECT core.id,core.organization_id,core.submitted_at,
         CASE WHEN core.lending_loan_status='SETTLED' THEN 'SETTLED' ELSE core.status END AS status,
         core.lending_application_id,core.lending_outcome,core.processing_status,core.lending_policy_version,
-        core.lending_loan_status,core.amount_vnd,core.term_months,core.lending_fhs_total,core.fhs_score_at_submission,
+        core.lending_loan_status,core.amount_vnd,core.term_months,core.lending_fts_total,core.fts_score_at_submission,
         core.has_receipt,${adminFeedIdentityFields},
         to_char(core.submitted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_timestamp
       FROM core ${adminFeedIdentityJoins}
@@ -149,10 +150,10 @@ export async function adminAssessmentFeed(db, session, params, {exportWorkbook=f
     if (result.items.length>limit) invalid('Thu hẹp bộ lọc để xuất tối đa 5.000 hồ sơ.');
     const rows = [
       ['Mã hồ sơ','Ngày gửi','Cập nhật','Trạng thái','Người vay','Ngân hàng','Gói vay',
-        'Phiên bản gói','Số tiền VND','Kỳ hạn tháng','FHS khi gửi','Trạng thái hợp đồng','Phiên bản chính sách'],
+        'Phiên bản gói','Số tiền VND','Kỳ hạn tháng','FTS khi gửi','Trạng thái hợp đồng','Phiên bản chính sách'],
       ...result.items.map(assessmentListItem).map(item=>[
         item.id,item.submittedAt,item.updatedAt,item.status,item.borrower.displayName,item.lender.name,item.package.name,
-        item.package.version,item.amountVnd,item.termMonths,item.fhsAtSubmission,item.contract.status,item.contract.policyVersion
+        item.package.version,item.amountVnd,item.termMonths,item.ftsAtSubmission,item.contract.status,item.contract.policyVersion
       ])
     ];
     return {bytes:lendingWorkbook(rows,'FinTrust'),filename:'fintrust-applications.xlsx'};

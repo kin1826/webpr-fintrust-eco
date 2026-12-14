@@ -28,14 +28,14 @@ Mở [FinTrust Full Demo](http://127.0.0.1:5181/full-demo). Kiểm tra API tại
 
 ### Luồng nhanh qua iOS và Web
 
-1. Trên iOS, chọn **Minh Anh Demo** (đã xác minh và liên kết sẵn). Tab **Sức khỏe** hiển thị FHS **720/1.000**. Chọn **Gói vay → Hải Đăng Linh Hoạt**, nhập **20.000.000 đồng / 12 tháng**, xem lại và xác nhận. Ghi mã `app-…`.
+1. Trên iOS, chọn **Minh Anh Demo** (đã xác minh và liên kết sẵn). Tab **Sức khỏe** hiển thị FTS **720/1.000**. Chọn **Gói vay → Hải Đăng Linh Hoạt**, nhập **20.000.000 đồng / 12 tháng**, xem lại và xác nhận. Ghi mã `app-…`.
 2. Trên Web `/full-demo`, chọn **Platform Admin** ở ô chuyển vai trò. Mở **Admin: Hàng đợi duyệt**, chọn đúng mã hồ sơ. Kiểm báo cáo AI mô phỏng có mã `report-…`, nhập lý do rồi bấm **Duyệt hồ sơ**.
 3. Chuyển sang **Nguyễn Hải Đăng (LENDER_OWNER)**, mở **Hồ sơ & Giải ngân**, chọn lại đúng mã. Đối chiếu mã báo cáo với Admin. Bấm **Đồng ý giải ngân mô phỏng**. Web hiển thị biên nhận `SIM-CREDIT-…`. Với snapshot mới và khoản 20 triệu, số dư Minh Anh tăng từ 25 triệu lên 45 triệu. Gửi lại cùng yêu cầu trả về cùng biên nhận.
 4. Quay lại **Hồ sơ của tôi** trên iOS, mở cùng hồ sơ, kéo xuống để cập nhật. Đối chiếu kết quả giải ngân và số dư demo. Mã `SIM-CREDIT-…` trên Web nằm ở dòng **Mã bút toán** trên iOS. Muốn kiểm nhánh từ chối, nộp hồ sơ mới rồi cho Admin từ chối, hoặc cho Admin duyệt và ngân hàng từ chối giải ngân. Cả hai nhánh đều không ghi có.
 
 ### Thử đăng ký mới và quản lý tổ chức
 
-- **Người vay trên iOS.** Tại **Tài khoản**, chọn đăng ký bằng email mới có đuôi `@example.invalid`, mật khẩu demo từ 8 ký tự. Có thể xem gói ngay. Trước khi gửi hồ sơ, xác minh bằng `ID-DEMO-001` (hoặc thử `ID-DEMO-RETRY` để xem nhánh thất bại), bật đồng ý chia sẻ dữ liệu mẫu và liên kết ngân hàng. Chọn tài khoản nhận thu nhập làm tài khoản chính. Người vay chỉ thấy điểm FHS tổng khi dữ liệu đủ.
+- **Người vay trên iOS.** Tại **Tài khoản**, chọn đăng ký bằng email mới có đuôi `@example.invalid`, mật khẩu demo từ 8 ký tự. Có thể xem gói ngay. Trước khi gửi hồ sơ, xác minh bằng `ID-DEMO-001` (hoặc thử `ID-DEMO-RETRY` để xem nhánh thất bại), bật đồng ý chia sẻ dữ liệu mẫu và liên kết ngân hàng. Chọn tài khoản nhận thu nhập làm tài khoản chính. Người vay chỉ thấy điểm FTS tổng khi dữ liệu đủ.
 - **Tổ chức trên Web.** Tại **Phiên & Đăng ký**, đăng ký Owner bằng email demo mới. Ở **Tổ chức**, gửi hồ sơ xác minh. Đổi sang Platform Admin và duyệt ở **Admin: Tổ chức**, sau đó đăng nhập lại bằng tài khoản Owner vừa tạo. Vào **Nhân sự** để mời và chấp nhận nhân viên mẫu. Vào **Gói vay** để tạo và công bố một gói. Tải lại tab **Gói vay** trên iOS để thấy gói mới.
 - Các phiên seed cũng truy cập được [Staff](http://127.0.0.1:5181/lender/staff) và [Activity](http://127.0.0.1:5181/lender/activity) qua cùng API. Chọn Owner Hải Đăng trước khi mở hai màn này.
 

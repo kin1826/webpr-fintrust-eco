@@ -272,7 +272,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
       <footer className="ft-public-footer">
         <div className="ft-container">
-          <div className="ft-grid ft-grid-3" style={{ gap: 28 }}>
+          <div className="ft-public-footer-grid">
             <div className="ft-stack-sm">
               <div className="ft-row" style={{ gap: 10 }}>
                 <span className="ft-brand-mark" aria-hidden="true">
@@ -286,8 +286,8 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               </p>
             </div>
 
-            <div className="ft-stack-sm">
-              <strong>Điều hướng nhanh</strong>
+            <nav className="ft-stack-sm" aria-label="Sản phẩm">
+              <strong>Sản phẩm</strong>
               <Link to="/loans">Danh mục gói vay</Link>
               <Link to="/loans/compare">So sánh gói vay</Link>
               <Link to="/lenders">Tổ chức cho vay</Link>
@@ -305,13 +305,30 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   <Link to="/register">Đăng ký tổ chức cho vay</Link>
                 </>
               )}
-            </div>
+            </nav>
 
-            <div className="ft-stack-sm">
+            <nav className="ft-stack-sm" aria-label="Về FinTrust">
+              <strong>Về FinTrust</strong>
+              <a href="/#home-ecosystem">Giới thiệu FinTrust</a>
+              <a href="/#home-team">Đội ngũ phát triển</a>
+              <a href="/#home-technology">Công nghệ nền tảng</a>
+              <Link to="/register">Trở thành đối tác</Link>
+            </nav>
+
+            <nav className="ft-stack-sm" aria-label="Hỗ trợ">
+              <strong>Hỗ trợ</strong>
+              <a href="/#home-faq-title">Câu hỏi thường gặp</a>
+              <Link to="/app-guide">Hướng dẫn sử dụng</Link>
+              <a href="/#home-contact">Thông tin hỗ trợ</a>
+            </nav>
+          </div>
+          <div className="ft-public-footer-note">
+            <small>© {new Date().getFullYear()} FinTrust.</small>
+            <div>
               <strong>Lưu ý tham khảo</strong>
-              <p style={{ margin: 0, fontSize: '0.875rem' }}>
-                Công cụ ước tính chỉ phục vụ tham khảo theo lãi suất cố định
-                trên dư nợ giảm dần, không phải cam kết cấp tín dụng.
+              <p>
+                Kết quả ước tính theo lãi suất và phương thức trả nợ đã chọn.
+                Tổ chức cho vay quyết định việc cấp tín dụng và điều kiện áp dụng.
               </p>
             </div>
           </div>

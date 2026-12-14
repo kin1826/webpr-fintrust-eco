@@ -19,8 +19,8 @@
    - Tạo trang `apps/web/src/pages/lender/LenderApplicationDetailPage.tsx` và gắn vào route `/lender/applications/:applicationId` trong `apps/web/src/App.tsx` (thay cho `P1PlaceholderPage`).
    - Trang chi tiết hiển thị đầy đủ:
      - Thông tin chung hồ sơ: mã hồ sơ, người vay giả lập, gói vay, số tiền, kỳ hạn, trạng thái xét duyệt, tiến độ nội bộ, người phụ trách, ngày gửi.
-     - **Điều khoản tại thời điểm nộp (`termsSnapshot`):** lãi suất năm, phương thức trả, hạn mức, kỳ hạn cho phép, FHS tối thiểu và danh sách điều kiện.
-     - **Kết quả đánh giá giả lập (`assessment`):** điểm FHS thang 0–1.000 (so với ngưỡng `minFhs` nếu có), nhận xét minh họa, thời điểm ghi nhận, bảng tiêu chí `checks` (`Đạt` / `Chưa đạt` / `Thiếu / Chưa rõ`), kèm trạng thái thiếu dữ liệu khi `assessment === null` hoặc `assessment.fhs === null`.
+     - **Điều khoản tại thời điểm nộp (`termsSnapshot`):** lãi suất năm, phương thức trả, hạn mức, kỳ hạn cho phép, FTS tối thiểu và danh sách điều kiện.
+     - **Kết quả đánh giá giả lập (`assessment`):** điểm FTS thang 0–1.000 (so với ngưỡng `minFts` nếu có), nhận xét minh họa, thời điểm ghi nhận, bảng tiêu chí `checks` (`Đạt` / `Chưa đạt` / `Thiếu / Chưa rõ`), kèm trạng thái thiếu dữ liệu khi `assessment === null` hoặc `assessment.fts === null`.
      - **Chứng cứ mô phỏng (`transaction`):** mã tham chiếu `SIM-*`, trạng thái độc lập (`CONFIRMED`/`PENDING`/`FAILED`), thời điểm ghi nhận và trạng thái thiếu dữ liệu khi `transaction === null`.
      - Trạng thái loading, error/not-found kèm nút thử lại và lối quay về `/lender/applications`.
    - Truyền `packageName` qua route state từ `apps/web/src/pages/lender/LenderApplicationsPage.tsx` (khi reload trực tiếp URL, Owner/Manager tải bổ sung tên gói qua `getPackage`, còn Staff fallback về `packageId` để không vượt quyền).
@@ -45,10 +45,10 @@
 - **Ghi chú môi trường trình duyệt:** Công cụ browser subagent (Chrome DevTools MCP) không kết nối được Chrome do thiếu `DevToolsActivePort` (`chrome://inspect/#remote-debugging` chưa bật), nên chưa chụp/thao tác trực tiếp trên giao diện Chrome trong phiên này. Đã kiểm tra SPA route `GET http://127.0.0.1:5174/lender/applications/app-10aa4ae2` trả `200` HTML và xác minh trực tiếp qua proxy `/api/v1` tới API đang chạy (`revision: 22`):
   - **Owner (`user-hd-owner`):** `listApplications` trả `200` gồm 5 hồ sơ thuộc `org-hai-dang`: `app-10aa4ae2` (80.000.000 VND, `SUBMITTED`, hồ sơ gửi từ iOS), `app-94135796` (10.000.000 VND, `SUBMITTED`, hồ sơ gửi từ iOS), `app-demo-001`, `app-demo-002`, `app-demo-003`. `getApplication` trên cả 5 mã đều trả `200 ok: true`:
     - `app-10aa4ae2` và `app-94135796`: có `termsSnapshot`, `assessment === null`, `transaction === null`.
-    - `app-demo-001`: `fhs = 720`, 2 `checks`, `SIM-TRANSFER-001` (`CONFIRMED`).
-    - `app-demo-002`: `fhs = 430`, 1 `check`, `SIM-TRANSFER-002` (`PENDING`).
-    - `app-demo-003`: `fhs = null`, 1 `check` (`UNKNOWN`), `transaction = null`.
-  - **Manager (`user-hd-manager`):** `listApplications` trả 5 hồ sơ; `getApplication('app-demo-002')` trả `200 ok: true` (`fhs = 430`).
+    - `app-demo-001`: `fts = 720`, 2 `checks`, `SIM-TRANSFER-001` (`CONFIRMED`).
+    - `app-demo-002`: `fts = 430`, 1 `check`, `SIM-TRANSFER-002` (`PENDING`).
+    - `app-demo-003`: `fts = null`, 1 `check` (`UNKNOWN`), `transaction = null`.
+  - **Manager (`user-hd-manager`):** `listApplications` trả 5 hồ sơ; `getApplication('app-demo-002')` trả `200 ok: true` (`fts = 430`).
   - **Staff (`user-hd-staff`):** `listApplications` chỉ trả `['app-demo-001']`; `getApplication('app-demo-001')` trả `200 ok: true`; `getApplication('app-demo-002')` trả `404 NOT_FOUND` (*"Không tìm thấy hồ sơ trong phạm vi phiên hiện tại."*).
   - **API P1 bị chặn:** `POST /api/v1/lender/assignApplication` và `POST /api/v1/lender/updateProgress` đều trả `501 NOT_IMPLEMENTED`.
 
@@ -66,12 +66,12 @@
    - Mở trình duyệt tới `http://127.0.0.1:5173`.
 2. **Kiểm tra với Owner và hồ sơ gửi từ iOS:**
    - Vào `http://127.0.0.1:5173/demo`, chọn **Nguyễn Hải Đăng (Owner — Hải Đăng Demo)**.
-   - Vào **Hồ sơ vay** (`/lender/applications`), bấm mở mã hồ sơ `app-demo-001` (kiểm tra đủ FHS `720`, các tiêu chí đạt/thiếu, chứng cứ `SIM-TRANSFER-001`, nhấn Reload trình duyệt để xác nhận nạp lại qua URL trực tiếp).
-   - Mở `app-demo-003` để kiểm tra hiển thị thiếu điểm FHS (`Chưa có điểm FHS`) và thiếu chứng cứ (`Chưa có chứng cứ mô phỏng`).
+   - Vào **Hồ sơ vay** (`/lender/applications`), bấm mở mã hồ sơ `app-demo-001` (kiểm tra đủ FTS `720`, các tiêu chí đạt/thiếu, chứng cứ `SIM-TRANSFER-001`, nhấn Reload trình duyệt để xác nhận nạp lại qua URL trực tiếp).
+   - Mở `app-demo-003` để kiểm tra hiển thị thiếu điểm FTS (`Chưa có điểm FTS`) và thiếu chứng cứ (`Chưa có chứng cứ mô phỏng`).
    - Mở hồ sơ mới gửi từ iOS (ví dụ `app-94135796` hoặc mã mới tạo từ iOS Simulator trên gói `Hải Đăng Linh Hoạt`, trạng thái `Mới gửi`): xác nhận hiển thị đúng `termsSnapshot` lúc nộp và trạng thái chưa có đánh giá/chứng cứ mô phỏng.
 3. **Kiểm tra với Manager:**
    - Vào `/demo`, chuyển sang **Trần Minh Châu (Manager — Hải Đăng Demo)**.
-   - Vào `/lender/applications` và mở `app-demo-002` (FHS `430`, check `Chưa đạt`, chứng cứ `SIM-TRANSFER-002` trạng thái `Đang chờ`).
+   - Vào `/lender/applications` và mở `app-demo-002` (FTS `430`, check `Chưa đạt`, chứng cứ `SIM-TRANSFER-002` trạng thái `Đang chờ`).
 4. **Kiểm tra với Staff (cách ly theo phân công):**
    - Vào `/demo`, chuyển sang **Lê Quốc Bảo (Staff — Hải Đăng Demo)**.
    - Vào `/lender/applications`: xác nhận chỉ hiển thị `app-demo-001`; mở `/lender/applications/app-demo-001` thành công.

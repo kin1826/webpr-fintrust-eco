@@ -59,7 +59,7 @@ async function createOffer(borrowerToken) {
     maxTermMonths: 24, annualInterestPct: 12, repaymentMethod: 'EQUAL_PRINCIPAL',
     productType: 'Tín chấp', conditions: 'Dữ liệu tổng hợp'
   };
-  const suggestionPath = '/lender/fhs-floor/suggestions';
+  const suggestionPath = '/lender/fts-floor/suggestions';
   await request('POST', suggestionPath, { token, body, status: 403, code: 'FORBIDDEN' });
   const db = new Pool({ connectionString: testAdminUrl });
   try {
@@ -70,28 +70,28 @@ async function createOffer(borrowerToken) {
   await request('POST', suggestionPath, { token: borrowerToken, body, status: 403, code: 'FORBIDDEN' });
   const suggestion = await request('POST', suggestionPath, { token, body });
   assert.equal(suggestion.source, 'DEMO_FALLBACK');
-  assert.equal(suggestion.suggestedMinFhs, 55);
+  assert.equal(suggestion.suggestedMinFts, 55);
   const path = '/lender/package-versions';
-  const draftBody = { ...body, packageId: null, minFhs: 70, floorConfirmed: true };
+  const draftBody = { ...body, packageId: null, minFts: 70, floorConfirmed: true };
   await request('POST', path, { token, key: randomUUID(), body: { ...draftBody, floorConfirmed: false },
     status: 422, code: 'VALIDATION' });
   await request('POST', path, { token, key: randomUUID(),
     body: { ...draftBody, annualInterestPct: 13, suggestionFingerprint: suggestion.suggestionFingerprint },
-    status: 409, code: 'FHS_SUGGESTION_STALE' });
+    status: 409, code: 'FTS_SUGGESTION_STALE' });
   const draft = await request('POST', path, { token, key: randomUUID(),
     body: { ...draftBody, suggestionFingerprint: suggestion.suggestionFingerprint } });
-  const manual = await request('POST', path, { token, key: randomUUID(), body: { ...draftBody, minFhs: 0 } });
-  assert.equal(manual.minFhs, 0);
+  const manual = await request('POST', path, { token, key: randomUUID(), body: { ...draftBody, minFts: 0 } });
+  assert.equal(manual.minFts, 0);
   const published = await request('POST', path + '/' + draft.packageVersionId + '/publish', { token, key: randomUUID() });
-  assert.equal(published.minFhs, 70);
-  assert.equal((await request('GET', '/public/packages/' + published.id)).minFhs, 70);
+  assert.equal(published.minFts, 70);
+  assert.equal((await request('GET', '/public/packages/' + published.id)).minFts, 70);
   return { id: published.packageVersionId, token };
 }
 
 function assertFloor(application, score, outcome) {
   assert.match(application.id, /^[\da-f-]{36}$/);
   assert.equal(application.status, 'WAITING_FINTRUST_ADMIN');
-  assert.deepEqual(application.fhsFloorAssessment, { score, minFhs: 70, outcome });
+  assert.deepEqual(application.ftsFloorAssessment, { score, minFts: 70, outcome });
 }
 
 async function reviewBelowFloor(application, lenderToken) {
@@ -102,9 +102,9 @@ async function reviewBelowFloor(application, lenderToken) {
     const apps = createApplicationsService(db);
     const reports = createApplicationReports(db);
     const waiting = (await apps.adminQueue(admin)).find(row => row.id === application.id);
-    assertFloor(waiting, 32, 'BELOW_FLOOR');
+    assertFloor(waiting, 60, 'BELOW_FLOOR');
     const path = '/lender/applications/' + application.id;
-    assertFloor(await request('GET', path, { token: lenderToken }), 32, 'BELOW_FLOOR');
+    assertFloor(await request('GET', path, { token: lenderToken }), 60, 'BELOW_FLOOR');
     const { pdfVersionId } = await reports.metadata(admin, 'admin', application.id);
     await request('POST', path + '/decision', {
       token: lenderToken, key: randomUUID(),
@@ -116,7 +116,7 @@ async function reviewBelowFloor(application, lenderToken) {
     await reports.confirm(admin, 'admin', application.id, pdfVersionId);
     const advanced = await apps.decide(admin, application.id, decision, randomUUID());
     assert.equal(advanced.status, 'PENDING_BANK_CONFIRMATION');
-    assert.deepEqual(advanced.fhsFloorAssessment, application.fhsFloorAssessment);
+    assert.deepEqual(advanced.ftsFloorAssessment, application.ftsFloorAssessment);
   } finally {
     await db.end();
   }
@@ -129,7 +129,7 @@ const start = (bankCode, accountNumber, options = {}) => request('POST', session
   token, body: { bankCode, accountNumber }, ...options
 });
 const confirm = (id, options = {}) => request('POST', sessions + '/' + id + '/confirm', {
-  token, body: { accepted: true, consentPolicyVersion: 'FINTRUST-BANK-DEMO-1' }, ...options
+  token, body: { accepted: true, consentPolicyVersion: 'FINTRUST-BANK-DEMO-2' }, ...options
 });
 const calculate = (options = {}) => request('POST', '/borrower/score/calculate', { token, ...options });
 const score = () => request('GET', '/borrower/score', { token });
@@ -147,13 +147,13 @@ await verify(token);
 
 const { banks } = await request('GET', '/borrower/banks', { token });
 assert.deepEqual(banks.map(bank => bank.code), ['BIDV', 'OCB', 'VPBANK']);
-assert.equal(banks.flatMap(bank => bank.sampleAccounts).length, 10);
+assert.equal(banks.flatMap(bank => bank.sampleAccounts).length, 15);
 await start('BIDV', '0000000005', { status: 422, code: 'SAMPLE_ACCOUNT_NOT_FOUND' });
 
 const first = await start('BIDV', '0000000001');
 assert.equal(first.status, 'PENDING');
 assert.equal(first.accountMask, '****0001');
-assert.equal(first.consent.scopes.length, 5);
+assert.equal(first.consent.scopes.length, 8);
 assert.equal((await start('BIDV', '0000000001')).id, first.id);
 assert.equal((await request('GET', root, { token })).pendingSession.id, first.id);
 assert.equal((await request('GET', root, { token })).link, null);
@@ -164,7 +164,7 @@ await confirm(first.id, { status: 409, code: 'INVALID_STATE' });
 const next = await start('BIDV', '0000000001');
 assert.notEqual(next.id, first.id);
 await confirm(next.id, { body: { accepted: true, consentPolicyVersion: 'old' }, status: 409, code: 'CONSENT_POLICY_STALE' });
-await confirm(next.id, { body: { accepted: false, consentPolicyVersion: 'FINTRUST-BANK-DEMO-1' }, status: 422, code: 'VALIDATION' });
+await confirm(next.id, { body: { accepted: false, consentPolicyVersion: 'FINTRUST-BANK-DEMO-2' }, status: 422, code: 'VALIDATION' });
 
 const [linked, replay] = await Promise.all([confirm(next.id), confirm(next.id)]);
 assert.deepEqual(linked, replay);
@@ -194,15 +194,15 @@ if (checkScore) {
     await submit(offer.id, { status: 422, code: 'PRECONDITION_FAILED' });
   }
   const [scored, duplicate] = await Promise.all([calculate(), calculate()]);
-  assert.equal(scored.score, 84);
-  assert.equal(scored.band, 'FAIR');
+  assert.equal(scored.score, 92);
+  assert.equal(scored.band, 'GOOD');
   assert.equal(scored.engineSource, expectedEngine);
   assert.equal(scored.snapshotId, linked.snapshotId);
   assert.deepEqual(scored, duplicate);
   assert.deepEqual(await score(), scored);
   if (offer) {
     application = await submit(offer.id);
-    assertFloor(application, 84, 'MEETS_FLOOR');
+    assertFloor(application, 92, 'MEETS_FLOOR');
   }
 }
 assert.equal((await unlink(linked.id)).status, 'CANCELLED');
@@ -220,14 +220,14 @@ assert.notEqual(low.snapshotId, linked.snapshotId);
 let belowFloor;
 if (checkScore) {
   const scored = await calculate();
-  assert.equal(scored.score, 32);
-  assert.equal(scored.band, 'POOR');
+  assert.equal(scored.score, 60);
+  assert.equal(scored.band, 'AVERAGE');
   assert.equal(scored.engineSource, expectedEngine);
   if (offer) {
     const key = randomUUID();
     const results = await Promise.all([submit(offer.id, { key }), submit(offer.id, { key })]);
     belowFloor = results[0];
-    assertFloor(belowFloor, 32, 'BELOW_FLOOR');
+    assertFloor(belowFloor, 60, 'BELOW_FLOOR');
     assert.deepEqual(results[1], belowFloor);
     await submit(offer.id, { status: 409, code: 'CONFLICT' });
     assert.equal((await request('GET', '/borrower/applications', { token })).length, 2);
@@ -241,9 +241,9 @@ if (offer) {
   const db = new Pool({ connectionString: testAdminUrl });
   try {
     await db.query(`UPDATE fintrust.financial_snapshots
-      SET synthetic_inputs=jsonb_set(synthetic_inputs,'{monthlyEssentialExpenseVnd}','"15730000"')
+      SET synthetic_inputs=synthetic_inputs || '{"monthlyExpenseExcludingDebtVnd":"21500000","reserveBalanceVnd":"6000000"}'::jsonb
       WHERE id=$1`, [exact.snapshotId]);
-    await assert.rejects(db.query(`UPDATE fintrust.applications SET fhs_score_at_submission=33
+    await assert.rejects(db.query(`UPDATE fintrust.applications SET fts_score_at_submission=33
       WHERE id=$1`, [belowFloor.id]), { code: '23514', message: 'Submitted application snapshot is immutable' });
   } finally {
     await db.end();
@@ -252,7 +252,7 @@ if (offer) {
   assertFloor(await submit(offer.id), 70, 'MEETS_FLOOR');
   const persisted = (await request('GET', '/borrower/applications/' + belowFloor.id, { token })).application;
   assert.equal(persisted.status, 'PENDING_BANK_CONFIRMATION');
-  assert.deepEqual(persisted.fhsFloorAssessment, belowFloor.fhsFloorAssessment);
+  assert.deepEqual(persisted.ftsFloorAssessment, belowFloor.ftsFloorAssessment);
   await unlink(exact.id);
 }
 const missing = await confirm((await start('OCB', '0000000005')).id);
@@ -264,4 +264,4 @@ if (checkScore) {
   assert.deepEqual(await calculate(), insufficient);
   if (offer) await submit(offer.id, { status: 422, code: 'PRECONDITION_FAILED' });
 }
-console.log(`PASS bank link${checkScore ? ' + score' : ''}${offer ? ' + floor manual review (32 / 70 / 84, missing data, replay, snapshot)' : ''}: registration, verification, consent, cancellation, relogin, cross-owner rejection and retries`);
+console.log(`PASS bank link${checkScore ? ' + score' : ''}${offer ? ' + floor manual review (60 / 70 / 92, missing data, replay, snapshot)' : ''}: registration, verification, consent, cancellation, relogin, cross-owner rejection and retries`);

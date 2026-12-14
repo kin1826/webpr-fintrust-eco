@@ -6,7 +6,7 @@ Nhánh `feat/lending-demo-backend`, baseline nghiệm thu `a9f046f`. Commit `b5f
 
 PostgreSQL 16.16. Cả hai DB tạm áp dụng đủ migration, seed và qua D01/D02/D06–D13. DB nâng cấp giữ assessment 84, backfill thành phần 88/73 và giữ kết quả sàn của hồ sơ cũ.
 
-- **Payout và payment.** Service test tiêm gián đoạn sau khi DB lưu PENDING và trước khi simulator nhận, rồi một lần khác ngay sau khi simulator nhận. Đối soát đọc theo khóa đã lưu và replay song song trả cùng kết quả. Một payout tạo một khoản vay, 12 kỳ và một dòng hoa hồng. Cùng key và terms ID khác trả `IDEMPOTENCY_CONFLICT`. Payout UNKNOWN giữ gate cho tới readback và cập nhật nghĩa vụ/FHS.
+- **Payout và payment.** Service test tiêm gián đoạn sau khi DB lưu PENDING và trước khi simulator nhận, rồi một lần khác ngay sau khi simulator nhận. Đối soát đọc theo khóa đã lưu và replay song song trả cùng kết quả. Một payout tạo một khoản vay, 12 kỳ và một dòng hoa hồng. Cùng key và terms ID khác trả `IDEMPOTENCY_CONFLICT`. Payout UNKNOWN giữ gate cho tới readback và cập nhật nghĩa vụ/FTS.
 - **Terms và vay lại.** Terms hết hạn trả `INVALID_STATE` sau khi trạng thái `TERMS_EXPIRED` và `closed_at` đã commit. Submit tiếp theo thành công với revision mới sau cập nhật nghĩa vụ.
 - **Thanh toán.** Manual và AutoPay chạy đồng thời chỉ tạo một debit cho kỳ. AutoPay UNKNOWN được readback qua lần trả tay kế tiếp, kể cả sau hủy ủy quyền. Hủy sau khi ghi PENDING nhưng trước provider khiến lần phục hồi kết thúc với `AUTOPAY_CANCELLED`, không có giao dịch tại simulator. Kỳ đã trả không phát debit. Phí AutoPay chỉ thu một lần. Thiếu số dư phát nhắc riêng. Hai ngày quá hạn tạo hai hash, retry nhắc cùng ngày không tạo bản ghi thứ hai.
 

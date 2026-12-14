@@ -4,7 +4,7 @@ Tài liệu bàn giao REMAKE-PROOFS. Các giá trị thực tế và ngưỡng d
 
 | Mã | Nhãn | Giá trị trong request | Ngưỡng trong Policy v1 |
 |---|---|---|---|
-| 1 FHS_FLOOR | Điểm FHS | snapshot.fhs_total | fhs_floor, tối thiểu |
+| 1 FTS_FLOOR | Điểm FTS | snapshot.fts_total | fts_floor, tối thiểu |
 | 2 CASH_FLOW | Điểm dòng tiền | snapshot.component_scores.cash_flow | component_min.cash_flow, tối thiểu |
 | 3 REPAYMENT_CAPACITY | Khả năng trả nợ | snapshot.component_scores.debt_capacity | component_min.debt_capacity, tối thiểu |
 | 4 SAVINGS | Điểm tiết kiệm | snapshot.component_scores.savings | component_min.savings, tối thiểu |
@@ -20,7 +20,7 @@ Các ngưỡng bao gồm hai đầu. Ô ngưỡng tùy chọn chỉ tắt nếu 
 
 - Dùng `lending_evaluation_attempts.request`, `decision`, `fingerprint`, `deployment_ref` và `lending_policies` hoặc projection policy cùng version. Decision khớp attempt khi fingerprint, policy ref và revision khớp dữ liệu đã ghim.
 - Với decision hợp lệ, lý do có trong receipt là FAIL, điều kiện bị tắt là SKIPPED, điều kiện bật không có mã lỗi là PASS. Mã lý do chỉ phát sinh ở lần xét hoàn thành. Thiếu điểm thành phần đang bật là `DATA_REQUIRED`, không có decision. Hồ sơ đang chạy hiển thị PENDING, lỗi kỹ thuật giữ ERROR hoặc trạng thái đối soát phù hợp, hồ sơ cũ có bằng chứng bỏ qua evaluate là NOT_RUN. Thiếu chứng cứ thì UNKNOWN.
-- `capture_lending_preview` đã chiếu trạng thái check vào SSE bằng policy và receipt. Backend detail cần chiếu thêm actual/threshold từ dữ liệu cùng attempt và RBAC phù hợp. Tách kết quả contract khỏi quyết định ngoại lệ. Hồ sơ mới dưới sàn đã evaluate rồi trả FHS_FLOOR, đoạn TH3 bỏ qua trong ABI.md mô tả luồng cũ.
+- `capture_lending_preview` đã chiếu trạng thái check vào SSE bằng policy và receipt. Backend detail cần chiếu thêm actual/threshold từ dữ liệu cùng attempt và RBAC phù hợp. Tách kết quả contract khỏi quyết định ngoại lệ. Hồ sơ mới dưới sàn đã evaluate rồi trả FTS_FLOOR, đoạn TH3 bỏ qua trong ABI.md mô tả luồng cũ.
 - Event LendingRules là `decision_recorded` theo application ref và attempt. `get_decision` đọc lại bằng ref/attempt. Fingerprint băm ScVal request, không phải mã giao dịch. Retry cùng fingerprint không phát lại event. Contract có thể trả FAIL trong transaction SUCCESS.
 
 ## Coverage tại baseline
@@ -47,4 +47,4 @@ Proof DTO giữ độc lập network, trạng thái đồng bộ, method, hash, 
 
 ## Fixture gọn cho bảng Web
 
-Với vector `below-fhs-floor-direct`, hiển thị `CONTRACT_FAIL` và `FHS_FLOOR: FAIL` dựa vào receipt. Với `missing-required-component`, hiển thị `DATA_REQUIRED` và UNKNOWN/NOT_RUN cho điều kiện chưa có decision. Với `identical-retry-after-revision-and-expiry`, giữ nguyên bộ check của lần cũ, một event gốc. Dùng `blockchain/lending/vectors.json` cho actual/threshold thay vì sao chép số minh họa.
+Với vector `below-fts-floor-direct`, hiển thị `CONTRACT_FAIL` và `FTS_FLOOR: FAIL` dựa vào receipt. Với `missing-required-component`, hiển thị `DATA_REQUIRED` và UNKNOWN/NOT_RUN cho điều kiện chưa có decision. Với `identical-retry-after-revision-and-expiry`, giữ nguyên bộ check của lần cũ, một event gốc. Dùng `blockchain/lending/vectors.json` cho actual/threshold thay vì sao chép số minh họa.

@@ -1,12 +1,12 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Badge } from './StatusBadge';
-import type { V2FhsFloorAssessment } from '../types/v2Phase06';
+import type { V2FtsFloorAssessment } from '../types/v2Phase06';
 
 /**
- * Canonical FinTrust FHS tier label on 0–100 scale.
+ * Canonical FinTrust FTS tier label on 0–100 scale.
  * Low band (0–49) is consistently labeled "Yếu" (never "Xấu").
  */
-export function formatFhsTierLabel(score: number): string {
+export function formatFtsTierLabel(score: number): string {
   if (score >= 85) return 'Tốt';
   if (score >= 70) return 'Khá';
   if (score >= 50) return 'Trung bình';
@@ -14,23 +14,23 @@ export function formatFhsTierLabel(score: number): string {
 }
 
 export function formatFloorComparison(
-  assessment: V2FhsFloorAssessment,
+  assessment: V2FtsFloorAssessment,
 ): string | null {
-  if (assessment.minFhs === null || assessment.minFhs === undefined) {
+  if (assessment.minFts === null || assessment.minFts === undefined) {
     return null;
   }
-  return `${assessment.score}/100 so với ${assessment.minFhs}/100`;
+  return `${assessment.score}/100 so với ${assessment.minFts}/100`;
 }
 
 /**
  * Compact badge for application list rows & dashboard tables.
  * Returns null when `assessment` is hidden by API role permissions or has no floor.
  */
-export function FhsFloorBadge({
+export function FtsFloorBadge({
   assessment,
   showNumbers = true,
 }: {
-  assessment?: V2FhsFloorAssessment | null;
+  assessment?: V2FtsFloorAssessment | null;
   showNumbers?: boolean;
 }) {
   if (!assessment || assessment.outcome === 'NO_FLOOR') {
@@ -44,7 +44,7 @@ export function FhsFloorBadge({
       <span
         className="ft-row"
         style={{ gap: 6, flexWrap: 'wrap' }}
-        data-testid="fhs-below-floor-badge"
+        data-testid="fts-below-floor-badge"
       >
         <Badge tone="warning">Dưới điểm sàn · Cần xét thủ công</Badge>
         {showNumbers && comparison && (
@@ -56,7 +56,7 @@ export function FhsFloorBadge({
               color: 'var(--ft-warning-text)',
             }}
           >
-            {comparison} ({formatFhsTierLabel(assessment.score)})
+            {comparison} ({formatFtsTierLabel(assessment.score)})
           </span>
         )}
       </span>
@@ -67,7 +67,7 @@ export function FhsFloorBadge({
     <span
       className="ft-row"
       style={{ gap: 6, flexWrap: 'wrap' }}
-      data-testid="fhs-meets-floor-badge"
+      data-testid="fts-meets-floor-badge"
     >
       <Badge tone="success">Đạt điểm sàn</Badge>
       {showNumbers && comparison && (
@@ -87,18 +87,18 @@ export function FhsFloorBadge({
 
 /**
  * Detailed floor comparison callout for application detail screens.
- * Strictly respects API visibility (renders null if API returns fhsFloorAssessment: null).
+ * Strictly respects API visibility (renders null if API returns ftsFloorAssessment: null).
  */
-export function FhsFloorAssessmentBanner({
+export function FtsFloorAssessmentBanner({
   assessment,
 }: {
-  assessment?: V2FhsFloorAssessment | null;
+  assessment?: V2FtsFloorAssessment | null;
 }) {
   if (!assessment || assessment.outcome === 'NO_FLOOR') {
     return null;
   }
 
-  const tier = formatFhsTierLabel(assessment.score);
+  const tier = formatFtsTierLabel(assessment.score);
   const comparison = formatFloorComparison(assessment);
 
   if (assessment.outcome === 'BELOW_FLOOR') {
@@ -106,7 +106,7 @@ export function FhsFloorAssessmentBanner({
       <div
         className="ft-alert ft-alert-warning"
         role="status"
-        data-testid="fhs-floor-detail-banner"
+        data-testid="fts-floor-detail-banner"
       >
         <div className="ft-stack-sm" style={{ gap: 4 }}>
           <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -119,10 +119,10 @@ export function FhsFloorAssessmentBanner({
             )}
           </div>
           <span style={{ fontSize: '0.84375rem', lineHeight: 1.5 }}>
-            Điểm FHS lúc nộp hồ sơ là{' '}
+            Điểm FTS lúc nộp hồ sơ là{' '}
             <strong className="tabular-nums">{assessment.score}/100</strong> (
             {tier}), thấp hơn điểm sàn{' '}
-            <strong className="tabular-nums">{assessment.minFhs}/100</strong>{' '}
+            <strong className="tabular-nums">{assessment.minFts}/100</strong>{' '}
             của phiên bản gói. Hồ sơ dưới ngưỡng vẫn được nộp và chuyển sang xét
             duyệt thủ công theo đúng quy trình.
           </span>
@@ -135,7 +135,7 @@ export function FhsFloorAssessmentBanner({
     <div
       className="ft-alert ft-alert-success"
       role="status"
-      data-testid="fhs-floor-detail-banner"
+      data-testid="fts-floor-detail-banner"
     >
       <div className="ft-row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <CheckCircle2 size={16} aria-hidden="true" />

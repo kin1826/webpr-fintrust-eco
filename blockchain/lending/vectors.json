@@ -15,7 +15,7 @@
         "reserve": null,
         "savings": null
       },
-      "fhs_floor": 70,
+      "fts_floor": 70,
       "max_active_overdue_days": 0,
       "max_amount_vnd": "20000000",
       "max_late_installments": 1,
@@ -49,7 +49,7 @@
         },
         "current_monthly_obligation_vnd": "0",
         "expires_at": "1796904900",
-        "fhs_total": 70,
+        "fts_total": 70,
         "issued_at": "1796904000",
         "late_installments": 0,
         "outstanding_debt_vnd": "0",
@@ -63,12 +63,12 @@
     }
   },
   "cases": [
-    {"id": "exact-fhs-floor", "steps": [
+    {"id": "exact-fts-floor", "steps": [
       {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
       {"call": "get_decision", "expected": {"found": true, "new_events": 0}}
     ]},
-    {"id": "below-fhs-floor-direct", "steps": [
-      {"call": "evaluate", "patch": {"snapshot": {"fhs_total": 69}}, "expected": {"outcome": 2, "reasons": [1], "new_events": 1}}
+    {"id": "below-fts-floor-direct", "steps": [
+      {"call": "evaluate", "patch": {"snapshot": {"fts_total": 69}}, "expected": {"outcome": 2, "reasons": [1], "new_events": 1}}
     ]},
     {"id": "component-below-minimum", "steps": [
       {"call": "evaluate", "patch": {"snapshot": {"component_scores": {"cash_flow": 59}}}, "expected": {"outcome": 2, "reasons": [2], "new_events": 1}}
@@ -86,7 +86,7 @@
       {"call": "evaluate", "patch": {"snapshot": {"active_overdue_days": 0, "late_installments": 2}}, "expected": {"outcome": 2, "reasons": [9], "new_events": 1}}
     ]},
     {"id": "ordered-reasons", "steps": [
-      {"call": "evaluate", "patch": {"snapshot": {"fhs_total": 69, "component_scores": {"cash_flow": 59, "debt_capacity": 58}, "current_monthly_obligation_vnd": "2000000", "outstanding_debt_vnd": "5000000", "active_overdue_days": 7, "late_installments": 2}}, "expected": {"outcome": 2, "reasons": [1, 2, 3, 7, 8, 9], "new_events": 1}}
+      {"call": "evaluate", "patch": {"snapshot": {"fts_total": 69, "component_scores": {"cash_flow": 59, "debt_capacity": 58}, "current_monthly_obligation_vnd": "2000000", "outstanding_debt_vnd": "5000000", "active_overdue_days": 7, "late_installments": 2}}, "expected": {"outcome": 2, "reasons": [1, 2, 3, 7, 8, 9], "new_events": 1}}
     ]},
     {"id": "snapshot-policy-mismatch", "steps": [
       {"call": "evaluate", "patch": {"snapshot": {"policy_ref": {"policy_version": 2}}}, "expected": {"contract_error": 6, "new_events": 0}},
@@ -142,7 +142,7 @@
     ]},
     {"id": "same-attempt-different-payload", "steps": [
       {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
-      {"call": "evaluate", "patch": {"snapshot": {"fhs_total": 71}}, "expected": {"contract_error": 14, "new_events": 0}},
+      {"call": "evaluate", "patch": {"snapshot": {"fts_total": 71}}, "expected": {"contract_error": 14, "new_events": 0}},
       {"call": "get_decision", "expected": {"found": true, "new_events": 0}}
     ]},
     {"id": "fresh-attempt", "steps": [
@@ -153,8 +153,8 @@
     ]},
     {"id": "policy-history", "steps": [
       {"call": "register_policy", "expected": {"ok": true, "new_events": 0}},
-      {"call": "register_policy", "policy_ref": {"policy_version": 2}, "policy": {"fhs_floor": 75}, "expected": {"ok": true, "new_events": 0}},
-      {"call": "register_policy", "policy": {"fhs_floor": 71}, "expected": {"contract_error": 2, "new_events": 0}},
+      {"call": "register_policy", "policy_ref": {"policy_version": 2}, "policy": {"fts_floor": 75}, "expected": {"ok": true, "new_events": 0}},
+      {"call": "register_policy", "policy": {"fts_floor": 71}, "expected": {"contract_error": 2, "new_events": 0}},
       {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}},
       {"call": "evaluate", "patch": {"attempt": 2, "policy_ref": {"policy_version": 2}, "snapshot": {"policy_ref": {"policy_version": 2}}}, "expected": {"outcome": 2, "reasons": [1], "new_events": 1}}
     ]},
@@ -166,7 +166,7 @@
       {"call": "evaluate", "patch": {"snapshot": {"borrower_revision": "8"}}, "expected": {"outcome": 1, "reasons": [], "new_events": 1}}
     ]},
     {"id": "role-boundaries", "steps": [
-      {"call": "register_policy", "auth": "evaluator", "policy_ref": {"policy_version": 2}, "policy": {"fhs_floor": 75}, "expected": {"host_error": "AUTH", "new_events": 0}},
+      {"call": "register_policy", "auth": "evaluator", "policy_ref": {"policy_version": 2}, "policy": {"fts_floor": 75}, "expected": {"host_error": "AUTH", "new_events": 0}},
       {"call": "sync_borrower_revision", "auth": "policy_writer", "revision": "8", "expected": {"host_error": "AUTH", "new_events": 0}},
       {"call": "evaluate", "expected": {"outcome": 1, "reasons": [], "new_events": 1}}
     ]},

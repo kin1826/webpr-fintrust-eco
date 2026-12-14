@@ -143,7 +143,9 @@ struct PackageDetailView: View {
                 await refreshPackageDetail()
             }
         }
-        .sheet(isPresented: $showApplicationForm) {
+        .sheet(isPresented: $showApplicationForm, onDismiss: {
+            if !appState.isPreview { Task { await refreshPackageDetail() } }
+        }) {
             NavigationStack {
                 ApplicationFormView(
                     package: package,
@@ -350,8 +352,8 @@ struct PackageDetailView: View {
                 FTKeyValueRow("Phương thức trả", value: package.terms.repaymentMethod.labelVi)
                 Divider()
                 FTKeyValueRow(
-                    "Điểm FHS tối thiểu",
-                    value: package.terms.minFhs.map { "\($0) điểm" } ?? "Không yêu cầu"
+                    "Điểm FTS tối thiểu",
+                    value: package.terms.minFts.map { "\($0) điểm" } ?? "Không yêu cầu"
                 )
                 if package.publishedAt != nil {
                     Divider()

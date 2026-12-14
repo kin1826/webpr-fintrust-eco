@@ -92,7 +92,7 @@ export class SupabaseAuthClient {
     this.fetchImpl = fetchImpl;
   }
 
-  async request(path, { method = 'GET', body, accessToken } = {}) {
+  async request(path, { method = 'GET', body, accessToken, timeoutMs = 8000 } = {}) {
     let response;
     try {
       response = await this.fetchImpl(this.baseUrl + path, {
@@ -103,7 +103,7 @@ export class SupabaseAuthClient {
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(8000)
+        signal: AbortSignal.timeout(timeoutMs)
       });
     } catch {
       throw new AuthApiError(503, 'TEMPORARILY_UNAVAILABLE', 'Không kết nối được Supabase Auth.');
@@ -127,7 +127,14 @@ export class SupabaseAuthClient {
     return this.request('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
   }
   async getUser(accessToken) {
-    return this.request('/auth/v1/user', { accessToken });
+    const options = { accessToken, timeoutMs: 5000 };
+    try {
+      return await this.request('/auth/v1/user', options);
+    } catch (error) {
+      if (!(error instanceof AuthApiError) || error.code !== 'TEMPORARILY_UNAVAILABLE') throw error;
+      // Retry only the read-only session check after a transport failure.
+      return this.request('/auth/v1/user', options);
+    }
   }
   async signOut(accessToken) {
     return this.request('/auth/v1/logout?scope=local', { method: 'POST', accessToken });

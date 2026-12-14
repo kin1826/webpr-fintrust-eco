@@ -33,12 +33,13 @@ export const APP_STATUS_META: Record<
 };
 
 export const DOMAIN_REASON_LABELS: Record<V2DomainReasonCode, string> = {
-  FHS_FLOOR: 'Dưới điểm sàn FHS',
+  FTS_FLOOR: 'Dưới điểm sàn FTS',
   CASH_FLOW: 'Dòng tiền chưa đạt ngưỡng',
   REPAYMENT_CAPACITY: 'Khả năng trả nợ chưa đạt',
   SAVINGS: 'Mức tiết kiệm chưa đạt',
   RESERVE: 'Quỹ dự phòng chưa đạt',
   INCOME_STABILITY: 'Độ ổn định thu nhập chưa đạt',
+  PROJECTED_DTI: 'DTI dự kiến vượt ngưỡng của gói vay',
   PROJECTED_OBLIGATION: 'Nghĩa vụ trả nợ vượt trần tháng',
   ACTIVE_OVERDUE: 'Đang có nợ quá hạn',
   LATE_HISTORY: 'Lịch sử trễ hạn vượt ngưỡng',
@@ -64,9 +65,10 @@ export const ADJUDICATION_OUTCOME_META: Record<
     label: 'TH2 · Ngoại lệ quy tắc Contract',
     tone: 'warning',
   },
+  DATA_REQUIRED: { code: 'DATA_REQUIRED', label: 'Thiếu dữ liệu xác minh', tone: 'warning' },
   FLOOR_NOT_MET: {
     code: 'TH3',
-    label: 'TH3 · Dưới điểm sàn FHS',
+    label: 'TH3 · Dưới điểm sàn FTS',
     tone: 'danger',
   },
 };

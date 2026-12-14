@@ -244,7 +244,7 @@ private struct SecondaryButtonStyleModifier: ViewModifier {
     }
 }
 
-/// High-contrast solid readable card surface for numbers, forms, terms, and FHS content.
+/// High-contrast solid readable card surface for numbers, forms, terms, and FTS content.
 struct FinTrustCard<Content: View>: View {
     private let content: Content
 

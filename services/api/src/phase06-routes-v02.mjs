@@ -1,5 +1,7 @@
+import { createLendingLookup } from './lending-lookup.mjs';
 import { adminAssessmentFeed } from './admin-assessment-feed.mjs';
 import { loanProfilePdf } from './loan-profile.mjs';
+import { createWizardDrafts } from './wizard-drafts.mjs';
 import { createApplicationsService } from './applications-v02.mjs';
 import { createApplicationReports } from './application-reports-v02.mjs';
 import { createApplicationInbox } from './application-inbox-v02.mjs';
@@ -17,7 +19,19 @@ export function createPhase06Routes(pool, auth, readJson, blockchain, lending = 
   const payout = createDisbursementService(pool);
   const lifecycle = createLendingLifecycle(pool, lending);
   const dashboard = createLendingDashboard(pool);
+  const drafts = createWizardDrafts(pool);
+  const lookup = createLendingLookup(pool);
   const routes = [
+    ['GET', '/admin/lookup-requests', (s,_,r,url)=>lookup.adminList(s,url.searchParams.get('q'))],
+    ['GET', '/admin/lookup-sources', (s,_,r,url)=>lookup.adminSources(s,url.searchParams.get('q'))],
+    ['POST', '/admin/lookup-requests', async (s,_,r)=>lookup.adminCreate(s,await readJson(r),r.headers['idempotency-key']),201],
+    ['GET', '/borrower/lookup-requests', s=>lookup.borrowerList(s)],
+    ['POST', path('/borrower/lookup-requests/([^/]+)/consent'), async (s,[id],r)=>lookup.consent(s,id,await readJson(r))],
+    ['GET', path('/admin/applications/([^/]+)/lookup-requests'), (s,[id])=>lookup.adminList(s,null,id)],
+    ['GET', path('/lender/package-wizard-drafts/([^/]+)'), (s,[id])=>drafts(s,'LENDER_PACKAGE',id)],
+    ['PUT', path('/lender/package-wizard-drafts/([^/]+)'), async (s,[id],r)=>drafts(s,'LENDER_PACKAGE',id,await readJson(r))],
+    ['GET', path('/borrower/application-wizard-drafts/([^/]+)'), (s,[id])=>drafts(s,'BORROWER_APPLICATION',id)],
+    ['PUT', path('/borrower/application-wizard-drafts/([^/]+)'), async (s,[id],r)=>drafts(s,'BORROWER_APPLICATION',id,await readJson(r))],
     ['GET', '/borrower/applications', s=>apps.borrowerList(s)],
     ['GET', '/borrower/application-eligibility', (s,_,r,url)=>apps.eligibility(s,url.searchParams.get('packageVersionId'))],
     ['POST', '/borrower/applications', async (s,_,r)=>apps.submit(s,await readJson(r),r.headers['idempotency-key']),201],
@@ -25,7 +39,7 @@ export function createPhase06Routes(pool, auth, readJson, blockchain, lending = 
     ['GET', '/admin/review-queue', s=>apps.adminQueue(s)],
     ['GET', '/admin/applications', (s,_,r,url)=>adminAssessmentFeed(pool,s,url.searchParams)],
     ['GET', '/admin/applications.xlsx', (s,_,r,url)=>adminAssessmentFeed(pool,s,url.searchParams,{exportWorkbook:true}),200,'xlsx'],
-    ['GET', path('/admin/applications/([^/]+)'), (s,[id])=>apps.adminDetail(s,id)],
+    ['GET', path('/admin/applications/([^/]+)'), (s,[id],_,url)=>apps.adminDetail(s,id,url.searchParams.get('workflow')==='1')],
     ['GET', '/lender/applications', s=>apps.lenderList(s)],
     ['GET', path('/lender/applications/([^/]+)'), (s,[id])=>apps.lenderDetail(s,id)],
     ['PUT', path('/lender/applications/([^/]+)/assignment'), async (s,[id],r)=>apps.assign(s,id,await readJson(r))],

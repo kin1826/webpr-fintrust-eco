@@ -90,7 +90,7 @@ async function main() {
   assert(initialLink.status === 'LINKED' && initialLink.isPrimary, 'consented demo bank link failed');
   currentPrimaryAccountId = initialLink.accountId;
   const borrowerScore = await data('GET', '/borrower/score', { token: borrowerToken });
-  assert(borrowerScore.fhs === null && !('components' in borrowerScore) && !('cashflow' in borrowerScore), 'Borrower score exposed components');
+  assert(borrowerScore.fts === null && !('components' in borrowerScore) && !('cashflow' in borrowerScore), 'Borrower score exposed components');
 
   const appIds = [];
   const recipientAccountByApplication = new Map();
@@ -213,7 +213,7 @@ async function main() {
     borrowerProfileVersion: profile.version,
     retryIdentityStatus: retryVerification.status,
     consentedAccountId: initialLink.accountId,
-    totalFhsOnly: borrowerScore,
+    totalFtsOnly: borrowerScore,
     applicationIds: appIds,
     reportId: report.report.id,
     reportVersion: report.report.version,

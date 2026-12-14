@@ -10,7 +10,7 @@ const baseTerms: PackageTerms = {
   annualRateBps: 1200,
   minTermMonths: 6,
   maxTermMonths: 36,
-  minFhs: 600,
+  minFts: 600,
   repaymentMethod: 'AMORTIZED_FIXED',
   conditions: [],
 };

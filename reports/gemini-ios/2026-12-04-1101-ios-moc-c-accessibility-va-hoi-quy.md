@@ -1,4 +1,4 @@
-# Báo cáo kiểm thử Mốc C iOS — Accessibility, Fallback & Hồi quy luồng FHS → Gửi hồ sơ
+# Báo cáo kiểm thử Mốc C iOS — Accessibility, Fallback & Hồi quy luồng FTS → Gửi hồ sơ
 
 - **Ngày giờ (GMT+7)**: 04/12/2026 11:01
 - **Worktree**: `fintrust-worktree-gemini-ios`
@@ -25,8 +25,8 @@
 - [GlassComponents.swift](file:///Users/admin/Kin/something/fintrust-champ-economy/fintrust-worktree-gemini-ios/apps/ios/FinTrust/DesignSystem/GlassComponents.swift):
   - Bổ sung kiểm tra `@Environment(\.accessibilityReduceTransparency)` cho cả `FinTrustFloatingBar` và `FinTrustFilterChip` (`!reduceTransparency` khi dùng Liquid Glass) để khi bật **Reduce Transparency**, thanh thao tác nổi và chip lọc chuyển sang nền đặc `BrandColors.surface` có viền `1pt` tương phản cao.
   - Ẩn icon trang trí khỏi VoiceOver (`.accessibilityHidden(true)`) trên `FinTrustFilterChip`, `FinTrustPrimaryButton`, `FinTrustSecondaryButton`; thêm `.accessibilityValue("Đang xử lý")` khi `isLoading == true`.
-- [FinancialHealthView.swift](file:///Users/admin/Kin/something/fintrust-champ-economy/fintrust-worktree-gemini-ios/apps/ios/FinTrust/Features/FHS/FinancialHealthView.swift):
-  - Ẩn hàng nhãn mốc trang trí `0 / 550 / 1.000` dưới thanh tiến độ khỏi VoiceOver (giữ `ProgressView` đọc `"Thang điểm FHS ... trên 1000"`).
+- [FinancialHealthView.swift](file:///Users/admin/Kin/something/fintrust-champ-economy/fintrust-worktree-gemini-ios/apps/ios/FinTrust/Features/FTS/FinancialHealthView.swift):
+  - Ẩn hàng nhãn mốc trang trí `0 / 550 / 1.000` dưới thanh tiến độ khỏi VoiceOver (giữ `ProgressView` đọc `"Thang điểm FTS ... trên 1000"`).
   - Gộp `scoreHeader` ở chế độ `accessibilitySize` bằng `.accessibilityElement(children: .combine)` cho VoiceOver đọc mạch lạc.
 - [PackageListView.swift](file:///Users/admin/Kin/something/fintrust-champ-economy/fintrust-worktree-gemini-ios/apps/ios/FinTrust/Features/Packages/PackageListView.swift) & [PackageDetailView.swift](file:///Users/admin/Kin/something/fintrust-champ-economy/fintrust-worktree-gemini-ios/apps/ios/FinTrust/Features/Packages/PackageDetailView.swift):
   - Ẩn icon `shield.lefthalf.filled` khỏi VoiceOver; bổ sung `.accessibilityLabel("Số tiền dự kiến")` và `.accessibilityValue(FinTrustFormatters.vnd(...))` cho `Slider` ước tính khoản trả.
@@ -42,7 +42,7 @@
 |---|---|---|
 | Preview độc lập, Dynamic Type AX XL, Reduce Transparency & màn hình nhỏ | `xcodebuild test -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -destination 'platform=iOS Simulator,id=B01E4252-B7F0-4128-B2BF-D4D83B19EAC2' -parallel-testing-enabled NO -derivedDataPath /tmp/fintrust-ios-deriveddata -resultBundlePath /tmp/fintrust-run3-17e.xcresult` (`iPhone 17e`, `iOS 26.5`) | **Đạt** — `9/9` unit test (`FinTrustTests`) và `3/3` UI test (`FinTrustUITests`) pass (`** TEST SUCCEEDED **`). Ảnh chụp `09-reduce-transparency-package-detail` và `08-ax-package-detail` xác nhận layout rõ, không cắt chữ trên màn hình nhỏ |
 | Build Release (tương thích iOS 17) | `xcodebuild build -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/fintrust-ios-deriveddata` | **Đạt** (`** BUILD SUCCEEDED **`) |
-| Hồi quy API demo local (`127.0.0.1:4010`) | `TEST_RUNNER_FINTRUST_UI_LIVE_API=1 xcodebuild test -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -destination 'platform=iOS Simulator,id=BA43C7A5-3D49-4D8E-AAC3-D6F7781C0CD7' -parallel-testing-enabled NO -derivedDataPath /tmp/fintrust-ios-deriveddata -resultBundlePath /tmp/fintrust-run3-live.xcresult` (`iPhone 17 Pro`, `iOS 26.5`) | **Đạt** — `9/9` unit test và `3/3` UI test pass (`** TEST SUCCEEDED **`). Luồng thật qua API: `Minh Anh Demo` (FHS `720`) → `Hải Đăng Linh Hoạt` → gửi `20.000.000 ₫ / 12 tháng` → nhận mã **`app-80bbeab3`** → hiện trong `Hồ sơ của tôi` → đổi sang `Khánh Linh Demo` thấy `Thiếu thông tin điểm FHS` |
+| Hồi quy API demo local (`127.0.0.1:4010`) | `TEST_RUNNER_FINTRUST_UI_LIVE_API=1 xcodebuild test -project apps/ios/FinTrust.xcodeproj -scheme FinTrust -destination 'platform=iOS Simulator,id=BA43C7A5-3D49-4D8E-AAC3-D6F7781C0CD7' -parallel-testing-enabled NO -derivedDataPath /tmp/fintrust-ios-deriveddata -resultBundlePath /tmp/fintrust-run3-live.xcresult` (`iPhone 17 Pro`, `iOS 26.5`) | **Đạt** — `9/9` unit test và `3/3` UI test pass (`** TEST SUCCEEDED **`). Luồng thật qua API: `Minh Anh Demo` (FTS `720`) → `Hải Đăng Linh Hoạt` → gửi `20.000.000 ₫ / 12 tháng` → nhận mã **`app-80bbeab3`** → hiện trong `Hồ sơ của tôi` → đổi sang `Khánh Linh Demo` thấy `Thiếu thông tin điểm FTS` |
 | Đối chiếu API hồ sơ vừa tạo | `GET http://127.0.0.1:4010/api/v1/borrower/applications/app-80bbeab3` | **Đạt** — Trả `status: "SUBMITTED"`, `packageId: "pkg-hd-flex"`, `requestedAmountVnd: 20000000`, `termMonths: 12`, `borrowerLabel: "Minh Anh Demo"` |
 | Fallback thực tế trên iOS 17–18 | `xcrun simctl list runtimes` | **Bị chặn** — Chỉ có `iOS 26.5`, thiếu Simulator runtime iOS 17 và iOS 18 trên máy |
 
@@ -63,7 +63,7 @@
    - Tab **Tài khoản**: chọn `Minh Anh Demo` → app chuyển sang **Gói vay**.
    - Tab **Sức khỏe**: kiểm tra điểm **`720 / 1.000`**, badge `Mức tốt (mẫu)` và nhận xét giả lập → nhấn **Chọn gói vay phù hợp**.
    - Tab **Gói vay**: chọn `Hải Đăng Linh Hoạt` → kiểm tra thanh CTA nổi Liquid Glass → nhấn **Đăng ký gói vay mẫu** → **Xem lại và xác nhận** → **Xác nhận gửi hồ sơ** (nút khóa khi đang gửi) → nhận mã `app-...` → **Xem trong Hồ sơ của tôi**.
-   - Quay lại tab **Tài khoản**, chọn `Khánh Linh Demo` → mở tab **Sức khỏe** để kiểm tra trạng thái **`Thiếu thông tin điểm FHS`**.
+   - Quay lại tab **Tài khoản**, chọn `Khánh Linh Demo` → mở tab **Sức khỏe** để kiểm tra trạng thái **`Thiếu thông tin điểm FTS`**.
    - Kiểm tra Accessibility trong Xcode (**Environment Overrides**): bật **Dynamic Type (Accessibility XL)**, **Reduce Transparency** và kiểm tra **VoiceOver** trên Simulator / Accessibility Inspector.
 
 ### Chạy lại bộ test tự động

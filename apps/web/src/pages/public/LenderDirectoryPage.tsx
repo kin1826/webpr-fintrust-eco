@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PublicLayout } from '../../layouts/PublicLayout';
 import { useEditorialReveal } from '../../hooks/useEditorialReveal';
 import { v2Phase04Client } from '../../services/v2Phase04Client';
-import type { V2PublicPackage } from '../../types/v2Phase04';
+import type { V2PublicOrganizationBrand, V2PublicPackage } from '../../types/v2Phase04';
 import {
   INITIAL_LENDER_FILTERS,
   buildPublicLenderSummaries,
@@ -26,6 +26,7 @@ import '../../styles/lenders-page.css';
 
 export function LenderDirectoryPage() {
   const [packages, setPackages] = useState<V2PublicPackage[]>([]);
+  const [brands, setBrands] = useState<V2PublicOrganizationBrand[]>([]);
   const [filters, setFilters] = useState<LenderFilterState>(
     INITIAL_LENDER_FILTERS,
   );
@@ -37,9 +38,10 @@ export function LenderDirectoryPage() {
   const loadDirectory = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const pkgRes = await v2Phase04Client.public.listPackages({
-      sort: 'RATE_ASC',
-    });
+    const [pkgRes, brandRes] = await Promise.all([
+      v2Phase04Client.public.listPackages({ sort: 'RATE_ASC' }),
+      v2Phase04Client.public.listOrganizationBrands(),
+    ]);
 
     if (!pkgRes.ok) {
       setError(pkgRes.error.message);
@@ -48,6 +50,7 @@ export function LenderDirectoryPage() {
     }
 
     setPackages(pkgRes.data);
+    setBrands(brandRes.ok ? brandRes.data : []);
     setLoading(false);
   }, []);
 
@@ -56,8 +59,8 @@ export function LenderDirectoryPage() {
   }, [loadDirectory]);
 
   const lenders = useMemo(
-    () => buildPublicLenderSummaries(packages),
-    [packages],
+    () => buildPublicLenderSummaries(packages, brands),
+    [packages, brands],
   );
 
   const filteredLenders = useMemo(

@@ -863,3 +863,42 @@
     transition: none !important;
   }
 }
+
+.ft-lp-detail-cover {
+  display: block;
+  width: 100%;
+  height: clamp(105px, 24vw, 245px);
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.ft-lp-detail-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.ft-lp-detail-identity img {
+  object-fit: contain;
+  border: 1px solid var(--ed-border, #d7e4de);
+  border-radius: 12px;
+  background: white;
+}
+
+.ft-lp-detail-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ft-lp-detail-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ft-lp-detail-contact dd {
+  margin: 4px 0 0;
+}

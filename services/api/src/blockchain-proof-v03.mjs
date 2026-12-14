@@ -28,6 +28,23 @@ export async function enqueueProof(db, config, applicationId, offer, amountVnd, 
   [applicationId, proofVersion, randomBytes(32), snapshot, salt, digest, config.network, config.contractId, job.id]);
 }
 
+export async function enqueueExceptionProof(db, config, applicationId) {
+  const record=await first(db,`SELECT e.policy_id,e.borrower_revision,e.failed_rules,d.decided_at,d.reason,d.actor_id
+    FROM fintrust.lending_exception_decisions e JOIN fintrust.admin_decisions d USING(application_id)
+    WHERE e.application_id=$1`,[applicationId]);
+  if (!record) return;
+  const salt=randomBytes(32);
+  const digest=createHash('sha256').update('fintrust:lending-exception:v1\0').update(salt)
+    .update(JSON.stringify([applicationId,record.policy_id,record.borrower_revision,record.failed_rules,
+      record.decided_at.toISOString(),record.reason,record.actor_id])).digest();
+  const job=await first(db,`INSERT INTO fintrust.outbox_jobs(application_id,event_key,operation)
+    VALUES($1,$2,$3) RETURNING id`,[applicationId,`lending-exception:${applicationId}`,proofOperation]);
+  await db.query(`INSERT INTO fintrust.blockchain_proofs
+    (application_id,proof_version,proof_ref,snapshot,salt,digest,network,contract_id,job_id)
+    VALUES($1,2,$2,'{"kind":"EXCEPTION"}',$3,$4,$5,$6,$7)`,
+  [applicationId,randomBytes(32),salt,digest,config.network,config.contractId,job.id]);
+}
+
 export async function blockchainProofDto(db, applicationId) {
   const proof = await first(db, `SELECT status, network, contract_id, tx_hash, confirmed_at
     FROM fintrust.blockchain_proofs WHERE application_id=$1 AND NOT (snapshot ? 'kind') ORDER BY proof_version DESC LIMIT 1`, [applicationId]);

@@ -294,7 +294,7 @@
   font-size: clamp(1.08rem, 1.8vw, 1.32rem);
 }
 
-.ft-remake-card-fhs {
+.ft-remake-card-fts {
   justify-self: end;
   min-width: 140px;
   padding: 8px 14px;
@@ -303,12 +303,12 @@
   background: var(--ft-success-bg);
 }
 
-.ft-remake-card-fhs dd {
+.ft-remake-card-fts dd {
   color: var(--ft-primary);
   font-size: 1.42rem;
 }
 
-.ft-remake-card-fhs dd span {
+.ft-remake-card-fts dd span {
   font-size: 1rem;
 }
 
@@ -456,7 +456,7 @@
     padding: 8px 12px;
     border: 0;
   }
-  .ft-remake-card-fhs {
+  .ft-remake-card-fts {
     justify-self: stretch;
   }
 }
@@ -524,7 +524,7 @@
   .ft-remake-card-metric dd.ft-remake-emphasis {
     font-size: 1.1rem;
   }
-  .ft-remake-card-fhs {
+  .ft-remake-card-fts {
     min-width: 0;
   }
   .ft-remake-contract {
@@ -558,4 +558,38 @@
   width: 100%;
   min-height: 60vh;
   border: 0;
+}
+
+.ft-remake-card[data-lender-card-tone] {
+  background: color-mix(in srgb, var(--lender-card-accent) 48%, var(--ft-surface, #fff));
+  border-color: var(--lender-card-border);
+}
+
+.ft-remake-card[data-lender-card-tone='success'] {
+  --lender-card-accent: var(--ft-success-bg);
+  --lender-card-border: var(--ft-success-border);
+}
+
+.ft-remake-card[data-lender-card-tone='warning'] {
+  --lender-card-accent: var(--ft-warning-bg);
+  --lender-card-border: var(--ft-warning-border);
+}
+
+.ft-remake-card[data-lender-card-tone='danger'] {
+  --lender-card-accent: var(--ft-danger-bg);
+  --lender-card-border: var(--ft-danger-border);
+}
+
+.ft-remake-card[data-lender-card-tone='info'] {
+  --lender-card-accent: var(--ft-info-bg);
+  --lender-card-border: var(--ft-info-border);
+}
+
+.ft-remake-card[data-lender-card-tone='neutral'] {
+  --lender-card-accent: var(--ft-neutral-bg);
+  --lender-card-border: var(--ft-neutral-border);
+}
+
+.ft-remake-card[data-lender-card-tone] :is(.ft-remake-card-code, .ft-remake-party-icon, .ft-remake-card-fts) {
+  background: var(--lender-card-accent);
 }

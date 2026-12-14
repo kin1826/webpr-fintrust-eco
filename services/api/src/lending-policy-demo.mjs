@@ -3,12 +3,14 @@ import { annualRateBps, maxLendingTermMonths } from './lending-schedule-demo.mjs
 
 export const lendingPolicyVersion = 'LENDING-DEMO-POLICY-1';
 const componentLimits = ['minCashFlow', 'minRepaymentCapacity', 'minSavings', 'minReserve', 'minIncomeStability'];
+const requiredLimits = [...componentLimits,'maxActiveOverdueDays','maxLateInstallments','maxMonthlyObligationVnd'];
 const overdueLimits = ['maxActiveOverdueDays', 'maxLateInstallments'];
 
 export function lendingDraftInput(input, normalizedTerms) {
   const { disbursementMode, rules } = input;
   if (disbursementMode === undefined && rules === undefined && input.expectations === undefined) return null;
-  if (!['AUTO', 'MANUAL'].includes(disbursementMode) || !rules || Object.keys(rules).length !== 8) {
+  if (!['AUTO', 'MANUAL'].includes(disbursementMode) || !rules || !requiredLimits.every(name=>Object.hasOwn(rules,name))
+    || Object.keys(rules).some(name=>name!=='maxProjectedDtiBps' && name!=='exceptionLimits' && !requiredLimits.includes(name))) {
     invalid('Cần chế độ giải ngân và cấu hình quy tắc của gói.');
   }
   if (normalizedTerms.maxTermMonths > maxLendingTermMonths || annualRateBps(normalizedTerms.annualInterestPct) === null
@@ -27,6 +29,21 @@ export function lendingDraftInput(input, normalizedTerms) {
   const maximum = rules.maxMonthlyObligationVnd;
   if (!Number.isSafeInteger(maximum) || maximum < 0) invalid('Cần giới hạn nghĩa vụ theo VND mỗi tháng.');
   normalizedRules.maxMonthlyObligationVnd = maximum;
+  if (Object.hasOwn(rules,'maxProjectedDtiBps')) {
+    const limit=rules.maxProjectedDtiBps;
+    if (limit!==null && (!Number.isInteger(limit) || limit<0 || limit>10_000)) {
+      invalid('Ngưỡng DTI dự kiến phải nằm trong 0–100%, tối đa hai chữ số thập phân.');
+    }
+    normalizedRules.maxProjectedDtiBps=limit;
+  }
+  if (Object.hasOwn(rules,'exceptionLimits')) {
+    const caps={FTS_FLOOR:100,PROJECTED_DTI:10000,PROJECTED_OBLIGATION:Number.MAX_SAFE_INTEGER,LATE_HISTORY:0xffffffff};
+    const limits=rules.exceptionLimits;
+    if (!limits || typeof limits!=='object' || Array.isArray(limits)
+      || Object.entries(limits).some(([code,value])=>!Object.hasOwn(caps,code) || !Number.isSafeInteger(value)
+        || value<0 || value>caps[code])) invalid('Giới hạn ngoại lệ không hợp lệ.');
+    normalizedRules.exceptionLimits=limits;
+  }
   return { expectations: normalizedTerms.expectations ?? null, disbursementMode, rules: normalizedRules };
 }
 
@@ -51,7 +68,7 @@ export function lendingPolicyDto(row) {
   if (!row.policy_id) return null;
   return {
     id: row.policy_id, packageVersionId: row.id, version: row.version_no, policyVersion: row.document_version,
-    minFhs: row.min_fhs, rules: row.draft_rules, disbursementMode: row.disbursement_mode,
+    minFts: row.min_fts, rules: row.draft_rules, disbursementMode: row.disbursement_mode,
     syncStatus: row.policy_sync_status, confirmedBy: row.confirmed_by, confirmedAt: row.confirmed_at.toISOString(),
     automaticDelegationAccepted: row.automatic_delegation_accepted
   };
@@ -69,37 +86,54 @@ export function publishConfirmation(input) {
 }
 
 export async function confirmLendingPolicy(db, row, org, userId, acceptedAuto) {
-  if (row.min_fhs == null || acceptedAuto !== (row.disbursement_mode === 'AUTO')) {
+  if (row.min_fts == null || acceptedAuto !== (row.disbursement_mode === 'AUTO')) {
     invalid('Cần điểm sàn đã xác nhận và lựa chọn ủy quyền phù hợp với chế độ giải ngân.');
   }
   if (row.policy_id) return;
   if (row.status !== 'DRAFT') state('Phiên bản không còn là bản nháp.');
   const policy = await first(db, `INSERT INTO fintrust.lending_policies
     (package_version_id,package_id,organization_id,version_number,document_version,disbursement_mode,expectations,rules,
-     min_fhs,automatic_delegation_accepted,confirmed_by,confirmed_member_id)
+     min_fts,automatic_delegation_accepted,confirmed_by,confirmed_member_id)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
   [row.id,row.package_id,org.id,row.version_no,lendingPolicyVersion,row.disbursement_mode,row.expectations,
-    row.draft_rules,row.min_fhs,acceptedAuto,userId,org.memberId]);
+    row.draft_rules,row.min_fts,acceptedAuto,userId,org.memberId]);
   await db.query('INSERT INTO fintrust.lending_policy_sync(policy_id) VALUES($1)', [policy.id]);
   await audit(db,userId,org.id,'LENDING_POLICY_CONFIRMED',policy.id);
 }
 
-export async function processLendingPolicySync(pool, adapter) {
+export async function processLendingPolicySync(pool, adapter, {policyId = null, keepLocalLineage = null} = {}) {
   const job = await transaction(pool, db => first(db, `WITH next_job AS (
-      SELECT s.policy_id FROM fintrust.lending_policy_sync s
+      SELECT s.policy_id,CASE WHEN p.rules->>'maxProjectedDtiBps' IS NULL THEN $1::text ELSE $2::text END AS target
+      FROM fintrust.lending_policy_sync s
       JOIN fintrust.lending_policies p ON p.id=s.policy_id
       JOIN fintrust.package_versions v ON v.id=p.package_version_id
       JOIN fintrust.organizations o ON o.id=p.organization_id
+      LEFT JOIN LATERAL (
+        SELECT previous_sync.deployment_ref
+        FROM fintrust.package_versions previous_version
+        JOIN fintrust.lending_policies previous_policy ON previous_policy.package_version_id=previous_version.id
+        JOIN fintrust.lending_policy_sync previous_sync ON previous_sync.policy_id=previous_policy.id
+        WHERE previous_version.package_id=v.package_id AND previous_version.version_no<v.version_no
+          AND previous_version.published_at IS NOT NULL
+        ORDER BY previous_version.version_no DESC LIMIT 1
+      ) previous ON $4::boolean IS NOT NULL
       WHERE s.status<>'SYNCED' AND v.status='DRAFT' AND o.status='ACTIVE' AND s.available_at<=clock_timestamp()
+        AND ($3::uuid IS NULL OR s.policy_id=$3)
+        -- Choose local for a new package and keep the deployment family of a published predecessor.
+        AND (s.deployment_ref IS NOT NULL OR $4::boolean IS NULL
+          OR coalesce(previous.deployment_ref LIKE 'soroban-local:%',true)=$4::boolean)
         AND (s.lease_expires_at IS NULL OR s.lease_expires_at<=clock_timestamp())
-        AND (s.deployment_ref IS NULL OR s.deployment_ref=$1)
+        AND (p.rules->>'maxProjectedDtiBps' IS NULL OR $2::text IS NOT NULL)
+        AND (s.deployment_ref IS NULL OR s.deployment_ref=
+          CASE WHEN p.rules->>'maxProjectedDtiBps' IS NULL THEN $1::text ELSE $2::text END)
       ORDER BY s.available_at,s.policy_id FOR UPDATE OF s SKIP LOCKED LIMIT 1
     )
     UPDATE fintrust.lending_policy_sync s
-      SET deployment_ref=$1,lease_token=gen_random_uuid(),lease_expires_at=clock_timestamp()+interval '1 minute',attempts=attempts+1
+      SET deployment_ref=n.target,lease_token=gen_random_uuid(),lease_expires_at=clock_timestamp()+interval '1 minute',attempts=attempts+1
      FROM next_job n,fintrust.lending_policies p,fintrust.package_versions v
     WHERE s.policy_id=n.policy_id AND p.id=s.policy_id AND v.id=p.package_version_id
-    RETURNING p.*,s.lease_token,s.attempts,v.min_vnd,v.max_vnd,v.min_months,v.max_months`, [adapter.deploymentRef]));
+    RETURNING p.*,s.lease_token,s.attempts,v.min_vnd,v.max_vnd,v.min_months,v.max_months`,
+    [adapter.deploymentRef,adapter.dtiDeploymentRef ?? null,policyId,keepLocalLineage]));
   if (!job) return false;
   try {
     // The adapter confirms the exact immutable value by readback on the pinned deployment.

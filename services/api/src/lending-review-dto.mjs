@@ -2,7 +2,7 @@ export const lendingReviewFields = `
   fresh.application_id AS lending_application_id,fresh.status AS lending_status,
   fresh.processing_status,fresh.outcome AS lending_outcome,fresh.reason_codes,
   fresh.assessed_at,fresh.handed_off_at,fresh.policy_id,fresh.borrower_revision,fresh.updated_at AS lending_updated_at,
-  policy.version_number AS lending_policy_version,policy.disbursement_mode,pinned_fhs.fhs_total AS lending_fhs_total,
+  policy.version_number AS lending_policy_version,policy.disbursement_mode,pinned_fts.fts_total AS lending_fts_total,
   d.actor_id AS admin_actor_id,d.reason AS admin_reason,d.decided_at AS admin_decided_at,
   d.decision AS admin_decision,k.decision AS lender_decision,k.reason AS lender_reason,
   k.actor_member_id AS lender_actor_id,k.decided_at AS lender_decided_at,
@@ -15,8 +15,8 @@ export const lendingReviewFields = `
 export const lendingReviewJoins = `
   LEFT JOIN fintrust.lending_application_states fresh ON fresh.application_id=a.id
   LEFT JOIN fintrust.lending_policies policy ON policy.id=fresh.policy_id
-  LEFT JOIN fintrust.lending_financial_states pinned_fhs
-    ON (pinned_fhs.borrower_id,pinned_fhs.revision)=(fresh.borrower_id,fresh.borrower_revision)
+  LEFT JOIN fintrust.lending_financial_states pinned_fts
+    ON (pinned_fts.borrower_id,pinned_fts.revision)=(fresh.borrower_id,fresh.borrower_revision)
   LEFT JOIN fintrust.lending_bank_authorizations ba ON ba.application_id=a.id
   LEFT JOIN fintrust.lending_payouts lp ON lp.application_id=a.id
   LEFT JOIN fintrust.lending_loans ll ON ll.application_id=a.id`;

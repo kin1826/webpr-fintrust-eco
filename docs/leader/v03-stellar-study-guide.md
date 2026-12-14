@@ -32,7 +32,7 @@ Hồ sơ, bản ghi bằng chứng và việc cần gửi được lưu trong c�
 | Stellar · lưu trữ của smart contract | Cặp `proof_ref` ngẫu nhiên và `version` trỏ tới `digest` SHA-256. `get_proof` đọc cặp đó công khai. |
 | Stellar · lịch sử giao dịch | Giao dịch có `txHash` và ledger. Lần ghi mới phát `proof_recorded` với mã bằng chứng, phiên bản và hash. |
 
-CCCD, dữ liệu ngân hàng, FHS, PDF, ID hồ sơ, bản chụp và salt nằm ở phía FinTrust. Bằng chứng v1 cam kết **bốn trường** của hồ sơ tại lúc nộp: `packageVersionId`, `packageVersion`, `amountVnd` và `termMonths`. Hash khớp cho thấy bốn giá trị đem đối chiếu khớp với bằng chứng đã ghi. Việc xét duyệt, thông tin xác minh và giải ngân mô phỏng vẫn có nguồn dữ liệu nghiệp vụ riêng. [Cách tính hash](../../services/api/src/blockchain-proof-v03.mjs) · [ABI của smart contract](../../blockchain/docs/abi-v1.md)
+CCCD, dữ liệu ngân hàng, FTS, PDF, ID hồ sơ, bản chụp và salt nằm ở phía FinTrust. Bằng chứng v1 cam kết **bốn trường** của hồ sơ tại lúc nộp: `packageVersionId`, `packageVersion`, `amountVnd` và `termMonths`. Hash khớp cho thấy bốn giá trị đem đối chiếu khớp với bằng chứng đã ghi. Việc xét duyệt, thông tin xác minh và giải ngân mô phỏng vẫn có nguồn dữ liệu nghiệp vụ riêng. [Cách tính hash](../../services/api/src/blockchain-proof-v03.mjs) · [ABI của smart contract](../../blockchain/docs/abi-v1.md)
 
 ### Nhớ các mã và trạng thái
 

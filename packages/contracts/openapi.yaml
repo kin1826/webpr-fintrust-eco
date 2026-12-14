@@ -145,7 +145,7 @@ paths:
           application/json:
             schema: { type: object, required: [id], properties: { id: { type: string } } }
       responses:
-        '200': { description: Lender application detail, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationDetailResult' }, example: { ok: true, data: { application: { id: app-demo-001, orgId: org-hai-dang, packageId: pkg-hd-flex, packageName: 'Hải Đăng Linh Hoạt', borrowerUserId: user-borrower-1, borrowerLabel: 'Minh Anh Demo', requestedAmountVnd: 12000000, termMonths: 12, termsSnapshot: { minAmountVnd: 5000000, maxAmountVnd: 100000000, annualRateBps: 1200, minTermMonths: 6, maxTermMonths: 36, minFhs: 500, repaymentMethod: AMORTIZED_FIXED, conditions: ['Dữ liệu mô phỏng'] }, assigneeUserId: user-hd-staff, status: ASSESSING, workProgress: IN_PROGRESS, submittedAt: '2026-12-03T09:00:00.000Z' }, assessment: { id: assessment-001, applicationId: app-demo-001, fhs: 720, checks: [{ label: 'Lịch sử thanh toán mô phỏng', outcome: PASS, detail: 'Dữ liệu giả lập.' }], mockInsight: 'Một số tiêu chí đạt, cần nhân viên xem xét.', recordedAt: '2026-12-03T09:00:00.000Z' }, transaction: { id: tx-demo-001, orgId: org-hai-dang, applicationId: app-demo-001, reference: SIM-TRANSFER-001, status: CONFIRMED, createdAt: '2026-12-03T09:00:00.000Z' } } } } } }
+        '200': { description: Lender application detail, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationDetailResult' }, example: { ok: true, data: { application: { id: app-demo-001, orgId: org-hai-dang, packageId: pkg-hd-flex, packageName: 'Hải Đăng Linh Hoạt', borrowerUserId: user-borrower-1, borrowerLabel: 'Minh Anh Demo', requestedAmountVnd: 12000000, termMonths: 12, termsSnapshot: { minAmountVnd: 5000000, maxAmountVnd: 100000000, annualRateBps: 1200, minTermMonths: 6, maxTermMonths: 36, minFts: 500, repaymentMethod: AMORTIZED_FIXED, conditions: ['Dữ liệu mô phỏng'] }, assigneeUserId: user-hd-staff, status: ASSESSING, workProgress: IN_PROGRESS, submittedAt: '2026-12-03T09:00:00.000Z' }, assessment: { id: assessment-001, applicationId: app-demo-001, fts: 720, checks: [{ label: 'Lịch sử thanh toán mô phỏng', outcome: PASS, detail: 'Dữ liệu giả lập.' }], mockInsight: 'Một số tiêu chí đạt, cần nhân viên xem xét.', recordedAt: '2026-12-03T09:00:00.000Z' }, transaction: { id: tx-demo-001, orgId: org-hai-dang, applicationId: app-demo-001, reference: SIM-TRANSFER-001, status: CONFIRMED, createdAt: '2026-12-03T09:00:00.000Z' } } } } } }
         '401': { description: Missing or expired session }
         '403': { description: Role has no lender access }
         '404': { description: Application is outside the current organization or staff assignment }
@@ -381,16 +381,16 @@ paths:
         '200': { description: Operation result, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
   /borrower/assessment:
     get:
-      summary: Read the current borrower's simulated Financial Health Score
-      description: Borrower-only. The score is demo data, not a lending decision. Returns an object with fhs null when no score is available, or null when the account has no assessment record.
+      summary: Read the current borrower's simulated FinTrust Score
+      description: Borrower-only. The score is demo data, not a lending decision. Returns an object with fts null when no score is available, or null when the account has no assessment record.
       responses:
-        '200': { description: Assessment or null, content: { application/json: { schema: { $ref: '#/components/schemas/BorrowerAssessmentResult' }, examples: { scoreAvailable: { value: { ok: true, data: { fhs: 720, mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: '2026-12-03T09:00:00.000Z' } } }, noScore: { value: { ok: true, data: { fhs: null, mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: '2026-12-03T09:00:00.000Z' } } } } } } }
+        '200': { description: Assessment or null, content: { application/json: { schema: { $ref: '#/components/schemas/BorrowerAssessmentResult' }, examples: { scoreAvailable: { value: { ok: true, data: { fts: 720, mockInsight: 'Hồ sơ demo có lịch sử thanh toán mô phỏng ổn định.', recordedAt: '2026-12-03T09:00:00.000Z' } } }, noScore: { value: { ok: true, data: { fts: null, mockInsight: 'Chưa có đánh giá mô phỏng cho tài khoản này.', recordedAt: '2026-12-03T09:00:00.000Z' } } } } } } }
         '401': { description: Missing or expired session }
         '403': { description: Borrower role required }
   /borrower/score:
     get:
       operationId: getBorrowerScore
-      summary: Read Borrower-safe total FHS and readiness status
+      summary: Read Borrower-safe total FTS and readiness status
       description: Does not expose component scores or report content.
       responses:
         '200': { description: Borrower score or null, content: { application/json: { schema: { $ref: '#/components/schemas/Result' } } } }
@@ -586,20 +586,20 @@ components:
         isPrimary: { type: boolean }
     BorrowerScore:
       type: object
-      required: [fhs, readinessStatus, recordedAt]
+      required: [fts, readinessStatus, recordedAt]
       properties:
-        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        fts: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
         readinessStatus: { type: string, enum: [READY, INCOMPLETE, INSUFFICIENT_DATA] }
         recordedAt: { type: string, format: date-time }
     AssessmentReport:
       type: object
-      required: [id, applicationId, version, generatedBy, fhs, readinessStatus, scoreFixtureVersion, components, summary, limitation, generatedAt]
+      required: [id, applicationId, version, generatedBy, fts, readinessStatus, scoreFixtureVersion, components, summary, limitation, generatedAt]
       properties:
         id: { type: string }
         applicationId: { type: string }
         version: { type: string }
         generatedBy: { const: SIMULATED_AI }
-        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        fts: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
         readinessStatus: { type: string, enum: [READY, INCOMPLETE, INSUFFICIENT_DATA] }
         scoreFixtureVersion: { type: string }
         components: { type: object, required: [version, cashflow, debtObligations, repaymentHistory, dataCompleteness, notes], properties: { version: { type: string }, cashflow: { type: [integer, 'null'] }, debtObligations: { type: [integer, 'null'] }, repaymentHistory: { type: [integer, 'null'] }, dataCompleteness: { type: [integer, 'null'] }, notes: { type: array, items: { type: string } } } }
@@ -711,14 +711,14 @@ components:
         orgId: { type: [string, 'null'] }
     PackageTerms:
       type: object
-      required: [minAmountVnd, maxAmountVnd, annualRateBps, minTermMonths, maxTermMonths, minFhs, repaymentMethod, conditions]
+      required: [minAmountVnd, maxAmountVnd, annualRateBps, minTermMonths, maxTermMonths, minFts, repaymentMethod, conditions]
       properties:
         minAmountVnd: { type: integer, minimum: 1, maximum: 10000000000 }
         maxAmountVnd: { type: integer, minimum: 1, maximum: 10000000000 }
         annualRateBps: { type: integer, minimum: 0, maximum: 10000 }
         minTermMonths: { type: integer, minimum: 1, maximum: 120 }
         maxTermMonths: { type: integer, minimum: 1, maximum: 120 }
-        minFhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        minFts: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
         repaymentMethod: { const: AMORTIZED_FIXED }
         conditions: { type: array, items: { type: string } }
     PublicOrganization:
@@ -764,9 +764,9 @@ components:
         submittedAt: { type: string, format: date-time }
     BorrowerAssessment:
       type: object
-      required: [fhs, mockInsight, recordedAt]
+      required: [fts, mockInsight, recordedAt]
       properties:
-        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        fts: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
         mockInsight: { type: string }
         recordedAt: { type: string, format: date-time }
     BorrowerAssessmentResult:
@@ -910,11 +910,11 @@ components:
         recipientAccountSnapshot: { type: object, required: [institutionName, label], properties: { institutionName: { type: string }, label: { type: string } } }
     FinancialAssessment:
       type: object
-      required: [id, applicationId, fhs, checks, mockInsight, recordedAt]
+      required: [id, applicationId, fts, checks, mockInsight, recordedAt]
       properties:
         id: { type: string }
         applicationId: { type: string }
-        fhs: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        fts: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
         checks: { type: array, items: { type: object, required: [label, outcome, detail], properties: { label: { type: string }, outcome: { type: string, enum: [PASS, FAIL, UNKNOWN] }, detail: { type: string } } } }
         mockInsight: { type: string }
         recordedAt: { type: string, format: date-time }

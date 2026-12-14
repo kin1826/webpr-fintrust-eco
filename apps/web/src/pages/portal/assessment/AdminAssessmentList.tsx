@@ -1,16 +1,15 @@
 import { usePageScroll, usePageSnapshot } from '../../../hooks/usePageSnapshot';
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeftRight, ArrowRight, Building2, CalendarDays, ChartNoAxesColumnIncreasing, Cuboid, Download, ExternalLink, Package2, RefreshCw, UserRound, Wallet } from 'lucide-react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Download, RefreshCw } from 'lucide-react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../../../components/Button';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/StateBlocks';
-import { Badge } from '../../../components/StatusBadge';
 import { exportAssessmentApplications, listAssessmentApplications, subscribeAssessmentInvalidations } from '../../../services/assessmentRemakeClient';
 import { getAuthV2Mode } from '../../../services/v2AuthClient';
 import { v2Phase04Client } from '../../../services/v2Phase04Client';
-import type { AssessmentListItem, AssessmentListPage } from '../../../types/assessmentRemake';
-import { formatDateTime, formatVnd } from '../../../utils/format';
-import { assessmentStatus, contractStatus } from './assessmentPresentation';
+import type { AssessmentListPage } from '../../../types/assessmentRemake';
+import { AssessmentCard } from './AssessmentCard';
+import { assessmentStatus } from './assessmentPresentation';
 import './assessment.css';
 
 const FILTERS = ['q', 'organizationId', 'status', 'from', 'to', 'mode', 'sort'] as const;
@@ -187,7 +186,7 @@ export function AdminAssessmentList() {
       {failure && <ErrorState title="Chưa thể cập nhật danh sách hồ sơ" description={failure} onRetry={() => setVersion((value) => value + 1)} />}
       {!page && !failure && <LoadingState label="Đang tải danh sách hồ sơ…" />}
       {page && (page.items.length ? (
-        <div className="ft-stack-sm">{page.items.map((item) => <AssessmentCard key={item.id} item={item} returnState={returnState} />)}</div>
+        <div className="ft-stack-sm">{page.items.map((item) => <AssessmentCard key={item.id} item={item} to={`/admin/applications/${encodeURIComponent(item.id)}`} returnState={returnState} />)}</div>
       ) : <EmptyState title="Chưa có hồ sơ phù hợp" description="Thay đổi từ khóa hoặc bộ lọc để tìm thêm hồ sơ." />)}
       {(cursor || page?.nextCursor) && (
         <nav className="ft-row-between ft-remake-wrap" aria-label="Trang hồ sơ">
@@ -209,52 +208,4 @@ function filterStatusLabel(status: string) {
     case 'BANK_DECLINED': return 'Ngân hàng đã từ chối';
     default: return assessmentStatus(status).label;
   }
-}
-
-function AssessmentCard({ item, returnState }: { item: AssessmentListItem; returnState: ReturnState }) {
-  const status = assessmentStatus(item.status);
-  const contract = contractStatus(item.contract.status);
-  return (
-    <Link
-      className="ft-card ft-remake-card"
-      to={`/admin/applications/${encodeURIComponent(item.id)}`}
-      state={returnState}
-      aria-label={`Mở hồ sơ ${item.id}, người vay ${item.borrower.displayName ?? 'chưa rõ tên'}, số tiền ${formatVnd(item.amountVnd)}`}
-    >
-      <div className="ft-remake-card-top">
-        <div className="ft-remake-card-identity">
-          <span className="ft-remake-card-code"><span className="ft-brand-mark" aria-hidden="true">F</span><strong>{item.id}</strong></span>
-          <span>Nộp ngày: {formatDateTime(item.submittedAt)}</span>
-          {item.updatedAt && item.updatedAt !== item.submittedAt && <span>Cập nhật: {formatDateTime(item.updatedAt)}</span>}
-        </div>
-        <Badge tone={status.tone}>{status.label}</Badge>
-      </div>
-      <div className="ft-remake-card-parties">
-        <div className="ft-remake-party">
-          <span className="ft-remake-party-icon"><UserRound aria-hidden="true" /></span>
-          <span className="ft-remake-party-copy"><strong>{item.borrower.displayName ?? 'Người vay'}</strong><span>Người vay</span></span>
-        </div>
-        <ArrowLeftRight className="ft-remake-party-transfer" aria-hidden="true" />
-        <div className="ft-remake-party">
-          <span className="ft-remake-party-icon"><Building2 aria-hidden="true" /></span>
-          <span className="ft-remake-party-copy"><strong>{item.lender.name ?? 'Tổ chức cho vay'}</strong><span>Tổ chức cho vay</span></span>
-        </div>
-      </div>
-      <dl className="ft-remake-card-metrics">
-        <div className="ft-remake-card-metric"><dt><Package2 aria-hidden="true" />Gói vay</dt><dd>{item.package.name ?? '—'}</dd></div>
-        <div className="ft-remake-card-metric"><dt><Wallet aria-hidden="true" />Số tiền đề nghị</dt><dd className="ft-remake-emphasis">{formatVnd(item.amountVnd)}</dd></div>
-        <div className="ft-remake-card-metric"><dt><CalendarDays aria-hidden="true" />Kỳ hạn</dt><dd>{item.termMonths} tháng</dd></div>
-        <div className="ft-remake-card-metric ft-remake-card-fhs"><dt><ChartNoAxesColumnIncreasing aria-hidden="true" />FHS</dt><dd>{item.fhsAtSubmission == null ? 'Chưa có' : <>{item.fhsAtSubmission}<span>/100</span></>}</dd></div>
-      </dl>
-      <div className="ft-remake-card-bottom">
-        <div className="ft-remake-contract">
-          <Cuboid aria-hidden="true" />
-          <strong>Smart Contract</strong><Badge tone={contract.tone}>{contract.label}</Badge>
-          <span className="ft-remake-contract-meta">Policy {item.contract.policyVersion == null ? 'chưa có' : `v${item.contract.policyVersion}`}</span>
-          {item.contract.txHashShort && <span className="ft-remake-tx">Tx: {item.contract.txHashShort}<ExternalLink aria-hidden="true" /></span>}
-        </div>
-        <span className="ft-btn ft-btn-outline ft-remake-detail-button" aria-hidden="true">Chi tiết <ArrowRight size={17} /></span>
-      </div>
-    </Link>
-  );
 }

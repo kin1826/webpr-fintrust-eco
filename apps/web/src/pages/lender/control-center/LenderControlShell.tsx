@@ -479,6 +479,15 @@ export function LenderControlShell({
                   </strong>
                 </div>
               )}
+              {!isStaff && (
+                <Link
+                  className="ft-btn ft-btn-outline ft-btn-sm"
+                  to="/lender/organization#org-brand-profile-heading"
+                  onClick={() => setProfileOpen(false)}
+                >
+                  Chỉnh sửa hồ sơ thương hiệu
+                </Link>
+              )}
             </div>
           </div>
         </div>

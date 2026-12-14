@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { FhsFloorBadge } from '../../../components/FhsFloorBadge';
+import { FtsFloorBadge } from '../../../components/FtsFloorBadge';
 import { Badge, OrgStatusBadge } from '../../../components/StatusBadge';
 import { useSession } from '../../../context/SessionContext';
 import { getApplicationStatusMeta, formatShortAppCode } from '../../../services/adminDashboardAdapter';
@@ -361,7 +361,7 @@ export function LenderOverviewPanel() {
                       <td>
                         <div className="ft-stack-sm" style={{ gap: 4 }}>
                           <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                          <FhsFloorBadge assessment={app.fhsFloorAssessment} />
+                          <FtsFloorBadge assessment={app.ftsFloorAssessment} />
                         </div>
                       </td>
                       <td style={{ textAlign: 'right' }}>

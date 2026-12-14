@@ -16,7 +16,7 @@ Blockchain dùng địa chỉ công khai trên làm signer được cấp quyề
 
 `fintrust.outbox_jobs` đã có trạng thái, thời điểm chạy lại, lease và số lần thử. Runtime có quyền đọc, insert và update bảng này. Migration v0.3 dùng lại hàng đợi và bổ sung quyền cần thiết trên bảng bằng chứng cho `fintrust_runtime`. `fintrust_migrator` sở hữu schema và áp dụng migration.
 
-Snapshot v1 lấy bốn trường tại lúc nộp. JSON UTF-8 dùng đúng thứ tự `packageVersionId` (UUID công khai, chữ thường), `packageVersion` (số phiên bản nguyên), `amountVnd` (chuỗi chữ số thập phân) và `termMonths` (số nguyên). Dùng `JSON.stringify` không khoảng trắng. Trên contract chỉ gửi `proof_ref` ngẫu nhiên 32 byte, phiên bản số `1` và SHA-256. FHS, danh tính, tài khoản ngân hàng, PDF, ID hồ sơ, snapshot và salt chỉ ở PostgreSQL hoặc hệ thống Backend hiện có.
+Snapshot v1 lấy bốn trường tại lúc nộp. JSON UTF-8 dùng đúng thứ tự `packageVersionId` (UUID công khai, chữ thường), `packageVersion` (số phiên bản nguyên), `amountVnd` (chuỗi chữ số thập phân) và `termMonths` (số nguyên). Dùng `JSON.stringify` không khoảng trắng. Trên contract chỉ gửi `proof_ref` ngẫu nhiên 32 byte, phiên bản số `1` và SHA-256. FTS, danh tính, tài khoản ngân hàng, PDF, ID hồ sơ, snapshot và salt chỉ ở PostgreSQL hoặc hệ thống Backend hiện có.
 
 Digest nối chuỗi UTF-8 `fintrust:loan-proof:v1`, byte `00`, salt 32 byte và JSON chuẩn hóa. Test vector dùng salt `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` và JSON sau.
 
@@ -109,7 +109,7 @@ Khi tích hợp bật, hồ sơ cũ chưa có bằng chứng trả `blockchainPr
 | --- | --- |
 | Quyền DTO | Người vay khác, tổ chức khác và Staff chưa được giao nhận `404`. Admin ngoài scope chỉ nhận audit/trạng thái rút gọn. Các vai trò có quyền cùng thấy đúng `PENDING`, `CONFIRMED`, `FAILED` và `null` cho hồ sơ cũ |
 | Idempotency | Hai request cùng khóa và payload trả cùng mã hồ sơ. PostgreSQL có một hồ sơ mới, một bằng chứng và một outbox job |
-| Hồi quy v0.2 khi `off` | `npm run smoke:auth:v02` đạt Auth, tổ chức, thành viên và gói, onboarding/FHS, nộp/PDF/xét duyệt, chi trả và biên nhận |
+| Hồi quy v0.2 khi `off` | `npm run smoke:auth:v02` đạt Auth, tổ chức, thành viên và gói, onboarding/FTS, nộp/PDF/xét duyệt, chi trả và biên nhận |
 | Migration v0.2 trên DB đã seed | `SEED_BEFORE_MIGRATION_008=1 bash scripts/smoke-postgres-v02.sh` đạt. Seed lặp và restart giữ fingerprint `1:1:1:2:10:30000000` |
 | Runbook BC-04 | Kiểm RPC khỏe, WASM hash `2056e6ef1bf823ccd4530ca9525bcfafeb0e228ebd66517f661e09616d77554a`, đúng event và đọc lại đúng digest BE-04. Proof lưu tại ledger `6142106`, live-until `6263065` lúc kiểm ở ledger `6142147` |
 

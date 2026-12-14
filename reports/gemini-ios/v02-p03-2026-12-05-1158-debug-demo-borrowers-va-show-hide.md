@@ -52,8 +52,8 @@
     -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' \
     -only-testing:FinTrustTests \
     -only-testing:FinTrustUITests/FinTrustUITests/testPhase03AuthSampleTileEmailOnlyRegisterSwitchAndLogoutFixture \
-    -only-testing:FinTrustUITests/FinTrustUITests/testFHSSelectPackageSubmitAndApplicationsFlow \
-    -only-testing:FinTrustUITests/FinTrustUITests/testAccessibilityDynamicTypeOnFHSAndPackageDetail \
+    -only-testing:FinTrustUITests/FinTrustUITests/testFTSSelectPackageSubmitAndApplicationsFlow \
+    -only-testing:FinTrustUITests/FinTrustUITests/testAccessibilityDynamicTypeOnFTSAndPackageDetail \
     -only-testing:FinTrustUITests/FinTrustUITests/testPreviewIdempotentRetryAndReduceTransparency \
     -only-testing:FinTrustUITests/FinTrustUITests/testFullOnboardingKYCBankLinkAndDisbursementLifecycle \
     -only-testing:FinTrustUITests/FinTrustUITests/testPasswordShowHidePreservesTextAndFocusOnLoginRegisterAndConfirm \

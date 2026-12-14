@@ -61,22 +61,24 @@ struct DemoAccountView: View {
                             }
                         }
 
-                        if case .loading = appState.sessionRestorePhase {
-                            FTLoadingCard("Đang kiểm tra phiên đăng nhập...")
-                        } else if case .failed(let message) = appState.sessionRestorePhase {
+                        if case .failed(let message) = appState.sessionRestorePhase {
                             sessionVerificationErrorCard(message)
+                        } else if appState.isAwaitingStoredSessionVerification {
+                            FTLoadingCard("Đang kiểm tra phiên đăng nhập...")
                         }
 
-                        if appState.currentSession == nil {
-                            signedOutAuthCard
-                        } else {
+                        if appState.currentSession != nil {
                             onboardingChecklistSection
                             notificationsCard
                             accountActionsCard
+                        } else if !appState.isAwaitingStoredSessionVerification {
+                            signedOutAuthCard
                         }
 
                         #if DEBUG
-                        sampleAccountsSection
+                        if !appState.isAwaitingStoredSessionVerification {
+                            sampleAccountsSection
+                        }
                         #endif
                     }
                     .frame(maxWidth: 640)
@@ -96,6 +98,9 @@ struct DemoAccountView: View {
             }
             .refreshable {
                 await appState.refreshAccounts()
+                if appState.isAwaitingStoredSessionVerification || appState.shouldRetryStoredSession {
+                    await appState.verifyStoredSession()
+                }
                 if appState.currentSession != nil {
                     await appState.refreshProfile()
                     await appState.refreshOnboarding()
@@ -217,9 +222,11 @@ struct DemoAccountView: View {
     private func sessionVerificationErrorCard(_ message: String) -> some View {
         FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder) {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                Label("Không thể xác minh phiên đăng nhập", systemImage: "exclamationmark.triangle.fill")
+                Label(appState.shouldRetryStoredSession ? "Đang kết nối lại" : "Không thể xác minh phiên đăng nhập",
+                      systemImage: "exclamationmark.triangle.fill")
                     .font(.headline)
                     .foregroundStyle(BrandColors.warning)
+                    .accessibilityIdentifier("account-session-verification-status")
 
                 Text(FTDisplaySanitizer.clean(message))
                     .font(.subheadline)
@@ -254,7 +261,7 @@ struct DemoAccountView: View {
                     .foregroundStyle(BrandColors.textPrimary)
                     .accessibilityIdentifier("account-signed-out-title")
 
-                Text("Đăng nhập để hoàn tất xác minh căn cước, liên kết ngân hàng, xem điểm FHS và theo dõi hồ sơ vay của bạn.")
+                Text("Đăng nhập để hoàn tất xác minh căn cước, liên kết ngân hàng, xem điểm FTS và theo dõi hồ sơ vay của bạn.")
                     .font(.subheadline)
                     .foregroundStyle(BrandColors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+**/.runtime
+**/.local
+**/.env
+**/.env.*
+docs/private
+**/demo-accounts.md
+blockchain/target
+**/*.local.json
+**/*.pem
+**/*.key

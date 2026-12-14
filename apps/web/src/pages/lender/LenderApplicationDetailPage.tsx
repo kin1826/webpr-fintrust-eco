@@ -323,7 +323,7 @@ export function LenderApplicationDetailPage() {
               </dl>
             </section>
 
-            {/* Two-column detail: Terms Snapshot + FHS Assessment */}
+            {/* Two-column detail: Terms Snapshot + FTS Assessment */}
             <div className="ft-grid ft-grid-2" style={{ alignItems: 'start' }}>
               {/* Terms Snapshot */}
               <section
@@ -441,14 +441,14 @@ export function LenderApplicationDetailPage() {
                         color: 'var(--ft-text-muted)',
                       }}
                     >
-                      FHS tối thiểu lúc nộp
+                      FTS tối thiểu lúc nộp
                     </dt>
                     <dd
                       className="tabular-nums"
                       style={{ margin: 0, fontWeight: 600 }}
                     >
-                      {app.termsSnapshot.minFhs !== null
-                        ? `${app.termsSnapshot.minFhs} điểm`
+                      {app.termsSnapshot.minFts !== null
+                        ? `${app.termsSnapshot.minFts} điểm`
                         : 'Không yêu cầu'}
                     </dd>
                   </div>
@@ -493,7 +493,7 @@ export function LenderApplicationDetailPage() {
                 </div>
               </section>
 
-              {/* Financial Assessment (FHS & Checks) */}
+              {/* Financial Assessment (FTS & Checks) */}
               <section
                 className="ft-card ft-card-pad ft-stack-md"
                 aria-labelledby="assessment-heading"
@@ -509,7 +509,7 @@ export function LenderApplicationDetailPage() {
                       id="assessment-heading"
                       style={{ margin: 0, fontSize: '1.1875rem' }}
                     >
-                      Kết quả đánh giá giả lập (FHS)
+                      Kết quả đánh giá giả lập (FTS)
                     </h2>
                   </div>
                   <DemoDataBadge label="Mô phỏng" />
@@ -521,7 +521,7 @@ export function LenderApplicationDetailPage() {
                     <div className="ft-stack-sm" style={{ gap: 4 }}>
                       <strong>Chưa có dữ liệu đánh giá</strong>
                       <span style={{ fontSize: '0.875rem' }}>
-                        Hồ sơ này hiện chưa có bản ghi điểm FHS hoặc kết quả
+                        Hồ sơ này hiện chưa có bản ghi điểm FTS hoặc kết quả
                         kiểm tra điều kiện (thường gặp với hồ sơ mới gửi từ
                         iOS).
                       </span>
@@ -534,11 +534,11 @@ export function LenderApplicationDetailPage() {
                         padding: 16,
                         borderRadius: 'var(--ft-radius-md)',
                         backgroundColor:
-                          assessment.fhs === null
+                          assessment.fts === null
                             ? 'var(--ft-warning-bg)'
                             : 'var(--ft-mint-soft)',
                         border: `1px solid ${
-                          assessment.fhs === null
+                          assessment.fts === null
                             ? 'var(--ft-warning-border)'
                             : 'var(--ft-success-border)'
                         }`,
@@ -554,9 +554,9 @@ export function LenderApplicationDetailPage() {
                         >
                           Điểm sức khỏe tài chính (thang 0–1.000)
                         </span>
-                        {assessment.fhs === null ? (
+                        {assessment.fts === null ? (
                           <strong style={{ color: 'var(--ft-warning-text)' }}>
-                            Chưa có điểm FHS (Thiếu dữ liệu)
+                            Chưa có điểm FTS (Thiếu dữ liệu)
                           </strong>
                         ) : (
                           <strong
@@ -566,23 +566,23 @@ export function LenderApplicationDetailPage() {
                               color: 'var(--ft-primary)',
                             }}
                           >
-                            {assessment.fhs} / 1.000
+                            {assessment.fts} / 1.000
                           </strong>
                         )}
                       </div>
 
-                      {app.termsSnapshot.minFhs !== null &&
-                        assessment.fhs !== null && (
+                      {app.termsSnapshot.minFts !== null &&
+                        assessment.fts !== null && (
                           <Badge
                             tone={
-                              assessment.fhs >= app.termsSnapshot.minFhs
+                              assessment.fts >= app.termsSnapshot.minFts
                                 ? 'success'
                                 : 'danger'
                             }
                           >
-                            {assessment.fhs >= app.termsSnapshot.minFhs
-                              ? `Đạt ngưỡng (${app.termsSnapshot.minFhs})`
-                              : `Dưới ngưỡng (${app.termsSnapshot.minFhs})`}
+                            {assessment.fts >= app.termsSnapshot.minFts
+                              ? `Đạt ngưỡng (${app.termsSnapshot.minFts})`
+                              : `Dưới ngưỡng (${app.termsSnapshot.minFts})`}
                           </Badge>
                         )}
                     </div>

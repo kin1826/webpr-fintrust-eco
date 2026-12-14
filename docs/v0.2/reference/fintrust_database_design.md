@@ -1,7 +1,7 @@
 # FinTrust — Database Design v0.2
 2026-12-04 | Proposal for Ideathon Track 5
 
-Source: FinTech_MVP_Specification_v0.1_Detailed.docx (24 pages, 02/12/2026), 10 VẠN CÂU HỎI VÌ SAO (2).docx, Ideathon rules and subsequent decisions. FHS scale updated to 100. PostgreSQL is proposed, not confirmed existing stack.
+Source: FinTech_MVP_Specification_v0.1_Detailed.docx (24 pages, 02/12/2026), 10 VẠN CÂU HỎI VÌ SAO (2).docx, Ideathon rules and subsequent decisions. FTS scale updated to 100. PostgreSQL is proposed, not confirmed existing stack.
 
 ## Database catalog
 55 physical PostgreSQL tables; all have UUID `id` and `created_at`. SQL schema contains types, FKs and constraints. All tables are OFF-CHAIN; blockchain mirror tables are still stored off-chain.
@@ -106,7 +106,7 @@ organization_id uuid NOT NULL REFERENCES organizations(id), provider_id uuid NOT
 UNIQUE (id,provider_id), CHECK (valid_until IS NULL OR valid_until > valid_from)
 ```
 
-### 03. Dữ liệu tài chính và FHS
+### 03. Dữ liệu tài chính và FTS
 
 **`bank_balance_snapshots`** — Số dư tại thời điểm thu thập, không ghi đè lịch sử.
 ```sql
@@ -132,7 +132,7 @@ credit_report_id uuid NOT NULL REFERENCES credit_reports(id), source_loan_ref te
 UNIQUE (credit_report_id,source_loan_ref)
 ```
 
-**`financial_snapshots`** — Tổng hợp dữ liệu đầu vào FHS có thời gian, độ đầy đủ và nguồn gốc.
+**`financial_snapshots`** — Tổng hợp dữ liệu đầu vào FTS có thời gian, độ đầy đủ và nguồn gốc.
 ```sql
 borrower_id uuid NOT NULL REFERENCES borrower_profiles(id), window_start date NOT NULL, window_end date NOT NULL, monthly_income_vnd bigint CHECK (monthly_income_vnd >= 0), monthly_expense_vnd bigint CHECK (monthly_expense_vnd >= 0), essential_expense_vnd bigint CHECK (essential_expense_vnd >= 0), liquid_assets_vnd bigint CHECK (liquid_assets_vnd >= 0), monthly_debt_payment_vnd bigint CHECK (monthly_debt_payment_vnd >= 0), total_debt_vnd bigint CHECK (total_debt_vnd >= 0), income_cv numeric(12,6), completeness text NOT NULL CHECK (completeness IN ('COMPLETE','PARTIAL','UNKNOWN')), is_mock boolean NOT NULL DEFAULT true, observed_at timestamptz NOT NULL DEFAULT now(),
 CHECK (window_end >= window_start), UNIQUE (id,borrower_id)
@@ -144,20 +144,20 @@ snapshot_id uuid NOT NULL, borrower_id uuid NOT NULL, sync_run_id uuid NOT NULL,
 FOREIGN KEY (snapshot_id,borrower_id) REFERENCES financial_snapshots(id,borrower_id), FOREIGN KEY (sync_run_id,borrower_id) REFERENCES data_sync_runs(id,borrower_id), UNIQUE (snapshot_id,sync_run_id)
 ```
 
-**`fhs_model_versions`** — Phiên bản công thức, bảng quy đổi và trạng thái thẩm định.
+**`fts_model_versions`** — Phiên bản công thức, bảng quy đổi và trạng thái thẩm định.
 ```sql
 version text NOT NULL UNIQUE, weights jsonb NOT NULL, scoring_rules jsonb, status text NOT NULL CHECK (status IN ('DRAFT','DEMO','VALIDATED','RETIRED')), effective_at timestamptz, notes text
 ```
 
-**`fhs_assessments`** — Điểm FHS và các thành phần 0–100; bất biến theo mỗi lần tính.
+**`fts_assessments`** — Điểm FTS và các thành phần 0–100; bất biến theo mỗi lần tính.
 ```sql
-borrower_id uuid NOT NULL, snapshot_id uuid NOT NULL, model_version_id uuid NOT NULL REFERENCES fhs_model_versions(id), dti_ratio numeric(12,6), savings_ratio numeric(12,6), emergency_months numeric(12,6), income_cv numeric(12,6), d_score numeric(7,4) CHECK (d_score BETWEEN 0 AND 100), a_score numeric(7,4) CHECK (a_score BETWEEN 0 AND 100), r_score numeric(7,4) CHECK (r_score BETWEEN 0 AND 100), i_score numeric(7,4) CHECK (i_score BETWEEN 0 AND 100), fhs_score numeric(7,4) CHECK (fhs_score BETWEEN 0 AND 100), status text NOT NULL CHECK (status IN ('COMPLETE','INSUFFICIENT','ERROR')), is_fixture boolean NOT NULL DEFAULT false, calculated_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz, explanation text,
-FOREIGN KEY (snapshot_id,borrower_id) REFERENCES financial_snapshots(id,borrower_id), UNIQUE (id,borrower_id), CHECK (status <> 'COMPLETE' OR (fhs_score IS NOT NULL AND d_score IS NOT NULL AND a_score IS NOT NULL AND r_score IS NOT NULL AND i_score IS NOT NULL))
+borrower_id uuid NOT NULL, snapshot_id uuid NOT NULL, model_version_id uuid NOT NULL REFERENCES fts_model_versions(id), dti_ratio numeric(12,6), savings_ratio numeric(12,6), emergency_months numeric(12,6), income_cv numeric(12,6), d_score numeric(7,4) CHECK (d_score BETWEEN 0 AND 100), a_score numeric(7,4) CHECK (a_score BETWEEN 0 AND 100), r_score numeric(7,4) CHECK (r_score BETWEEN 0 AND 100), i_score numeric(7,4) CHECK (i_score BETWEEN 0 AND 100), fts_score numeric(7,4) CHECK (fts_score BETWEEN 0 AND 100), status text NOT NULL CHECK (status IN ('COMPLETE','INSUFFICIENT','ERROR')), is_fixture boolean NOT NULL DEFAULT false, calculated_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz, explanation text,
+FOREIGN KEY (snapshot_id,borrower_id) REFERENCES financial_snapshots(id,borrower_id), UNIQUE (id,borrower_id), CHECK (status <> 'COMPLETE' OR (fts_score IS NOT NULL AND d_score IS NOT NULL AND a_score IS NOT NULL AND r_score IS NOT NULL AND i_score IS NOT NULL))
 ```
 
 **`ai_analysis_runs`** — Kết quả phân loại, giải thích AI và phiên bản model; không là quyết định cuối.
 ```sql
-snapshot_id uuid NOT NULL REFERENCES financial_snapshots(id), assessment_id uuid REFERENCES fhs_assessments(id), model_name text NOT NULL, prompt_version text, status text NOT NULL CHECK (status IN ('PENDING','SUCCESS','FAILED')), result jsonb, error_code text
+snapshot_id uuid NOT NULL REFERENCES financial_snapshots(id), assessment_id uuid REFERENCES fts_assessments(id), model_name text NOT NULL, prompt_version text, status text NOT NULL CHECK (status IN ('PENDING','SUCCESS','FAILED')), result jsonb, error_code text
 ```
 
 ### 04. Marketplace và chính sách
@@ -174,7 +174,7 @@ package_id uuid NOT NULL REFERENCES loan_packages(id), version_no integer NOT NU
 UNIQUE (package_id,version_no), UNIQUE (id,package_id), CHECK (max_amount_vnd >= min_amount_vnd), CHECK (max_term_months >= min_term_months), CHECK (expires_at IS NULL OR effective_at IS NULL OR expires_at > effective_at), CHECK (status NOT IN ('PUBLISHED','SUPERSEDED') OR policy_hash IS NOT NULL)
 ```
 
-**`loan_package_rules`** — Các điều kiện FHS, DTI, thu nhập, độ tuổi, quốc tịch, nợ hiện có.
+**`loan_package_rules`** — Các điều kiện FTS, DTI, thu nhập, độ tuổi, quốc tịch, nợ hiện có.
 ```sql
 package_version_id uuid NOT NULL REFERENCES loan_package_versions(id), rule_code text NOT NULL, metric text NOT NULL, operator text NOT NULL CHECK (operator IN ('GTE','LTE','EQ','IN','BETWEEN')), expected_value jsonb NOT NULL, execution_layer text NOT NULL CHECK (execution_layer IN ('OFFCHAIN','ONCHAIN')), required boolean NOT NULL DEFAULT true,
 UNIQUE (package_version_id,rule_code)
@@ -200,10 +200,10 @@ application_id uuid NOT NULL, organization_id uuid NOT NULL, member_id uuid NOT 
 FOREIGN KEY (application_id,organization_id) REFERENCES loan_applications(id,organization_id), FOREIGN KEY (member_id,organization_id) REFERENCES organization_members(id,organization_id), FOREIGN KEY (assigned_by,organization_id) REFERENCES organization_members(id,organization_id)
 ```
 
-**`loan_assessments`** — Kết quả sàng lọc từng lần; FHS phải thuộc đúng người vay.
+**`loan_assessments`** — Kết quả sàng lọc từng lần; FTS phải thuộc đúng người vay.
 ```sql
-application_id uuid NOT NULL, borrower_id uuid NOT NULL, fhs_assessment_id uuid NOT NULL, projected_dti_ratio numeric(12,6), result text NOT NULL CHECK (result IN ('PASS','FAIL','INSUFFICIENT','ERROR')), reason_codes text[] NOT NULL DEFAULT '{}', evaluated_at timestamptz NOT NULL DEFAULT now(),
-FOREIGN KEY (application_id,borrower_id) REFERENCES loan_applications(id,borrower_id), FOREIGN KEY (fhs_assessment_id,borrower_id) REFERENCES fhs_assessments(id,borrower_id), UNIQUE (id,application_id)
+application_id uuid NOT NULL, borrower_id uuid NOT NULL, fts_assessment_id uuid NOT NULL, projected_dti_ratio numeric(12,6), result text NOT NULL CHECK (result IN ('PASS','FAIL','INSUFFICIENT','ERROR')), reason_codes text[] NOT NULL DEFAULT '{}', evaluated_at timestamptz NOT NULL DEFAULT now(),
+FOREIGN KEY (application_id,borrower_id) REFERENCES loan_applications(id,borrower_id), FOREIGN KEY (fts_assessment_id,borrower_id) REFERENCES fts_assessments(id,borrower_id), UNIQUE (id,application_id)
 ```
 
 **`assessment_rule_results`** — Kết quả từng điều kiện, dữ liệu chi tiết riêng tư.
@@ -355,12 +355,12 @@ erDiagram
  BORROWER_PROFILES ||--o{ CREDIT_REPORTS : receives
  CREDIT_REPORTS ||--o{ CREDIT_OBLIGATIONS : contains
  BORROWER_PROFILES ||--o{ FINANCIAL_SNAPSHOTS : owns
- FINANCIAL_SNAPSHOTS ||--o{ FHS_ASSESSMENTS : scores
- FHS_MODEL_VERSIONS ||--o{ FHS_ASSESSMENTS : uses
+ FINANCIAL_SNAPSHOTS ||--o{ FTS_ASSESSMENTS : scores
+ FTS_MODEL_VERSIONS ||--o{ FTS_ASSESSMENTS : uses
  BORROWER_PROFILES ||--o{ LOAN_APPLICATIONS : submits
  LOAN_PACKAGE_VERSIONS ||--o{ LOAN_APPLICATIONS : pins
  LOAN_APPLICATIONS ||--o{ LOAN_ASSESSMENTS : evaluates
- FHS_ASSESSMENTS ||--o{ LOAN_ASSESSMENTS : references
+ FTS_ASSESSMENTS ||--o{ LOAN_ASSESSMENTS : references
  LOAN_ASSESSMENTS ||--o{ FINANCIAL_ATTESTATIONS : attests
  LOAN_APPLICATIONS ||--o{ CAPITAL_RESERVATIONS : reserves
  LOAN_APPLICATIONS ||--o{ LENDER_DECISIONS : decides
@@ -383,15 +383,15 @@ erDiagram
 | Loan lifecycle | random loan ref, allowed transitions, payment proof refs, settlement status | loans, disbursements, repayments |
 | Replay protection | operation/reference IDs, used flags | outbox_jobs, blockchain_transactions, blockchain_events |
 
-Public-chain warning: all arguments, events and storage are public, including amounts, eligibility flags and metadata. The above full numerical allocation/repayment demo uses synthetic data ONLY. Production: privacy impact assessment; aggregate budget only if authorized; consider commitments/private execution or keep individual amount/status off-chain and anchor batches. No CCCD, names, customer IDs, account numbers, detailed FHS/DTI, transaction history, raw CIC, secrets or real documents on public chain. Random IDs do not ensure anonymity. Attestation hash = SHA-256 over canonical versioned payload plus cryptographically random nonce (kept private), bind application, policy, amount/term, expiry and unique purpose. Authorized issuer checks and replay protection are essential. A hash does not prove truth or confidentiality.
+Public-chain warning: all arguments, events and storage are public, including amounts, eligibility flags and metadata. The above full numerical allocation/repayment demo uses synthetic data ONLY. Production: privacy impact assessment; aggregate budget only if authorized; consider commitments/private execution or keep individual amount/status off-chain and anchor batches. No CCCD, names, customer IDs, account numbers, detailed FTS/DTI, transaction history, raw CIC, secrets or real documents on public chain. Random IDs do not ensure anonymity. Attestation hash = SHA-256 over canonical versioned payload plus cryptographically random nonce (kept private), bind application, policy, amount/term, expiry and unique purpose. Authorized issuer checks and replay protection are essential. A hash does not prove truth or confidentiality.
 
 ## Execution and authority
-- OFF-CHAIN is authoritative for personal data, FHS, contracts, bank decisions, bank disbursement and repayment facts. STELLAR is authoritative for contract policy, allocation and confirmed contract state in Stellar mode. SQL mirrors chain only after confirmed events. A conditional eligibility decision does not mean bank approval or money transfer.
-- Lender approves/publishes policy; Backend calculates FHS and private conditions; Oracle signs attestation bound to specific application/policy/terms. Contract checks issuer, validity, pass flag, limits, amount, term, budget, idempotency and reserves atomically. No direct access from Contract to bank APIs.
+- OFF-CHAIN is authoritative for personal data, FTS, contracts, bank decisions, bank disbursement and repayment facts. STELLAR is authoritative for contract policy, allocation and confirmed contract state in Stellar mode. SQL mirrors chain only after confirmed events. A conditional eligibility decision does not mean bank approval or money transfer.
+- Lender approves/publishes policy; Backend calculates FTS and private conditions; Oracle signs attestation bound to specific application/policy/terms. Contract checks issuer, validity, pass flag, limits, amount, term, budget, idempotency and reserves atomically. No direct access from Contract to bank APIs.
 - Lender confirms decision through approved API or authorized automation; borrower accepts agreement. Backend verifies payout account ownership or approved beneficiary. Bank validates and executes transfer, returns authoritative confirmation. Contract consumes reservation after confirmed bank transfer (verified payment oracle); retries use same payment idempotency key. Unknown status is reconciled before retry. Never release a reservation with pending/unknown bank transfer. Refund/expiry/cancel must be explicit, authorized transitions. Contract expiry requires a transaction trigger.
 - Repayments directly to lender; only verified bank success updates allocations, principal and settlement. Don't count existing FinTrust loans twice if already in credit report. No token or VND custody in core MVP. Escrow with test token is optional and not included in schema.
 - Use outbox for all chain/API calls, idempotent event inbox with cursor, retry/dead letter, reconciliation, no DB transaction held while awaiting network. Chain errors are technical, not credit rejection.
-- Service-layer transactional guards still required: consent scopes/expiry/recipient; source-provider match; data completeness; FHS model validity and expiry; policy rule ownership; approved lender; package open; current version or valid pinned offer; tenant membership + assignment; bank decision/amount/terms consistency; check active lender API authorization, organization/provider match and amount/scope; payout ownership; allocation sum <= payment/remaining due; one active loan per lender if agreed; serialize concurrent applications by borrower and re-check obligations. No live payments with mock data; separate environments/credentials. Use restricted backend roles, RLS if client-direct access, encrypted PII, append-only audit, external Auth and secret manager, retention and backup. SQL is not a full authorization or financial transaction engine.
+- Service-layer transactional guards still required: consent scopes/expiry/recipient; source-provider match; data completeness; FTS model validity and expiry; policy rule ownership; approved lender; package open; current version or valid pinned offer; tenant membership + assignment; bank decision/amount/terms consistency; check active lender API authorization, organization/provider match and amount/scope; payout ownership; allocation sum <= payment/remaining due; one active loan per lender if agreed; serialize concurrent applications by borrower and re-check obligations. No live payments with mock data; separate environments/credentials. Use restricted backend roles, RLS if client-direct access, encrypted PII, append-only audit, external Auth and secret manager, retention and backup. SQL is not a full authorization or financial transaction engine.
 
 ## Run locally (fresh DB only)
 ```sh
@@ -401,9 +401,9 @@ psql -v ON_ERROR_STOP=1 -d fintrust_db -f fintrust_seed.sql
 ```
 Supabase: use SQL editor/migrations in a fresh project; do not expose fintrust schema through client API. Auth provider accounts must be created separately and mapped to users.auth_subject. No actual login credentials are seeded. No live database connection or on-chain deployment was performed.
 
-Seed: one fictional lender, owner/manager/staff/admin, two borrowers, 6 months of synthetic transactions, credit obligations, consent, a draft package and two draft applications. FHS 82 and 52 are fixtures based on weighted component scores, not validated model output; the synthetic salary series has matching population CV; conversion rules are missing, and identity/age fixtures and projected DTI still need completion before end-to-end approval. Replace with approved data and scoring rules. Draft package is not exposed by public marketplace until actual publish (or explicitly separate DB_PREVIEW path). No fake transaction hash or successful bank payment is seeded.
+Seed: one fictional lender, owner/manager/staff/admin, two borrowers, 6 months of synthetic transactions, credit obligations, consent, a draft package and two draft applications. FTS 82 and 52 are fixtures based on weighted component scores, not validated model output; the synthetic salary series has matching population CV; conversion rules are missing, and identity/age fixtures and projected DTI still need completion before end-to-end approval. Replace with approved data and scoring rules. Draft package is not exposed by public marketplace until actual publish (or explicitly separate DB_PREVIEW path). No fake transaction hash or successful bank payment is seeded.
 
 ## Remaining decisions
 - Confirm actual DB/ORM stack and current migrations; do not apply fresh-schema SQL blindly to existing project.
-- FHS component conversion thresholds/validity, eligible nationalities and age, interest schedule and fees, exposure limits and expiry/renewal rules, lender API and lawful access, custody model, exact policy approval scope.
+- FTS component conversion thresholds/validity, eligible nationalities and age, interest schedule and fees, exposure limits and expiry/renewal rules, lender API and lawful access, custody model, exact policy approval scope.
 - The schema provides structure and selected integrity constraints; no deployed Smart Contract, real bank integration, production RLS or complete domain transaction functions. PostgreSQL runtime test required before merging.

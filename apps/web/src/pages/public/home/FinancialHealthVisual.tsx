@@ -8,7 +8,7 @@ function CardFallback() {
       <div className="ft-home-card-fallback-analytics"><i /><i /><i /><i /></div>
       <div className="ft-home-card-fallback-main">
         <div className="ft-home-card-fallback-brand"><b>F</b> FinTrust</div>
-        <div>Financial Health Score</div>
+        <div>FinTrust Score</div>
         <div className="ft-home-card-fallback-score"><strong>87</strong> / 100</div>
       </div>
     </div>

@@ -1,5 +1,7 @@
+import { createLendingStellarTestnet } from './lending-stellar-testnet.mjs';
 import http from 'node:http';
 import { Pool } from 'pg';
+import { processLendingLookup } from './lending-lookup.mjs';
 import { createPhase06Routes } from './phase06-routes-v02.mjs';
 import { createBorrowerService } from './borrower-v02.mjs';
 import { createBorrowerIdentityService } from './borrower-identity-v04.mjs';
@@ -12,9 +14,11 @@ import { createCatalogService } from './catalog-v02.mjs';
 import { createEmailAdapter, createEmailOtp } from './email-otp.mjs';
 import { createLenderOnboarding } from './lender-onboarding.mjs';
 import { createOrganizationService } from './organization-v02.mjs';
+import { brandBodyLimit, createOrganizationBrandService } from './organization-brand-v02.mjs';
 import { AuthApiError, SupabaseAuthClient, createAuthService } from './auth-v02.mjs';
 import { blockchainConfig, createMockProofAdapter, createStellarProofAdapter } from './blockchain-adapter-v03.mjs';
 import { startProofWorker } from './blockchain-worker-v03.mjs';
+import { startLookupProofOutbox } from './lending-lookup-proof.mjs';
 import { createLendingFixtureAdapter } from './lending-fixture-adapter.mjs';
 import { createLendingSorobanLocal } from './lending-soroban-local.mjs';
 import { createLendingLifecycle, expireLendingTerms, runLendingServicing } from './lending-lifecycle.mjs';
@@ -24,6 +28,7 @@ import { processLendingPolicySync } from './lending-policy-demo.mjs';
 import { streamDemoPreview } from './lending-preview.mjs';
 import { processLendingReview } from './lending-review-worker.mjs';
 import { processAssessmentAI } from './lending-assessment-ai.mjs';
+import { serveWebDist } from './web-dist.mjs';
 
 const required = ['FINTRUST_ENV', 'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY'];
 for (const name of required) {
@@ -35,6 +40,7 @@ if (!['demo', 'development'].includes(process.env.FINTRUST_ENV)) {
 if (process.env.SUPABASE_SECRET_KEY) throw new Error('Do not load SUPABASE_SECRET_KEY into the runtime API process.');
 
 const port = Number(process.env.PORT || 4020);
+const host = process.env.FINTRUST_HTTP_HOST || '127.0.0.1';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 8, connectionTimeoutMillis: 8000 });
 pool.on('error', (error) => {
   console.error('FinTrust v0.2 idle database connection lost:', error.code || error.name);
@@ -42,6 +48,7 @@ pool.on('error', (error) => {
 const auth = new SupabaseAuthClient({ url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY });
 const service = createAuthService({ db: pool, auth });
 const organizations = createOrganizationService(pool);
+const organizationBrand = createOrganizationBrandService(pool);
 const mail = createEmailAdapter(process.env);
 const otp = createEmailOtp(pool, { secret: process.env.OTP_SECRET, mail });
 const lenderOnboarding = createLenderOnboarding(pool, otp, mail);
@@ -77,14 +84,20 @@ const phase06 = createPhase06Routes(pool, service, readJson, blockchain,
   { simulator: lendingSimulator, demoControls });
 const fixtureMode=process.env.FINTRUST_LENDING_FIXTURE==='1';
 const localSoroban=process.env.FINTRUST_LENDING_MODE==='soroban-local';
-if ((fixtureMode || localSoroban) && !localDatabase && !persistentDemo) {
+const testnetLending=process.env.FINTRUST_LENDING_MODE==='testnet';
+if (testnetLending && process.env.FINTRUST_ENV!=='demo') throw Error('Testnet lending requires demo mode.');
+if ((fixtureMode || localSoroban || testnetLending) && !localDatabase && !persistentDemo) {
   throw new Error('The lending demo adapter requires a local database or an explicitly selected Supabase demo project.');
 }
-const lendingAdapter=localSoroban ? createLendingSorobanLocal(process.env) : fixtureMode ? createLendingFixtureAdapter() : null;
+const historicalLendingAdapter=testnetLending && process.env.FINTRUST_LENDING_RUNNER && process.env.FINTRUST_LENDING_WASM
+  ? createLendingSorobanLocal(process.env) : null;
+const lendingAdapter=testnetLending ? createLendingStellarTestnet(pool,process.env) : localSoroban ? createLendingSorobanLocal(process.env) : fixtureMode ? createLendingFixtureAdapter() : null;
 
 const errorStatus = {
   APPLICATION_IN_PROGRESS: 409,
+  BANK_LINK_ALREADY_IN_USE: 409,
   POLICY_SYNC_PENDING: 409,
+  PACKAGE_VERSION_STALE: 409,
   VALIDATION: 422,
   PRECONDITION_FAILED: 422,
   UNAUTHENTICATED: 401,
@@ -103,10 +116,12 @@ const errorStatus = {
   SAMPLE_ACCOUNT_NOT_FOUND: 422,
   SCORE_INPUT_INVALID: 422,
   SCORE_ENGINE_UNAVAILABLE: 503,
-  FHS_SUGGESTION_UNAVAILABLE: 503,
-  FHS_SUGGESTION_STALE: 409,
+  FTS_SUGGESTION_UNAVAILABLE: 503,
+  FTS_SUGGESTION_STALE: 409,
   APPLICATION_IN_PROGRESS: 409,
+  BANK_LINK_ALREADY_IN_USE: 409,
   POLICY_SYNC_PENDING: 409,
+  PACKAGE_VERSION_STALE: 409,
   RATE_LIMITED: 429,
   TEMPORARILY_UNAVAILABLE: 503,
   ORGANIZATION_INTAKE_PAUSED: 409,
@@ -123,12 +138,8 @@ function send(res, status, data) {
   res.end(payload);
 }
 
-async function readJson(req) {
-  let body = '';
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 128 * 1024) throw new AuthApiError(422, 'VALIDATION', 'Request body vượt quá 128 KB.');
-  }
+async function readJson(req, limit = 128 * 1024) {
+  const body = (await readBody(req, limit, 'Dữ liệu gửi vượt quá dung lượng cho phép.')).toString('utf8');
   if (!body) return {};
   try {
     const value = JSON.parse(body);
@@ -140,13 +151,17 @@ async function readJson(req) {
 }
 
 async function readDocument(req) {
+  return readBody(req, 5 * 1024 * 1024, 'Tệp vượt quá 5 MB.');
+}
+
+async function readBody(req, limit, errorMessage) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 5 * 1024 * 1024) {
+    if (size > limit) {
       req.resume();
-      throw new AuthApiError(422, 'VALIDATION', 'Tệp vượt quá 5 MB.');
+      throw new AuthApiError(422, 'VALIDATION', errorMessage);
     }
     chunks.push(chunk);
   }
@@ -204,7 +219,7 @@ async function dispatch(req, res) {
         users: users.rows[0].total,
         scopedDisbursedVnd: Number(payouts.rows[0].amount),
         blockchain: blockchain ? { network: blockchain.network, ...proofs.rows[0] } : null,
-        lendingMode: localSoroban ? 'soroban-local' : fixtureMode ? 'fixture' : 'off',
+        lendingMode: testnetLending ? 'testnet' : localSoroban ? 'soroban-local' : fixtureMode ? 'fixture' : 'off',
         ollama,
       } });
       return;
@@ -213,7 +228,8 @@ async function dispatch(req, res) {
       await pool.query('SELECT 1');
       send(res, 200, { ok: true, data: { status: 'ok', mode: 'postgres', contractVersion: 'fintrust-v0.2-auth.1',
         ...(lendingAdapter ? {lendingDemo:{contractVersion:'lending-demo-api-v1',
-          profiles:[localSoroban?'soroban-local':'fixture'],demoControls}} : {}) } });
+          profiles:[testnetLending?'testnet':localSoroban?'soroban-local':'fixture'],
+          ...(testnetLending ? {contractId:process.env.FINTRUST_LENDING_TESTNET_CONTRACT_ID} : {}),demoControls}} : {}) } });
       return;
     }
     if (req.method === 'POST' && route === '/auth/register') {
@@ -297,6 +313,14 @@ async function dispatch(req, res) {
     }
     if (req.method === 'GET' && route === '/lender/organization') {
       send(res, 200, { ok: true, data: await organizations.current(await service.current(req)) });
+      return;
+    }
+    if (route === '/lender/organization/profile' && ['GET', 'PATCH'].includes(req.method)) {
+      const session = await service.current(req);
+      const data = req.method === 'GET'
+        ? await organizationBrand.current(session)
+        : await organizationBrand.update(session, await readJson(req, brandBodyLimit));
+      send(res, 200, { ok: true, data });
       return;
     }
     if (req.method === 'POST' && route === '/lender/organization/submit') {
@@ -387,6 +411,7 @@ async function dispatch(req, res) {
     const member = route.match(/^\/lender\/members\/([^/]+)$/);
     const packageVersion = route.match(/^\/lender\/package-versions\/([^/]+)(?:\/(publish|hide|policy))?$/);
     const publicPackage = route.match(/^\/public\/packages\/([^/]+)$/);
+    const publicBrand = route.match(/^\/public\/organizations\/([^/]+)\/brand(?:\/(avatar|cover))?$/);
     let phase04;
     if (req.method === 'POST' && route === '/public/packages/compare') {
       phase04 = async () => catalog.compare(await readJson(req));
@@ -394,6 +419,23 @@ async function dispatch(req, res) {
       phase04 = () => catalog.publicList(url.searchParams);
     } else if (req.method === 'GET' && publicPackage) {
       phase04 = () => catalog.publicDetail(publicPackage[1]);
+    } else if (req.method === 'GET' && route === '/public/organizations/brands') {
+      phase04 = () => organizationBrand.listPublic();
+    } else if (req.method === 'GET' && publicBrand) {
+      const [, id, image] = publicBrand;
+      if (!image) {
+        phase04 = () => organizationBrand.publicDetail(id);
+      } else {
+        const { bytes, type } = await organizationBrand.publicImage(id, image);
+        res.writeHead(200, {
+          'Content-Type': type,
+          'Content-Length': bytes.length,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-cache',
+        });
+        res.end(bytes);
+        return;
+      }
     } else if (req.method === 'GET' && route === '/lender/members') {
       phase04 = async () => staff.list(await service.current(req));
     } else if (req.method === 'GET' && route === '/lender/invitations') {
@@ -406,7 +448,7 @@ async function dispatch(req, res) {
       phase04 = async () => staff.update(await service.current(req), member[1], await readJson(req), requestKey);
     } else if (req.method === 'GET' && route === '/lender/package-versions') {
       phase04 = async () => catalog.list(await service.current(req));
-    } else if (req.method === 'POST' && route === '/lender/fhs-floor/suggestions') {
+    } else if (req.method === 'POST' && route === '/lender/fts-floor/suggestions') {
       phase04 = async () => floors.suggest(await service.current(req), await readJson(req));
     } else if (req.method === 'POST' && route === '/lender/package-versions') {
       phase04 = async () => catalog.draft(await service.current(req), await readJson(req), requestKey);
@@ -448,6 +490,7 @@ async function verifyStartup() {
            r.rolcanlogin,pg_has_role(current_user,'fintrust_migrator','MEMBER') AS inherits_migrator,
            to_regclass('fintrust.users') IS NOT NULL AS users_ready,
            to_regclass('fintrust.lender_onboarding') IS NOT NULL AS onboarding_ready,
+           to_regclass('fintrust.organization_brand_profiles') IS NOT NULL AS brand_profile_ready,
            to_regclass('fintrust.auth_sessions') IS NOT NULL AS sessions_ready,
            to_regclass('fintrust.borrower_identity_sessions') IS NOT NULL AS identity_ready,
            to_regclass('fintrust.demo_bank_links') IS NOT NULL AS bank_link_ready,
@@ -461,11 +504,13 @@ async function verifyStartup() {
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
              AND table_name='lending_payments' AND column_name='scenario') AS lending_recovery_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
-             AND table_name='fhs_assessments' AND column_name='engine_source') AS score_ready,
+             AND table_name='fts_assessments' AND column_name='engine_source') AS score_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
-             AND table_name='fhs_assessments' AND column_name='cash_flow_score') AS lending_score_ready,
+             AND table_name='fts_assessments' AND column_name='cash_flow_score') AS lending_score_ready,
            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
-             AND table_name='applications' AND column_name='fhs_floor_outcome') AS floor_ready
+             AND table_name='lending_financial_states' AND column_name='fts_inputs') AS four_factor_score_ready,
+           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fintrust'
+             AND table_name='applications' AND column_name='fts_floor_outcome') AS floor_ready
       FROM pg_roles r WHERE r.rolname=current_user
   `);
   const role = identity.rows[0];
@@ -476,10 +521,12 @@ async function verifyStartup() {
   if (!role.rolcanlogin || role.inherits_migrator) throw new Error('Runtime role must be a login and cannot inherit migration privileges.');
   if (!role.users_ready || !role.sessions_ready) throw new Error('Apply the reviewed FinTrust v0.2 migrations first.');
   if (!role.onboarding_ready) throw new Error('Apply the lender onboarding migration first.');
+  if (!role.brand_profile_ready) throw new Error('Apply the organization brand profile migration first.');
+  if (!role.four_factor_score_ready) throw new Error('Apply the FinTrust four-factor FTS migration first.');
   if (!role.identity_ready) throw new Error('Apply the v0.4 borrower identity migration first.');
   if (!role.bank_link_ready) throw new Error('Apply the v0.4 bank link migration first.');
-  if (!role.score_ready) throw new Error('Apply the v0.4 FHS migration first.');
-  if (!role.lending_score_ready) throw new Error('Apply the lending demo FHS components migration first.');
+  if (!role.score_ready) throw new Error('Apply the v0.4 FTS migration first.');
+  if (!role.lending_score_ready) throw new Error('Apply the lending demo FTS components migration first.');
   if (!role.assessment_ai_ready) throw new Error('Apply the lending assessment AI migration first.');
   if (!role.loan_profile_ready) throw new Error('Apply the loan profile migration first.');
   if (!role.lending_intake_ready) throw new Error('Apply the lending demo intake migration first.');
@@ -505,8 +552,10 @@ try {
   process.exit(1);
 }
 
-const server = http.createServer((req, res) => { void dispatch(req, res); });
+const handleRequest = process.env.FINTRUST_WEB_DIST ? serveWebDist(process.env.FINTRUST_WEB_DIST, dispatch) : dispatch;
+const server = http.createServer((req, res) => { void handleRequest(req, res); });
 let stopProofWorker;
+let stopLookupProofOutbox;
 let lendingTimer;
 let lendingWork;
 let servicingWork;
@@ -515,13 +564,22 @@ let assessmentAiTimer;
 let assessmentAiWork;
 let onboardingMailTimer;
 let onboardingMailWork;
-server.listen(port, '127.0.0.1', () => {
-  if (adapter) stopProofWorker = startProofWorker(pool, blockchain, adapter);
+server.listen(port, host, () => {
+  if (adapter) {
+    stopProofWorker = startProofWorker(pool, blockchain, adapter);
+    stopLookupProofOutbox = startLookupProofOutbox(pool, blockchain);
+  }
   lendingTimer=setInterval(()=>{
     if (lendingWork) return;
     lendingWork=(async()=>{
-      if (lendingAdapter) await processLendingPolicySync(pool,lendingAdapter);
-      await processLendingReview(pool,{adapter:lendingAdapter});
+      if (lendingAdapter) {
+        await processLendingPolicySync(pool,lendingAdapter,{keepLocalLineage:historicalLendingAdapter ? false : null});
+        if (historicalLendingAdapter) {
+          await processLendingPolicySync(pool,historicalLendingAdapter,{keepLocalLineage:true});
+        }
+      }
+      await processLendingLookup(pool);
+      await processLendingReview(pool,{adapter:lendingAdapter,historicalAdapter:historicalLendingAdapter});
     })().catch(error=>console.error('FinTrust lending worker:',error.code??error.name))
       .finally(()=>{lendingWork=null;});
   },250);
@@ -555,17 +613,22 @@ server.listen(port, '127.0.0.1', () => {
         .finally(() => { onboardingMailWork = null; });
     }, 2000);
   }
-  console.log(`FinTrust API v0.2 listening at http://127.0.0.1:${port}/api/v2`);
+  console.log(`FinTrust API v0.2 listening at http://${host}:${port}/api/v2`);
 });
+let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => server.close(async () => {
+  process.on(signal, () => {
+    if (stopping) return;
+    stopping = true;
     clearInterval(lendingTimer);
     clearInterval(servicingTimer);
     clearInterval(assessmentAiTimer);
     clearInterval(onboardingMailTimer);
-    await Promise.all([lendingWork,servicingWork,assessmentAiWork,onboardingMailWork]);
-    await stopProofWorker?.();
-    await Promise.all([pool.end(),simulatorPool?.end()]);
-    process.exit(0);
-  }));
+    server.close(async () => {
+      await Promise.all([lendingWork,servicingWork,assessmentAiWork,onboardingMailWork]);
+      await Promise.all([stopProofWorker?.(), stopLookupProofOutbox?.()]);
+      await Promise.all([pool.end(),simulatorPool?.end()]);
+      process.exit(0);
+    });
+  });
 }

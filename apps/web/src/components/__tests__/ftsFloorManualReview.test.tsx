@@ -1,36 +1,36 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
-  FhsFloorAssessmentBanner,
-  FhsFloorBadge,
-  formatFhsTierLabel,
+  FtsFloorAssessmentBanner,
+  FtsFloorBadge,
+  formatFtsTierLabel,
   formatFloorComparison,
-} from '../FhsFloorBadge';
+} from '../FtsFloorBadge';
 import { v2AuthFixture } from '../../services/v2AuthFixture';
 import {
   FIXTURE_P06_APP_IDS,
   resetPhase06FixtureForTest,
   v2Phase06Fixture,
 } from '../../services/v2Phase06Fixture';
-import type { V2FhsFloorAssessment } from '../../types/v2Phase06';
+import type { V2FtsFloorAssessment } from '../../types/v2Phase06';
 
-describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role Visibility', () => {
-  it('labels 0–49 FHS tier as "Yếu" (never "Xấu") and formats below-floor manual review clearly', () => {
-    expect(formatFhsTierLabel(32)).toBe('Yếu');
-    expect(formatFhsTierLabel(49)).toBe('Yếu');
-    expect(formatFhsTierLabel(50)).toBe('Trung bình');
-    expect(formatFhsTierLabel(70)).toBe('Khá');
-    expect(formatFhsTierLabel(85)).toBe('Tốt');
+describe('FLOOR-MANUAL-REVIEW — FtsFloorBadge, FtsFloorAssessmentBanner & Role Visibility', () => {
+  it('labels 0–49 FTS tier as "Yếu" (never "Xấu") and formats below-floor manual review clearly', () => {
+    expect(formatFtsTierLabel(32)).toBe('Yếu');
+    expect(formatFtsTierLabel(49)).toBe('Yếu');
+    expect(formatFtsTierLabel(50)).toBe('Trung bình');
+    expect(formatFtsTierLabel(70)).toBe('Khá');
+    expect(formatFtsTierLabel(85)).toBe('Tốt');
 
-    const belowFloor: V2FhsFloorAssessment = {
+    const belowFloor: V2FtsFloorAssessment = {
       score: 32,
-      minFhs: 70,
+      minFts: 70,
       outcome: 'BELOW_FLOOR',
     };
     expect(formatFloorComparison(belowFloor)).toBe('32/100 so với 70/100');
 
     const badgeHtml = renderToStaticMarkup(
-      <FhsFloorBadge assessment={belowFloor} />,
+      <FtsFloorBadge assessment={belowFloor} />,
     );
     expect(badgeHtml).toContain('Dưới điểm sàn · Cần xét thủ công');
     expect(badgeHtml).toContain('32/100 so với 70/100');
@@ -38,7 +38,7 @@ describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role
     expect(badgeHtml).not.toContain('Xấu');
 
     const bannerHtml = renderToStaticMarkup(
-      <FhsFloorAssessmentBanner assessment={belowFloor} />,
+      <FtsFloorAssessmentBanner assessment={belowFloor} />,
     );
     expect(bannerHtml).toContain('Dưới điểm sàn · Cần xét thủ công');
     expect(bannerHtml).toContain('32/100');
@@ -48,11 +48,11 @@ describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role
   });
 
   it('hides floor assessment when null (role-hidden by API) or NO_FLOOR', () => {
-    expect(renderToStaticMarkup(<FhsFloorBadge assessment={null} />)).toBe('');
+    expect(renderToStaticMarkup(<FtsFloorBadge assessment={null} />)).toBe('');
     expect(
       renderToStaticMarkup(
-        <FhsFloorAssessmentBanner
-          assessment={{ score: 65, minFhs: null, outcome: 'NO_FLOOR' }}
+        <FtsFloorAssessmentBanner
+          assessment={{ score: 65, minFts: null, outcome: 'NO_FLOOR' }}
         />,
       ),
     ).toBe('');
@@ -71,9 +71,9 @@ describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role
     );
     expect(adminApp.ok).toBe(true);
     if (adminApp.ok) {
-      expect(adminApp.data.fhsFloorAssessment).toEqual({
+      expect(adminApp.data.ftsFloorAssessment).toEqual({
         score: 32,
-        minFhs: 70,
+        minFts: 70,
         outcome: 'BELOW_FLOOR',
       });
     }
@@ -87,15 +87,15 @@ describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role
       FIXTURE_P06_APP_IDS.hdWaitingAssigned,
     );
     expect(ownerApp.ok).toBe(true);
-    if (ownerApp.ok && 'fhsFloorAssessment' in ownerApp.data) {
-      expect(ownerApp.data.fhsFloorAssessment).toEqual({
+    if (ownerApp.ok && 'ftsFloorAssessment' in ownerApp.data) {
+      expect(ownerApp.data.ftsFloorAssessment).toEqual({
         score: 32,
-        minFhs: 70,
+        minFts: 70,
         outcome: 'BELOW_FLOOR',
       });
     }
 
-    // 3. Lender Staff has fhsFloorAssessment hidden (null) matching Backend hideFhsFloor: true
+    // 3. Lender Staff has ftsFloorAssessment hidden (null) matching Backend hideFtsFloor: true
     await v2AuthFixture.login({
       email: 'user-hd-staff+demo@gmail.com',
       password: 'DemoPassword!1234',
@@ -104,8 +104,8 @@ describe('FLOOR-MANUAL-REVIEW — FhsFloorBadge, FhsFloorAssessmentBanner & Role
       FIXTURE_P06_APP_IDS.hdWaitingAssigned,
     );
     expect(staffApp.ok).toBe(true);
-    if (staffApp.ok && 'fhsFloorAssessment' in staffApp.data) {
-      expect(staffApp.data.fhsFloorAssessment).toBeNull();
+    if (staffApp.ok && 'ftsFloorAssessment' in staffApp.data) {
+      expect(staffApp.data.ftsFloorAssessment).toBeNull();
     }
   });
 });

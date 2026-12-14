@@ -43,7 +43,8 @@ try {
   const migrated = JSON.parse(await readFile(path.join(dataDir, 'state.json'), 'utf8'));
   assert.equal(migrated.schemaVersion, 2, 'snapshot was not upgraded to schema v2');
   assert.equal(migrated.revision, 8, 'snapshot revision did not advance during migration');
-  assert.equal(migrated.borrowerAssessments['user-legacy-borrower'].fhs, 640, 'legacy FHS was not preserved');
+  assert.equal(migrated.borrowerAssessments['user-legacy-borrower'].fts, 640, 'legacy FTS was not preserved');
+  assert.ok(!Object.hasOwn(migrated.borrowerAssessments['user-legacy-borrower'], 'fhs'), 'legacy score field was not renamed');
   assert.equal(migrated.identityVerifications['user-legacy-borrower'].status, 'UNVERIFIED', 'migration fabricated a verified identity');
   assert.equal(migrated.bankConsents.length, 0, 'migration fabricated data-sharing consent');
   assert.equal(migrated.bankLinks.length, 0, 'migration fabricated a bank-account link');
@@ -53,7 +54,7 @@ try {
     port,
     migratedSchemaVersion: migrated.schemaVersion,
     revision: migrated.revision,
-    preservedFhs: migrated.borrowerAssessments['user-legacy-borrower'].fhs,
+    preservedFts: migrated.borrowerAssessments['user-legacy-borrower'].fts,
     identityStatus: migrated.identityVerifications['user-legacy-borrower'].status,
     consentCount: migrated.bankConsents.length,
     bankLinkCount: migrated.bankLinks.length,

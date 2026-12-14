@@ -2,7 +2,7 @@ import type { AuthV2TransportMode, V2Session } from '../types/v2Auth';
 import type {
   V2Application,
   V2ApplicationStatus,
-  V2FhsFloorAssessment,
+  V2FtsFloorAssessment,
   V2InboxItem,
   V2Report,
 } from '../types/v2Phase06';
@@ -51,7 +51,7 @@ export interface ApplicationStatusSlice {
   color: string;
 }
 
-export interface FhsBucket {
+export interface FtsBucket {
   rangeLabel: string;
   tierLabel: string;
   min: number;
@@ -60,11 +60,11 @@ export interface FhsBucket {
   color: string;
 }
 
-export interface FhsAnalyticsSummary {
+export interface FtsAnalyticsSummary {
   scaleMax: 100;
   averageScore: number | null;
   evaluatedCount: number;
-  buckets: FhsBucket[];
+  buckets: FtsBucket[];
 }
 
 export interface CapitalOverviewData {
@@ -97,14 +97,14 @@ export interface PendingApplicationRow {
   id: string;
   shortCode: string;
   borrowerName: string;
-  fhsScore: number | null;
+  ftsScore: number | null;
   amountVnd: number;
   purposeOrPackage: string;
   organizationName: string;
   submittedAt: string | null;
   status: V2ApplicationStatus;
   termMonths: number;
-  fhsFloorAssessment?: V2FhsFloorAssessment | null;
+  ftsFloorAssessment?: V2FtsFloorAssessment | null;
 }
 
 export interface RecentActivityItem {
@@ -135,7 +135,7 @@ export interface AdminDashboardData {
   activitySeriesByRange: Record<AdminDateRangeKey, LoanActivityPoint[]>;
   statusSlices: ApplicationStatusSlice[];
   totalApplicationsForStatus: number;
-  fhs: FhsAnalyticsSummary;
+  fts: FtsAnalyticsSummary;
   capital: CapitalOverviewData;
   blockchain: BlockchainMonitorData;
   pendingApplications: PendingApplicationRow[];
@@ -188,7 +188,7 @@ export function getApplicationStatusMeta(status: V2ApplicationStatus): {
       };
     case 'ANALYZING':
       return {
-        label: 'Đang chấm điểm FHS',
+        label: 'Đang chấm điểm FTS',
         tone: 'info',
         workflowGroup: 'admin',
         color: '#2563EB',
@@ -314,8 +314,8 @@ function buildDateBuckets(
   return points;
 }
 
-export function buildFhsSummary(reports: Pick<V2Report, 'score'>[]): FhsAnalyticsSummary {
-  const buckets: FhsBucket[] = [
+export function buildFtsSummary(reports: Pick<V2Report, 'score'>[]): FtsAnalyticsSummary {
+  const buckets: FtsBucket[] = [
     {
       rangeLabel: '0–49',
       tierLabel: 'Yếu',
@@ -469,7 +469,7 @@ function buildRecentActivities(
 }
 
 type DashboardApplication = Pick<V2Application, 'id' | 'status' | 'submittedAt' | 'borrowerName' |
-  'amountVnd' | 'packageName' | 'organizationName' | 'organizationId' | 'termMonths' | 'fhsFloorAssessment'>
+  'amountVnd' | 'packageName' | 'organizationName' | 'organizationId' | 'termMonths' | 'ftsFloorAssessment'>
   & { score: number | null };
 
 type SystemStatus = {
@@ -491,7 +491,7 @@ async function loadAssessmentApplications(): Promise<DashboardApplication[]> {
       id: item.id, status: item.status as V2ApplicationStatus, submittedAt: item.submittedAt,
       borrowerName: item.borrower.displayName ?? undefined, organizationName: item.lender.name ?? undefined,
       organizationId: item.lender.id, packageName: item.package.name ?? undefined, amountVnd: item.amountVnd,
-      termMonths: item.termMonths, fhsFloorAssessment: null, score: item.fhsAtSubmission,
+      termMonths: item.termMonths, ftsFloorAssessment: null, score: item.ftsAtSubmission,
     })));
     if (page.data.nextCursor) query.set('cursor', page.data.nextCursor);
     else query.delete('cursor');
@@ -563,7 +563,7 @@ export async function fetchAdminDashboardData(
         borrowerName: app.borrowerName
           ? formatCleanPersonName(app.borrowerName)
           : `Người vay #${app.id.slice(-4).toUpperCase()}`,
-        fhsScore: app.score,
+        ftsScore: app.score,
         amountVnd: app.amountVnd,
         purposeOrPackage:
           cleanDisplayText(app.packageName) ||
@@ -575,7 +575,7 @@ export async function fetchAdminDashboardData(
         submittedAt: app.submittedAt,
         status: app.status,
         termMonths: app.termMonths,
-        fhsFloorAssessment: app.fhsFloorAssessment ?? null,
+        ftsFloorAssessment: app.ftsFloorAssessment ?? null,
       };
     },
   );
@@ -585,7 +585,7 @@ export async function fetchAdminDashboardData(
     .filter((a) => !DECLINED_STATUSES.has(a.status))
     .reduce((sum, a) => sum + a.amountVnd, 0);
 
-  const fhs = buildFhsSummary(applications.map(app => ({ score: app.score })));
+  const fts = buildFtsSummary(applications.map(app => ({ score: app.score })));
   const statusSlices = buildStatusSlices(applications);
   const recentActivities = buildRecentActivities(inboxItems);
 
@@ -642,9 +642,9 @@ export async function fetchAdminDashboardData(
       checkedAt,
     },
     {
-      id: 'fhs-service',
-      name: 'FHS Scoring Service',
-      description: 'Điểm FHS ghi nhận từ hồ sơ đã nộp',
+      id: 'fts-service',
+      name: 'FTS Scoring Service',
+      description: 'Điểm FTS ghi nhận từ hồ sơ đã nộp',
       status: anyScore
         ? 'ONLINE'
         : applications.length === 0
@@ -670,8 +670,9 @@ export async function fetchAdminDashboardData(
     {
       id: 'lending-rules', name: 'LendingRules',
       description: 'Môi trường xét điều kiện vay',
-      status: system?.lendingMode === 'soroban-local' ? 'ONLINE' : 'UNKNOWN',
+      status: system?.lendingMode === 'soroban-local' || system?.lendingMode === 'testnet' ? 'ONLINE' : 'UNKNOWN',
       statusLabel: system?.lendingMode === 'soroban-local' ? 'Soroban cục bộ'
+        : system?.lendingMode === 'testnet' ? 'Stellar Testnet'
         : system?.lendingMode === 'fixture' ? 'Mô phỏng' : system ? 'Đang tắt' : 'Chưa kiểm tra',
       latencyMs: null, checkedAt,
     },
@@ -707,7 +708,7 @@ export async function fetchAdminDashboardData(
     activitySeriesByRange,
     statusSlices,
     totalApplicationsForStatus: applications.length,
-    fhs,
+    fts,
     capital: {
       apiSupported: false,
       totalLimitVnd: null,

@@ -1,6 +1,6 @@
 # API v2 · Điểm sức khỏe tài chính mô phỏng
 
-Hợp đồng `fintrust-score-v1`. Cả hai route dùng Bearer token `BORROWER` và tiền tố `/api/v2`. `GET /borrower/score` chỉ đọc. `POST /borrower/score/calculate` nhận body rỗng hoặc `{}` và chạy model `FHS-DEMO-5-V1` trên snapshot đang có consent của người vay. POST trả lại kết quả đã lưu cho cùng snapshot/model, kể cả khi retry hoặc gửi đồng thời.
+Hợp đồng `fintrust-score-v1`. Cả hai route dùng Bearer token `BORROWER` và tiền tố `/api/v2`. `GET /borrower/score` chỉ đọc. `POST /borrower/score/calculate` nhận body rỗng hoặc `{}` và chạy model `FTS-DEMO-5-V1` trên snapshot đang có consent của người vay. POST trả lại kết quả đã lưu cho cùng snapshot/model, kể cả khi retry hoặc gửi đồng thời.
 
 ```json
 {
@@ -10,7 +10,7 @@ Hợp đồng `fintrust-score-v1`. Cả hai route dùng Bearer token `BORROWER` 
     "score": 84,
     "band": "FAIR",
     "snapshotId": "ecffe5e1-e910-4edb-9ca7-738ba81961ba",
-    "modelVersion": "FHS-DEMO-5-V1",
+    "modelVersion": "FTS-DEMO-5-V1",
     "assessmentId": "343a835a-14c6-4dc5-a983-2b8c1ac6b82f",
     "assessedAt": "2026-12-09T15:10:00.000Z",
     "engineSource": "soroban-local"

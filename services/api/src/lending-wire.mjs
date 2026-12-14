@@ -19,39 +19,56 @@ const unsigned = value => {
 };
 export const u64 = value => xdr.ScVal.scvU64(xdr.Uint64.fromString(unsigned(value).toString()));
 export const bytes = value => xdr.ScVal.scvBytes(ref(value));
+const optionalU64 = value => value === null ? xdr.ScVal.scvVoid() : u64(value);
 const optionalU32 = value => value === null ? xdr.ScVal.scvVoid() : u32(value);
 
-function struct(fields) {
+function struct(fields, wireNames = {}) {
+  const keyOnWire = key => wireNames[key] ?? key;
   const keys = Object.keys(fields).sort();
+  const wireKeys = [...keys].sort((a, b) => keyOnWire(a) < keyOnWire(b) ? -1 : 1);
   return value => {
     assert.deepEqual(Object.keys(value).sort(), keys);
-    return xdr.ScVal.scvMap(keys.map(key => new xdr.ScMapEntry({
-      key: xdr.ScVal.scvSymbol(key),
+    return xdr.ScVal.scvMap(wireKeys.map(key => new xdr.ScMapEntry({
+      key: xdr.ScVal.scvSymbol(keyOnWire(key)),
       val: fields[key](value[key])
     })));
   };
 }
 
 export const encodePolicyRef = struct({ policy_id: bytes, policy_version: u32 });
+// Preserve the deployed v1 symbols and byte-for-byte XDR when the API uses FTS.
 const encodeComponents = struct({
   cash_flow: optionalU32, debt_capacity: optionalU32, income_stability: optionalU32,
   reserve: optionalU32, savings: optionalU32
 });
-export const encodePolicy = struct({
-  component_min: encodeComponents, fhs_floor: u32, max_active_overdue_days: optionalU32,
+const encodeBasePolicy = struct({
+  component_min: encodeComponents, fts_floor: u32, max_active_overdue_days: optionalU32,
   max_amount_vnd: u64, max_late_installments: optionalU32, max_monthly_obligation_vnd: u64,
   max_term_months: u32, min_amount_vnd: u64, min_term_months: u32, rules_version: u32
-});
+}, { fts_floor: 'fhs_floor' });
 const encodeSnapshot = struct({
   active_overdue_days: u32, borrower_ref: bytes, borrower_revision: u64,
   component_scores: encodeComponents, current_monthly_obligation_vnd: u64,
-  expires_at: u64, fhs_total: u32, issued_at: u64, late_installments: u32,
+  expires_at: u64, fts_total: u32, issued_at: u64, late_installments: u32,
   outstanding_debt_vnd: u64, policy_ref: encodePolicyRef, proposed_monthly_payment_vnd: u64
-});
-export const encodeRequest = struct({
+}, { fts_total: 'fhs_total' });
+const encodeBaseRequest = struct({
   amount_vnd: u64, application_ref: bytes, attempt: u32, borrower_ref: bytes,
   policy_ref: encodePolicyRef, snapshot: encodeSnapshot, term_months: u32
 });
+const encodeDtiPolicy = struct({ base:encodeBasePolicy, max_projected_dti_bps:u32 });
+const encodeDtiRequest = struct({ base:encodeBaseRequest, verified_income_six_month_total_vnd:optionalU64 },
+  { verified_income_six_month_total_vnd:'verified_income_6m_total_vnd' });
+
+export const hasDtiPolicy = row => row.rules?.maxProjectedDtiBps != null;
+export const hasDtiRequest = request => Object.hasOwn(request,'verified_income_six_month_total_vnd');
+export const encodePolicy = ({max_projected_dti_bps,...base}) => max_projected_dti_bps == null
+  ? encodeBasePolicy(base) : encodeDtiPolicy({base,max_projected_dti_bps});
+export const encodeRequest = request => {
+  if (!hasDtiRequest(request)) return encodeBaseRequest(request);
+  const {verified_income_six_month_total_vnd,...base}=request;
+  return encodeDtiRequest({base,verified_income_six_month_total_vnd});
+};
 const encodeDecision = struct({
   borrower_revision: u64, evaluated_at: u64, fingerprint: bytes,
   outcome: u32, policy_ref: encodePolicyRef, reasons: reasons => xdr.ScVal.scvVec(reasons.map(u32))
@@ -62,7 +79,10 @@ const hash = (domain, ...parts) => createHash('sha256').update(Buffer.concat([
 ])).digest('hex');
 export const fingerprint = request => hash('fintrust/lending-rules-v1/evaluate', encodeRequest(request).toXDR());
 
-export function decodeReceipt(base64) {
+export const lookupFingerprint = request => hash(hasDtiRequest(request)
+  ? 'fintrust/lending-rules-v2/evaluate-lookup' : 'fintrust/lending-rules-v1/evaluate-lookup',encodeRequest(request).toXDR());
+
+export function decodeReceipt(base64, { lookup = false } = {}) {
   const value = xdr.ScVal.fromXDR(base64, 'base64');
   if (value.type === 'scvVoid') return { missing: true };
   if (value.type === 'scvError') {
@@ -85,16 +105,16 @@ export function decodeReceipt(base64) {
     reasons: native.reasons
   };
   assert.equal(encodeDecision(decision).toXDR('base64'), base64, 'unexpected Decision shape or type');
-  assert.ok(decision.outcome === 1 || decision.outcome === 2, 'unknown outcome');
-  assert.equal(decision.reasons.length === 0, decision.outcome === 1);
+  assert.ok(decision.outcome === 1 || decision.outcome === 2 || (lookup && decision.outcome === 3), 'unknown outcome');
+  assert.equal(decision.reasons.length === 0, decision.outcome !== 2);
   assert.ok(decision.reasons.every((reason, index, reasons) =>
-    reason >= 1 && reason <= 11 && (index === 0 || reason > reasons[index - 1])));
+    reason >= 1 && reason < reasonCodes.length && (index === 0 || reason > reasons[index - 1])));
   return decision;
 }
 
 export const reasonCodes = [
-  null,'FHS_FLOOR','CASH_FLOW','REPAYMENT_CAPACITY','SAVINGS','RESERVE','INCOME_STABILITY',
-  'PROJECTED_OBLIGATION','ACTIVE_OVERDUE','LATE_HISTORY','AMOUNT','TERM'
+  null,'FTS_FLOOR','CASH_FLOW','REPAYMENT_CAPACITY','SAVINGS','RESERVE','INCOME_STABILITY',
+  'PROJECTED_OBLIGATION','ACTIVE_OVERDUE','LATE_HISTORY','AMOUNT','TERM','PROJECTED_DTI'
 ];
 export const lendingErrorCodes = [
   null,'INVALID_POLICY','POLICY_CONFLICT','POLICY_NOT_FOUND','INVALID_TERMS','INVALID_INPUT',
@@ -113,9 +133,10 @@ export function policyProjection(policy) {
     rules:{
       component_min:{cash_flow:r.minCashFlow,debt_capacity:r.minRepaymentCapacity,savings:r.minSavings,
         reserve:r.minReserve,income_stability:r.minIncomeStability},
-      fhs_floor:policy.min_fhs,max_active_overdue_days:r.maxActiveOverdueDays,max_late_installments:r.maxLateInstallments,
+      fts_floor:policy.min_fts,max_active_overdue_days:r.maxActiveOverdueDays,max_late_installments:r.maxLateInstallments,
       max_monthly_obligation_vnd:String(r.maxMonthlyObligationVnd),min_amount_vnd:String(policy.min_vnd),
-      max_amount_vnd:String(policy.max_vnd),min_term_months:policy.min_months,max_term_months:policy.max_months,rules_version:1
+      max_amount_vnd:String(policy.max_vnd),min_term_months:policy.min_months,max_term_months:policy.max_months,rules_version:1,
+      ...(hasDtiPolicy(policy) ? {max_projected_dti_bps:r.maxProjectedDtiBps} : {})
     }
   };
 }

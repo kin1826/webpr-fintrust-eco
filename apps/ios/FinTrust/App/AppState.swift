@@ -6,7 +6,7 @@ enum RootTab: Hashable {
     case home
     case packages
     case applications
-    case fhs
+    case fts
     case account
 }
 
@@ -148,6 +148,8 @@ final class AppState {
     var accountsPhase: LoadPhase = .loaded
     var currentSession: DemoSession?
     var sessionRestorePhase: LoadPhase = .idle
+    private(set) var shouldRetryStoredSession = false
+    private var isVerifyingStoredSession = false
     var hasRestoredInitialSession: Bool = false
     var authNoticeMessage: String? = nil
     var showAuthSheet: Bool = false
@@ -158,6 +160,15 @@ final class AppState {
 
     var storedCredentialMetadata: StoredAuthSession? {
         tokenStore.load()
+    }
+
+    var isAwaitingStoredSessionVerification: Bool {
+        guard currentSession == nil else { return false }
+        switch sessionRestorePhase {
+        case .idle: return tokenStore.load() != nil
+        case .loading, .failed: return true
+        case .loaded: return false
+        }
     }
 
     // Phase 05 v0.2 Onboarding, Consent, Bank Link & Readiness State
@@ -197,13 +208,16 @@ final class AppState {
     var applicationsPhase: LoadPhase = .loaded
     var selectedApplicationStatus: ApplicationStatus? = nil
 
-    // Borrower FHS assessment (overall score only)
+    // Borrower FTS assessment (overall score only)
     var assessment: BorrowerAssessment? = nil
     var assessmentPhase: LoadPhase = .idle
 
     // Borrower notifications (Phase 12/13)
     var notifications: [FinTrustNotification] = []
     var notificationsPhase: LoadPhase = .idle
+    private(set) var lookupRequests: [LookupRequest] = []
+    private(set) var lookupRequestsPhase: LoadPhase = .idle
+    private var lookupRefreshVersion = 0
 
     // Preview simulation controls (offline fixture states)
     var previewAccountMode: PreviewNetworkMode = .normal
@@ -392,7 +406,9 @@ final class AppState {
     }
 
     func verifyStoredSession() async {
+        guard !isVerifyingStoredSession else { return }
         guard let stored = tokenStore.load() else {
+            shouldRetryStoredSession = false
             sessionRestorePhase = .loaded
             return
         }
@@ -427,11 +443,15 @@ final class AppState {
             return
         }
 
-        sessionRestorePhase = .loading
+        isVerifyingStoredSession = true
+        defer { isVerifyingStoredSession = false }
+        if !shouldRetryStoredSession { sessionRestorePhase = .loading }
         let result: Result<V2AuthSessionDTO, FinTrustAppError> = await api.request(
             "auth/session",
-            token: stored.token
+            token: stored.token,
+            timeout: 15
         )
+        guard tokenStore.load()?.token == stored.token else { return }
         switch result {
         case .success(let dto):
             guard dto.role == "BORROWER" else {
@@ -440,6 +460,7 @@ final class AppState {
                     method: "POST",
                     token: stored.token
                 )
+                guard tokenStore.load()?.token == stored.token else { return }
                 wipeLocalSessionAndCaches(clearStoredToken: true)
                 authNoticeMessage = "Ứng dụng iOS dành cho Người vay (Borrower). Tài khoản vai trò \(dto.role) vui lòng dùng cổng Web."
                 sessionRestorePhase = .loaded
@@ -465,6 +486,7 @@ final class AppState {
                 phoneNumber: profile.phoneNumber,
                 occupationSummary: profile.occupationSummary
             )
+            shouldRetryStoredSession = false
             sessionRestorePhase = .loaded
             await refreshProfile()
             await refreshOnboarding()
@@ -479,8 +501,7 @@ final class AppState {
                 sessionRestorePhase = .loaded
                 selectedTab = .account
             } else {
-                // Keep stored Keychain token intact during temporary outage, without activating session offline
-                currentSession = nil
+                shouldRetryStoredSession = error.code == .networkUnavailable || error.code == .temporarilyUnavailable
                 sessionRestorePhase = .failed(error.message)
             }
         }
@@ -513,6 +534,10 @@ final class AppState {
         defaultToRegister: Bool = false,
         returnToTab: RootTab? = nil
     ) {
+        if isAwaitingStoredSessionVerification {
+            selectedTab = .account
+            return
+        }
         pendingAuthPrefillEmail = prefillEmail.isEmpty ? "" : V2AuthValidator.normalizedGmail(prefillEmail)
         pendingAuthPrefillPassword = prefillPassword
         pendingAuthPrefillNonce &+= 1
@@ -805,15 +830,15 @@ final class AppState {
                 consentStatus = .missing
                 bankLinkState = BankLinkState(status: .unlinked, consentAccepted: false, consentedAt: nil, consentId: nil, accounts: [], disconnectReason: nil)
                 assessment = BorrowerAssessment(
-                    fhs: nil,
+                    fts: nil,
                     readinessStatus: .pending,
-                    mockInsight: "Tài khoản mới đăng ký. Hoàn tất xác minh CCCD và liên kết ngân hàng để hệ thống đánh giá điểm tổng FHS.",
+                    mockInsight: "Tài khoản mới đăng ký. Hoàn tất xác minh CCCD và liên kết ngân hàng để hệ thống đánh giá điểm tổng FTS.",
                     recordedAt: nil
                 )
             } else {
                 applyOnboardingFixtures(userId: dto.session.userId, displayName: dto.session.displayName, email: email)
                 assessment = PreviewFixtures.assessmentsByUserId[dto.session.userId] ?? BorrowerAssessment(
-                    fhs: 82,
+                    fts: 82,
                     readinessStatus: .ready,
                     mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).",
                     recordedAt: ISO8601DateFormatter().string(from: Date())
@@ -976,7 +1001,7 @@ final class AppState {
                 }
                 return .success(merged)
             case .failure(let error):
-                if error.code == .unauthenticated || error.code == .forbidden {
+                if error.code == .unauthenticated {
                     await handleExpiredOrInvalidSession()
                 }
                 return .failure(error)
@@ -1038,7 +1063,7 @@ final class AppState {
             applyOnboardingDTO(dto)
             onboardingPhase = .loaded
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
                 onboardingPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
             } else if error.code == .notFound {
@@ -1149,7 +1174,7 @@ final class AppState {
                     message: kycRecord.note ?? "Xác minh chưa đạt. Vui lòng thử lại."
                 ))
             case .failure(let error):
-                if error.code == .unauthenticated || error.code == .forbidden {
+                if error.code == .unauthenticated {
                     await handleExpiredOrInvalidSession()
                 }
                 return .failure(error)
@@ -1268,10 +1293,40 @@ final class AppState {
             token: session.token,
             body: ["profileVersion": version]
         )
-        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
+    }
+
+    func loanWizardDraftKey(_ packageVersionId: String) -> String? {
+        guard let borrower = currentSession?.userId else { return nil }
+        return LoanWizardDraft.key(server: api.baseURL, borrower: borrower, packageVersion: packageVersionId)
+    }
+
+    func fetchLoanWizardDraft(_ packageVersionId: String) async -> Result<LoanWizardVersion?, FinTrustAppError> {
+        guard let token = currentSession?.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        if isPreview { return .success(nil) }
+        return await api.requestOptional("borrower/application-wizard-drafts/\(packageVersionId)", token: token)
+    }
+
+    func saveLoanWizardDraft(_ version: LoanWizardVersion, for packageVersionId: String) async -> Result<LoanWizardVersion, FinTrustAppError> {
+        guard let token = currentSession?.token else {
+            return .failure(FinTrustAppError(code: .unauthenticated, message: "Vui lòng đăng nhập lại."))
+        }
+        if isPreview { return .success(version) }
+        do {
+            var body: [String: Any] = ["revision": version.revision, "data": NSNull()]
+            if let data = version.data {
+                body["data"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(data))
+            }
+            return await api.request("borrower/application-wizard-drafts/\(packageVersionId)",
+                                     method: "PUT", token: token, body: body)
+        } catch {
+            return .failure(FinTrustAppError(code: .storageError, message: "Không thể mã hóa bản nháp."))
+        }
     }
 
     func recordIdentityCardCapture(
@@ -1306,7 +1361,7 @@ final class AppState {
             token: authSession.token,
             body: ["captured": true]
         )
-        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
@@ -1364,7 +1419,7 @@ final class AppState {
             await refreshIdentityStatus()
             return .success(kycRecord)
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
             }
             return .failure(error)
@@ -1443,7 +1498,7 @@ final class AppState {
                     bankLinkState.consentedAt = ISO8601DateFormatter().string(from: Date())
                     bankLinkState.disconnectReason = nil
                 case .failure(let error):
-                    if error.code == .unauthenticated || error.code == .forbidden {
+                    if error.code == .unauthenticated {
                         await handleExpiredOrInvalidSession()
                     }
                     return .failure(error)
@@ -1495,7 +1550,7 @@ final class AppState {
                     await refreshOnboarding()
                 }
                 bankLinkState.disconnectReason = error.message
-                if error.code == .unauthenticated || error.code == .forbidden {
+                if error.code == .unauthenticated {
                     await handleExpiredOrInvalidSession()
                 }
                 return .failure(error)
@@ -1530,9 +1585,9 @@ final class AppState {
 
         if let session = currentSession, assessment == nil || assessment?.readinessStatus == .pending {
             assessment = PreviewFixtures.assessmentsByUserId[session.userId] ?? BorrowerAssessment(
-                fhs: nil,
+                fts: nil,
                 readinessStatus: .pending,
-                mockInsight: "Đã liên kết tài khoản ngân hàng mô phỏng. Điểm tổng FHS đang chờ hệ thống đánh giá theo bảng quy đổi đã duyệt.",
+                mockInsight: "Đã liên kết tài khoản ngân hàng mô phỏng. Điểm tổng FTS đang chờ hệ thống đánh giá theo bảng quy đổi đã duyệt.",
                 recordedAt: now
             )
             assessmentPhase = .loaded
@@ -1543,7 +1598,7 @@ final class AppState {
     }
 
     func selectPrimaryBankAccount(id: String) async {
-        // Marking primary account does NOT automatically add points to FHS score
+        // Marking primary account does NOT automatically add points to FTS score
         if !isPreview {
             _ = await linkDemoBankAccounts(consentAccepted: true, targetAccountId: id)
             return
@@ -1681,7 +1736,7 @@ final class AppState {
             simulatedBanks = response.banks
             return .success(response.banks)
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
             }
             return .failure(error)
@@ -1729,9 +1784,9 @@ final class AppState {
                 expiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(900)),
                 simulation: true,
                 consent: BankLinkConsentDTO(
-                    policyVersion: "FINTRUST-BANK-DEMO-1",
+                    policyVersion: "FINTRUST-BANK-DEMO-2",
                     durationDays: 30,
-                    scopes: ["monthlyEssentialExpenseVnd", "hasDebt", "outstandingDebtVnd", "remainingDebtMonths", "monthlyIncomeVnd"],
+                    scopes: ["monthlyEssentialExpenseVnd", "hasDebt", "outstandingDebtVnd", "remainingDebtMonths", "monthlyIncomeHistoryVnd", "monthlyExpenseExcludingDebtVnd", "reserveBalanceVnd", "monthlyDebtPaymentVnd"],
                     purpose: "Tính điểm sức khỏe tài chính mô phỏng",
                     access: "FinTrust xử lý dữ liệu mẫu. Đối tác xem kết quả theo quyền chia sẻ của từng hồ sơ vay.",
                     revocation: "Hủy liên kết trong Tài khoản để ngừng sử dụng nguồn dữ liệu này."
@@ -1750,7 +1805,7 @@ final class AppState {
                 "accountNumber": cleanedNumber
             ]
         )
-        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
@@ -1779,7 +1834,7 @@ final class AppState {
             )
             applyBankLinkStatusDTO(BankLinkStatusDTO(status: "LINKED", link: link, pendingSession: nil))
             assessment = BorrowerAssessment(
-                fhs: nil,
+                fts: nil,
                 readinessStatus: .pending,
                 mockInsight: "Tài khoản ngân hàng mẫu đã liên kết. Bấm Tính điểm sức khỏe tài chính để xem kết quả.",
                 recordedAt: nil
@@ -1807,7 +1862,7 @@ final class AppState {
             await refreshAssessment()
             return .success(bankLinkState)
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
             }
             return .failure(error)
@@ -1840,22 +1895,23 @@ final class AppState {
 
         if isPreview {
             try? await Task.sleep(for: .milliseconds(250))
-            let alreadyScored = assessment?.fhs != nil
+            let alreadyScored = assessment?.fts != nil
             let computed = BorrowerAssessment(
-                fhs: assessment?.fhs ?? 84,
+                fts: 92,
                 readinessStatus: .ready,
-                mockInsight: "Điểm tổng FHS mô phỏng \(assessment?.fhs ?? 84)/100 dựa trên 5 trường tài chính tổng hợp.",
+                mockInsight: "Điểm FTS mô phỏng 92/100 từ bốn thành phần tài chính trong sáu tháng.",
                 recordedAt: ISO8601DateFormatter().string(from: Date()),
                 engineSource: "DEMO_PREVIEW",
-                modelVersion: "FHS-DEMO-5-V1",
-                alreadyCalculated: alreadyScored
+                modelVersion: "FTS-DEMO-0.2",
+                alreadyCalculated: alreadyScored,
+                components: FtsComponents(cashFlow: 80, repaymentCapacity: 85, savings: 85, reserve: 100, incomeStability: 100)
             )
             assessment = computed
             assessmentPhase = .loaded
             return .success(computed)
         }
 
-        let hadPreviousScore = assessment?.fhs != nil
+        let hadPreviousScore = assessment?.fts != nil
         let result: Result<BorrowerScoreDTO, FinTrustAppError> = await api.request(
             "borrower/score/calculate",
             method: "POST",
@@ -1868,27 +1924,30 @@ final class AppState {
         switch result {
         case .success(let dto):
             let insight: String
-            if let fhs = dto.fhs {
-                insight = "Điểm tổng FHS mô phỏng \(fhs)/100 (\(FhsTier(score: fhs).labelVi)). Dữ liệu tổng hợp từ tài khoản ngân hàng mẫu đã liên kết."
+            if let fts = dto.fts {
+                insight = "Điểm tổng FTS mô phỏng \(fts)/100 (\(FtsTier(score: fts).labelVi)). Dữ liệu tổng hợp từ tài khoản ngân hàng mẫu đã liên kết."
             } else if dto.readinessStatus == .insufficientData {
-                insight = "Chưa đủ dữ liệu tài chính mẫu để tính điểm FHS (thiếu thông tin thu nhập hoặc chi tiêu thiết yếu)."
+                insight = "Chưa đủ dữ liệu sáu tháng, chi tiêu, dự phòng hoặc nghĩa vụ nợ đã xác nhận để tính FTS."
             } else {
-                insight = "Chưa thể tính điểm FHS ở trạng thái hiện tại (\(dto.readinessStatus.labelVi))."
+                insight = "Chưa thể tính điểm FTS ở trạng thái hiện tại (\(dto.readinessStatus.labelVi))."
             }
             let mapped = BorrowerAssessment(
-                fhs: dto.fhs,
+                fts: dto.fts,
                 readinessStatus: dto.readinessStatus,
                 mockInsight: insight,
                 recordedAt: dto.recordedAt,
                 engineSource: dto.engineSource,
                 modelVersion: dto.modelVersion,
-                alreadyCalculated: hadPreviousScore && dto.fhs != nil
+                alreadyCalculated: hadPreviousScore && dto.fts != nil,
+                borrowerRevision: dto.borrowerRevision,
+                components: dto.components,
+                requiresConsentRefresh: dto.requiresConsentRefresh
             )
             assessment = mapped
             assessmentPhase = .loaded
             return .success(mapped)
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
             }
             return .failure(error)
@@ -2021,6 +2080,51 @@ final class AppState {
         api.baseURL.path.split(separator: "/").contains("v2")
     }
 
+    var supportsLookupRequests: Bool { !isPreview && usesV2Inbox }
+
+    func refreshLookupRequests() async {
+        guard supportsLookupRequests, let session = currentSession else { return }
+        lookupRefreshVersion += 1
+        let version = lookupRefreshVersion
+        lookupRequestsPhase = .loading
+        let result: Result<[LookupRequest], FinTrustAppError> = await api.request(
+            "borrower/lookup-requests", token: session.token
+        )
+        guard currentSession?.token == session.token, lookupRefreshVersion == version else { return }
+        switch result {
+        case .success(let requests):
+            lookupRequests = requests
+            lookupRequestsPhase = .loaded
+        case .failure(let error):
+            lookupRequestsPhase = .failed(error.message)
+        }
+    }
+
+    func updateLookupConsent(id: String, decision: LookupRequest.ConsentDecision) async -> FinTrustAppError? {
+        guard supportsLookupRequests, let session = currentSession else {
+            return FinTrustAppError(code: .unauthenticated, message: "Đăng nhập để quản lý quyền tra cứu.")
+        }
+        let result: Result<LookupRequest, FinTrustAppError> = await api.request(
+            "borrower/lookup-requests/\(id)/consent", method: "POST", token: session.token,
+            body: ["decision": decision.rawValue]
+        )
+        guard currentSession?.token == session.token else { return nil }
+        switch result {
+        case .success(let request):
+            lookupRefreshVersion += 1
+            lookupRequestsPhase = .loaded
+            if let index = lookupRequests.firstIndex(where: { $0.id == id }) {
+                lookupRequests[index] = request
+            } else {
+                lookupRequests.insert(request, at: 0)
+            }
+            await refreshNotifications()
+            return nil
+        case .failure(let error):
+            return error
+        }
+    }
+
     func markNotificationRead(_ id: String) async {
         guard !isPreview, usesV2Inbox, let session = currentSession,
               notifications.contains(where: { $0.id == id && $0.readAt == nil })
@@ -2072,6 +2176,8 @@ final class AppState {
 
     func signOut(preserveNotice: Bool = false) async {
         let tokenToRevoke = currentSession?.token ?? tokenStore.load()?.token
+        wipeLocalSessionAndCaches(clearStoredToken: true)
+        selectedTab = .account
         var logoutWarning: String? = nil
 
         if !isPreview, let tokenToRevoke {
@@ -2086,11 +2192,9 @@ final class AppState {
             }
         }
 
-        wipeLocalSessionAndCaches(clearStoredToken: true)
-        if !preserveNotice {
+        if !preserveNotice, currentSession == nil, tokenStore.load() == nil {
             authNoticeMessage = logoutWarning ?? "Đã đăng xuất và xóa phiên khỏi Keychain."
         }
-        selectedTab = .account
     }
 
     func handleExpiredOrInvalidSession() async {
@@ -2104,6 +2208,7 @@ final class AppState {
             try? tokenStore.clear()
         }
         URLCache.shared.removeAllCachedResponses()
+        shouldRetryStoredSession = false
         currentSession = nil
         pendingAuthPrefillPassword = ""
         selectedPackage = nil
@@ -2125,6 +2230,9 @@ final class AppState {
         assessmentPhase = .idle
         notifications = []
         notificationsPhase = .idle
+        lookupRequests = []
+        lookupRequestsPhase = .idle
+        lookupRefreshVersion += 1
         lastSubmissionError = nil
         profile = BorrowerProfile(fullName: "", email: "", phoneNumber: "", occupationSummary: "")
         kycRecord = BorrowerKycRecord(status: .unverified, referenceCode: nil, verifiedAt: nil, note: nil)
@@ -2219,7 +2327,7 @@ final class AppState {
                 allApplications = dtos.map { mapV2Application($0, preserveExistingBlockchainProof: true) }
                 applicationsPhase = .loaded
             case .failure(let error):
-                if error.code == .unauthenticated || error.code == .forbidden {
+                if error.code == .unauthenticated {
                     await handleExpiredOrInvalidSession()
                     applicationsPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
                 } else if error.code == .notFound {
@@ -2272,7 +2380,7 @@ final class AppState {
             }
             return .success(mapped)
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
             }
             return .failure(error)
@@ -2335,7 +2443,7 @@ final class AppState {
                     submittedAt: old.submittedAt,
                     publicReason: nil,
                     blockchainProof: old.blockchainProof,
-                    fhsFloorAssessment: old.fhsFloorAssessment,
+                    ftsFloorAssessment: old.ftsFloorAssessment,
                     adjudication: old.adjudication,
                     decisions: old.decisions,
                     disbursementMode: old.disbursementMode,
@@ -2416,8 +2524,8 @@ final class AppState {
             }
             let pkg = packages.first(where: { $0.packageVersionId == packageVersionId })
             let floorInfo: BorrowerEligibilityFloorDTO? = {
-                guard let score = assessment?.fhs, let minFhs = pkg?.terms.minFhs else { return nil }
-                return BorrowerEligibilityFloorDTO(score: score, minFhs: minFhs, meetsFloor: score >= minFhs)
+                guard let score = assessment?.fts, let minFts = pkg?.terms.minFts else { return nil }
+                return BorrowerEligibilityFloorDTO(score: score, minFts: minFts, meetsFloor: score >= minFts)
             }()
             return .success(BorrowerEligibilityDTO(canSubmit: true, code: nil, message: nil, floor: floorInfo))
         }
@@ -2430,7 +2538,7 @@ final class AppState {
         guard currentSession?.token == session.token else {
             return .failure(FinTrustAppError(code: .unauthenticated, message: "Phiên đăng nhập đã thay đổi."))
         }
-        if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
@@ -2470,7 +2578,7 @@ final class AppState {
             borrowerLoans = loans.sorted { $0.disbursedAt > $1.disbursedAt }
             loansPhase = .loaded
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
                 loansPhase = .failed("Phiên đăng nhập đã hết hạn.")
             } else if error.code == .notFound || error.code == .notImplemented {
@@ -2517,7 +2625,7 @@ final class AppState {
             }
             return .success(loan)
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
             }
             return .failure(error)
@@ -2543,7 +2651,7 @@ final class AppState {
         }
         if case .success(let items) = result {
             installmentsByLoanId[loanId] = items.sorted { $0.sequence < $1.sequence }
-        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        } else if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
@@ -2646,7 +2754,7 @@ final class AppState {
             }
             return .success(payment)
         case .failure(let error):
-            if error.code == .unauthenticated || error.code == .forbidden {
+            if error.code == .unauthenticated {
                 await handleExpiredOrInvalidSession()
             }
             return .failure(error)
@@ -2674,7 +2782,7 @@ final class AppState {
         }
         if case .success(let dto) = result {
             autopayByLoanId[loanId] = dto
-        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        } else if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
@@ -2743,7 +2851,7 @@ final class AppState {
         if case .success(let dto) = result {
             autopayByLoanId[loanId] = dto
             _ = await fetchLoanDetail(id: loanId)
-        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        } else if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
@@ -2808,7 +2916,7 @@ final class AppState {
         if case .success(let dto) = result {
             autopayByLoanId[loanId] = dto
             _ = await fetchLoanDetail(id: loanId)
-        } else if case .failure(let error) = result, error.code == .unauthenticated || error.code == .forbidden {
+        } else if case .failure(let error) = result, error.code == .unauthenticated {
             await handleExpiredOrInvalidSession()
         }
         return result
@@ -2980,7 +3088,7 @@ final class AppState {
             annualInterestPct: 0,
             minTermMonths: dto.termMonths,
             maxTermMonths: dto.termMonths,
-            minFhs: nil,
+            minFts: nil,
             repaymentMethod: .amortizedFixed,
             conditions: []
         )
@@ -3027,7 +3135,7 @@ final class AppState {
             adminDecision: nil,
             disbursement: mappedDisbursement,
             blockchainProof: preserveExistingBlockchainProof ? (dto.blockchainProof ?? existing?.blockchainProof) : dto.blockchainProof,
-            fhsFloorAssessment: dto.fhsFloorAssessment ?? existing?.fhsFloorAssessment,
+            ftsFloorAssessment: dto.ftsFloorAssessment ?? existing?.ftsFloorAssessment,
             adjudication: dto.adjudication ?? existing?.adjudication,
             decisions: dto.decisions ?? existing?.decisions,
             disbursementMode: dto.disbursementMode ?? existing?.disbursementMode,
@@ -3141,31 +3249,34 @@ final class AppState {
             case .success(let dto):
                 if let dto {
                     let insight: String
-                    if let fhs = dto.fhs {
-                        insight = "Điểm tổng FHS \(fhs)/100 (\(dto.readinessStatus.labelVi)). Dữ liệu được tổng hợp từ tài khoản đã liên kết."
+                    if let fts = dto.fts {
+                        insight = "Điểm tổng FTS \(fts)/100 (\(dto.readinessStatus.labelVi)). Dữ liệu được tổng hợp từ tài khoản đã liên kết."
                     } else if dto.readinessStatus == .pending {
-                        insight = "Hệ thống đang tính toán điểm sức khỏe tài chính (FHS). Vui lòng kiểm tra lại sau."
+                        insight = "Hệ thống đang tính toán điểm sức khỏe tài chính (FTS). Vui lòng kiểm tra lại sau."
                     } else {
-                        insight = "Chưa đủ dữ liệu để tính điểm tổng FHS (\(dto.readinessStatus.labelVi)). Hãy hoàn tất xác minh CCCD và liên kết tài khoản nhận thu nhập chính."
+                        insight = "Chưa đủ dữ liệu để tính điểm tổng FTS (\(dto.readinessStatus.labelVi)). Hãy hoàn tất xác minh CCCD và liên kết tài khoản nhận thu nhập chính."
                     }
                     assessment = BorrowerAssessment(
-                        fhs: dto.fhs,
+                        fts: dto.fts,
                         readinessStatus: dto.readinessStatus,
                         mockInsight: insight,
                         recordedAt: dto.recordedAt,
                         engineSource: dto.engineSource,
-                        modelVersion: dto.modelVersion
+                        modelVersion: dto.modelVersion,
+                        borrowerRevision: dto.borrowerRevision,
+                        components: dto.components,
+                        requiresConsentRefresh: dto.requiresConsentRefresh
                     )
                 } else {
                     assessment = nil
                 }
                 assessmentPhase = .loaded
             case .failure(let error):
-                if error.code == .unauthenticated || error.code == .forbidden {
+                if error.code == .unauthenticated {
                     await handleExpiredOrInvalidSession()
                     assessmentPhase = .failed("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")
                 } else if error.code == .notFound {
-                    assessmentPhase = .failed("Chỉ số FHS sẽ mở sau khi Backend phát hành API đánh giá.")
+                    assessmentPhase = .failed("Chỉ số FTS sẽ mở sau khi Backend phát hành API đánh giá.")
                 } else {
                     assessmentPhase = .failed(error.message)
                 }
@@ -3187,7 +3298,7 @@ final class AppState {
             assessment = nil
             assessmentPhase = .loaded
         case .networkError:
-            assessmentPhase = .failed("Không thể tải đánh giá FHS. Vui lòng thử lại.")
+            assessmentPhase = .failed("Không thể tải đánh giá FTS. Vui lòng thử lại.")
         }
     }
 
@@ -3220,13 +3331,24 @@ final class AppState {
             ))
         }
 
-        let chosenPayoutAccount = linkedBankAccounts.first(where: { $0.id == payoutAccountId })
-            ?? linkedBankAccounts.first(where: { $0.isPrimary })
-            ?? linkedBankAccounts.first
-        guard bankLinkState.status == .linked, let payoutAccount = chosenPayoutAccount else {
+        guard bankLinkState.status == .linked, !linkedBankAccounts.isEmpty else {
             return .failure(FinTrustAppError(
                 code: .preconditionFailed,
-                message: "Bạn cần liên kết ít nhất một tài khoản ngân hàng trước khi nộp hồ sơ."
+                message: "Bạn cần liên kết ít nhất một tài khoản ngân hàng trước khi nộp hồ sơ.",
+                fieldErrors: ["payoutAccountId": "Liên kết tài khoản ngân hàng để nhận giải ngân."]
+            ))
+        }
+
+        let chosenPayoutAccount = if let payoutAccountId {
+            linkedBankAccounts.first(where: { $0.id == payoutAccountId })
+        } else {
+            linkedBankAccounts.first(where: { $0.isPrimary }) ?? linkedBankAccounts.first
+        }
+        guard let payoutAccount = chosenPayoutAccount else {
+            return .failure(FinTrustAppError(
+                code: .validation,
+                message: "Tài khoản nhận giải ngân không còn khả dụng.",
+                fieldErrors: ["payoutAccountId": "Vui lòng chọn lại tài khoản nhận giải ngân."]
             ))
         }
 
@@ -3286,7 +3408,7 @@ final class AppState {
                     return .success(mapped)
                 case .failure(let error):
                     lastSubmissionError = error
-                    if error.code == .unauthenticated || error.code == .forbidden {
+                    if error.code == .unauthenticated {
                         await handleExpiredOrInvalidSession()
                     }
                     return .failure(error)

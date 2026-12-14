@@ -1,14 +1,22 @@
 import SwiftUI
+import UIKit
 
 struct ApplicationFormView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     let package: PublicPackage
 
     @State private var currentStep: LoanApplicationStep = .personal
     @State private var draft = LoanProfileDraft()
     @State private var didPrefill = false
+    @State private var draftKey: String?
+    @State private var savedDraft: LoanWizardDraft?
+    @State private var lastPayload: LoanWizardPayload?
+    @State private var draftMessage = ""
+    @State private var draftSyncTask: Task<Void, Never>?
+    @State private var didSubmit = false
 
     @State private var amountText: String
     @State private var termText: String
@@ -17,6 +25,7 @@ struct ApplicationFormView: View {
     @State private var requestId: String = UUID().uuidString
     @State private var confirmationRequest: DraftApplication? = nil
     @State private var eligibility: BorrowerEligibilityDTO? = nil
+    @State private var editorScrollRevision = 0
 
     struct DraftApplication: Identifiable, Hashable {
         let id = UUID()
@@ -38,13 +47,13 @@ struct ApplicationFormView: View {
     }
 
     private var parsedAmount: Int? {
-        let digits = amountText.filter(\.isNumber)
-        return Int(digits)
+        LoanProfileDraft.parseDigits(amountText)
     }
 
     private var parsedTerm: Int? {
-        let digits = termText.filter(\.isNumber)
-        return Int(digits)
+        let text = termText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return Int(text)
     }
 
     private var liveEstimate: Estimate? {
@@ -60,28 +69,29 @@ struct ApplicationFormView: View {
     }
 
     private var selectedPayoutAccount: DemoBankAccount? {
-        appState.linkedBankAccounts.first(where: { $0.id == selectedPayoutAccountId })
-            ?? appState.linkedBankAccounts.first(where: { $0.isPrimary })
-            ?? appState.linkedBankAccounts.first
+        if !selectedPayoutAccountId.isEmpty {
+            return appState.linkedBankAccounts.first(where: { $0.id == selectedPayoutAccountId })
+        }
+        return appState.linkedBankAccounts.first(where: { $0.isPrimary }) ?? appState.linkedBankAccounts.first
     }
 
-    private var minFhsFloorWarningMessage: String? {
+    private var minFtsFloorWarningMessage: String? {
         if let floor = eligibility?.floor, !floor.meetsFloor {
             return "Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công."
         }
-        guard let minFhs = package.terms.minFhs else { return nil }
-        let scaleMax = minFhs > 100 ? 1000 : 100
+        guard let minFts = package.terms.minFts else { return nil }
+        let scaleMax = minFts > 100 ? 1000 : 100
         let unit = scaleMax == 100 ? "/100" : "/1.000"
-        if let assessment = appState.assessment, let currentScore = assessment.fhs {
-            if currentScore < minFhs {
+        if let assessment = appState.assessment, let currentScore = assessment.fts {
+            if currentScore < minFts {
                 return "Điểm hiện tại dưới ngưỡng của gói. Bạn vẫn có thể gửi hồ sơ để được xét duyệt thủ công."
             }
             return nil
         }
         if appState.assessment?.readinessStatus == .insufficientData {
-            return "Tài khoản chưa đủ dữ liệu tính điểm FHS để đối chiếu điểm sàn tối thiểu \(minFhs)\(unit) của gói vay này."
+            return "Tài khoản chưa đủ dữ liệu tính điểm FTS để đối chiếu điểm sàn tối thiểu \(minFts)\(unit) của gói vay này."
         }
-        return "Gói vay yêu cầu điểm sàn FHS tối thiểu \(minFhs)\(unit). Bạn nên tính điểm sức khỏe tài chính trước khi nộp hồ sơ."
+        return "Gói vay yêu cầu điểm sàn FTS tối thiểu \(minFts)\(unit). Bạn nên tính điểm sức khỏe tài chính trước khi nộp hồ sơ."
     }
 
     private var inProgressBlockMessage: String? {
@@ -92,6 +102,12 @@ struct ApplicationFormView: View {
         return eligibility.message
     }
 
+    private var wizardPayload: LoanWizardPayload {
+        LoanWizardPayload(step: confirmationRequest == nil ? currentStep : .review,
+                          profile: draft, amountText: amountText, termText: termText,
+                          payoutAccountId: selectedPayoutAccountId, requestId: requestId)
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -100,6 +116,13 @@ struct ApplicationFormView: View {
 
                     packageSummaryStrip
                     stepIndicatorBar
+
+                    if !draftMessage.isEmpty {
+                        Text(draftMessage)
+                            .font(.caption)
+                            .foregroundStyle(BrandColors.textSecondary)
+                            .accessibilityIdentifier("application-draft-status")
+                    }
 
                     if let blockMessage = inProgressBlockMessage {
                         FTCard(accentColor: BrandColors.warning, borderColor: BrandColors.warningBorder) {
@@ -113,14 +136,19 @@ struct ApplicationFormView: View {
                                         dismiss()
                                     }
                                     .accessibilityIdentifier("application-view-existing-cta")
+                                } else if eligibility?.code == FinTrustErrorCode.packageVersionStale.rawValue {
+                                    FTSecondaryButton("Mở phiên bản mới", systemImage: "arrow.clockwise") {
+                                        persistDraft(flush: true)
+                                        dismiss()
+                                    }
                                 }
                             }
                         }
                     }
 
-                    if let floorWarning = minFhsFloorWarningMessage {
+                    if let floorWarning = minFtsFloorWarningMessage {
                         FTInlineBanner(tone: .warning, message: floorWarning)
-                            .accessibilityIdentifier("application-min-fhs-warning")
+                            .accessibilityIdentifier("application-min-fts-warning")
                     }
 
                     if !fieldErrors.isEmpty {
@@ -129,6 +157,12 @@ struct ApplicationFormView: View {
                             message: "Vui lòng kiểm tra lại các trường có dấu báo lỗi bên dưới trước khi tiếp tục."
                         )
                         .accessibilityIdentifier("application-step-error-banner")
+
+                        ForEach(Array(Set(fieldErrors.values)).sorted(), id: \.self) { message in
+                            Text("• \(message)")
+                                .font(.footnote)
+                                .foregroundStyle(BrandColors.danger)
+                        }
                     }
 
                     switch currentStep {
@@ -146,9 +180,13 @@ struct ApplicationFormView: View {
 
                     navigationButtons(scrollProxy: proxy)
                 }
+                .disabled(!didPrefill)
                 .frame(maxWidth: 640)
                 .padding(BrandSpacing.md)
                 .frame(maxWidth: .infinity)
+            }
+            .onChange(of: editorScrollRevision) { _, _ in
+                proxy.scrollTo("wizard-top", anchor: .top)
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -158,22 +196,28 @@ struct ApplicationFormView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Đóng") {
+                    persistDraft(flush: true)
                     dismiss()
                 }
             }
-        }
-        .onAppear {
-            if selectedPayoutAccountId.isEmpty {
-                selectedPayoutAccountId = selectedPayoutAccount?.id ?? ""
+            ToolbarItem(placement: .primaryAction) {
+                Button("Lưu nháp") { persistDraft(flush: true, explicit: true) }
+                    .disabled(!didPrefill)
+                    .accessibilityIdentifier("application-save-draft")
             }
-            if !didPrefill {
-                didPrefill = true
-                draft = LoanProfileDraft.prefilled(
-                    from: appState.profile,
-                    kyc: appState.kycRecord,
-                    session: appState.currentSession,
-                    primaryBankName: selectedPayoutAccount?.bankName
-                )
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Xong", action: dismissKeyboard)
+                    .accessibilityIdentifier("loan-wizard-keyboard-done")
+            }
+        }
+        .task(id: appState.loanWizardDraftKey(package.packageVersionId)) {
+            if !didPrefill || draftKey != appState.loanWizardDraftKey(package.packageVersionId) {
+                await restoreDraft()
+            }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(12)) } catch { break }
+                if scenePhase == .active, savedDraft?.pending == true { queueDraftSync(flush: true) }
             }
         }
         .task(id: package.packageVersionId) {
@@ -181,21 +225,18 @@ struct ApplicationFormView: View {
                 eligibility = value
             }
         }
-        .onChange(of: amountText) { _, _ in
-            requestId = UUID().uuidString
-            fieldErrors.removeValue(forKey: "amountVnd")
+        .onChange(of: wizardPayload) { _, _ in persistDraft() }
+        .onChange(of: amountText) { _, _ in fieldErrors.removeValue(forKey: "amountVnd") }
+        .onChange(of: termText) { _, _ in fieldErrors.removeValue(forKey: "termMonths") }
+        .onChange(of: selectedPayoutAccountId) { _, _ in fieldErrors.removeValue(forKey: "payoutAccountId") }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                if savedDraft?.pending == true { queueDraftSync(flush: true) }
+            } else {
+                persistDraft(flush: true)
+            }
         }
-        .onChange(of: termText) { _, _ in
-            requestId = UUID().uuidString
-            fieldErrors.removeValue(forKey: "termMonths")
-        }
-        .onChange(of: selectedPayoutAccountId) { _, _ in
-            requestId = UUID().uuidString
-            fieldErrors.removeValue(forKey: "payoutAccountId")
-        }
-        .onChange(of: draft) { _, _ in
-            requestId = UUID().uuidString
-        }
+        .onDisappear { persistDraft(flush: true) }
         .navigationDestination(item: $confirmationRequest) { draftApp in
             ApplicationConfirmationView(
                 package: draftApp.package,
@@ -205,11 +246,138 @@ struct ApplicationFormView: View {
                 payoutAccountLabel: draftApp.payoutAccountLabel,
                 requestId: draftApp.requestId,
                 loanProfileDraft: draftApp.loanProfileDraft,
+                draftStatus: draftMessage,
+                onSaveDraft: { persistDraft(flush: true, explicit: true) },
+                onSubmitted: clearSubmittedDraft,
+                onEdit: returnToEditor,
                 onFinishDismiss: {
                     dismiss()
                 }
             )
         }
+    }
+
+    private func restoreDraft() async {
+        let packageVersionId = package.packageVersionId
+        let key = appState.loanWizardDraftKey(packageVersionId)
+        draftKey = key
+        didPrefill = false
+        didSubmit = false
+        lastPayload = nil
+        savedDraft = key.flatMap { LoanWizardDraft.load(key: $0) }
+        let result = await appState.fetchLoanWizardDraft(packageVersionId)
+        guard !Task.isCancelled, appState.loanWizardDraftKey(packageVersionId) == key else { return }
+        if case .success(let version?) = result,
+           version.revision >= (savedDraft?.version.revision ?? 0) {
+            savedDraft = LoanWizardDraft(version: version, pending: false)
+            if let key { try? savedDraft?.save(key: key) }
+        }
+
+        selectedPayoutAccountId = ""
+        confirmationRequest = nil
+        fieldErrors = [:]
+        if let data = savedDraft?.version.data {
+            draft = data.profile
+            amountText = data.amountText
+            termText = data.termText
+            selectedPayoutAccountId = data.payoutAccountId
+            if selectedPayoutAccountId.isEmpty { selectedPayoutAccountId = selectedPayoutAccount?.id ?? "" }
+            requestId = data.requestId
+            currentStep = data.step == .review ? .purpose : data.step
+            let completedStep = data.step == .review ? .purpose
+                : LoanApplicationStep(rawValue: data.step.rawValue - 1)
+            if let completedStep, let invalidStep = firstInvalidStep(through: completedStep) {
+                currentStep = invalidStep
+                fieldErrors = validationErrors(for: invalidStep)
+            } else if data.step == .review,
+                      let amount = parsedAmount, let term = parsedTerm, let account = selectedPayoutAccount {
+                confirmationRequest = makeConfirmation(amount: amount, term: term, account: account)
+            }
+            draftMessage = "Đã khôi phục bản nháp"
+        } else {
+            selectedPayoutAccountId = selectedPayoutAccount?.id ?? ""
+            draft = LoanProfileDraft.prefilled(from: appState.profile, kyc: appState.kycRecord,
+                                               session: appState.currentSession, primaryBankName: selectedPayoutAccount?.bankName)
+        }
+        lastPayload = wizardPayload
+        didPrefill = true
+        if savedDraft?.pending == true { queueDraftSync(flush: true) }
+    }
+
+    private func nextDraft(_ data: LoanWizardPayload?) -> LoanWizardDraft {
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        let revision = max(now, (savedDraft?.version.revision ?? 0) + 1)
+        return LoanWizardDraft(version: LoanWizardVersion(revision: revision, data: data), pending: true)
+    }
+
+    private func persistDraft(flush: Bool = false, explicit: Bool = false, step: LoanApplicationStep? = nil) {
+        guard didPrefill, !didSubmit, let key = draftKey,
+              key == appState.loanWizardDraftKey(package.packageVersionId) else { return }
+        var data = wizardPayload
+        if let step { data.step = step }
+        if let previous = lastPayload, !data.hasSameInputs(as: previous) {
+            requestId = UUID().uuidString
+            data.requestId = requestId
+        }
+        if lastPayload != data || (explicit && savedDraft?.version.data == nil) {
+            lastPayload = data
+            let pending = nextDraft(data)
+            savedDraft = pending
+            do {
+                try pending.save(key: key)
+                draftMessage = "Đã lưu trên máy · Đang đồng bộ"
+            } catch {
+                draftMessage = "Chưa lưu được trên máy · Đang thử đồng bộ"
+            }
+            queueDraftSync(flush: flush)
+        } else if flush, savedDraft?.pending == true {
+            queueDraftSync(flush: true)
+        } else if explicit {
+            draftMessage = "Đã lưu bản nháp"
+        }
+    }
+
+    private func queueDraftSync(flush: Bool) {
+        draftSyncTask?.cancel()
+        guard let key = draftKey, let entry = savedDraft, entry.pending,
+              appState.loanWizardDraftKey(package.packageVersionId) == key else { return }
+        draftSyncTask = Task {
+            if !flush {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+            let background = flush ? UIApplication.shared.beginBackgroundTask(withName: "FinTrust draft sync") : .invalid
+            defer {
+                if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+            }
+            let result = await appState.saveLoanWizardDraft(entry.version, for: package.packageVersionId)
+            guard !Task.isCancelled, savedDraft?.version.revision == entry.version.revision,
+                  appState.loanWizardDraftKey(package.packageVersionId) == key else { return }
+            if case .success(let version) = result {
+                let synced = LoanWizardDraft(version: version, pending: false)
+                savedDraft = synced
+                try? synced.save(key: key)
+                if version.data != nil {
+                    draftMessage = version.revision == entry.version.revision ? "Đã lưu bản nháp"
+                        : "Bản nháp có cập nhật từ thiết bị khác. Mở lại để xem."
+                }
+            } else {
+                draftMessage = "Chưa đồng bộ bản nháp. Sẽ thử lại khi có kết nối."
+            }
+        }
+    }
+
+    private func clearSubmittedDraft() {
+        guard let key = draftKey, key == appState.loanWizardDraftKey(package.packageVersionId) else { return }
+        didSubmit = true
+        let cleared = nextDraft(nil)
+        savedDraft = cleared
+        try? cleared.save(key: key)
+        queueDraftSync(flush: true)
+    }
+
+    private func makeConfirmation(amount: Int, term: Int, account: DemoBankAccount) -> DraftApplication {
+        DraftApplication(package: package, amountVnd: amount, termMonths: term, payoutAccountId: account.id,
+                         payoutAccountLabel: account.displayLabel, requestId: requestId, loanProfileDraft: draft)
     }
 
     // MARK: - Step Indicator
@@ -283,17 +451,18 @@ struct ApplicationFormView: View {
 
                     FTFormField(label: "Số CCCD / hộ chiếu *", errorText: fieldErrors["borrower_id"]) {
                         TextField("040195001234", text: $draft.borrowerId)
-                            .keyboardType(.numberPad)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
                             .monospacedDigit()
                             .accessibilityIdentifier("loan-field-borrower-id")
                     }
 
                     HStack(spacing: BrandSpacing.sm) {
-                        FTFormField(label: "Ngày cấp (tùy chọn)") {
+                        FTFormField(label: "Ngày cấp (tùy chọn)", errorText: fieldErrors["borrower_id_issue_date"]) {
                             TextField("dd/mm/yyyy", text: $draft.borrowerIdIssueDate)
                                 .keyboardType(.numbersAndPunctuation)
                         }
-                        FTFormField(label: "Nơi cấp (tùy chọn)") {
+                        FTFormField(label: "Nơi cấp (tùy chọn)", errorText: fieldErrors["borrower_id_issue_place"]) {
                             TextField("Cục CS QLHC", text: $draft.borrowerIdIssuePlace)
                         }
                     }
@@ -304,7 +473,7 @@ struct ApplicationFormView: View {
                             .accessibilityIdentifier("loan-field-borrower-address")
                     }
 
-                    FTFormField(label: "Nơi ở hiện tại (tùy chọn, nếu khác thường trú)") {
+                    FTFormField(label: "Nơi ở hiện tại (tùy chọn, nếu khác thường trú)", errorText: fieldErrors["borrower_current_address"]) {
                         TextField("Để trống nếu trùng địa chỉ thường trú", text: $draft.borrowerCurrentAddress)
                     }
 
@@ -316,11 +485,11 @@ struct ApplicationFormView: View {
                     }
 
                     HStack(spacing: BrandSpacing.sm) {
-                        FTFormField(label: "ĐT nhà (tùy chọn)") {
+                        FTFormField(label: "ĐT nhà (tùy chọn)", errorText: fieldErrors["borrower_home_phone"]) {
                             TextField("Số máy bàn", text: $draft.borrowerHomePhone)
                                 .keyboardType(.phonePad)
                         }
-                        FTFormField(label: "ĐT cơ quan (tùy chọn)") {
+                        FTFormField(label: "ĐT cơ quan (tùy chọn)", errorText: fieldErrors["borrower_work_phone"]) {
                             TextField("Số cơ quan", text: $draft.borrowerWorkPhone)
                                 .keyboardType(.phonePad)
                         }
@@ -346,7 +515,7 @@ struct ApplicationFormView: View {
                     pickerRow(title: "Tình trạng nơi ở *", selection: $draft.housing) { $0.labelVi }
                     pickerRow(title: "Tình trạng hôn nhân *", selection: $draft.maritalStatus) { $0.labelVi }
 
-                    FTFormField(label: "Số người phụ thuộc kinh tế (tùy chọn)") {
+                    FTFormField(label: "Số người phụ thuộc kinh tế (tùy chọn)", errorText: fieldErrors["dependents_count"]) {
                         TextField("0", text: $draft.dependentsCount)
                             .keyboardType(.numberPad)
                             .monospacedDigit()
@@ -374,28 +543,29 @@ struct ApplicationFormView: View {
                         }
 
                         HStack(spacing: BrandSpacing.sm) {
-                            FTFormField(label: "Ngày sinh (tùy chọn)") {
+                            FTFormField(label: "Ngày sinh (tùy chọn)", errorText: fieldErrors["spouse_dob"]) {
                                 TextField("dd/mm/yyyy", text: $draft.spouseDob)
                                     .keyboardType(.numbersAndPunctuation)
                             }
-                            FTFormField(label: "Số CCCD (tùy chọn)") {
-                                TextField("12 chữ số", text: $draft.spouseId)
-                                    .keyboardType(.numberPad)
+                            FTFormField(label: "Số CCCD (tùy chọn)", errorText: fieldErrors["spouse_id"]) {
+                                TextField("CCCD / hộ chiếu", text: $draft.spouseId)
+                                    .textInputAutocapitalization(.characters)
+                                    .autocorrectionDisabled()
                             }
                         }
 
-                        FTFormField(label: "Email vợ/chồng (tùy chọn)") {
+                        FTFormField(label: "Email vợ/chồng (tùy chọn)", errorText: fieldErrors["spouse_email"]) {
                             TextField("email@example.com", text: $draft.spouseEmail)
                                 .keyboardType(.emailAddress)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                         }
 
-                        FTFormField(label: "Nghề nghiệp / Nơi công tác (tùy chọn)") {
+                        FTFormField(label: "Nghề nghiệp / Nơi công tác (tùy chọn)", errorText: fieldErrors["spouse_occupation"]) {
                             TextField("Nghề nghiệp", text: $draft.spouseOccupation)
                         }
 
-                        FTFormField(label: "Đơn vị công tác vợ/chồng (tùy chọn)") {
+                        FTFormField(label: "Đơn vị công tác vợ/chồng (tùy chọn)", errorText: fieldErrors["spouse_employer"]) {
                             TextField("Tên công ty", text: $draft.spouseEmployer)
                         }
                     }
@@ -453,34 +623,34 @@ struct ApplicationFormView: View {
                                 .accessibilityIdentifier("loan-field-employment-position")
                         }
 
-                        FTFormField(label: "Địa chỉ nơi công tác (tùy chọn)") {
+                        FTFormField(label: "Địa chỉ nơi công tác (tùy chọn)", errorText: fieldErrors["employer_address"]) {
                             TextField("Địa chỉ cơ quan", text: $draft.employerAddress)
                         }
 
                         HStack(spacing: BrandSpacing.sm) {
-                            FTFormField(label: "Lĩnh vực (tùy chọn)") {
+                            FTFormField(label: "Lĩnh vực (tùy chọn)", errorText: fieldErrors["industry"]) {
                                 TextField("CNTT, Thương mại...", text: $draft.industry)
                             }
-                            FTFormField(label: "Kinh nghiệm (tùy chọn)") {
+                            FTFormField(label: "Kinh nghiệm (tùy chọn)", errorText: fieldErrors["employment_experience"]) {
                                 TextField("3 năm", text: $draft.employmentExperience)
                             }
                         }
 
-                        FTFormField(label: "Loại hình cơ quan (tùy chọn)") {
+                        FTFormField(label: "Loại hình cơ quan (tùy chọn)", errorText: fieldErrors["employer_type"]) {
                             TextField("Doanh nghiệp tư nhân / Nhà nước", text: $draft.employerType)
                         }
 
                         pickerRow(title: "Loại hợp đồng lao động", selection: $draft.contractType) { $0.labelVi }
 
                         if draft.contractType != .indefinite {
-                            FTFormField(label: "Ngày hết hạn hợp đồng (tùy chọn)") {
+                            FTFormField(label: "Ngày hết hạn hợp đồng (tùy chọn)", errorText: fieldErrors["contract_expiry"]) {
                                 TextField("dd/mm/yyyy", text: $draft.contractExpiry)
                                     .keyboardType(.numbersAndPunctuation)
                             }
                         }
                     }
 
-                    FTFormField(label: "Ngân hàng nhận lương (tùy chọn)") {
+                    FTFormField(label: "Ngân hàng nhận lương (tùy chọn)", errorText: fieldErrors["salary_bank"]) {
                         TextField("Ví dụ: Vietcombank", text: $draft.salaryBank)
                     }
                 }
@@ -503,7 +673,8 @@ struct ApplicationFormView: View {
 
                     FTFormField(
                         label: "Thu nhập hợp pháp khác (tùy chọn)",
-                        helperText: LoanProfileDraft.parseDigits(draft.monthlyOtherIncome).map { FinTrustFormatters.vnd($0) }
+                        helperText: LoanProfileDraft.parseDigits(draft.monthlyOtherIncome).map { FinTrustFormatters.vnd($0) },
+                        errorText: fieldErrors["monthly_other_income"]
                     ) {
                         TextField("0", text: $draft.monthlyOtherIncome)
                             .keyboardType(.numberPad)
@@ -525,7 +696,8 @@ struct ApplicationFormView: View {
 
                     FTFormField(
                         label: "Chi phí khác (tùy chọn)",
-                        helperText: LoanProfileDraft.parseDigits(draft.monthlyOtherExpenses).map { FinTrustFormatters.vnd($0) }
+                        helperText: LoanProfileDraft.parseDigits(draft.monthlyOtherExpenses).map { FinTrustFormatters.vnd($0) },
+                        errorText: fieldErrors["monthly_other_expenses"]
                     ) {
                         TextField("0", text: $draft.monthlyOtherExpenses)
                             .keyboardType(.numberPad)
@@ -565,7 +737,8 @@ struct ApplicationFormView: View {
                     if draft.hasExistingDebts {
                         FTFormField(
                             label: "Tổng nghĩa vụ trả nợ hàng tháng (VND, tùy chọn)",
-                            helperText: LoanProfileDraft.parseDigits(draft.monthlyDebtObligation).map { FinTrustFormatters.vnd($0) }
+                            helperText: LoanProfileDraft.parseDigits(draft.monthlyDebtObligation).map { FinTrustFormatters.vnd($0) },
+                        errorText: fieldErrors["monthly_debt_obligation"]
                         ) {
                             TextField("Ví dụ: 3000000", text: $draft.monthlyDebtObligation)
                                 .keyboardType(.numberPad)
@@ -597,7 +770,7 @@ struct ApplicationFormView: View {
                                 }
 
                                 HStack(spacing: BrandSpacing.sm) {
-                                    FTFormField(label: "Hạn mức (VND)") {
+                                    FTFormField(label: "Hạn mức (VND)", errorText: fieldErrors["debt_\(num)_limit_vnd"]) {
                                         TextField("50000000", text: $draft.existingDebts[idx].limitVnd)
                                             .keyboardType(.numberPad)
                                             .monospacedDigit()
@@ -613,10 +786,10 @@ struct ApplicationFormView: View {
                                 }
 
                                 HStack(spacing: BrandSpacing.sm) {
-                                    FTFormField(label: "Kỳ hạn (tùy chọn)") {
+                                    FTFormField(label: "Kỳ hạn (tùy chọn)", errorText: fieldErrors["debt_\(num)_term"]) {
                                         TextField("12 tháng", text: $draft.existingDebts[idx].term)
                                     }
-                                    FTFormField(label: "Bảo đảm (tùy chọn)") {
+                                    FTFormField(label: "Bảo đảm (tùy chọn)", errorText: fieldErrors["debt_\(num)_security"]) {
                                         TextField("Tín chấp / Thế chấp", text: $draft.existingDebts[idx].security)
                                     }
                                 }
@@ -705,44 +878,63 @@ struct ApplicationFormView: View {
         }
     }
 
-    private func validateStepAndAdvance(scrollProxy: ScrollViewProxy) {
-        var errors = draft.validate(step: currentStep)
+    private func validationErrors(for step: LoanApplicationStep) -> [String: String] {
+        var errors = draft.validate(step: step)
+        guard step == .purpose else { return errors }
 
-        if currentStep == .purpose {
-            let amount = parsedAmount ?? 0
-            let term = parsedTerm ?? 0
-            let loanErrors = LoanEstimator.validate(amountVnd: amount, termMonths: term, against: package.terms)
-            for (k, v) in loanErrors {
-                errors[k] = v
-            }
-            if selectedPayoutAccount == nil {
-                errors["payoutAccountId"] = "Vui lòng liên kết tài khoản ngân hàng nhận giải ngân."
-            }
+        let loanErrors = LoanEstimator.validate(amountVnd: parsedAmount, termMonths: parsedTerm, against: package.terms)
+        errors.merge(loanErrors) { current, _ in current }
+        if parsedAmount == nil { errors["amountVnd"] = "Nhập số tiền vay bằng VND nguyên." }
+        if parsedTerm == nil { errors["termMonths"] = "Nhập kỳ hạn bằng số tháng nguyên." }
+        if selectedPayoutAccount == nil {
+            errors["payoutAccountId"] = appState.linkedBankAccounts.isEmpty
+                ? "Vui lòng liên kết tài khoản ngân hàng nhận giải ngân."
+                : "Tài khoản đã chọn không còn khả dụng. Vui lòng chọn lại."
         }
+        return errors
+    }
 
-        fieldErrors = errors
-        guard errors.isEmpty else {
+    private func firstInvalidStep(through lastStep: LoanApplicationStep) -> LoanApplicationStep? {
+        LoanApplicationStep.inputSteps.first {
+            $0.rawValue <= lastStep.rawValue && !validationErrors(for: $0).isEmpty
+        }
+    }
+
+    private func validateStepAndAdvance(scrollProxy: ScrollViewProxy) {
+        dismissKeyboard()
+        if let invalidStep = firstInvalidStep(through: currentStep) {
+            currentStep = invalidStep
+            fieldErrors = validationErrors(for: invalidStep)
             withAnimation { scrollProxy.scrollTo("wizard-top", anchor: .top) }
             return
         }
+        fieldErrors = [:]
 
         if currentStep == .purpose {
-            guard let amount = parsedAmount,
-                  let term = parsedTerm,
+            guard let amount = parsedAmount, let term = parsedTerm,
                   let payoutAccount = selectedPayoutAccount else { return }
-            confirmationRequest = DraftApplication(
-                package: package,
-                amountVnd: amount,
-                termMonths: term,
-                payoutAccountId: payoutAccount.id,
-                payoutAccountLabel: payoutAccount.displayLabel,
-                requestId: requestId,
-                loanProfileDraft: draft
-            )
+            selectedPayoutAccountId = payoutAccount.id
+            persistDraft(flush: true, step: .review)
+            confirmationRequest = makeConfirmation(amount: amount, term: term, account: payoutAccount)
         } else if let next = LoanApplicationStep(rawValue: currentStep.rawValue + 1) {
             currentStep = next
             withAnimation { scrollProxy.scrollTo("wizard-top", anchor: .top) }
         }
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private func returnToEditor(_ requestedStep: LoanApplicationStep?, _ errors: [String: String]) {
+        let invalidStep = LoanApplicationStep.inputSteps.first { step in
+            errors.keys.contains { LoanApplicationStep.inputStep(for: $0) == step }
+        }
+        currentStep = requestedStep ?? invalidStep ?? .purpose
+        fieldErrors = errors.filter { LoanApplicationStep.inputStep(for: $0.key) == currentStep }
+        confirmationRequest = nil
+        editorScrollRevision += 1
+        persistDraft(flush: true)
     }
 
     // MARK: - Helpers
@@ -864,7 +1056,7 @@ struct ApplicationFormView: View {
                             tone: .danger,
                             message: "Chưa có tài khoản ngân hàng đã liên kết. Vui lòng liên kết tài khoản trước khi nộp hồ sơ."
                         )
-                    } else if appState.linkedBankAccounts.count == 1, let single = appState.linkedBankAccounts.first {
+                    } else if appState.linkedBankAccounts.count == 1, let single = selectedPayoutAccount {
                         HStack(spacing: BrandSpacing.sm) {
                             Image(systemName: "building.columns.fill")
                                 .foregroundStyle(BrandColors.green)
@@ -894,6 +1086,9 @@ struct ApplicationFormView: View {
                         )
                     } else {
                         Picker("Tài khoản nhận giải ngân", selection: $selectedPayoutAccountId) {
+                            if !appState.linkedBankAccounts.contains(where: { $0.id == selectedPayoutAccountId }) {
+                                Text("Chọn tài khoản nhận giải ngân").tag(selectedPayoutAccountId)
+                            }
                             ForEach(appState.linkedBankAccounts) { account in
                                 let cleanLabel = FTDisplaySanitizer.clean(account.displayLabel)
                                 Text("\(cleanLabel)\(account.isPrimary ? " (Chính)" : "")")

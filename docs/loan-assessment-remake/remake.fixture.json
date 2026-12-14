@@ -21,7 +21,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": 86,
+          "ftsAtSubmission": 86,
           "contract": {
             "status": "PASS",
             "policyVersion": 1,
@@ -46,7 +46,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": 86,
+          "ftsAtSubmission": 86,
           "contract": {
             "status": "NOT_EXECUTED",
             "policyVersion": 1,
@@ -71,7 +71,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": 69,
+          "ftsAtSubmission": 69,
           "contract": {
             "status": "FAIL",
             "policyVersion": 1,
@@ -96,7 +96,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": 86,
+          "ftsAtSubmission": 86,
           "contract": {
             "status": "FAIL",
             "policyVersion": 1,
@@ -121,7 +121,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": 86,
+          "ftsAtSubmission": 86,
           "contract": {
             "status": "PASS",
             "policyVersion": 1,
@@ -146,7 +146,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": 86,
+          "ftsAtSubmission": 86,
           "contract": {
             "status": "PASS",
             "policyVersion": 1,
@@ -171,7 +171,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": 86,
+          "ftsAtSubmission": 86,
           "contract": {
             "status": "PASS",
             "policyVersion": 1,
@@ -196,7 +196,7 @@
           },
           "amountVnd": 26000000,
           "termMonths": 12,
-          "fhsAtSubmission": null,
+          "ftsAtSubmission": null,
           "contract": {
             "status": "PENDING",
             "policyVersion": 1,
@@ -242,7 +242,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": null,
+        "ftsAtSubmission": null,
         "contract": {
           "status": "PENDING",
           "policyVersion": 1,
@@ -254,11 +254,11 @@
         "contractStatus": "PENDING",
         "policyVersion": 1,
         "snapshotRevision": null,
-        "fhs": null,
+        "fts": null,
         "checks": [
           {
-            "code": "FHS_FLOOR",
-            "label": "Điểm sàn FHS",
+            "code": "FTS_FLOOR",
+            "label": "Điểm sàn FTS",
             "description": "Kiểm tra ngưỡng của chính sách gói vay",
             "actual": null,
             "requirement": ">= 70",
@@ -302,7 +302,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": 86,
+        "ftsAtSubmission": 86,
         "contract": {
           "status": "PASS",
           "policyVersion": 1,
@@ -314,11 +314,11 @@
         "contractStatus": "PASS",
         "policyVersion": 1,
         "snapshotRevision": 1,
-        "fhs": 86,
+        "fts": 86,
         "checks": [
           {
-            "code": "FHS_FLOOR",
-            "label": "Điểm sàn FHS",
+            "code": "FTS_FLOOR",
+            "label": "Điểm sàn FTS",
             "description": "Kiểm tra ngưỡng của chính sách gói vay",
             "actual": 86,
             "requirement": ">= 70",
@@ -362,7 +362,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": 86,
+        "ftsAtSubmission": 86,
         "contract": {
           "status": "PASS",
           "policyVersion": 1,
@@ -374,11 +374,11 @@
         "contractStatus": "PASS",
         "policyVersion": 1,
         "snapshotRevision": 1,
-        "fhs": 86,
+        "fts": 86,
         "checks": [
           {
-            "code": "FHS_FLOOR",
-            "label": "Điểm sàn FHS",
+            "code": "FTS_FLOOR",
+            "label": "Điểm sàn FTS",
             "description": "Kiểm tra ngưỡng của chính sách gói vay",
             "actual": 86,
             "requirement": ">= 70",
@@ -422,7 +422,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": 86,
+        "ftsAtSubmission": 86,
         "contract": {
           "status": "PASS",
           "policyVersion": 1,
@@ -434,11 +434,11 @@
         "contractStatus": "PASS",
         "policyVersion": 1,
         "snapshotRevision": 1,
-        "fhs": 86,
+        "fts": 86,
         "checks": [
           {
-            "code": "FHS_FLOOR",
-            "label": "Điểm sàn FHS",
+            "code": "FTS_FLOOR",
+            "label": "Điểm sàn FTS",
             "description": "Kiểm tra ngưỡng của chính sách gói vay",
             "actual": 86,
             "requirement": ">= 70",
@@ -482,7 +482,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": 86,
+        "ftsAtSubmission": 86,
         "contract": {
           "status": "FAIL",
           "policyVersion": 1,
@@ -494,7 +494,7 @@
         "contractStatus": "FAIL",
         "policyVersion": 1,
         "snapshotRevision": 1,
-        "fhs": 86,
+        "fts": 86,
         "checks": [
           {
             "code": "CASH_FLOW",
@@ -542,7 +542,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": 69,
+        "ftsAtSubmission": 69,
         "contract": {
           "status": "FAIL",
           "policyVersion": 1,
@@ -554,17 +554,17 @@
         "contractStatus": "FAIL",
         "policyVersion": 1,
         "snapshotRevision": 1,
-        "fhs": 69,
+        "fts": 69,
         "checks": [
           {
-            "code": "FHS_FLOOR",
-            "label": "Điểm sàn FHS",
+            "code": "FTS_FLOOR",
+            "label": "Điểm sàn FTS",
             "description": "Kiểm tra ngưỡng của chính sách gói vay",
             "actual": 69,
             "requirement": ">= 70",
             "executor": "SMART_CONTRACT",
             "status": "FAIL",
-            "reasonCode": "FHS_FLOOR"
+            "reasonCode": "FTS_FLOOR"
           }
         ],
         "reportStatus": "READY",
@@ -602,7 +602,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": 86,
+        "ftsAtSubmission": 86,
         "contract": {
           "status": "NOT_EXECUTED",
           "policyVersion": 1,
@@ -614,11 +614,11 @@
         "contractStatus": "NOT_EXECUTED",
         "policyVersion": 1,
         "snapshotRevision": 1,
-        "fhs": 86,
+        "fts": 86,
         "checks": [
           {
-            "code": "FHS_FLOOR",
-            "label": "Điểm sàn FHS",
+            "code": "FTS_FLOOR",
+            "label": "Điểm sàn FTS",
             "description": "Kiểm tra ngưỡng của chính sách gói vay",
             "actual": 86,
             "requirement": ">= 70",
@@ -662,7 +662,7 @@
         },
         "amountVnd": 26000000,
         "termMonths": 12,
-        "fhsAtSubmission": 86,
+        "ftsAtSubmission": 86,
         "contract": {
           "status": "PASS",
           "policyVersion": 1,
@@ -674,11 +674,11 @@
         "contractStatus": "PASS",
         "policyVersion": 1,
         "snapshotRevision": 1,
-        "fhs": 86,
+        "fts": 86,
         "checks": [
           {
-            "code": "FHS_FLOOR",
-            "label": "Điểm sàn FHS",
+            "code": "FTS_FLOOR",
+            "label": "Điểm sàn FTS",
             "description": "Kiểm tra ngưỡng của chính sách gói vay",
             "actual": 86,
             "requirement": ">= 70",

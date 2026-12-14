@@ -24,14 +24,14 @@ enum PreviewFixtures {
                 displayName: "Minh Anh Demo",
                 email: email1,
                 password: nil,
-                personaNote: "Fixture Preview (điền Gmail mẫu; nhập mật khẩu mẫu 12+ ký tự; FHS 82/100)."
+                personaNote: "Fixture Preview (điền Gmail mẫu; nhập mật khẩu mẫu 12+ ký tự; FTS 82/100)."
             ),
             SampleBorrowerTile(
                 id: "user-borrower-2",
                 displayName: "Khánh Linh Demo",
                 email: email2,
                 password: nil,
-                personaNote: "Fixture Preview (điền Gmail mẫu; nhập mật khẩu mẫu 12+ ký tự; FHS 52/100)."
+                personaNote: "Fixture Preview (điền Gmail mẫu; nhập mật khẩu mẫu 12+ ký tự; FTS 52/100)."
             ),
             SampleBorrowerTile(
                 id: "user-borrower-missing",
@@ -73,7 +73,7 @@ enum PreviewFixtures {
             role: "BORROWER",
             orgId: nil,
             selectable: true,
-            personaNote: "Tài khoản mẫu đã xác minh ID-DEMO-001, liên kết ngân hàng và có FHS 82/100."
+            personaNote: "Tài khoản mẫu đã xác minh ID-DEMO-001, liên kết ngân hàng và có FTS 82/100."
         ),
         DemoAccount(
             userId: "user-borrower-2",
@@ -82,7 +82,7 @@ enum PreviewFixtures {
             role: "BORROWER",
             orgId: nil,
             selectable: true,
-            personaNote: "Tài khoản mẫu có FHS 52/100 (chưa liên kết ngân hàng)."
+            personaNote: "Tài khoản mẫu có FTS 52/100 (chưa liên kết ngân hàng)."
         ),
         DemoAccount(
             userId: "user-borrower-missing",
@@ -112,11 +112,11 @@ enum PreviewFixtures {
                 annualRateBps: 1200,
                 minTermMonths: 6,
                 maxTermMonths: 36,
-                minFhs: 620,
+                minFts: 620,
                 repaymentMethod: .amortizedFixed,
                 conditions: [
                     "Thu nhập chuyển khoản ổn định từ 8 triệu VND/tháng (mẫu).",
-                    "Điểm FHS giả lập từ 620 trở lên.",
+                    "Điểm FTS giả lập từ 620 trở lên.",
                     "Không có kỳ trả quá hạn trong 6 tháng gần nhất."
                 ]
             ),
@@ -137,11 +137,11 @@ enum PreviewFixtures {
                 annualInterestPct: 14.5,
                 minTermMonths: 12,
                 maxTermMonths: 48,
-                minFhs: 680,
+                minFts: 680,
                 repaymentMethod: .equalPrincipal,
                 conditions: [
                     "Hoạt động kinh doanh tối thiểu 6 tháng (dữ liệu mẫu).",
-                    "Điểm FHS giả lập từ 680 trở lên.",
+                    "Điểm FTS giả lập từ 680 trở lên.",
                     "Cung cấp thông tin kỳ hạn trả góp dự kiến."
                 ]
             ),
@@ -161,10 +161,10 @@ enum PreviewFixtures {
                 annualRateBps: 980,
                 minTermMonths: 3,
                 maxTermMonths: 24,
-                minFhs: nil,
+                minFts: nil,
                 repaymentMethod: .amortizedFixed,
                 conditions: [
-                    "Không yêu cầu điểm FHS tối thiểu khi nộp mẫu.",
+                    "Không yêu cầu điểm FTS tối thiểu khi nộp mẫu.",
                     "Khoản vay dùng cho mục đích học tập minh họa."
                 ]
             ),
@@ -184,7 +184,7 @@ enum PreviewFixtures {
                 annualRateBps: 0,
                 minTermMonths: 6,
                 maxTermMonths: 18,
-                minFhs: 550,
+                minFts: 550,
                 repaymentMethod: .amortizedFixed,
                 conditions: [
                     "Áp dụng cho khoản vay mẫu tối đa 36 triệu VND.",
@@ -203,31 +203,31 @@ enum PreviewFixtures {
     #if DEBUG
     static let assessmentsByUserId: [String: BorrowerAssessment] = [
         "borrower-minh-anh": BorrowerAssessment(
-            fhs: 82,
+            fts: 82,
             readinessStatus: .ready,
             mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).",
             recordedAt: "2026-12-04T09:00:00Z"
         ),
         "user-borrower-1": BorrowerAssessment(
-            fhs: 82,
+            fts: 82,
             readinessStatus: .ready,
             mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (82/100 trong fixture v0.2).",
             recordedAt: "2026-12-04T09:00:00Z"
         ),
         "user-borrower-2": BorrowerAssessment(
-            fhs: 52,
+            fts: 52,
             readinessStatus: .ready,
             mockInsight: "Hồ sơ mẫu sẵn sàng dữ liệu (52/100 trong fixture v0.2).",
             recordedAt: "2026-12-04T09:00:00Z"
         ),
         "borrower-quoc-bao": BorrowerAssessment(
-            fhs: nil,
+            fts: nil,
             readinessStatus: .insufficientData,
             mockInsight: "Chưa đủ dữ liệu để tính điểm (fixture v0.2).",
             recordedAt: "2026-12-04T09:00:00Z"
         ),
         "user-borrower-missing": BorrowerAssessment(
-            fhs: nil,
+            fts: nil,
             readinessStatus: .insufficientData,
             mockInsight: "Chưa đủ dữ liệu để tính điểm (fixture v0.2).",
             recordedAt: "2026-12-04T09:00:00Z"
@@ -364,7 +364,7 @@ enum PreviewFixtures {
             adminDecision: FinTrustAdminDecision(
                 decision: .finTrustApproved,
                 actorLabel: "Admin FinTrust Demo",
-                reason: "Hồ sơ đáp ứng ngưỡng FHS và điều kiện gói mẫu.",
+                reason: "Hồ sơ đáp ứng ngưỡng FTS và điều kiện gói mẫu.",
                 decidedAt: "2026-11-29T10:15:00Z"
             ),
             disbursement: DisbursementOrder(
@@ -469,7 +469,7 @@ enum PreviewFixtures {
             adminDecision: FinTrustAdminDecision(
                 decision: .finTrustDeclined,
                 actorLabel: "Admin FinTrust Demo",
-                reason: "Chưa đủ điểm FHS giả lập cho gói yêu cầu 680 điểm.",
+                reason: "Chưa đủ điểm FTS giả lập cho gói yêu cầu 680 điểm.",
                 decidedAt: "2026-11-30T13:00:00Z"
             )
         ),

@@ -869,15 +869,15 @@
   background: #f8fafc;
 }
 
-/* FHS layout */
-.ft-acc-fhs-layout {
+/* FTS layout */
+.ft-acc-fts-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(150px, 0.8fr);
   gap: 18px;
   align-items: center;
 }
 
-.ft-acc-fhs-summary {
+.ft-acc-fts-summary {
   padding-left: 16px;
   border-left: 1px solid #e2e8f0;
   display: flex;
@@ -885,7 +885,7 @@
   gap: 8px;
 }
 
-.ft-acc-fhs-avg {
+.ft-acc-fts-avg {
   font-size: 2rem;
   font-weight: 800;
   color: #047857;
@@ -1067,7 +1067,7 @@
   background: #f8fafc;
 }
 
-.ft-acc-fhs-chip {
+.ft-acc-fts-chip {
   display: inline-flex;
   align-items: center;
   padding: 3px 9px;
@@ -1309,11 +1309,11 @@
   }
 
   .ft-acc-donut-layout,
-  .ft-acc-fhs-layout {
+  .ft-acc-fts-layout {
     grid-template-columns: 1fr;
   }
 
-  .ft-acc-fhs-summary {
+  .ft-acc-fts-summary {
     padding-left: 0;
     padding-top: 12px;
     border-left: none;

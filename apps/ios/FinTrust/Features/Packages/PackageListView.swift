@@ -558,9 +558,9 @@ private struct PackageCatalogCard: View {
                         background: BrandColors.surfaceMuted
                     )
 
-                    if let minFhs = package.terms.minFhs {
+                    if let minFts = package.terms.minFts {
                         metaPill(
-                            "FHS ≥ \(minFhs)",
+                            "FTS ≥ \(minFts)",
                             systemImage: "heart.text.square",
                             foreground: BrandColors.greenDeep,
                             background: BrandColors.mintSoft

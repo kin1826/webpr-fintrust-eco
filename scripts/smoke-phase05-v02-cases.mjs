@@ -115,7 +115,7 @@ export async function smokePhase05({ send, sqlAdmin, borrowerLogin, borrowerCred
            (SELECT count(*) FROM fintrust.consents WHERE borrower_id='${actor}')||'|'||
            (SELECT count(*) FROM fintrust.financial_snapshots s JOIN fintrust.consents c ON c.id=s.bank_read_consent_id
             WHERE s.borrower_id='${actor}' AND s.bank_account_id='${accountId}' AND c.id='${a.id}')||'|'||
-           (SELECT count(*) FROM fintrust.fhs_assessments WHERE borrower_id='${actor}')||'|'||
+           (SELECT count(*) FROM fintrust.fts_assessments WHERE borrower_id='${actor}')||'|'||
            (SELECT count(*) FROM fintrust.audit_events WHERE actor_user_id='${actor}' AND action='MOCK_BANK_SNAPSHOT_CAPTURED')
   `).trim();
   assert.equal(dbResult,'1|2|1|1|1');
@@ -130,5 +130,5 @@ export async function smokePhase05({ send, sqlAdmin, borrowerLogin, borrowerCred
   await call('GET',view,own,401,'UNAUTHENTICATED');
   const loggedAgain = await call('POST','/auth/login',{body:borrowerCredentials});
   assert.deepEqual(await get(view,{token:loggedAgain.token}),afterRestart);
-  console.log(`PASS Phase 05 · CCCD retry/PASS, consent before sync, expiry/revocation, ownership, concurrent retries, synthetic FHS, API restart · ${dbResult} accounts:consents:snapshots:assessments:snapshotAudit`);
+  console.log(`PASS Phase 05 · CCCD retry/PASS, consent before sync, expiry/revocation, ownership, concurrent retries, synthetic FTS, API restart · ${dbResult} accounts:consents:snapshots:assessments:snapshotAudit`);
 }

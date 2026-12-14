@@ -20,6 +20,6 @@
 
 ## Decisions for M0 review
 
-- Preserve actual runtime paths and separately alias the two paths already documented for manual bank decision and disbursement summary. Preserve existing `versionNumber`, `fhsFloorAssessment`, and legacy application lookup. First release of the new workflow is selected by a pinned package policy.
+- Preserve actual runtime paths and separately alias the two paths already documented for manual bank decision and disbursement summary. Preserve existing `versionNumber`, `ftsFloorAssessment`, and legacy application lookup. First release of the new workflow is selected by a pinned package policy.
 - Model the lender's pre-handoff view as an ID/status/message notice. Keep decision, adjudication, payout and loan states distinct. Handoff is separate from a report existing in storage.
 - BC-01 draft review mapped its absolute VND obligation ceiling, nullable overdue limits, nested component scores, 900-second snapshot validity, opaque policy family/version, and reconciliation fingerprint to HTTP/DB semantics. `ACK BC-01` for the wire and semantic interface. The Backend checker verified 30 sequences, 54 calls and two proof hashes. BC-02 is still required for live evaluation.

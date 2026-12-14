@@ -4,6 +4,12 @@ struct BankLinkView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
+    let renewFTSConsent: Bool
+
+    init(renewFTSConsent: Bool = false) {
+        self.renewFTSConsent = renewFTSConsent
+    }
+
     private enum FlowStep: Equatable {
         case selectBank
         case enterAccount
@@ -51,7 +57,7 @@ struct BankLinkView: View {
                     kycRequiredCard
                 } else if step == .completed {
                     completedLinkCard
-                } else if isActiveLinked {
+                } else if isActiveLinked && !renewFTSConsent {
                     linkedOverviewSection
                 } else {
                     switch step {
@@ -94,7 +100,7 @@ struct BankLinkView: View {
                 await appState.refreshOnboarding()
                 await appState.refreshBankLinkStatus()
             }
-            if !isActiveLinked && appState.kycRecord.status == .verified {
+            if (!isActiveLinked || renewFTSConsent) && appState.kycRecord.status == .verified {
                 await loadBankCatalog()
             }
         }
@@ -151,7 +157,9 @@ struct BankLinkView: View {
                     HStack {
                         FTSectionHeader(
                             "Chọn ngân hàng",
-                            subtitle: "Chọn ngân hàng mẫu để liên kết dữ liệu tài chính chỉ đọc."
+                            subtitle: renewFTSConsent
+                                ? "Chọn lại đúng ngân hàng và số tài khoản mẫu đã liên kết."
+                                : "Chọn ngân hàng mẫu để liên kết dữ liệu tài chính chỉ đọc."
                         )
                         Spacer()
                         simulatedBadge
@@ -305,7 +313,7 @@ struct BankLinkView: View {
                         )
 
                         if !appState.profile.fullName.isEmpty {
-                            FTKeyValueRow("Chủ tài khoản", value: appState.profile.fullName, emphasize: true)
+                            FTKeyValueRow("Người yêu cầu liên kết", value: appState.profile.fullName, emphasize: true)
                             Divider()
                         }
 
@@ -444,7 +452,7 @@ struct BankLinkView: View {
                         FTKeyValueRow("Số tài khoản", value: prepared.accountMask, emphasize: true, valueColor: BrandColors.greenDeep)
                             .accessibilityIdentifier("bank-consent-masked-account")
                         if !appState.profile.fullName.isEmpty {
-                            FTKeyValueRow("Chủ tài khoản", value: appState.profile.fullName)
+                            FTKeyValueRow("Người yêu cầu liên kết", value: appState.profile.fullName)
                         }
                     }
                 }
@@ -452,7 +460,7 @@ struct BankLinkView: View {
                 FTCard {
                     VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                         FTSectionHeader(
-                            "5 nhóm dữ liệu sẽ sử dụng",
+                            "Dữ liệu sẽ sử dụng",
                             subtitle: "Chế độ chỉ đọc — phục vụ tính điểm sức khỏe tài chính mô phỏng."
                         )
 
@@ -542,10 +550,10 @@ struct BankLinkView: View {
             }
 
             FTPrimaryButton("Tính điểm sức khỏe tài chính", systemImage: "heart.text.square.fill") {
-                appState.selectedTab = .fhs
+                appState.selectedTab = .fts
                 dismiss()
             }
-            .accessibilityIdentifier("bank-link-calculate-fhs-cta")
+            .accessibilityIdentifier("bank-link-calculate-fts-cta")
 
             FTSecondaryButton("Quay lại Tài khoản") {
                 dismiss()
@@ -588,10 +596,10 @@ struct BankLinkView: View {
             }
 
             FTPrimaryButton("Tính điểm sức khỏe tài chính", systemImage: "heart.text.square.fill") {
-                appState.selectedTab = .fhs
+                appState.selectedTab = .fts
                 dismiss()
             }
-            .accessibilityIdentifier("bank-link-open-fhs")
+            .accessibilityIdentifier("bank-link-open-fts")
 
             FTDestructiveButton("Hủy liên kết ngân hàng", systemImage: "wifi.slash", isDisabled: isBusyUnlink) {
                 confirmUnlink = true
@@ -693,7 +701,13 @@ struct BankLinkView: View {
             step = .completed
         case .failure(let error):
             stepError = error.message
-            step = .reviewConsent
+            if error.code == .bankLinkAlreadyInUse {
+                preparedSession = nil
+                step = .enterAccount
+                await appState.cancelBankLinkSession(sessionId: prepared.id)
+            } else {
+                step = .reviewConsent
+            }
         }
     }
 

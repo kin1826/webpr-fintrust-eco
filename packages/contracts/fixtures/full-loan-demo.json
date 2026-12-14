@@ -30,8 +30,8 @@
     "invalidPasswordError": { "ok": false, "error": { "code": "UNAUTHENTICATED", "message": "Email hoặc mật khẩu demo không hợp lệ." } }
   },
   "borrower": {
-    "scoreReady": { "fhs": 720, "readinessStatus": "READY", "recordedAt": "<timestamp>" },
-    "scoreInsufficient": { "fhs": null, "readinessStatus": "INSUFFICIENT_DATA", "recordedAt": "<timestamp>" },
+    "scoreReady": { "fts": 720, "readinessStatus": "READY", "recordedAt": "<timestamp>" },
+    "scoreInsufficient": { "fts": null, "readinessStatus": "INSUFFICIENT_DATA", "recordedAt": "<timestamp>" },
     "identityReferences": { "verified": "ID-DEMO-001", "retryRequired": "ID-DEMO-RETRY" },
     "consent": { "purpose": "LOAN_APPLICATION_ASSESSMENT", "scope": ["ACCOUNT_BALANCE", "TRANSACTION_HISTORY"], "version": "demo-v1", "accepted": true },
     "submit": {
@@ -47,7 +47,7 @@
     "generatedBy": "SIMULATED_AI",
     "adminAndLenderReceiveSameReportId": true,
     "borrowerReceivesComponents": false,
-    "example": { "id": "<report-id>", "applicationId": "<application-id>", "fhs": 720, "components": { "version": "score-fixture-v1", "cashflow": 760, "debtObligations": 690, "repaymentHistory": 740, "dataCompleteness": 700 }, "limitation": "Báo cáo do bộ mô phỏng tất định tạo; không ra quyết định tín dụng." }
+    "example": { "id": "<report-id>", "applicationId": "<application-id>", "fts": 720, "components": { "version": "score-fixture-v1", "cashflow": 760, "debtObligations": 690, "repaymentHistory": 740, "dataCompleteness": 700 }, "limitation": "Báo cáo do bộ mô phỏng tất định tạo; không ra quyết định tín dụng." }
   },
   "adminDecisions": ["APPROVE", "DECLINE", "NEEDS_MORE_INFO"],
   "bankDisbursement": {

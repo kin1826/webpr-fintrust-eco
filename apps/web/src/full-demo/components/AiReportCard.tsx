@@ -44,11 +44,11 @@ export function AiReportCard({
               padding: 16,
               borderRadius: 'var(--ft-radius-md)',
               backgroundColor:
-                report.fhs === null
+                report.fts === null
                   ? 'var(--ft-warning-bg)'
                   : 'var(--ft-mint-soft)',
               border: `1px solid ${
-                report.fhs === null
+                report.fts === null
                   ? 'var(--ft-warning-border)'
                   : 'var(--ft-success-border)'
               }`,
@@ -62,7 +62,7 @@ export function AiReportCard({
                   color: 'var(--ft-text-secondary)',
                 }}
               >
-                Điểm tổng FHS (thang 0–1.000) • <code>{report.id}</code> •{' '}
+                Điểm tổng FTS (thang 0–1.000) • <code>{report.id}</code> •{' '}
                 {report.generatedBy}
               </div>
               <strong
@@ -70,14 +70,14 @@ export function AiReportCard({
                 style={{
                   fontSize: '1.75rem',
                   color:
-                    report.fhs === null
+                    report.fts === null
                       ? 'var(--ft-warning-text)'
                       : 'var(--ft-primary)',
                 }}
               >
-                {report.fhs !== null
-                  ? `${report.fhs} / 1.000`
-                  : 'Chưa đủ dữ liệu tính FHS'}
+                {report.fts !== null
+                  ? `${report.fts} / 1.000`
+                  : 'Chưa đủ dữ liệu tính FTS'}
               </strong>
             </div>
 

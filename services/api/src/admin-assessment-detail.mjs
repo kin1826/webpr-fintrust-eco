@@ -1,3 +1,6 @@
+import { projectedDti, projectedDtiFormula } from './projected-dti.mjs';
+import { financialComponents } from './score-engine-fts.mjs';
+import { readWorkflowEvidence } from './admin-workflow-preview.mjs';
 import { first } from './phase04-db.mjs';
 import { lendingReceipt } from './lending-lifecycle.mjs';
 import { payoutReceipt } from './disbursements-v02.mjs';
@@ -13,16 +16,16 @@ export function assessmentChecks(row, detail, contractStatus) {
   const obligations = snapshot ? (BigInt(snapshot.current_monthly_obligation_vnd) +
     BigInt(snapshot.proposed_monthly_payment_vnd)).toString() : null;
   const fields = [
-    ['FHS_FLOOR','Điểm sàn FHS','Điểm tổng tối thiểu của gói vay.',
-      snapshot?.fhs_total ?? row.lending_fhs_total ?? num(row.fhs_score_at_submission),detail.policy_floor ?? row.min_fhs_at_submission],
+    ['FTS_FLOOR','Điểm sàn FTS','Điểm tổng tối thiểu của gói vay.',
+      snapshot?.fts_total ?? row.lending_fts_total ?? num(row.fts_score_at_submission),detail.policy_floor ?? row.min_fts_at_submission],
     ['CASH_FLOW','Dòng tiền','Điểm dòng tiền tối thiểu.',
       snapshot?.component_scores?.cash_flow ?? detail.cash_flow_score,rules.minCashFlow,true],
     ['REPAYMENT_CAPACITY','Khả năng trả nợ','Điểm khả năng trả nợ tối thiểu.',
       snapshot?.component_scores?.debt_capacity ?? detail.repayment_capacity_score,rules.minRepaymentCapacity,true],
-    ['SAVINGS','Tiết kiệm','Điểm tiết kiệm tối thiểu.',snapshot?.component_scores?.savings,rules.minSavings,true],
-    ['RESERVE','Dự phòng','Điểm dự phòng tối thiểu.',snapshot?.component_scores?.reserve,rules.minReserve,true],
+    ['SAVINGS','Tiết kiệm','Điểm tiết kiệm tối thiểu.',snapshot?.component_scores?.savings ?? detail.savings_score,rules.minSavings,true],
+    ['RESERVE','Dự phòng','Điểm dự phòng tối thiểu.',snapshot?.component_scores?.reserve ?? detail.reserve_score,rules.minReserve,true],
     ['INCOME_STABILITY','Ổn định thu nhập','Điểm ổn định thu nhập tối thiểu.',
-      snapshot?.component_scores?.income_stability,rules.minIncomeStability,true],
+      snapshot?.component_scores?.income_stability ?? detail.income_stability_score,rules.minIncomeStability,true],
     ['PROJECTED_OBLIGATION','Nghĩa vụ dự kiến','Tổng nghĩa vụ hàng tháng tối đa, tính bằng VND.',
       obligations,rules.maxMonthlyObligationVnd],
     ['ACTIVE_OVERDUE','Quá hạn hiện tại','Số ngày quá hạn hiện tại tối đa.',
@@ -36,13 +39,26 @@ export function assessmentChecks(row, detail, contractStatus) {
   ];
   const confirmed = contractStatus==='PASS' || contractStatus==='FAIL';
   const reasons = new Set(confirmed ? row.reason_codes ?? [] : []);
-  return fields.map(([code,label,description,actual,requirement,optional])=>({
+  const checks=fields.map(([code,label,description,actual,requirement,optional])=>({
     code,label,description,actual:actual ?? null,requirement:requirement ?? null,executor:'CONTRACT',
     status:confirmed
       ? reasons.has(code) ? 'FAIL' : optional && requirement == null ? 'SKIPPED' : 'PASS'
       : optional && requirement == null && contractStatus==='PENDING' ? 'SKIPPED' : contractStatus,
     reasonCode:reasons.has(code) ? code : null
   }));
+  const dti=projectedDti(detail.request,rules.maxProjectedDtiBps);
+  if (dti) {
+    const noData=contractStatus==='DATA_REQUIRED' || row.reason_codes?.includes('DATA_REQUIRED');
+    const failed=reasons.has('PROJECTED_DTI');
+    const status=noData ? (detail.request && dti.comparison==='DATA_REQUIRED'?'DATA_REQUIRED':'UNKNOWN')
+      : confirmed ? (failed?'FAIL':'PASS') : contractStatus;
+    checks.push({
+      code:'PROJECTED_DTI',label:'DTI dự kiến',description:projectedDtiFormula,
+      actual:dti.roundedToLimit ? `${dti.actual} (vượt ngưỡng trước khi làm tròn)` : dti.actual,
+      requirement:`≤ ${dti.limit}`,executor:'CONTRACT',status,reasonCode:failed?'PROJECTED_DTI':null
+    });
+  }
+  return checks;
 }
 
 function timelineFor(row,detail,summary,documents,proof,reviewStatus) {
@@ -57,6 +73,8 @@ function timelineFor(row,detail,summary,documents,proof,reviewStatus) {
     event('CONTRACT',summary.contract.status,row.assessed_at,'FinTrust nhận kết quả thực thi quy tắc.',{actor:'CONTRACT'});
   } else if (row.lending_outcome==='FLOOR_NOT_MET') {
     event('CONTRACT','NOT_RUN',row.assessed_at,'Hồ sơ lịch sử được kiểm tra điểm sàn ở FinTrust.',{actor:'FINTRUST'});
+  } else if (row.status==='CANCELLED' && row.lending_application_id) {
+    event('CONTRACT','CANCELLED',row.lending_updated_at,'Hồ sơ đã đóng khi Smart Contract chưa trả kết quả.',{actor:'FINTRUST'});
   }
   if (reviewStatus==='READY') event('REPORT','READY',detail.first_report_generated_at,'Báo cáo thẩm định đã phát hành.',{
     actor:'FINTRUST',documentPath:detail.first_report_path});
@@ -106,15 +124,19 @@ function withCurrentProgress(timeline,summary,reportStatus,aiStatus) {
     .map(phase=>lastByPhase.get(phase)).filter(Boolean);
 }
 
-export async function buildAdminAssessmentDetail(db, session, row, dto) {
+export async function buildAdminAssessmentDetail(db, session, row, dto, includeWorkflow = false) {
   const detail = await first(db,`
     SELECT ${adminFeedIdentityFields},v.min_vnd,v.max_vnd,v.min_months,v.max_months,
-      policy.rules AS policy_rules,policy.min_fhs AS policy_floor,
-      pinned.cash_flow_score,pinned.repayment_capacity_score,pinned.active_overdue_days,pinned.late_installments,
-      evidence.request,evidence.deployment_ref,evidence.has_receipt,
+      policy.rules AS policy_rules,policy.min_fts AS policy_floor,
+      pinned.cash_flow_score,pinned.repayment_capacity_score,pinned.savings_score,pinned.reserve_score,
+      pinned.income_stability_score,pinned.model_version,pinned.lookup_components,pinned.fts_total,
+      pinned.active_overdue_days,pinned.late_installments,
+      evidence.request,evidence.deployment_ref,evidence.has_receipt,evidence.execution,
+      ex.failed_rules,
       pdf.id AS report_version_id,pdf.version_no AS report_version,first_report.generated_at AS first_report_generated_at,
       first_report.id AS first_report_id,handoff_report.id AS handoff_report_id,handoff_report.version_no AS handoff_report_version,
       pv.viewed_at AS report_viewed_at,coalesce(pdf.narrative_override,report_input.narrative) AS narrative,
+      report_input.facts->'projectedDti' AS projected_dti,
       (profile.application_id IS NOT NULL) AS has_loan_profile,
       job.last_error, ai.status AS ai_job_status, ai.narrative AS ai_narrative, terms.offered_at AS terms_offered_at, acceptance.accepted_at AS terms_accepted_at,
       payout.created_at AS payout_started_at,
@@ -129,6 +151,7 @@ export async function buildAdminAssessmentDetail(db, session, row, dto) {
     LEFT JOIN fintrust.lending_application_states fresh ON fresh.application_id=core.id
     LEFT JOIN fintrust.lending_financial_states pinned ON (pinned.borrower_id,pinned.revision)=(fresh.borrower_id,fresh.borrower_revision)
     LEFT JOIN fintrust.lending_policies policy ON policy.id=fresh.policy_id
+    LEFT JOIN fintrust.lending_exception_decisions ex ON ex.application_id=core.id
     LEFT JOIN fintrust.lending_review_jobs job ON job.application_id=core.id
     LEFT JOIN fintrust.lending_report_inputs report_input ON report_input.application_id=core.id
     LEFT JOIN fintrust.lending_assessment_ai_jobs ai ON ai.application_id=core.id
@@ -136,8 +159,10 @@ export async function buildAdminAssessmentDetail(db, session, row, dto) {
     LEFT JOIN fintrust.lending_terms_acceptances acceptance ON acceptance.application_id=core.id
     LEFT JOIN fintrust.lending_payouts payout ON payout.application_id=core.id
     LEFT JOIN LATERAL (
-      SELECT eva.request,eva.deployment_ref,coalesce(${receiptMatches('eva')},false) AS has_receipt
+      SELECT eva.request,eva.deployment_ref,eva.decision->'evidence' AS execution,coalesce(${receiptMatches('eva')},false) AS has_receipt
       FROM fintrust.lending_evaluation_attempts eva WHERE eva.application_id=core.id
+        AND (policy.rules->>'maxProjectedDtiBps' IS NULL
+          OR eva.request->'snapshot'->>'borrower_revision'=fresh.borrower_revision::text)
       ORDER BY has_receipt DESC,eva.attempt DESC LIMIT 1
     ) evidence ON true
     LEFT JOIN LATERAL (
@@ -176,12 +201,17 @@ export async function buildAdminAssessmentDetail(db, session, row, dto) {
       versionId:detail.report_version_id ?? null,version:detail.report_version ?? null,viewedAt:iso(detail.report_viewed_at)}
   };
 
-  const evaluation = detail.deployment_ref?.startsWith('soroban-local:') ? 'SOROBAN_LOCAL'
-    : detail.deployment_ref==='lending-fixture-v1' ? 'FIXTURE' : detail.deployment_ref ? 'UNKNOWN' : null;
-  const {rows: proofs} = await db.query(`SELECT l.proof_ref AS ref,l.kind,b.status,b.network,b.contract_id,b.tx_hash,b.confirmed_at
+  const evaluation = detail.execution?.network==='testnet' ? 'SOROBAN_TESTNET' : detail.deployment_ref?.startsWith('soroban-local:') ? 'SOROBAN_LOCAL'
+    : detail.deployment_ref?.startsWith('lending-fixture-') ? 'FIXTURE' : detail.deployment_ref ? 'UNKNOWN' : null;
+  const {rows: proofs} = await db.query(`
+    SELECT l.proof_ref AS ref,l.kind,b.status,b.network,b.contract_id,b.tx_hash,b.confirmed_at,l.created_at
     FROM fintrust.lending_lifecycle_proofs l
     LEFT JOIN fintrust.blockchain_proofs b ON b.lifecycle_key=l.proof_key WHERE l.application_id=$1
-    ORDER BY l.created_at DESC,l.proof_key LIMIT 100`,[row.id]);
+    UNION ALL
+    SELECT encode(b.proof_ref,'hex'),b.snapshot->>'kind',b.status,b.network,b.contract_id,b.tx_hash,b.confirmed_at,d.decided_at
+    FROM fintrust.blockchain_proofs b JOIN fintrust.admin_decisions d USING(application_id)
+    WHERE b.application_id=$1 AND b.snapshot->>'kind'='EXCEPTION'
+    ORDER BY created_at DESC,ref LIMIT 100`,[row.id]);
   const blockchain = dto.blockchainProof || proofs.length || evaluation ? {
     status:dto.blockchainProof?.status ?? null,network:dto.blockchainProof?.network ?? null,
     contractId:dto.blockchainProof?.contractId ?? null,txHash:dto.blockchainProof?.txHash ?? null,
@@ -195,14 +225,21 @@ export async function buildAdminAssessmentDetail(db, session, row, dto) {
   const timeline = timelineFor(row,detail,summary,documents,blockchain,reportStatus);
   const readyForDecision = row.status==='WAITING_FINTRUST_ADMIN' && reportStatus==='READY';
   return {
+    ...(includeWorkflow ? { workflow:await readWorkflowEvidence(db,row.id,assessmentChecks) } : {}),
     ...dto,application:dto,summary,progress:withCurrentProgress(timeline,summary,reportStatus,aiStatus),
     assessment:{
       contractStatus:summary.contract.status,policyVersion:summary.contract.policyVersion,
-      snapshotRevision:num(row.borrower_revision),fhs:dto.fhsFloorAssessment ? {
-        score:dto.fhsFloorAssessment.score,minimum:dto.fhsFloorAssessment.minFhs,outcome:dto.fhsFloorAssessment.outcome
+      snapshotRevision:num(row.borrower_revision),fts:dto.ftsFloorAssessment ? {
+        score:dto.ftsFloorAssessment.score,minimum:dto.ftsFloorAssessment.minFts,outcome:dto.ftsFloorAssessment.outcome
       } : null,
+      ...(detail.execution ? { execution:detail.execution } : {}),
+      ...(detail.failed_rules ? {exception:{actorId:row.admin_actor_id,reason:row.admin_reason,
+        decidedAt:iso(row.admin_decided_at),failedRules:detail.failed_rules}} : {}),
+      modelVersion:detail.model_version, assessedTotal:row.lending_outcome ? detail.fts_total : null,
+      components:detail.model_version ? financialComponents(detail) : null,
       checks:assessmentChecks(row,detail,summary.contract.status),reportStatus,aiStatus,reportSource,
-      explanation:detail.ai_narrative?.summary ?? detail.narrative?.summary ?? null
+      explanation:detail.ai_narrative?.summary ?? detail.narrative?.summary ?? null,
+      ...(detail.projected_dti ? { projectedDti:detail.projected_dti } : {})
     },documents,blockchain,timeline,
     loan:detail.loan_id ? {id:detail.loan_id,status:detail.loan_status,amountVnd:Number(row.amount_vnd),
       termMonths:row.term_months,disbursedAt:iso(detail.loan_disbursed_at),settledAt:iso(detail.loan_settled_at),receipt} : null,

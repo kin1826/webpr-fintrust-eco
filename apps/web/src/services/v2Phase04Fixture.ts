@@ -1,14 +1,17 @@
 import type { V2Result } from '../types/v2Auth';
 import type {
   V2AcceptInvitationInput,
-  V2FhsFloorSuggestion,
-  V2FhsFloorSuggestionInput,
+  V2FtsFloorSuggestion,
+  V2FtsFloorSuggestionInput,
   V2InvitationCreated,
   V2InviteMemberInput,
   V2ManagedPackageVersion,
   V2MemberPatchInput,
   V2Membership,
   V2OrganizationDetail,
+  V2OrganizationBrandProfile,
+  V2OrganizationBrandUpdate,
+  V2PublicOrganizationBrand,
   V2OrganizationLendingStatus,
   V2OrganizationReviewAction,
   V2PackagePolicy,
@@ -49,6 +52,7 @@ interface StoredPackageVersion extends V2PackageVersionInput {
 
 interface Phase04FixtureState {
   organizations: V2OrganizationDetail[];
+  brandProfiles?: Record<string, V2OrganizationBrandProfile>;
   members: V2Membership[];
   invitations: StoredInvitation[];
   packageVersions: StoredPackageVersion[];
@@ -61,27 +65,32 @@ function defaultState(): Phase04FixtureState {
       {
         id: '08ee7e70-941f-55d6-89c9-1f0ae7eb62f6',
         name: 'Hải Đăng Demo',
+        kind: 'BANK',
         status: 'ACTIVE',
       },
       {
         id: '9c0c6aeb-23ce-5189-8530-f87d1ea6485f',
         name: 'Mộc Ánh Demo',
+        kind: 'FINANCE_COMPANY',
         status: 'ACTIVE',
       },
       {
         id: '722578bd-5203-5279-9b21-726dec7400d8',
         name: 'Vườn Sáng Demo',
+        kind: 'FINANCE_COMPANY',
         status: 'DRAFT',
       },
       {
         id: '00925313-11d1-51c6-8223-e03f18289685',
         name: 'Bến Mây Demo',
+        kind: 'BANK',
         status: 'PENDING_VERIFICATION',
         submissionSummary: 'Hồ sơ xác minh tổ chức Bến Mây Demo chờ duyệt.',
       },
       {
         id: '36f2b801-29c0-52a4-924d-9a0206d21f92',
         name: 'Đồi Gió Demo',
+        kind: 'FINANCE_COMPANY',
         status: 'SUSPENDED',
       },
     ],
@@ -400,12 +409,70 @@ function toPublicPackage(
     annualInterestPct: v.annualInterestPct,
     repaymentMethod: v.repaymentMethod,
     conditions: v.conditions ?? null,
-    minFhs: v.minFhs ?? null,
+    minFts: v.minFts ?? null,
     organizationName: org?.name,
   };
 }
 
+function emptyBrand(org: V2OrganizationDetail): V2OrganizationBrandProfile {
+  return {
+    id: org.id, name: org.name, kind: org.kind, version: 0,
+    shortDescription: '', detailedDescription: '', website: '', publicContact: '',
+    avatarUrl: null, coverUrl: null,
+  };
+}
+
 export const v2Phase04Fixture = {
+  async getBrandProfile(): Promise<V2Result<V2OrganizationBrandProfile>> {
+    const auth = await requireActiveSession();
+    if (!auth.ok) return auth;
+    if (!['LENDER_OWNER', 'LENDER_MANAGER'].includes(auth.data.role)) {
+      return { ok: false, error: { code: 'FORBIDDEN', message: 'Tài khoản không có quyền quản lý hồ sơ thương hiệu.' } };
+    }
+    const org = await v2Phase04Fixture.getLenderOrganization();
+    if (!org.ok) return org;
+    return { ok: true, data: loadState().brandProfiles?.[org.data.id] ?? emptyBrand(org.data) };
+  },
+
+  async updateBrandProfile(input: V2OrganizationBrandUpdate): Promise<V2Result<V2OrganizationBrandProfile>> {
+    const current = await v2Phase04Fixture.getBrandProfile();
+    if (!current.ok) return current;
+    if (input.version !== current.data.version) {
+      return { ok: false, error: { code: 'CONFLICT', message: 'Hồ sơ đã thay đổi. Hãy tải lại trước khi lưu.' } };
+    }
+    const { version, avatar, cover, ...fields } = input;
+    const next = {
+      ...current.data, ...fields, version: version + 1,
+      avatarUrl: avatar === undefined ? current.data.avatarUrl : avatar,
+      coverUrl: cover === undefined ? current.data.coverUrl : cover,
+    };
+    const state = loadState();
+    state.brandProfiles = { ...state.brandProfiles, [next.id]: next };
+    try {
+      const storage = ss();
+      if (!storage) throw new Error();
+      storage.setItem(FIXTURE_P04_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      return { ok: false, error: { code: 'TEMPORARILY_UNAVAILABLE', message: 'Bản xem thử cục bộ không thể lưu. Hãy thử dùng ảnh nhỏ hơn.' } };
+    }
+    return { ok: true, data: next };
+  },
+
+  async listOrganizationBrands(): Promise<V2Result<V2PublicOrganizationBrand[]>> {
+    const state = loadState();
+    const data = state.organizations.filter(org => org.status === 'ACTIVE').map(org => {
+      const { version: _version, ...brand } = state.brandProfiles?.[org.id] ?? emptyBrand(org);
+      return brand;
+    });
+    return { ok: true, data };
+  },
+
+  async getOrganizationBrand(id: string): Promise<V2Result<V2PublicOrganizationBrand>> {
+    const result = await v2Phase04Fixture.listOrganizationBrands();
+    const data = result.ok && result.data.find(brand => brand.id === id);
+    if (data) return { ok: true, data };
+    return { ok: false, error: { code: 'NOT_FOUND', message: 'Không tìm thấy hồ sơ thương hiệu.' } };
+  },
   async getLenderOrganization(): Promise<V2Result<V2OrganizationDetail>> {
     const auth = await requireActiveSession();
     if (!auth.ok) return auth;
@@ -825,9 +892,9 @@ export const v2Phase04Fixture = {
     return { ok: true, data: { ...member } };
   },
 
-  async suggestFhsFloor(
-    input: V2FhsFloorSuggestionInput,
-  ): Promise<V2Result<V2FhsFloorSuggestion>> {
+  async suggestFtsFloor(
+    input: V2FtsFloorSuggestionInput,
+  ): Promise<V2Result<V2FtsFloorSuggestion>> {
     const auth = await requireActiveSession();
     if (!auth.ok) return auth;
     if (
@@ -885,11 +952,11 @@ export const v2Phase04Fixture = {
         score += 5;
       }
     }
-    const suggestedMinFhs = Math.max(0, Math.min(100, Math.round(score)));
+    const suggestedMinFts = Math.max(0, Math.min(100, Math.round(score)));
     return {
       ok: true,
       data: {
-        suggestedMinFhs,
+        suggestedMinFts,
         reason: input.expectations?.trim()
           ? 'Gợi ý mô phỏng kết hợp hạn mức, kỳ hạn, lãi suất và kỳ vọng khẩu vị rủi ro của tổ chức.'
           : 'Gợi ý mô phỏng dựa trên hạn mức tối đa, kỳ hạn tối đa và lãi suất của gói.',
@@ -935,7 +1002,7 @@ export const v2Phase04Fixture = {
         repaymentMethod: v.repaymentMethod,
         conditions: v.conditions ?? null,
         expectations: v.expectations ?? null,
-        minFhs: v.minFhs ?? null,
+        minFts: v.minFts ?? null,
         disbursementMode: v.disbursementMode ?? 'MANUAL',
         rules: v.rules,
         policySyncStatus: v.policySyncStatus ?? (v.status === 'PUBLISHED' ? 'SYNCED' : null),
@@ -992,17 +1059,17 @@ export const v2Phase04Fixture = {
         },
       };
     }
-    if (input.minFhs !== undefined && input.minFhs !== null) {
+    if (input.minFts !== undefined && input.minFts !== null) {
       if (
-        !Number.isInteger(input.minFhs) ||
-        input.minFhs < 0 ||
-        input.minFhs > 100
+        !Number.isInteger(input.minFts) ||
+        input.minFts < 0 ||
+        input.minFts > 100
       ) {
         return {
           ok: false,
           error: {
             code: 'VALIDATION',
-            message: 'Điểm sàn FHS phải là số nguyên từ 0 đến 100.',
+            message: 'Điểm sàn FTS phải là số nguyên từ 0 đến 100.',
           },
         };
       }
@@ -1011,7 +1078,7 @@ export const v2Phase04Fixture = {
           ok: false,
           error: {
             code: 'VALIDATION',
-            message: 'Cần xác nhận điểm sàn FHS trước khi lưu phiên bản gói vay.',
+            message: 'Cần xác nhận điểm sàn FTS trước khi lưu phiên bản gói vay.',
           },
         };
       }
@@ -1021,7 +1088,7 @@ export const v2Phase04Fixture = {
           return {
             ok: false,
             error: {
-              code: 'FHS_SUGGESTION_STALE',
+              code: 'FTS_SUGGESTION_STALE',
               message:
                 'Gợi ý điểm sàn đã cũ do thông số gói vay thay đổi. Vui lòng lấy gợi ý mới hoặc xác nhận ngưỡng nhập tay.',
             },
@@ -1062,7 +1129,7 @@ export const v2Phase04Fixture = {
       productType: input.productType?.trim() || null,
       conditions: input.conditions?.trim() || null,
       expectations: input.expectations?.trim() || null,
-      minFhs: input.minFhs ?? null,
+      minFts: input.minFts ?? null,
       disbursementMode: input.disbursementMode ?? 'MANUAL',
       rules: input.rules,
       packageId: input.packageId,
@@ -1091,7 +1158,7 @@ export const v2Phase04Fixture = {
       repaymentMethod: record.repaymentMethod,
       conditions: record.conditions ?? null,
       expectations: record.expectations ?? null,
-      minFhs: record.minFhs ?? null,
+      minFts: record.minFts ?? null,
       disbursementMode: record.disbursementMode ?? 'MANUAL',
       rules: record.rules,
       policySyncStatus: null,
@@ -1159,13 +1226,13 @@ export const v2Phase04Fixture = {
         },
       };
     }
-    if (input.minFhs !== undefined && input.minFhs !== null) {
+    if (input.minFts !== undefined && input.minFts !== null) {
       if (!input.floorConfirmed) {
         return {
           ok: false,
           error: {
             code: 'VALIDATION',
-            message: 'Cần xác nhận điểm sàn FHS trước khi lưu bản nháp.',
+            message: 'Cần xác nhận điểm sàn FTS trước khi lưu bản nháp.',
           },
         };
       }
@@ -1175,7 +1242,7 @@ export const v2Phase04Fixture = {
           return {
             ok: false,
             error: {
-              code: 'FHS_SUGGESTION_STALE',
+              code: 'FTS_SUGGESTION_STALE',
               message:
                 'Gợi ý điểm sàn đã cũ do thông số hoặc kỳ vọng thay đổi. Vui lòng lấy gợi ý mới hoặc xác nhận ngưỡng nhập tay.',
             },
@@ -1193,7 +1260,7 @@ export const v2Phase04Fixture = {
     existing.repaymentMethod = input.repaymentMethod;
     existing.conditions = input.conditions?.trim() || null;
     existing.expectations = input.expectations?.trim() || null;
-    existing.minFhs = input.minFhs ?? null;
+    existing.minFts = input.minFts ?? null;
     existing.floorConfirmed = input.floorConfirmed;
     existing.suggestionFingerprint = input.suggestionFingerprint;
     existing.disbursementMode = input.disbursementMode ?? 'MANUAL';
@@ -1214,7 +1281,7 @@ export const v2Phase04Fixture = {
       repaymentMethod: existing.repaymentMethod,
       conditions: existing.conditions ?? null,
       expectations: existing.expectations ?? null,
-      minFhs: existing.minFhs ?? null,
+      minFts: existing.minFts ?? null,
       disbursementMode: existing.disbursementMode ?? 'MANUAL',
       rules: existing.rules,
       policySyncStatus: existing.policySyncStatus ?? null,
@@ -1250,7 +1317,7 @@ export const v2Phase04Fixture = {
       packageVersionId: version.packageVersionId,
       version: version.versionNumber,
       policyVersion: 'LENDING-DEMO-POLICY-1',
-      minFhs: version.minFhs ?? null,
+      minFts: version.minFts ?? null,
       rules: version.rules ?? {},
       disbursementMode: version.disbursementMode ?? 'MANUAL',
       syncStatus: version.policySyncStatus ?? (version.status === 'PUBLISHED' ? 'SYNCED' : 'PENDING'),
@@ -1367,7 +1434,7 @@ export const v2Phase04Fixture = {
       packageVersionId: version.packageVersionId,
       version: version.versionNumber,
       policyVersion: publishInput?.policyVersion ?? 'LENDING-DEMO-POLICY-1',
-      minFhs: version.minFhs ?? null,
+      minFts: version.minFts ?? null,
       rules: version.rules ?? {},
       disbursementMode: version.disbursementMode ?? 'MANUAL',
       syncStatus: 'SYNCED',
@@ -1436,7 +1503,7 @@ export const v2Phase04Fixture = {
       repaymentMethod: version.repaymentMethod,
       conditions: version.conditions ?? null,
       expectations: version.expectations ?? null,
-      minFhs: version.minFhs ?? null,
+      minFts: version.minFts ?? null,
       disbursementMode: version.disbursementMode ?? 'MANUAL',
       rules: version.rules,
       policySyncStatus: version.policySyncStatus ?? null,

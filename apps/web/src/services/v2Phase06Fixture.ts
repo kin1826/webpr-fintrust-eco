@@ -126,9 +126,9 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: HD_STAFF_MEMBER_ID,
         assignedMemberName: 'Hải Đăng Demo Staff',
-        fhsFloorAssessment: {
+        ftsFloorAssessment: {
           score: 32,
-          minFhs: 70,
+          minFts: 70,
           outcome: 'BELOW_FLOOR',
         },
         blockchainProof: {
@@ -156,9 +156,9 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
-        fhsFloorAssessment: {
+        ftsFloorAssessment: {
           score: 74,
-          minFhs: 70,
+          minFts: 70,
           outcome: 'MEETS_FLOOR',
         },
         blockchainProof: {
@@ -211,7 +211,7 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
-        fhsFloorAssessment: { score: 84, minFhs: 84, outcome: 'MEETS_FLOOR' },
+        ftsFloorAssessment: { score: 84, minFts: 84, outcome: 'MEETS_FLOOR' },
         adjudication: {
           processingStatus: 'COMPLETE',
           outcome: 'CONTRACT_PASS',
@@ -267,7 +267,7 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
-        fhsFloorAssessment: { score: 84, minFhs: 84, outcome: 'MEETS_FLOOR' },
+        ftsFloorAssessment: { score: 84, minFts: 84, outcome: 'MEETS_FLOOR' },
         adjudication: {
           processingStatus: 'COMPLETE',
           outcome: 'CONTRACT_FAIL',
@@ -300,12 +300,12 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
-        fhsFloorAssessment: { score: 32, minFhs: 84, outcome: 'BELOW_FLOOR' },
+        ftsFloorAssessment: { score: 32, minFts: 84, outcome: 'BELOW_FLOOR' },
         adjudication: {
           processingStatus: 'COMPLETE',
           outcome: 'FLOOR_NOT_MET',
           source: 'BACKEND_FLOOR',
-          reasonCodes: ['FHS_FLOOR'],
+          reasonCodes: ['FTS_FLOOR'],
           policyId: 'b0000000-0000-4000-8000-000000000017',
           policyVersion: 1,
           borrowerRevision: 1,
@@ -333,7 +333,7 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
-        fhsFloorAssessment: { score: 84, minFhs: 75, outcome: 'MEETS_FLOOR' },
+        ftsFloorAssessment: { score: 84, minFts: 75, outcome: 'MEETS_FLOOR' },
         adjudication: {
           processingStatus: 'COMPLETE',
           outcome: 'CONTRACT_FAIL',
@@ -376,7 +376,7 @@ function defaultState(): Phase06FixtureState {
         publicReason: null,
         assignedMemberId: null,
         assignedMemberName: null,
-        fhsFloorAssessment: { score: 86, minFhs: 84, outcome: 'MEETS_FLOOR' },
+        ftsFloorAssessment: { score: 86, minFts: 84, outcome: 'MEETS_FLOOR' },
         adjudication: {
           processingStatus: 'COMPLETE',
           outcome: 'CONTRACT_PASS',
@@ -423,7 +423,7 @@ function defaultState(): Phase06FixtureState {
         id: '06000000-0000-4000-8000-000000000201',
         applicationId: FIXTURE_P06_APP_IDS.hdWaitingAssigned,
         version: 'demo-report-v1',
-        modelVersion: 'FHS-DEMO-0.1',
+        modelVersion: 'FTS-DEMO-0.1',
         score: 78,
         components: { D: 80, A: 76, R: 74, I: 82 },
         versions: [
@@ -440,7 +440,7 @@ function defaultState(): Phase06FixtureState {
         id: '06000000-0000-4000-8000-000000000202',
         applicationId: FIXTURE_P06_APP_IDS.hdWaitingUnassigned,
         version: 'demo-report-v1',
-        modelVersion: 'FHS-DEMO-0.1',
+        modelVersion: 'FTS-DEMO-0.1',
         score: 64,
         components: { D: 62, A: 68, R: 60, I: 66 },
         versions: [
@@ -457,7 +457,7 @@ function defaultState(): Phase06FixtureState {
         id: '06000000-0000-4000-8000-000000000203',
         applicationId: FIXTURE_P06_APP_IDS.maWaitingOtherTenant,
         version: 'demo-report-v1',
-        modelVersion: 'FHS-DEMO-0.1',
+        modelVersion: 'FTS-DEMO-0.1',
         score: 83,
         components: { D: 85, A: 80, R: 82, I: 85 },
         versions: [
@@ -474,7 +474,7 @@ function defaultState(): Phase06FixtureState {
         id: 'b0000000-0000-4000-8000-000000000033',
         applicationId: FIXTURE_LENDING_DEMO_IDS.th1AutoDisbursed,
         version: 'lending-demo-report-v1',
-        modelVersion: 'FHS-DEMO-5-V1',
+        modelVersion: 'FTS-DEMO-5-V1',
         score: 84,
         components: {
           cashFlow: 88,
@@ -497,7 +497,7 @@ function defaultState(): Phase06FixtureState {
         id: 'b0000000-0000-4000-8000-000000000034',
         applicationId: FIXTURE_LENDING_DEMO_IDS.th2ContractFailPreHandoff,
         version: 'lending-demo-report-v1',
-        modelVersion: 'FHS-DEMO-5-V1',
+        modelVersion: 'FTS-DEMO-5-V1',
         score: 84,
         components: {
           cashFlow: 88,
@@ -521,7 +521,7 @@ function defaultState(): Phase06FixtureState {
         id: 'b0000000-0000-4000-8000-000000000035',
         applicationId: FIXTURE_LENDING_DEMO_IDS.th3FloorNotMetAuto,
         version: 'lending-demo-report-v1',
-        modelVersion: 'FHS-DEMO-5-V1',
+        modelVersion: 'FTS-DEMO-5-V1',
         score: 32,
         components: {
           cashFlow: 10,
@@ -535,7 +535,7 @@ function defaultState(): Phase06FixtureState {
           {
             pdfVersionId: 'b0000000-0000-4000-8000-00000000003f',
             pdfVersion: 1,
-            summary: 'Hồ sơ TH3 có FHS 32/100 dưới điểm sàn 84/100 (FHS_FLOOR). Chuyển trực tiếp FinTrust Admin xét duyệt thủ công (0 lần gọi Contract).',
+            summary: 'Hồ sơ TH3 có FTS 32/100 dưới điểm sàn 84/100 (FTS_FLOOR). Chuyển trực tiếp FinTrust Admin xét duyệt thủ công (0 lần gọi Contract).',
             generatedAt: '2026-12-10T04:20:03Z',
           },
         ],
@@ -544,7 +544,7 @@ function defaultState(): Phase06FixtureState {
         id: 'b0000000-0000-4000-8000-000000000036',
         applicationId: FIXTURE_LENDING_DEMO_IDS.manualStaffHandedOff,
         version: 'lending-demo-report-v1',
-        modelVersion: 'FHS-DEMO-5-V1',
+        modelVersion: 'FTS-DEMO-5-V1',
         score: 84,
         components: {
           cashFlow: 88,
@@ -804,12 +804,12 @@ export const v2Phase06Fixture = {
       };
     }
     // Remains accessible even after leaving WAITING_FINTRUST_ADMIN queue (e.g. from inbox)
-    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    const hideFtsFloor = (auth.data.role as string) === 'LENDER_STAFF';
     return {
       ok: true,
       data: {
         ...app,
-        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+        ftsFloorAssessment: hideFtsFloor ? null : (app.ftsFloorAssessment ?? null),
       },
     };
   },
@@ -850,12 +850,12 @@ export const v2Phase06Fixture = {
     const visible = state.applications.filter((a) =>
       canLenderAccessApp(auth.data, a),
     );
-    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    const hideFtsFloor = (auth.data.role as string) === 'LENDER_STAFF';
     return {
       ok: true,
       data: visible.map((a) => ({
         ...a,
-        fhsFloorAssessment: hideFhsFloor ? null : (a.fhsFloorAssessment ?? null),
+        ftsFloorAssessment: hideFtsFloor ? null : (a.ftsFloorAssessment ?? null),
       })),
     };
   },
@@ -909,12 +909,12 @@ export const v2Phase06Fixture = {
         },
       };
     }
-    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    const hideFtsFloor = (auth.data.role as string) === 'LENDER_STAFF';
     return {
       ok: true,
       data: {
         ...app,
-        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+        ftsFloorAssessment: hideFtsFloor ? null : (app.ftsFloorAssessment ?? null),
       },
     };
   },
@@ -991,12 +991,12 @@ export const v2Phase06Fixture = {
     }
 
     saveState(state);
-    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    const hideFtsFloor = (auth.data.role as string) === 'LENDER_STAFF';
     return {
       ok: true,
       data: {
         ...app,
-        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+        ftsFloorAssessment: hideFtsFloor ? null : (app.ftsFloorAssessment ?? null),
       },
     };
   },
@@ -1485,12 +1485,12 @@ export const v2Phase06Fixture = {
 
     state.idempotency[idemKey] = { ...app };
     saveState(state);
-    const hideFhsFloor = (auth.data.role as string) === 'LENDER_STAFF';
+    const hideFtsFloor = (auth.data.role as string) === 'LENDER_STAFF';
     return {
       ok: true,
       data: {
         ...app,
-        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+        ftsFloorAssessment: hideFtsFloor ? null : (app.ftsFloorAssessment ?? null),
       },
     };
   },
@@ -1612,12 +1612,12 @@ export const v2Phase06Fixture = {
     };
     state.idempotency[idemKey] = { ...app };
     saveState(state);
-    const hideFhsFloor = auth.data.role === 'LENDER_STAFF';
+    const hideFtsFloor = auth.data.role === 'LENDER_STAFF';
     return {
       ok: true,
       data: {
         ...app,
-        fhsFloorAssessment: hideFhsFloor ? null : (app.fhsFloorAssessment ?? null),
+        ftsFloorAssessment: hideFtsFloor ? null : (app.ftsFloorAssessment ?? null),
       },
     };
   },

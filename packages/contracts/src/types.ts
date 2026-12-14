@@ -22,14 +22,14 @@ export interface OrganizationMember { orgId: string; userId: string; role: Lende
 export interface OrganizationInvitation { id: string; orgId: string; email: string; role: InvitationRole; status: InvitationStatus; createdAt: string }
 export interface StaffMemberView extends OrganizationMember { displayName: string; email: string }
 export interface LenderStaffList { members: StaffMemberView[]; invitations: OrganizationInvitation[] }
-export interface PackageTerms { minAmountVnd: number; maxAmountVnd: number; annualRateBps: number; minTermMonths: number; maxTermMonths: number; minFhs: number | null; repaymentMethod: 'AMORTIZED_FIXED'; conditions: string[] }
+export interface PackageTerms { minAmountVnd: number; maxAmountVnd: number; annualRateBps: number; minTermMonths: number; maxTermMonths: number; minFts: number | null; repaymentMethod: 'AMORTIZED_FIXED'; conditions: string[] }
 export interface LoanPackage { id: string; orgId: string; name: string; description: string; terms: PackageTerms; status: PackageStatus; publishedAt: string | null; expiresAt: string | null; createdBy: string; createdAt: string; updatedAt: string }
 export interface PublicOrganization { id: string; name: string; kind: OrganizationKind; summary: string }
 export interface PublicPackage { id: string; name: string; description: string; terms: PackageTerms; publishedAt: string; expiresAt: string | null; organization: PublicOrganization }
 export interface PackageView extends LoanPackage { effectiveStatus: EffectivePackageStatus }
 export interface PackageInput { name: string; description: string; terms: PackageTerms; expiresAt: string | null }
 export interface LoanApplication { id: string; orgId: string; packageId: string; packageName?: string; borrowerUserId: string; borrowerLabel: string; requestedAmountVnd: number; termMonths: number; termsSnapshot: PackageTerms; assigneeUserId: string | null; status: ApplicationStatus; workProgress: WorkProgress; submittedAt: string; borrowerProfileVersion?: number; scoreFixtureVersion?: string; recipientAccountSnapshot?: { institutionName: string; label: string } }
-export interface FinancialAssessment { id: string; applicationId: string; fhs: number | null; checks: { label: string; outcome: 'PASS' | 'FAIL' | 'UNKNOWN'; detail: string }[]; mockInsight: string; recordedAt: string }
+export interface FinancialAssessment { id: string; applicationId: string; fts: number | null; checks: { label: string; outcome: 'PASS' | 'FAIL' | 'UNKNOWN'; detail: string }[]; mockInsight: string; recordedAt: string }
 export type LoanStatus = 'PENDING_DISBURSEMENT' | 'ACTIVE' | 'REPAYING' | 'OVERDUE' | 'SETTLED';
 export type RepaymentStatus = 'DUE' | 'PAID' | 'OVERDUE';
 export interface Loan { id: string; applicationId: string; orgId: string; principalVnd: number; status: LoanStatus }
@@ -43,8 +43,8 @@ export interface DemoAccount extends Session { email: string; selectable: boolea
 export interface Estimate { monthlyVnd: number; totalInterestVnd: number; totalPaidVnd: number }
 export interface ApplicationDetail { application: LoanApplication; assessment: FinancialAssessment | null; transaction: MockTransaction | null }
 export interface BorrowerApplication { id: string; orgId: string; organizationName?: string; packageId: string; packageName: string; borrowerUserId: string; borrowerLabel: string; requestedAmountVnd: number; termMonths: number; termsSnapshot: PackageTerms; status: ApplicationStatus; submittedAt: string }
-export interface BorrowerAssessment { fhs: number | null; mockInsight: string; recordedAt: string }
-export interface BorrowerScore { fhs: number | null; readinessStatus: BorrowerReadinessStatus; recordedAt: string }
+export interface BorrowerAssessment { fts: number | null; mockInsight: string; recordedAt: string }
+export interface BorrowerScore { fts: number | null; readinessStatus: BorrowerReadinessStatus; recordedAt: string }
 export interface AuthRegistrationInput { kind: 'BORROWER' | 'LENDER'; email: string; password: string; displayName: string; organizationName?: string; organizationKind?: OrganizationKind }
 export interface AuthLoginInput { email: string; password: string; client?: 'ios' | 'web'; orgId?: string }
 export interface AuthSessionResponse { token: string; session: Session; organization?: Organization }
@@ -53,7 +53,7 @@ export interface IdentityVerification { status: IdentityVerificationStatus; refe
 export interface DemoBankAccount { id: string; institutionName: string; label: string; last4: string; status: 'ACTIVE' | 'INACTIVE'; linked: boolean; isPrimary: boolean }
 export interface BankDataConsent { id: string; userId: string; purpose: 'LOAN_APPLICATION_ASSESSMENT'; scope: ('ACCOUNT_BALANCE' | 'TRANSACTION_HISTORY')[]; version: 'demo-v1'; accepted: boolean; acceptedAt: string | null; recordedAt: string }
 export interface BankAccountLink { accountId: string; status: 'LINKED'; isPrimary: boolean; consentId: string; linkedAt: string }
-export interface AssessmentReport { id: string; applicationId: string; version: string; generatedBy: 'SIMULATED_AI'; fhs: number | null; readinessStatus: BorrowerReadinessStatus; scoreFixtureVersion: string; components: { version: string; cashflow: number | null; debtObligations: number | null; repaymentHistory: number | null; dataCompleteness: number | null; notes: string[] }; summary: string; limitation: string; generatedAt: string }
+export interface AssessmentReport { id: string; applicationId: string; version: string; generatedBy: 'SIMULATED_AI'; fts: number | null; readinessStatus: BorrowerReadinessStatus; scoreFixtureVersion: string; components: { version: string; cashflow: number | null; debtObligations: number | null; repaymentHistory: number | null; dataCompleteness: number | null; notes: string[] }; summary: string; limitation: string; generatedAt: string }
 export interface FinTrustAdminDecision { id: string; applicationId: string; reportId: string; decision: FinTrustDecisionType; reason: string; actorId: string; decidedAt: string }
 export interface DemoDisbursement { id: string; applicationId: string; orgId: string; status: DemoDisbursementStatus; recipientAccountId: string; createdAt: string; adminDecisionId: string; reason?: string; deferredReason?: string | null; decidedBy?: string; decidedAt?: string }
 export interface DemoReceipt { id: string; reference: string; applicationId: string; accountId: string; amountVnd: number; creditedAt: string; balanceAfterVnd: number }

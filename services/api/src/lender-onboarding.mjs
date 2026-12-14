@@ -1,11 +1,12 @@
 import { AuthApiError, isEmail, normalizeEmail } from './auth-v02.mjs';
 import { inTransaction } from './email-otp.mjs';
+import { formatOnboardingEmail, onboardingMailTitles, organizationMailPayload } from './email-templates.mjs';
 
 const purpose = 'LENDER_EMAIL_VERIFICATION';
 const documentKinds = ['LICENSE', 'REGISTRATION', 'REPRESENTATIVE_ID', 'AUTHORIZATION'];
 const organizationKinds = ['BANK', 'FINANCE_COMPANY', 'OTHER_CREDIT_INSTITUTION'];
 const decisions = {
-  APPROVE: { status: 'ACTIVE', subject: 'Tổ chức đã được xác minh' },
+  APPROVE: { status: 'ACTIVE', subject: onboardingMailTitles.approved },
   REQUEST_REVISION: { status: 'DRAFT', subject: 'Yêu cầu bổ sung hồ sơ tổ chức' },
   DECLINE: { status: 'REJECTED', subject: 'Hồ sơ tổ chức không được chấp thuận' },
 };
@@ -150,8 +151,9 @@ export function createLenderOnboarding(pool, otp, mail) {
   }
 
   async function record(db, row, session, action, note = null) {
-    await db.query(`INSERT INTO fintrust.audit_events
-      (actor_user_id,organization_id,action,target_id,organization_review_note) VALUES($1,$2,$3,$2,$4)`,
+    return first(db, `INSERT INTO fintrust.audit_events
+      (actor_user_id,organization_id,action,target_id,organization_review_note) VALUES($1,$2,$3,$2,$4)
+      RETURNING created_at`,
     [session.userId, row.organization_id, `ORGANIZATION_ONBOARDING_${action}`, note]);
   }
 
@@ -267,8 +269,9 @@ export function createLenderOnboarding(pool, otp, mail) {
           await db.query(`UPDATE fintrust.lender_onboarding SET submitted_at=now(),submission_version=$2,
             registration_number=$3,revision_requested=false,decision_note=NULL WHERE organization_id=$1`,
           [row.organization_id, version, registrationNumber]);
-          await record(db, row, session, 'SUBMITTED');
-          await enqueue(db, row.email, 'Đã tiếp nhận hồ sơ đăng ký', 'FinTrust đã tiếp nhận hồ sơ. Bạn có thể đăng nhập để theo dõi.');
+          const submitted = await record(db, row, session, 'SUBMITTED');
+          await enqueue(db, row.email, onboardingMailTitles.received,
+            organizationMailPayload(row.organization_id, profile, submitted.created_at));
           const admins = await db.query("SELECT email FROM fintrust.users WHERE kind='PLATFORM_ADMIN' AND status='ACTIVE' AND fixture_key IS NULL");
           for (const admin of admins.rows) {
             await enqueue(db, admin.email, 'Hồ sơ tổ chức chờ xác minh', `Hồ sơ ${row.organization_id} đã được gửi. Mở cổng Admin để xác minh.`);
@@ -307,8 +310,14 @@ export function createLenderOnboarding(pool, otp, mail) {
         await db.query('UPDATE fintrust.organizations SET status=$2 WHERE id=$1', [id, decision.status]);
         await db.query(`UPDATE fintrust.lender_onboarding SET decision_note=$2,revision_requested=$3
           WHERE organization_id=$1`, [id, reason, input.action === 'REQUEST_REVISION']);
-        await record(db, row, session, input.action, reason);
-        await enqueue(db, row.email, decision.subject, `${decision.subject}. Đăng nhập FinTrust để xem chi tiết.`);
+        const review = await record(db, row, session, input.action, reason);
+        let message = `${decision.subject}. Đăng nhập FinTrust để xem chi tiết.`;
+        if (input.action === 'APPROVE') {
+          const submission = await first(db, `SELECT snapshot->'profile' AS profile FROM fintrust.lender_onboarding_submissions
+            WHERE organization_id=$1 AND version=$2`, [row.organization_id, row.submission_version]);
+          message = organizationMailPayload(row.organization_id, submission?.profile ?? row.profile, review.created_at);
+        }
+        await enqueue(db, row.email, decision.subject, message);
         return get(db, id);
       });
       return summary(result);
@@ -320,7 +329,7 @@ export function createLenderOnboarding(pool, otp, mail) {
           WHERE sent_at IS NULL AND retry_at<=now() ORDER BY retry_at FOR UPDATE SKIP LOCKED LIMIT 1`);
         if (!next) return;
         try {
-          await mail.send({ id: next.id, to: next.recipient, subject: next.subject, message: next.message });
+          await mail.send({ id: next.id, to: next.recipient, ...formatOnboardingEmail(next.subject, next.message) });
         } catch {
           await db.query("UPDATE fintrust.lender_onboarding_mail SET retry_at=now()+interval '5 minutes' WHERE id=$1", [next.id]);
           return;

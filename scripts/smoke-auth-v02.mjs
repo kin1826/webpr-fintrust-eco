@@ -155,7 +155,7 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data',chunk=>input+=chunk);
 process.stdin.on('end',()=>{
   const marker=${JSON.stringify(marker)};
-  if (JSON.parse(input).some(call=>call.function==='evaluate') && !existsSync(marker)) {
+  if (JSON.parse(input).some(call=>['evaluate','evaluate_lookup','evaluate_dti_lookup'].includes(call.function)) && !existsSync(marker)) {
     writeFileSync(marker,'injected');
     setTimeout(()=>process.exit(1),12000);
     return;
@@ -371,7 +371,7 @@ try {
   applySqlFile(path.join(root, 'supabase/bootstrap_demo_roles.sql'));
   sqlAdmin('ALTER ROLE fintrust_runtime LOGIN');
   for (const file of (await readdir(path.join(root, 'supabase/migrations'))).sort()) {
-    if (/^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^202612(?:1000(0[1-3]|1[0123])|11000[1234])_lending_/.test(file)) {
+    if (['202612130002_fts_terminology.sql','202612140001_fts_four_factor.sql','202612140002_lending_projected_dti.sql','202612140003_lending_exception_controls.sql','202612140004_lending_testnet_transactions.sql','202612140005_clean_borrower_fixtures.sql'].includes(file) || /^\d+_(v02|v03|v04)_.*\.sql$/.test(file) || /^202612(?:1000(0[1-3]|1[0123])|11000[1234])_lending_/.test(file)) {
       applySqlFile(path.join(root, 'supabase/migrations', file), true);
     }
   }
@@ -495,7 +495,7 @@ try {
            (SELECT count(*) FROM fintrust.auth_sessions WHERE octet_length(token_digest)=32)||'|'||
            (SELECT count(*) FROM fintrust.auth_sessions WHERE revoked_at IS NOT NULL)
   `).trim();
-  assert.equal(dbSummary, '14|7|4|3|1', 'profiles, organizations, audit and session digests persisted');
+  assert.equal(dbSummary, '19|7|4|3|1', 'profiles, organizations, audit and session digests persisted');
   assert.equal(sqlAdmin("SELECT count(*) FROM fintrust.users WHERE auth_subject IS NOT NULL").trim(), '5',
     'one fixture binding plus four newly registered identities should persist');
   const privileges = sqlAdmin(`
@@ -562,6 +562,52 @@ try {
     assert.equal(result.status, status);
   }
   assert.equal(assertOk(await request(base, 'GET', orgPath, ownerContext), 200, 'read updated state').status, 'ACTIVE');
+  if (!keepLendingUi) {
+    const brand = `${orgPath}/profile`;
+    const publicBrand = id => `/public/organizations/${id}/brand`;
+    const secondOwner = assertOk(await request(base, 'POST', '/auth/login', {
+      body: { email: ownerBEmail, password: ownerPassword },
+    }), 200, 'second brand owner login');
+    const secondContext = { token: secondOwner.token };
+    const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP9sAAAAASUVORK5CYII=';
+    const body = {
+      version: 0, shortDescription: 'Mô tả thương hiệu thử nghiệm',
+      detailedDescription: 'Giới thiệu đầy đủ', website: 'https://example.org',
+      publicContact: 'support@example.org', avatar, cover: avatar,
+    };
+    const first = assertOk(await request(base, 'PATCH', brand, {
+      ...ownerContext, body: { ...body, organizationId: ownerB.organization.id },
+    }), 200, 'bank owner saves their own branding');
+    assert.equal(first.id, ownerA.organization.id);
+    assert.equal(first.kind, 'BANK');
+    assert.deepEqual(assertOk(await request(base, 'GET', brand, ownerContext), 200, 'reload bank branding'), first);
+    assert.equal((await request(base, 'PATCH', brand, { ...ownerContext, body })).status, 409);
+    assert.equal((await request(base, 'PATCH', brand, {
+      ...ownerContext, body: { ...body, version: first.version, avatar: 'data:image/png;base64,AAAA' },
+    })).status, 422);
+    assert.equal((await request(base, 'PATCH', brand, { token: borrowerLogin.token, body })).status, 403);
+    const finance = assertOk(await request(base, 'GET', brand, secondContext), 200, 'isolated finance company branding');
+    assert.equal(finance.kind, 'FINANCE_COMPANY');
+    assert.equal(finance.version, 0);
+    assert.equal(finance.avatarUrl, null);
+    const financeSaved = assertOk(await request(base, 'PATCH', brand, {
+      ...secondContext, body: { ...body, shortDescription: 'Thương hiệu công ty tài chính' },
+    }), 200, 'finance company owner uses the same form data');
+    assert.equal(financeSaved.id, ownerB.organization.id);
+    assert.equal((await request(base, 'GET', publicBrand(finance.id))).status, 404, 'draft profile stays private');
+    const published = assertOk(await request(base, 'GET', publicBrand(first.id)), 200, 'public brand');
+    assert.equal(published.shortDescription, body.shortDescription);
+    const image = await fetch(base + published.avatarUrl);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), Buffer.from(avatar.split(',')[1], 'base64'));
+    const cleared = assertOk(await request(base, 'PATCH', brand, {
+      ...ownerContext, body: { ...body, version: first.version, avatar: null, cover: undefined },
+    }), 200, 'remove logo while keeping cover');
+    assert.equal(cleared.avatarUrl, null);
+    assert.equal(cleared.coverUrl, avatar);
+    console.log('PASS organization branding · bank and finance company, reload, isolation, validation, public media and remove');
+  }
   await smokePhase04({
     send: (method,route,options) => request(base,method,route,options), sqlAdmin,
     ownerA, ownerB, ownerContext, adminContext, ownerBEmail, ownerPassword, adminDecision: orgDecision

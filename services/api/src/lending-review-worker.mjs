@@ -1,10 +1,14 @@
+import { projectedDti, verifiedIncomeTotal } from './projected-dti.mjs';
+import { financialComponents } from './score-engine-fts.mjs';
 import { assessmentNarrative, assessmentPdf, assessmentTemplateVersion } from './assessment-template.mjs';
 import assert from 'node:assert/strict';
 import { audit, first, transaction } from './phase04-db.mjs';
 import { lendingReportTemplateVersion, renderLendingReport } from './lending-report-demo.mjs';
 import { notifyLendingEvent } from './application-inbox-v02.mjs';
 import { authorizeLendingBank } from './lending-terms.mjs';
-import { encodeRequest, fingerprint, opaqueRef, policyProjection, reasonCodes } from './lending-wire.mjs';
+import { createAutomaticLookup, pendingLookup } from './lending-lookup.mjs';
+import { createLookupFinancialSnapshot } from './lending-lookup-financial.mjs';
+import { encodeRequest, fingerprint, hasDtiPolicy, lookupFingerprint, opaqueRef, policyProjection, reasonCodes } from './lending-wire.mjs';
 
 async function claim(pool) {
   return transaction(pool,db=>first(db,`WITH next AS (
@@ -21,18 +25,20 @@ const currentLease = (db,job) => first(db,`SELECT 1 FROM fintrust.lending_review
   WHERE application_id=$1 AND lease_token=$2 AND lease_expires_at>clock_timestamp() FOR UPDATE`,
 [job.application_id,job.lease_token]);
 
-function requestFor(row) {
+function requestFor(row,round=1) {
   const borrowerRef=opaqueRef('borrower',row.borrower_id);
   const {ref}=policyProjection(row);
-  return { application_ref:opaqueRef('application',row.application_id),attempt:1,borrower_ref:borrowerRef,
+  const components=financialComponents(row);
+  return { application_ref:opaqueRef('application',row.application_id),attempt:round,borrower_ref:borrowerRef,
     policy_ref:ref,amount_vnd:String(row.amount_vnd),term_months:row.term_months,
+    ...(hasDtiPolicy(row) ? {verified_income_six_month_total_vnd:verifiedIncomeTotal(row.fts_inputs)} : {}),
     snapshot:{
       borrower_ref:borrowerRef,borrower_revision:String(row.borrower_revision),policy_ref:ref,
       issued_at:String(Math.floor(row.snapshot_issued_at.getTime()/1000)),
       expires_at:String(Math.floor(row.snapshot_expires_at.getTime()/1000)),
-      fhs_total:row.fhs_total,
-      component_scores:{cash_flow:row.cash_flow_score,debt_capacity:row.repayment_capacity_score,
-        savings:null,reserve:null,income_stability:null},
+      fts_total:row.fts_total,
+      component_scores:{cash_flow:components.cashFlow,debt_capacity:components.repaymentCapacity,
+        savings:components.savings,reserve:components.reserve,income_stability:components.incomeStability},
       outstanding_debt_vnd:String(row.outstanding_vnd),current_monthly_obligation_vnd:String(row.monthly_obligation_vnd),
       proposed_monthly_payment_vnd:String(row.proposed_monthly_payment_vnd),
       active_overdue_days:Number(row.active_overdue_days),late_installments:Number(row.late_installments)
@@ -40,11 +46,11 @@ function requestFor(row) {
   };
 }
 
-function storeAttempt(db,id,deployment,request) {
+function storeAttempt(db,id,deployment,request,requestFingerprint=fingerprint) {
   return first(db,`INSERT INTO fintrust.lending_evaluation_attempts
     (application_id,attempt,deployment_ref,request,request_xdr,fingerprint)
     VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-  [id,request.attempt,deployment,request,encodeRequest(request).toXDR(),fingerprint(request)]);
+  [id,request.attempt,deployment,request,encodeRequest(request).toXDR(),requestFingerprint(request)]);
 }
 
 function renewLocalAttempt(pool,job,previous) {
@@ -77,7 +83,7 @@ function renewLocalAttempt(pool,job,previous) {
 }
 
 async function evaluate(pool,job,row,adapter) {
-  if (!adapter || adapter.deploymentRef!==row.deployment_ref) throw Error('DEPLOYMENT_UNAVAILABLE');
+  if (!adapter || hasDtiPolicy(row) || adapter.deploymentRef!==row.deployment_ref) throw Error('DEPLOYMENT_UNAVAILABLE');
   let attempt = await transaction(pool,async db=>{
     if (!(await currentLease(db,job))) return null;
     await db.query(`UPDATE fintrust.lending_application_states SET processing_status='EVALUATING'
@@ -114,6 +120,135 @@ async function evaluate(pool,job,row,adapter) {
     reasons:result.reasons.map(i=>reasonCodes[i]),result};
 }
 
+function releaseLookupJob(db, applicationId, delaySeconds=0) {
+  return db.query(`UPDATE fintrust.lending_review_jobs SET available_at=clock_timestamp()+make_interval(secs=>$2),
+    lease_token=NULL,lease_expires_at=NULL WHERE application_id=$1`,[applicationId,delaySeconds]);
+}
+
+async function finishEvaluation(db,row,decision) {
+  const missingData=decision.outcome==='DATA_REQUIRED';
+  await db.query(`UPDATE fintrust.lending_application_states SET outcome=$2,reason_codes=$3,
+    assessed_at=to_timestamp($4),processing_status='REPORT_PENDING',updated_at=clock_timestamp()
+    WHERE application_id=$1`,[row.application_id,decision.outcome,
+      missingData?['DATA_REQUIRED']:decision.reasons,decision.evaluatedAt]);
+  await db.query(`UPDATE fintrust.lending_review_jobs SET kind='REPORT',last_error=NULL,
+    lease_token=NULL,lease_expires_at=NULL WHERE application_id=$1`,[row.application_id]);
+}
+
+async function continueAfterFirstRound(pool,job,row,firstRound) {
+  await transaction(pool,async db=>{
+    if (!(await currentLease(db,job))) return;
+    const lookup=await first(db,`SELECT * FROM fintrust.lending_lookup_requests WHERE application_id=$1 FOR UPDATE`,
+      [row.application_id]);
+    if (pendingLookup(lookup.status)) {
+      await releaseLookupJob(db,row.application_id,2);
+      return;
+    }
+    if (lookup.status==='COMPLETED') {
+      const applied=await createLookupFinancialSnapshot(db,row,lookup);
+      if (applied.status==='COMPLETED') {
+        await releaseLookupJob(db,row.application_id);
+        return;
+      }
+      await db.query(`UPDATE fintrust.lending_lookup_requests SET status=$2,reason=$3 WHERE id=$1`,
+        [lookup.id,applied.status,applied.reason]);
+      await audit(db,null,null,'LENDING_LOOKUP_'+applied.status,lookup.id);
+      lookup.status=applied.status;
+    }
+    // Declining or being unable to supply data preserves the original score.
+    // If current data became unsafe to re-use, send the report to Admin.
+    const outcome=lookup.status==='FAILED'?'DATA_REQUIRED':firstRound.outcome;
+    await finishEvaluation(db,row,{outcome,reasons:firstRound.reason_codes,evaluatedAt:+firstRound.created_at/1000});
+  });
+}
+
+async function evaluateLookupRound(pool,job,row,adapter,lookup,firstRound) {
+  const dti=hasDtiPolicy(row);
+  const policyDeployment=dti?adapter?.dtiDeploymentRef:adapter?.deploymentRef;
+  const lookupDeployment=dti?adapter?.dtiDeploymentRef:adapter?.lookupDeploymentRef;
+  if (!adapter?.evaluateLookup || !lookupDeployment || policyDeployment!==row.deployment_ref) {
+    throw Error('DEPLOYMENT_UNAVAILABLE');
+  }
+  const round=firstRound ? 2 : 1;
+  async function roundTwoAuthorized(db) {
+    if (round===1) return true;
+    const grant=await first(db,`SELECT 1 FROM fintrust.lending_lookup_requests
+      WHERE id=$1 AND consent_status='GRANTED' AND status='COMPLETED'
+        AND expires_at>clock_timestamp() FOR UPDATE`,[lookup.id]);
+    if (grant) return true;
+    await db.query(`UPDATE fintrust.lending_lookup_requests
+      SET status=CASE WHEN consent_status='REVOKED' THEN 'REVOKED' ELSE 'EXPIRED' END,
+        reason='Quyền tra cứu kết thúc trước khi vòng 2 được chốt. Hồ sơ chuyển thẩm định thủ công.'
+      WHERE id=$1 AND status='COMPLETED'`,[lookup.id]);
+    await db.query(`UPDATE fintrust.lending_application_states s SET borrower_revision=r.borrower_revision,
+      snapshot_issued_at=to_timestamp((e.request->'snapshot'->>'issued_at')::bigint),
+      snapshot_expires_at=to_timestamp((e.request->'snapshot'->>'expires_at')::bigint)
+      FROM fintrust.lending_lookup_rounds r JOIN fintrust.lending_evaluation_attempts e
+        ON (e.application_id,e.attempt)=(r.application_id,r.round)
+      WHERE s.application_id=$1 AND r.application_id=s.application_id AND r.round=1`,[row.application_id]);
+    await audit(db,null,null,'LENDING_LOOKUP_ROUND_TWO_AUTHORIZATION_ENDED',lookup.id);
+    await finishEvaluation(db,row,{outcome:'DATA_REQUIRED',evaluatedAt:Date.now()/1000});
+    return false;
+  }
+  const {attempt,baseline}=await transaction(pool,async db=>{
+    if (!(await currentLease(db,job))) return {};
+    if (!(await roundTwoAuthorized(db))) return {};
+    const baseline=firstRound && await first(db,`SELECT request FROM fintrust.lending_evaluation_attempts
+      WHERE application_id=$1 AND attempt=1`,[row.application_id]);
+    if (firstRound && !baseline) throw Error('LOOKUP_BASELINE_MISSING');
+    await db.query(`UPDATE fintrust.lending_application_states SET processing_status='EVALUATING'
+      WHERE application_id=$1`,[row.application_id]);
+    const previous=await first(db,`SELECT * FROM fintrust.lending_evaluation_attempts
+      WHERE application_id=$1 AND attempt=$2`,[row.application_id,round]);
+    return {attempt:previous??await storeAttempt(db,row.application_id,lookupDeployment,
+      requestFor(row,round),lookupFingerprint),baseline};
+  });
+  if (!attempt) return;
+  const request=attempt.request;
+  assert.equal(attempt.deployment_ref,lookupDeployment);
+  assert.equal(attempt.fingerprint,lookupFingerprint(request));
+  if (adapter.localOnly && Date.now()>=Number(request.snapshot.expires_at)*1000) {
+    await transaction(pool,async db=>{
+      if (!(await currentLease(db,job))) return;
+      if (!(await roundTwoAuthorized(db))) return;
+      if (lookup) await db.query(`UPDATE fintrust.lending_lookup_requests SET status='EXPIRED',
+        reason='Bản chụp hết hiệu lực trước khi hợp đồng hoàn tất xét duyệt.',resolved_at=clock_timestamp()
+        WHERE id=$1`,[lookup.id]);
+      await audit(db,null,null,'LENDING_LOOKUP_EVALUATION_EXPIRED',lookup?.id ?? row.application_id);
+      await finishEvaluation(db,row,{outcome:'DATA_REQUIRED',evaluatedAt:Date.now()/1000});
+    });
+    return;
+  }
+  const result=await adapter.evaluateLookup(request,row,baseline?.request??null);
+  assert.equal(result.fingerprint,attempt.fingerprint);
+  assert.equal(result.borrower_revision,request.snapshot.borrower_revision);
+  assert.deepEqual(result.policy_ref,request.policy_ref);
+  assert.ok([1,2,3].includes(result.outcome) && Array.isArray(result.reasons));
+  assert.equal(result.outcome!==2,result.reasons.length===0);
+  assert.ok(result.reasons.every((reason,index)=>reason>0 && reasonCodes[reason] && (!index||reason>result.reasons[index-1])));
+  const outcome=['','CONTRACT_PASS','CONTRACT_FAIL','DATA_REQUIRED'][result.outcome];
+  const reasons=result.reasons.map(reason=>reasonCodes[reason]);
+  await transaction(pool,async db=>{
+    if (!(await currentLease(db,job))) return;
+    if (!(await roundTwoAuthorized(db))) return;
+    await db.query(`UPDATE fintrust.lending_evaluation_attempts SET decision=$3 WHERE application_id=$1 AND attempt=$2`,
+      [row.application_id,round,result]);
+    const lookupId=lookup?.id ?? (outcome==='DATA_REQUIRED'
+      ? await createAutomaticLookup(db,row.application_id,row.borrower_id,request,row.rules) : null);
+    if (!lookupId) {
+      await finishEvaluation(db,row,{outcome,reasons,evaluatedAt:result.evaluated_at});
+      return;
+    }
+    await db.query(`INSERT INTO fintrust.lending_lookup_rounds
+      (application_id,round,borrower_id,borrower_revision,policy_id,lookup_request_id,fts,outcome,reason_codes,decision_fingerprint,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,to_timestamp($11))`,
+    [row.application_id,round,row.borrower_id,row.borrower_revision,row.policy_id,lookupId,row.fts_total,outcome,reasons,
+      result.fingerprint,result.evaluated_at]);
+    if (round===1) await releaseLookupJob(db,row.application_id);
+    else await finishEvaluation(db,row,{outcome,reasons,evaluatedAt:result.evaluated_at});
+  });
+}
+
 export async function notifyLendingReport(db, id, audience) {
   await db.query(`INSERT INTO fintrust.notifications(user_id,application_id,report_id,event_key)
     SELECT recipient.user_id,a.id,r.id,'REPORT_READY:' || pdf.id::text
@@ -146,11 +281,12 @@ export async function issueLendingPdf(db,id,reportId,prior=null,narrativeOverrid
   [reportId,id,options.versionNumber,current ? assessmentTemplateVersion : lendingReportTemplateVersion,generatedAt,admin,staff,lender,narrativeOverride]);
 }
 
-export async function processLendingReview(pool,{adapter,aiEnabled=process.env.FINTRUST_OLLAMA_ENABLED==='1'}={}) {
+export async function processLendingReview(pool,{adapter,historicalAdapter,aiEnabled=process.env.FINTRUST_OLLAMA_ENABLED==='1'}={}) {
   const job=await claim(pool);
   if (!job) return false;
   try {
     const row=await first(pool,`SELECT s.*,f.*,p.*,a.id AS application_id,a.amount_vnd,a.term_months,
+      owner.fixture_key AS borrower_fixture_key,bank_data.synthetic_inputs->>'source' AS bank_source,
       ps.deployment_ref,v.name AS package_name,o.name AS lender_name,v.min_vnd,v.max_vnd,v.min_months,v.max_months
       FROM fintrust.lending_application_states s
       JOIN fintrust.applications a ON a.id=s.application_id
@@ -159,9 +295,26 @@ export async function processLendingReview(pool,{adapter,aiEnabled=process.env.F
       JOIN fintrust.lending_policies p ON p.id=s.policy_id
       JOIN fintrust.lending_policy_sync ps ON ps.policy_id=p.id
       JOIN fintrust.lending_financial_states f ON (f.borrower_id,f.revision)=(s.borrower_id,s.borrower_revision)
+      JOIN fintrust.users owner ON owner.id=s.borrower_id
+      JOIN fintrust.financial_snapshots bank_data ON bank_data.id=f.bank_snapshot_id
       WHERE s.application_id=$1`,[job.application_id]);
+    // Historical policies keep their exact deployment. An unavailable
+    // Testnet receipt cannot be replaced by local execution.
+    const historicRef=hasDtiPolicy(row)?historicalAdapter?.dtiDeploymentRef:historicalAdapter?.deploymentRef;
+    if (historicRef && row.deployment_ref===historicRef) adapter=historicalAdapter;
     if (job.kind==='EVALUATE') {
       assert.equal(row.outcome,null);
+      const lookup=await first(pool,`SELECT id FROM fintrust.lending_lookup_requests WHERE application_id=$1`,[row.application_id]);
+      if (lookup || adapter?.evaluateLookup) {
+        const firstRound=lookup && await first(pool,`SELECT * FROM fintrust.lending_lookup_rounds WHERE application_id=$1 AND round=1`,
+          [row.application_id]);
+        if (firstRound && firstRound.borrower_revision===row.borrower_revision) {
+          await continueAfterFirstRound(pool,job,row,firstRound);
+        } else {
+          await evaluateLookupRound(pool,job,row,adapter,lookup,firstRound);
+        }
+        return true;
+      }
       const decision=await evaluate(pool,job,row,adapter);
       if (!decision) return true;
       await transaction(pool,async db=>{
@@ -177,12 +330,25 @@ export async function processLendingReview(pool,{adapter,aiEnabled=process.env.F
       return true;
     }
 
-    const facts={source:'FINTRUST_SYNTHETIC_VN',modelVersion:row.model_version,amountVnd:Number(row.amount_vnd),
-      termMonths:row.term_months,score:row.fhs_total,minFhs:row.min_fhs,outcome:row.outcome,reasonCodes:row.reason_codes,
-      components:{cashFlow:row.cash_flow_score,repaymentCapacity:row.repayment_capacity_score},
-      thresholds:{cashFlow:row.rules.minCashFlow,repaymentCapacity:row.rules.minRepaymentCapacity},
+    const evaluation=await first(pool,`SELECT request,decision,deployment_ref FROM fintrust.lending_evaluation_attempts
+      WHERE application_id=$1 AND request->'snapshot'->>'borrower_revision'=$2
+        AND decision IS NOT NULL ORDER BY attempt DESC LIMIT 1`,[row.application_id,row.borrower_revision]);
+    const dtiEvidence=hasDtiPolicy(row)?evaluation:null;
+    const dti=projectedDti(dtiEvidence?.request,row.rules.maxProjectedDtiBps);
+    if (dti) {
+      if (!dtiEvidence) dti.status='UNKNOWN';
+      else if (row.reason_codes.includes('DATA_REQUIRED')) {
+        dti.status=dti.comparison==='DATA_REQUIRED' ? 'DATA_REQUIRED' : 'UNKNOWN';
+      } else dti.status=row.reason_codes.includes('PROJECTED_DTI') ? 'FAIL' : 'PASS';
+    }
+    const execution=evaluation?.decision?.evidence ?? (evaluation ? {network:evaluation.deployment_ref.startsWith('soroban-local:')?'local':'mock'} : null);
+    const facts={execution,source:'FINTRUST_SYNTHETIC_VN',modelVersion:row.model_version,amountVnd:Number(row.amount_vnd),
+      termMonths:row.term_months,score:row.fts_total,minFts:row.min_fts,outcome:row.outcome,reasonCodes:row.reason_codes,
+      components:financialComponents(row),metrics:row.fts_metrics,
+      thresholds:{cashFlow:row.rules.minCashFlow,repaymentCapacity:row.rules.minRepaymentCapacity,
+        savings:row.rules.minSavings,reserve:row.rules.minReserve,incomeStability:row.rules.minIncomeStability},
       packageName:row.package_name,lenderName:row.lender_name,packageVersion:row.version_number,
-      rulesVersion:'lending-rules-v1',assessedAt:row.assessed_at.toISOString()};
+      rulesVersion:dti?'lending-rules-v2':'lending-rules-v1',...(dti ? {projectedDti:dti} : {}),assessedAt:row.assessed_at.toISOString()};
     const text=assessmentNarrative(facts);
     await transaction(pool,async db=>{
       if (!(await currentLease(db,job))) return;
@@ -210,7 +376,7 @@ export async function processLendingReview(pool,{adapter,aiEnabled=process.env.F
         lease_token=NULL,lease_expires_at=NULL,last_error=NULL WHERE application_id=$1`,[id]);
     });
   } catch (error) {
-    const dataRequired=['DATA_REQUIRED','SNAPSHOT_EXPIRED','INVALID_INPUT','INVALID_TERMS','REVISION_MISMATCH'].includes(error.message);
+    const dataRequired=error.message==='DATA_REQUIRED';
     if (process.env.FINTRUST_DEBUG_ERRORS === '1') {
       console.error(JSON.stringify({ event:'lending_review_job_failed', kind:job.kind,
         code:error?.code ?? null, error:error?.message ?? 'Unknown error' }));

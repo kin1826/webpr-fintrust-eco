@@ -30,12 +30,14 @@ const u64 = value => xdr.ScVal.scvU64(xdr.Uint64.fromString(unsigned(value).toSt
 const bytes = value => xdr.ScVal.scvBytes(ref(value));
 const optionalU32 = value => value === null ? xdr.ScVal.scvVoid() : u32(value);
 
-function struct(fields) {
+function struct(fields, wireNames = {}) {
+  const keyOnWire = key => wireNames[key] ?? key;
   const keys = Object.keys(fields).sort();
+  const wireKeys = [...keys].sort((a, b) => keyOnWire(a) < keyOnWire(b) ? -1 : 1);
   return value => {
     assert.deepEqual(Object.keys(value).sort(), keys);
-    return xdr.ScVal.scvMap(keys.map(key => new xdr.ScMapEntry({
-      key: xdr.ScVal.scvSymbol(key),
+    return xdr.ScVal.scvMap(wireKeys.map(key => new xdr.ScMapEntry({
+      key: xdr.ScVal.scvSymbol(keyOnWire(key)),
       val: fields[key](value[key])
     })));
   };
@@ -47,16 +49,16 @@ const encodeComponents = struct({
   reserve: optionalU32, savings: optionalU32
 });
 export const encodePolicy = struct({
-  component_min: encodeComponents, fhs_floor: u32, max_active_overdue_days: optionalU32,
+  component_min: encodeComponents, fts_floor: u32, max_active_overdue_days: optionalU32,
   max_amount_vnd: u64, max_late_installments: optionalU32, max_monthly_obligation_vnd: u64,
   max_term_months: u32, min_amount_vnd: u64, min_term_months: u32, rules_version: u32
-});
+}, { fts_floor: 'fhs_floor' });
 const encodeSnapshot = struct({
   active_overdue_days: u32, borrower_ref: bytes, borrower_revision: u64,
   component_scores: encodeComponents, current_monthly_obligation_vnd: u64,
-  expires_at: u64, fhs_total: u32, issued_at: u64, late_installments: u32,
+  expires_at: u64, fts_total: u32, issued_at: u64, late_installments: u32,
   outstanding_debt_vnd: u64, policy_ref: encodePolicyRef, proposed_monthly_payment_vnd: u64
-});
+}, { fts_total: 'fhs_total' });
 export const encodeRequest = struct({
   amount_vnd: u64, application_ref: bytes, attempt: u32, borrower_ref: bytes,
   policy_ref: encodePolicyRef, snapshot: encodeSnapshot, term_months: u32
@@ -226,8 +228,8 @@ function assertLocalWasm({ setup, cases, wire }) {
           reasons: expected.reasons,
         }, label);
         decisions.set(request.attempt, decision);
-        if (id === 'exact-fhs-floor') assert.equal(result, wire.pass.xdr, label);
-        if (id === 'below-fhs-floor-direct') assert.equal(result, wire.fail.xdr, label);
+        if (id === 'exact-fts-floor') assert.equal(result, wire.pass.xdr, label);
+        if (id === 'below-fts-floor-direct') assert.equal(result, wire.fail.xdr, label);
         for (const encoded of events) {
           const event = xdr.ContractEvent.fromXDR(encoded, 'base64').toJSON();
           const { topics, data } = event.body.v0;

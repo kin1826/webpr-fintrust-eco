@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildFhsSummary,
+  buildFtsSummary,
   formatShortAppCode,
   getApplicationStatusMeta,
 } from '../../../services/adminDashboardAdapter';
@@ -17,13 +17,13 @@ import { ToastProvider } from '../../../context/ToastContext';
 import { AdminControlCenter } from '../control-center/AdminControlCenter';
 
 describe('AdminControlCenter & adminDashboardAdapter', () => {
-  it('computes FHS distribution strictly on FinTrust 0-100 scale', () => {
+  it('computes FTS distribution strictly on FinTrust 0-100 scale', () => {
     const reports: V2Report[] = [
       {
         id: 'r1',
         applicationId: 'a1',
         version: 'v1',
-        modelVersion: 'fhs-v2',
+        modelVersion: 'fts-v2',
         score: 32,
         components: { D: 30, A: 35, R: 31, I: 32 },
         summary: 'low',
@@ -37,7 +37,7 @@ describe('AdminControlCenter & adminDashboardAdapter', () => {
         id: 'r2',
         applicationId: 'a2',
         version: 'v1',
-        modelVersion: 'fhs-v2',
+        modelVersion: 'fts-v2',
         score: 78,
         components: { D: 80, A: 75, R: 78, I: 79 },
         summary: 'good',
@@ -51,7 +51,7 @@ describe('AdminControlCenter & adminDashboardAdapter', () => {
         id: 'r3',
         applicationId: 'a3',
         version: 'v1',
-        modelVersion: 'fhs-v2',
+        modelVersion: 'fts-v2',
         score: 91,
         components: { D: 90, A: 92, R: 91, I: 91 },
         summary: 'high',
@@ -63,7 +63,7 @@ describe('AdminControlCenter & adminDashboardAdapter', () => {
       },
     ];
 
-    const summary = buildFhsSummary(reports);
+    const summary = buildFtsSummary(reports);
     expect(summary.scaleMax).toBe(100);
     expect(summary.evaluatedCount).toBe(3);
     expect(summary.averageScore).toBe(67);
@@ -108,7 +108,7 @@ describe('AdminControlCenter & adminDashboardAdapter', () => {
     );
 
     expect(html).toContain('Tổng quan nền tảng');
-    expect(html).toContain('Bật cửa sổ trình chiếu');
+    expect(html).toContain('aria-label="Preview hồ sơ mới"');
     expect(html).toContain('Doanh thu FinTrust');
     expect(html).toContain('Bảng điều hành');
     expect(html).toContain('Quản trị nền tảng');

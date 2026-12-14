@@ -19,6 +19,7 @@ import { V2InboxPanel } from './V2InboxPanel';
 import { AdminControlCenter } from '../admin/control-center/AdminControlCenter';
 import { AdminControlShell } from '../admin/control-center/AdminControlShell';
 import { AdminMonitoringView } from '../admin/control-center/AdminMonitoringView';
+import { AdminLookupPage } from '../admin/lookup/AdminLookupPage';
 import { LenderControlShell } from '../lender/control-center/LenderControlShell';
 import { LenderOverviewPanel } from '../lender/control-center/LenderOverviewPanel';
 
@@ -34,6 +35,7 @@ type AdminSection =
   | 'overview'
   | 'organizations'
   | 'review-queue'
+  | 'lookups'
   | 'inbox'
   | 'monitoring';
 
@@ -110,6 +112,11 @@ const ADMIN_SECTION_META: Record<
     breadcrumb: 'Hồ sơ & Thẩm định',
     title: 'Hồ sơ & Thẩm định',
     subtitle: 'Theo dõi hồ sơ đã nộp, kết quả đánh giá và các bước xử lý.',
+  },
+  lookups: {
+    breadcrumb: 'Tra cứu & Xác minh',
+    title: 'Tra cứu & Xác minh',
+    subtitle: 'Theo dõi yêu cầu, quyền chia sẻ và dữ liệu bổ sung từ ngân hàng.',
   },
   inbox: {
     breadcrumb: 'Hộp thư thông báo',
@@ -189,6 +196,7 @@ export function AdminWorkspacePage({
         >
           {section === 'organizations' && <OrganizationReview scope="admin" />}
           {section === 'review-queue' && <AdminApplicationsPanel />}
+          {section === 'lookups' && <AdminLookupPage />}
           {section === 'inbox' && <V2InboxPanel scope="admin" />}
         </AdminControlShell>
       )}

@@ -71,6 +71,8 @@ fi
 if [[ "$temporary" == 1 ]]; then export PG_BIN="${PG_BIN:-$(brew --prefix postgresql@16)/bin}"; fi
 export FINTRUST_LENDING_RUNNER="${FINTRUST_LENDING_RUNNER:-$root/blockchain/target/debug/fintrust-lending-local}"
 export FINTRUST_LENDING_WASM="${FINTRUST_LENDING_WASM:-$root/blockchain/target/wasm32v1-none/release/fintrust_lending.wasm}"
+lookup_target="$root/blockchain/target/lookup"
+export FINTRUST_LENDING_LOOKUP_WASM="${FINTRUST_LENDING_LOOKUP_WASM:-$lookup_target/wasm32v1-none/release/fintrust_lending.wasm}"
 if [[ ! -x "$FINTRUST_LENDING_RUNNER" ]]; then
   cargo build --locked --manifest-path blockchain/Cargo.toml -p fintrust_lending \
     --features local-runner --bin fintrust-lending-local
@@ -78,6 +80,17 @@ fi
 if [[ ! -f "$FINTRUST_LENDING_WASM" ]]; then
   cargo build --locked --manifest-path blockchain/Cargo.toml -p fintrust_lending \
     --target wasm32v1-none --release
+fi
+if [[ ! -f "$FINTRUST_LENDING_LOOKUP_WASM" ]]; then
+  CARGO_TARGET_DIR="$lookup_target" cargo build --locked --manifest-path blockchain/Cargo.toml \
+    -p fintrust_lending --features lookup-rounds --target wasm32v1-none --release
+fi
+
+dti_target="$root/blockchain/target/projected-dti"
+export FINTRUST_LENDING_DTI_WASM="${FINTRUST_LENDING_DTI_WASM:-$dti_target/wasm32v1-none/release/fintrust_lending.wasm}"
+if [[ ! -f "$FINTRUST_LENDING_DTI_WASM" ]]; then
+  CARGO_TARGET_DIR="$dti_target" cargo build --locked --manifest-path blockchain/Cargo.toml \
+    -p fintrust_lending --features projected-dti --target wasm32v1-none --release
 fi
 
 sim="${FINTRUST_IOS_SIMULATOR_ID:-$(xcrun simctl list devices available --json | node -e '
@@ -113,7 +126,16 @@ if [[ "$temporary" == 1 ]]; then
   FINTRUST_LENDING_DEMO_OLLAMA_ENABLED="$FINTRUST_OLLAMA_ENABLED" FINTRUST_OLLAMA_ENABLED=0 \
   node scripts/smoke-auth-v02.mjs > "$run_dir/api.log" 2>&1 &
 else
-  FINTRUST_ENV=demo PORT="$api_port" FINTRUST_LENDING_MODE=soroban-local \
+  export FINTRUST_LENDING_MODE="${FINTRUST_LENDING_MODE:-testnet}"
+  if [[ "$FINTRUST_LENDING_MODE" == testnet ]]; then
+    : "${FINTRUST_LENDING_TESTNET_CONTRACT_ID:?Đặt Contract ID LendingRules Testnet}"
+    : "${FINTRUST_LENDING_TESTNET_FIXTURES:?Chỉ định fixture giả lập được phép gửi lên Testnet}"
+    if [[ -z "${FINTRUST_LENDING_TESTNET_SIGNER_SECRET:-}" ]]; then
+      FINTRUST_LENDING_TESTNET_SIGNER_SECRET="$(stellar keys secret "${FINTRUST_LENDING_WRITER_ALIAS:-fintrust-demo-writer}")"
+      export FINTRUST_LENDING_TESTNET_SIGNER_SECRET
+    fi
+  fi
+  FINTRUST_ENV=demo PORT="$api_port" FINTRUST_LENDING_MODE="${FINTRUST_LENDING_MODE:-testnet}" \
   node --env-file=.env --env-file-if-exists=.env.fintrust-runtime.local scripts/persistent-demo-v02.mjs serve > "$run_dir/api.log" 2>&1 &
 fi
 api_pid=$!
@@ -154,7 +176,7 @@ const web = {
   'user-hd-manager': logins.manager,
   'user-hd-staff': logins.staff,
 };
-const ios = [{ ...logins.borrower, id: 'user-borrower-1', displayName: 'Người vay demo', personaNote: 'FHS 84/100 · gói AUTO-01' }];
+const ios = [{ ...logins.borrower, id: 'user-borrower-1', displayName: 'Người vay demo', personaNote: 'FTS 84/100 · gói AUTO-01' }];
 for (const [name, data] of [['web.json', web], ['ios.json', ios]]) {
   fs.writeFileSync(path.join(folder, name), JSON.stringify(data), { mode: 0o600 });
 }

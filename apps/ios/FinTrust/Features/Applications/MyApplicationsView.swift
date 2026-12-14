@@ -14,7 +14,9 @@ struct MyApplicationsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.md) {
-                if appState.currentSession == nil {
+                if appState.isAwaitingStoredSessionVerification {
+                    Button("Kiểm tra kết nối tài khoản") { appState.selectedTab = .account }
+                } else if appState.currentSession == nil {
                     unauthenticatedPrompt
                 } else {
                     if let actionApp = actionRequiredApp {

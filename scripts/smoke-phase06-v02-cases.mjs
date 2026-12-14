@@ -28,6 +28,24 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   const managerMember = (await get('/lender/members',owner)).find(m=>m.role==='LENDER_MANAGER');
   const body = {packageVersionId,amountVnd:12000000,termMonths:12,payoutAccountId};
 
+  const packageWizard = '/lender/package-wizard-drafts/new';
+  const applicationWizard = '/borrower/application-wizard-drafts/' + packageVersionId;
+  const revision = Date.now();
+  const requestId = randomUUID();
+  const loanDraft = { revision, data: { step: 5, requestId, profile: { loanPurpose: 'Test draft' } } };
+  const packageDraft = { revision, data: { step: 2, name: 'G' } };
+  assert.deepEqual(await put(packageWizard,owner,packageDraft),packageDraft);
+  assert.deepEqual(await get(packageWizard,owner),packageDraft);
+  assert.equal(await get(packageWizard,manager),null);
+  await get(packageWizard,staff,403,'FORBIDDEN');
+  assert.deepEqual(await put(applicationWizard,borrower,loanDraft),loanDraft);
+  assert.deepEqual(await get(applicationWizard,borrower),loanDraft);
+  assert.equal(await get(applicationWizard,otherBorrower),null);
+  await get(applicationWizard,owner,403,'FORBIDDEN');
+  assert.deepEqual(await put(applicationWizard,borrower,{revision:revision-1,data:{step:2,requestId}}),loanDraft);
+  assert.deepEqual(await put(packageWizard,owner,{revision:revision+1,data:null}),{revision:revision+1,data:null});
+  assert.deepEqual(await put(packageWizard,owner,packageDraft),{revision:revision+1,data:null});
+
   await post(root,owner,'wrong-role',body,403,'FORBIDDEN');
   await post(root,borrower,'draft-version',{...body,packageVersionId:draft},422,'PRECONDITION_FAILED');
   await post(root,borrower,'out-of-bounds',{...body,amountVnd:10},422,'PRECONDITION_FAILED');
@@ -43,15 +61,18 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   assert.equal(sqlAdmin('SELECT count(*) FROM fintrust.applications WHERE submitted_at IS NOT NULL').trim(),'1');
 
   const [submitted,replayed] = await Promise.all([
-    post(root,borrower,'submit-a',body,201),
-    post(root,borrower,'submit-a',body,201)
+    post(root,borrower,requestId,body,201),
+    post(root,borrower,requestId,body,201)
   ]);
   assert.deepEqual(submitted,replayed);
   assert.equal(submitted.status,'WAITING_FINTRUST_ADMIN');
   assert.equal(submitted.packageVersionId,packageVersionId);
   assert.equal(submitted.organizationId,organizationId);
-  assert.deepEqual(submitted.fhsFloorAssessment,{score:82,minFhs:null,outcome:'NO_FLOOR'});
-  await post(root,borrower,'submit-a',{...body,termMonths:13},409,'IDEMPOTENCY_CONFLICT');
+  assert.deepEqual(submitted.ftsFloorAssessment,{score:82,minFts:null,outcome:'NO_FLOOR'});
+  assert.deepEqual(await get(applicationWizard,borrower),{revision,data:null});
+  const lateDraft = await put(applicationWizard,borrower,{...loanDraft,revision:revision+2});
+  assert.equal(lateDraft.data,null);
+  await post(root,borrower,requestId,{...body,termMonths:13},409,'IDEMPOTENCY_CONFLICT');
   await post(root,borrower,'submit-a-duplicate',body,409,'CONFLICT');
   const id = submitted.id;
   const borrowerPath = `${root}/${id}`;
@@ -69,7 +90,7 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   const limited = await get(`/admin/applications/${legacy}`,secondAdmin);
   assert.equal(limited.id,legacy);
   assert.equal(limited.amountVnd,undefined);
-  assert.equal(limited.fhsFloorAssessment,undefined);
+  assert.equal(limited.ftsFloorAssessment,undefined);
   assert.ok(Array.isArray(limited.audit));
   const legacyReport = await get(`/admin/applications/${legacy}/report`,adminContext);
   assert.equal(legacyReport.pdfVersion,1);
@@ -109,8 +130,11 @@ export async function smokePhase06({send,download,sqlAdmin,loginFixture,loginSec
   await put(lenderPath+'/assignment',owner,{memberId:managerMember.id},422,'PRECONDITION_FAILED');
   await put(lenderPath+'/assignment',otherTenant,{memberId:staffMember.id},404,'NOT_FOUND');
   assert.equal((await put(lenderPath+'/assignment',manager,{memberId:staffMember.id})).assignedMemberId,staffMember.id);
-  assert.equal((await get(lenderPath,staff)).fhsFloorAssessment,null);
-  assert.equal((await get('/lender/applications',staff)).find(app=>app.id===id).fhsFloorAssessment,null);
+  const staffDetail = await get(lenderPath,staff);
+  assert.equal(staffDetail.ftsFloorAssessment,null);
+  assert.equal(staffDetail.lenderChecks,undefined);
+  assert.equal(staffDetail.borrowerName,undefined);
+  assert.equal((await get('/lender/applications',staff)).find(app=>app.id===id).ftsFloorAssessment,null);
   const sr = await get(lenderPath+'/report',staff);
   assert.equal(sr.score,null);
   assert.equal(sr.components,null);

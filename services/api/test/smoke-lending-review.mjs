@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Pool } from 'pg';
 import { inflateRawSync } from 'node:zlib';
+import { createAuthService, SupabaseAuthClient } from '../src/auth-v02.mjs';
 
 const api=process.env.FINTRUST_LENDING_SMOKE_API ?? 'http://127.0.0.1:4519/api/v2';
 const dbUrl=new URL(process.env.FINTRUST_LENDING_SMOKE_DB);
@@ -14,6 +15,9 @@ assert.equal(authUrl.hostname,'127.0.0.1');
 assert.equal(new URL(api).hostname,'127.0.0.1');
 const samples={};
 const db=new Pool({connectionString:dbUrl.href});
+const fixtureAuth = createAuthService({ db, auth: new SupabaseAuthClient({
+  url: authUrl.origin, publishableKey: process.env.FINTRUST_LENDING_SMOKE_AUTH_KEY,
+}) });
 const fixture=JSON.parse(await readFile(new URL('../../../packages/contracts/v0.2/lending-demo.fixture.json',import.meta.url)));
 
 async function call(path,{method='GET',token,body,key,status=200,code}={}) {
@@ -37,8 +41,11 @@ const post=(path,token,body,options={})=>call(path,{method:'POST',token,key:rand
 const credential=()=>({email:`lending-run-${randomUUID()}@gmail.com`,password:randomUUID()});
 async function register(kind, displayName) {
   const credentials=credential();
-  const fields=kind==='LENDER'?{organizationName:displayName,organizationKind:'BANK'}:{};
-  return {credentials,...await post('/auth/register',null,{kind,displayName,credentials,...fields},{status:201})};
+  // Provision existing lender identities only in the isolated smoke database.
+  const profile = kind === 'LENDER'
+    ? await fixtureAuth.register({kind,displayName,credentials,organizationName:displayName,organizationKind:'BANK'})
+    : await post('/auth/register',null,{kind,displayName,credentials},{status:201});
+  return {credentials,...profile};
 }
 const login=async credentials=>(await post('/auth/login',null,credentials)).token;
 async function adminLogin() {
@@ -52,7 +59,14 @@ async function adminLogin() {
     VALUES($1,$2,'Lending demo Admin','PLATFORM_ADMIN')`,[user.id,credentials.email]);
   return {token:await login(credentials),credentials};
 }
-async function borrower(accountNumber) {
+let sampleSequence = 0;
+async function borrower(sourceAccountNumber) {
+  // Keep the scenario while giving each independently registered borrower its own bank account.
+  const accountNumber=String(9100000000 + ++sampleSequence);
+  const sample=await db.query(`INSERT INTO fintrust.demo_bank_accounts(ref,bank_code,account_number,scenario_code,dataset_version,label)
+    SELECT 'LENDING-SMOKE-' || $1,bank_code,$1,scenario_code,dataset_version,label
+    FROM fintrust.demo_bank_accounts WHERE bank_code='BIDV' AND account_number=$2`,[accountNumber,sourceAccountNumber]);
+  assert.equal(sample.rowCount,1);
   const user=await register('BORROWER','Borrower QA');
   const token=await login(user.credentials);
   const {profileVersion}=await call('/borrower/profile',{method:'PUT',token,body:{
@@ -63,9 +77,9 @@ async function borrower(accountNumber) {
   await post(identity+'/complete',token,{confirmed:true});
   const b=await post('/borrower/bank-link/sessions',token,{bankCode:'BIDV',accountNumber});
   const link=await post('/borrower/bank-link/sessions/'+b.id+'/confirm',token,
-    {accepted:true,consentPolicyVersion:'FINTRUST-BANK-DEMO-1'});
+    {accepted:true,consentPolicyVersion:'FINTRUST-BANK-DEMO-2'});
   const score=await post('/borrower/score/calculate',token);
-  return {token,link,score,userId:user.userId,credentials:user.credentials};
+  return {token,link,score,userId:user.userId,credentials:user.credentials,accountNumber};
 }
 async function until(get,match,label) {
   for(let i=0;i<250;i+=1) {
@@ -99,7 +113,9 @@ try {
   const other=await login(outsider.credentials);
   async function offer(label,minCashFlow,mode='MANUAL') {
     const draftBody={...fixture.wizard.draftInput,name:'QA '+label,disbursementMode:mode,
-      rules:{...fixture.wizard.draftInput.rules,minCashFlow}};
+      rules:{...fixture.wizard.draftInput.rules,minCashFlow:null,
+        maxMonthlyObligationVnd:minCashFlow===81?3_500_000:5_000_000,
+        exceptionLimits:{FTS_FLOOR:55,PROJECTED_OBLIGATION:5_000_000}}};
     const created=await post('/lender/package-versions',owner,draftBody);
     const edited=await call('/lender/package-versions/'+created.packageVersionId,{
       method:'PATCH',token:owner,key:randomUUID(),body:{...draftBody,name:'QA reviewed '+label}
@@ -115,8 +131,8 @@ try {
     await call(path,{method:'PATCH',token:owner,key:randomUUID(),body:draftBody,status:409});
     return published;
   }
-  const passOffer=await offer('TH1',88);
-  const failOffer=await offer('TH2',89);
+  const passOffer=await offer('TH1',80);
+  const failOffer=await offer('TH2',81);
   const comparison=await post('/public/packages/compare',null,{packageIds:[failOffer.id,passOffer.id]});
   assert.deepEqual(comparison.packages.map(item=>item.id),[failOffer.id,passOffer.id]);
   const ollamaEnabled=process.env.FINTRUST_OLLAMA_ENABLED==='1';
@@ -126,15 +142,15 @@ try {
   const pass=await borrower('0000000001');
   const fail=await borrower('0000000001');
   const low=await borrower('0000000003');
-  assert.equal(pass.score.score,84);
-  assert.equal(fail.score.score,84);
-  assert.equal(low.score.score,32);
+  assert.equal(pass.score.score,92);
+  assert.equal(fail.score.score,92);
+  assert.equal(low.score.score,60);
   const passPrecheck=await call(`/borrower/application-eligibility?packageVersionId=${passOffer.packageVersionId}`,{token:pass.token});
   assert.equal(passPrecheck.canSubmit,true);
-  assert.deepEqual(passPrecheck.floor,{score:84,minFhs:84,meetsFloor:true});
+  assert.deepEqual(passPrecheck.floor,{score:92,minFts:84,meetsFloor:true});
   const lowPrecheck=await call(`/borrower/application-eligibility?packageVersionId=${passOffer.packageVersionId}`,{token:low.token});
   assert.equal(lowPrecheck.canSubmit,true);
-  assert.deepEqual(lowPrecheck.floor,{score:32,minFhs:84,meetsFloor:false});
+  assert.deepEqual(lowPrecheck.floor,{score:60,minFts:84,meetsFloor:false});
   const applicationInput=(borrower,offer,amountVnd=10_000_000)=>({
     packageVersionId:offer.packageVersionId,amountVnd,termMonths:12,payoutAccountId:borrower.link.payoutAccountId,
     consentPolicyVersion:'DEMO-1'
@@ -261,7 +277,13 @@ try {
   const a=await wait(th1.id,'CONTRACT_PASS');
   assert.equal(a.status,'PENDING_BANK_CONFIRMATION');
   assert.equal(a.decisions.fintrust.source,'CONTRACT_AUTOMATION');
-  assert.equal((await call(lenderApp(th1.id),{token:owner})).id,th1.id);
+  const bankDetail = await call(lenderApp(th1.id),{token:owner});
+  assert.equal(bankDetail.id,th1.id);
+  assert.ok(bankDetail.borrowerName);
+  assert.ok(bankDetail.packageName);
+  assert.equal(bankDetail.lenderContractStatus,'PASS');
+  assert.ok(bankDetail.lenderChecks.some(check=>check.code==='AMOUNT' && check.status==='PASS'));
+  assert.ok(!bankDetail.lenderChecks.some(check=>['PROJECTED_OBLIGATION','ACTIVE_OVERDUE','LATE_HISTORY'].includes(check.code)));
   const b=await wait(th2.id,'CONTRACT_FAIL');
   if (ollamaEnabled) {
     if (process.env.FINTRUST_OLLAMA_SMOKE_STUB==='1') {
@@ -279,17 +301,17 @@ try {
     assert.equal(rendered.getTextField('explanation').getText(),enhanced.summary);
     assert.equal(rendered.getTextField('assessment_result').getText(),'CONTRACT_FAIL');
   }
-  assert.deepEqual(b.adjudication.reasonCodes,['CASH_FLOW']);
+  assert.deepEqual(b.adjudication.reasonCodes,['PROJECTED_OBLIGATION']);
   assert.equal(b.status,'WAITING_FINTRUST_ADMIN');
   const c=await wait(th3.id,'CONTRACT_FAIL');
   assert.equal(c.status,'WAITING_FINTRUST_ADMIN');
   assert.equal(c.adjudication.source,'CONTRACT');
-  assert.ok(c.adjudication.reasonCodes.includes('FHS_FLOOR'));
+  assert.ok(c.adjudication.reasonCodes.includes('FTS_FLOOR'));
   assert.equal(a.assessment.contractStatus,'PASS');
-  assert.equal(b.assessment.checks.find(check=>check.code==='CASH_FLOW').status,'FAIL');
-  assert.equal(c.assessment.checks.find(check=>check.code==='FHS_FLOOR').status,'FAIL');
-  assert.ok(c.assessment.checks.find(check=>check.code==='FHS_FLOOR').actual <
-    c.assessment.checks.find(check=>check.code==='FHS_FLOOR').requirement);
+  assert.equal(b.assessment.checks.find(check=>check.code==='PROJECTED_OBLIGATION').status,'FAIL');
+  assert.equal(c.assessment.checks.find(check=>check.code==='FTS_FLOOR').status,'FAIL');
+  assert.ok(c.assessment.checks.find(check=>check.code==='FTS_FLOOR').actual <
+    c.assessment.checks.find(check=>check.code==='FTS_FLOOR').requirement);
   assert.equal(c.documents.assessmentReport.status,'READY');
   assert.equal(c.documents.loanApplication.path,'/api/v2'+profilePath('admin',c.id));
   assert.equal(c.availableActions.canDecide,false);
@@ -336,19 +358,19 @@ try {
       const lenderViewed=latestPdf.replace(/\/pdf$/,'/viewed');
       assert.equal(latest.pdfVersion,report.pdfVersion+1);
       const finalForm=(await PDFDocument.load(await call(latestPdf,{token:owner}))).getForm();
-      assert.equal(finalForm.getTextField('fintrust_decision').getText(),'APPROVE · FINTRUST_ADMIN');
+      assert.equal(finalForm.getTextField('fintrust_decision').getText(),'APPROVE · FINTRUST_EXCEPTION');
       assert.equal(finalForm.getTextField('decision_reason').getText(),body.reason);
       for (const token of [owner,manager.token]) {
         const metadata=await call(metadataPath,{token});
         assert.equal(metadata.audience,'LENDER');
         assert.equal(metadata.source,'TEMPLATE_FALLBACK');
         assert.equal(metadata.narrativeModel,null);
-        assert.equal(metadata.score,app.id===th3.id?32:84);
+        assert.equal(metadata.score,app.id===th3.id?60:92);
         const binary=await call(lenderPdf,{token});
         assert.notDeepEqual(binary,pdf);
         const form=(await PDFDocument.load(binary)).getForm();
         assert.equal(form.getTextField('report_audience').getText(),'LENDER');
-        assert.equal(form.getTextField('fhs_floor').getText(),'84');
+        assert.equal(form.getTextField('fts_floor').getText(),'84');
         assert.equal(form.getTextField('assessment_source').getText(),'CONTRACT');
         assert.equal(form.getTextField('fintrust_decision').getText(),
           'Chờ quyết định của FinTrust tại thời điểm phát hành');
@@ -372,7 +394,7 @@ try {
       const staffPdf=await call(lenderPdf,{token:staff.token});
       const staffForm=(await PDFDocument.load(staffPdf)).getForm();
       assert.equal(staffForm.getTextField('report_audience').getText(),'STAFF');
-      assert.equal(staffForm.getTextField('fhs_total').getText() ?? '', '');
+      assert.equal(staffForm.getTextField('fts_total').getText() ?? '', '');
       assert.equal(staffForm.getTextField('reason_codes').getText() ?? '', '');
       if (app.id===th3.id) {
         await call(profilePath('lender',app.id),{token:owner});
@@ -399,7 +421,7 @@ try {
   for (const id of [th3.id,th3Decline.id]) {
     const result=proof.rows.find(row=>row.application_id===id).decision;
     assert.equal(result.outcome,2);
-    assert.ok(result.reasons.includes(1),'Soroban reason 1 is FHS_FLOOR');
+    assert.ok(result.reasons.includes(1),'Soroban reason 1 is FTS_FLOOR');
   }
   const lenderReport=await call(lenderApp(th3.id)+'/report',{token:owner});
   const handoffDetail=await call('/admin/applications/'+th3.id,{token:admin});
@@ -520,7 +542,7 @@ try {
   let uiBorrower;
   if (process.env.FINTRUST_RUN_AUTO01_SMOKE==='1') {
     assert.equal(engine,'soroban-local');
-    uiOffer=await offer('AUTO-01',88,'AUTO');
+    uiOffer=await offer('AUTO-01',80,'AUTO');
     const autoSamples={};
     async function capture(name,path,opts) {
       const data=await call(path,opts);
@@ -565,11 +587,13 @@ try {
       const app=await capture(key('Submit'),'/borrower/applications',{method:'POST',token,key:requestKey,
         body:applicationInput(borrower,uiOffer),status:201});
       assert.equal(app.status,'ANALYZING');
-      assert.equal(app.fhsFloorAssessment.score,84);
+      assert.equal(app.ftsFloorAssessment.score,92);
       const id=app.id, lenderPath=lenderApp(id), borrowerPath='/borrower/applications/'+id;
       assert.deepEqual(await capture(key('LenderIntake'),lenderPath,{token:owner}),
         {id,status:'ANALYZING',message:'FinTrust đang phân tích hồ sơ.'});
       await call(lenderPath+'/report',{token:owner,status:404,code:'NOT_FOUND'});
+      const noticeCard = (await call('/lender/applications',{token:owner})).find(item=>item.id===id);
+      assert.deepEqual(noticeCard,{id,status:'ANALYZING',message:'FinTrust đang phân tích hồ sơ.'});
       assert.equal((await inboxFor(token,id))[0]?.message,'Đã nhận hồ sơ · FinTrust đang phân tích');
       for (const operator of [owner,manager.token]) {
         assert.equal((await inboxFor(operator,id))[0]?.message,'Có hồ sơ mới · FinTrust đang phân tích');
@@ -679,7 +703,7 @@ try {
       DROP FUNCTION public.auto01_hold_job(), public.auto01_bank_scenario();
       DROP TABLE public.auto01_fixture;`);
     uiBorrower=await borrower('0000000001');
-    assert.equal(uiBorrower.score.score,84);
+    assert.equal(uiBorrower.score.score,92);
     if (process.env.FINTRUST_AUTO01_SAMPLES) await writeFile(process.env.FINTRUST_AUTO01_SAMPLES,
       JSON.stringify(autoSamples,null,2)+'\n');
     console.log(JSON.stringify({AUTO01:'PASS',packageId:uiOffer.id,packageVersionId:uiOffer.packageVersionId,
@@ -749,7 +773,7 @@ try {
   }
   const floorResult=eventsFor(th3.id).find(event=>event.phase==='CONTRACT_RESULT');
   assert.equal(floorResult.status,'CONTRACT_FAIL');
-  assert.ok(floorResult.checks.some(check=>check.code==='FHS_FLOOR' && check.status==='FAIL'));
+  assert.ok(floorResult.checks.some(check=>check.code==='FTS_FLOOR' && check.status==='FAIL'));
   assert.ok(floorResult.checks.some(check=>check.code==='SAVINGS' && check.status==='SKIPPED'));
   assert.deepEqual(eventsFor(th3.id).find(event=>event.status==='FINTRUST_APPROVED').checks,floorResult.checks);
   assert.ok(eventStatuses(th3Decline.id).includes('FINTRUST_DECLINED'));
@@ -779,17 +803,24 @@ try {
   assert.equal(hidden.status,'HIDDEN');
   await call('/public/packages/'+failOffer.id,{status:404,code:'NOT_FOUND'});
   assert.equal((await adminApp(th2.id)).packageVersionId,failOffer.packageVersionId);
+
+  // A low FTS is a business result. The missing-data two-round path is
+  // exercised by smoke-fts-lookup.mjs in the PostgreSQL regression suite.
+  const lowLookups=await call('/admin/applications/'+th3.id+'/lookup-requests',{token:admin});
+  assert.deepEqual(lowLookups,[]);
+  await call('/admin/lookup-requests',{token:owner,status:403,code:'FORBIDDEN'});
+
   const uiSessionPath=process.env.FINTRUST_LENDING_UI_SESSION_FILE;
   if (uiSessionPath) await writeFile(uiSessionPath,JSON.stringify({
     baseUrl:api+'/',packageId:uiOffer.id,packageVersionId:uiOffer.packageVersionId,
     organizationId:lender.organization.id,staffMemberId:staff.memberId,
-    bank:{bankCode:'BIDV',accountNumber:uiBorrower ? '0000000001' : '0000000003'},
+    bank:{bankCode:'BIDV',accountNumber:uiBorrower?.accountNumber ?? '0000000003'},
     logins:{owner:lender.credentials,manager:manager.credentials,staff:staff.credentials,admin:adminUser.credentials,
       ...(uiBorrower ? {borrower:uiBorrower.credentials} : {})}
   },null,2)+'\n',{flag:'wx',mode:0o600});
   console.log(JSON.stringify({engine,TH1:{id:th1.id,outcome:'CONTRACT_PASS',fingerprint:proof.rows.find(row=>row.application_id===th1.id).fingerprint},
     TH2:{id:th2.id,outcome:'CONTRACT_FAIL',fingerprint:proof.rows.find(row=>row.application_id===th2.id).fingerprint},
-    TH3:{id:th3.id,outcome:'CONTRACT_FAIL',reason:'FHS_FLOOR',
+    TH3:{id:th3.id,outcome:'CONTRACT_FAIL',reason:'FTS_FLOOR',
       evaluateAttempts:proof.rows.filter(row=>row.application_id===th3.id).length},contractAttempts:proof.rows.length,
     concurrency:'one application',preHandoff:'PDF denied',admin:{TH2Approve:th2Approve.id,TH3Decline:th3Decline.id},reports:['TEMPLATE_FALLBACK'],OL02:'PASS',comparison:comparison.source,
     inbox:'one analysis notice per active owner/manager and separate handoff notice',publishHide:'PASS'}));

@@ -48,7 +48,7 @@ Replace the two `<controlled Gmail>` and `<FinTrust password>` fixture placehold
 
 ## Phase 05
 
-[Contract borrower onboarding](PHASE05.md) · [Fixture CCCD, consent, ngân hàng và FHS](phase05.fixture.json). Health tiếp tục trả version Auth cho các client Phase 03.
+[Contract borrower onboarding](PHASE05.md) · [Fixture CCCD, consent, ngân hàng và FTS](phase05.fixture.json). Health tiếp tục trả version Auth cho các client Phase 03.
 
 ## Phase 06
 
@@ -58,6 +58,6 @@ Replace the two `<controlled Gmail>` and `<FinTrust password>` fixture placehold
 
 [Hợp đồng hồ sơ và phiên xác minh mô phỏng](IDENTITY-API.md) · [Chạy migration, seed và smoke test](../../../services/api/docs/v04-identity.md).
 
-## Liên kết ngân hàng, điểm FHS và điểm sàn
+## Liên kết ngân hàng, điểm FTS và điểm sàn
 
 [Bank-link](BANK-LINK-API.md) · [Score](SCORE-API.md) · [Lender floor](LENDER-FLOOR-API.md) · [Chạy migration, seed và demo](../../../services/api/docs/v04-bank-score.md).

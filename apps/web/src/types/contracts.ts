@@ -134,7 +134,7 @@ export interface PackageTerms {
   annualRateBps: number;
   minTermMonths: number;
   maxTermMonths: number;
-  minFhs: number | null;
+  minFts: number | null;
   repaymentMethod: RepaymentMethod;
   conditions: string[];
 }
@@ -225,7 +225,7 @@ export interface AssessmentCheck {
 export interface FinancialAssessment {
   id: string;
   applicationId: string;
-  fhs: number | null;
+  fts: number | null;
   checks: AssessmentCheck[];
   mockInsight: string;
   recordedAt: string;
@@ -305,7 +305,7 @@ export interface AuthSessionResponse {
 }
 
 export interface BorrowerScore {
-  fhs: number | null;
+  fts: number | null;
   readinessStatus: BorrowerReadinessStatus;
   recordedAt: string;
 }
@@ -315,7 +315,7 @@ export interface AssessmentReport {
   applicationId: string;
   version: string;
   generatedBy: 'SIMULATED_AI';
-  fhs: number | null;
+  fts: number | null;
   readinessStatus: BorrowerReadinessStatus;
   scoreFixtureVersion: string;
   components: {

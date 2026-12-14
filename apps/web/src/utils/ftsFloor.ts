@@ -1,12 +1,12 @@
-import type { V2FhsFloorSource } from '../types/v2Phase04';
+import type { V2FtsFloorSource } from '../types/v2Phase04';
 
-export interface FhsBandInfo {
+export interface FtsBandInfo {
   label: 'Tốt' | 'Khá' | 'Trung bình' | 'Yếu';
   tone: 'success' | 'info' | 'warning' | 'danger';
   range: string;
 }
 
-export function getFhsBand(score: number): FhsBandInfo {
+export function getFtsBand(score: number): FtsBandInfo {
   if (score >= 85) {
     return { label: 'Tốt', tone: 'success', range: '85–100' };
   }
@@ -19,13 +19,13 @@ export function getFhsBand(score: number): FhsBandInfo {
   return { label: 'Yếu', tone: 'danger', range: '0–49' };
 }
 
-export function getFloorSourceLabel(source: V2FhsFloorSource): string {
+export function getFloorSourceLabel(source: V2FtsFloorSource): string {
   return source === 'DEMO_FALLBACK' ? 'Gợi ý mô phỏng' : 'Gợi ý AI';
 }
 
-export function formatMinFhsLabel(minFhs: number | null | undefined): string {
-  if (typeof minFhs === 'number' && Number.isFinite(minFhs)) {
-    return `≥ ${Math.round(minFhs)}/100`;
+export function formatMinFtsLabel(minFts: number | null | undefined): string {
+  if (typeof minFts === 'number' && Number.isFinite(minFts)) {
+    return `≥ ${Math.round(minFts)}/100`;
   }
   return 'Không đặt điểm sàn';
 }

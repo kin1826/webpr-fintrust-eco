@@ -12,7 +12,7 @@ assert.ok(['development', 'demo'].includes(process.env.FINTRUST_ENV) && project
 assert.ok(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === '--apply'));
 const apply = process.argv.includes('--apply');
 const directory = new URL('../supabase/migrations/', import.meta.url);
-const target = '202612120001';
+const target = '202612140006';
 const files = (await readdir(directory)).filter(name =>
   /^202612\d{6}_.*\.sql$/.test(name) && name.slice(0, 12) <= target).sort();
 const client = new pg.Client({ connectionString: db.href, connectionTimeoutMillis: 8000 });
@@ -42,6 +42,7 @@ try {
     applied.push(version);
   }
   assert.ok((await client.query("SELECT to_regclass('fintrust.lender_onboarding') IS NOT NULL AS ready")).rows[0].ready);
+  assert.ok((await client.query("SELECT to_regclass('fintrust.organization_brand_profiles') IS NOT NULL AS ready")).rows[0].ready);
   await client.query(apply ? 'COMMIT' : 'ROLLBACK');
   console.log(`${apply ? 'Applied' : 'Verified and rolled back'}: ${applied.join(', ') || 'no pending migrations'}`);
 } catch (error) {

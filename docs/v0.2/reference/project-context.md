@@ -18,7 +18,7 @@ FinTrust là nền tảng trung gian kết nối người có nhu cầu vay vố
 FinTrust không phải ngân hàng, không trực tiếp cung cấp vốn và không giữ tiền của người dùng.
 2. Mục tiêu của sản phẩm
 Đối với người vay
-- Đánh giá sức khỏe tài chính cá nhân thông qua FHS.
+- Đánh giá sức khỏe tài chính cá nhân thông qua FTS.
 - Tìm kiếm và so sánh các gói vay.
 - Biết được khả năng đáp ứng điều kiện trước khi vay.
 - Đăng ký vay trực tuyến.
@@ -56,7 +56,7 @@ Authentication · RBAC · Business Logic
 Data Aggregation
 Tổng hợp dữ liệu
 
-AI & FHS Engine
+AI & FTS Engine
 Đánh giá tài chính
 
 Loan Management
@@ -166,7 +166,7 @@ eKYC	Xác thực danh tính
 Bank Connection	Liên kết nhiều ngân hàng
 Data Consent	Quản lý quyền chia sẻ dữ liệu
 Financial Dashboard	Tổng quan sức khỏe tài chính
-FHS Analysis	Điểm FHS và các chỉ số thành phần
+FTS Analysis	Điểm FTS và các chỉ số thành phần
 Marketplace	Tra cứu gói vay
 Loan Application	Đăng ký vay
 Application Tracking	Theo dõi xét duyệt
@@ -193,7 +193,7 @@ Failed Transactions	Theo dõi lỗi giao dịch
 Audit Logs	Nhật ký hoạt động
 System Settings	Cấu hình nền tảng
 
-Admin không được tự ý sửa điểm FHS, thay đổi kết quả xét duyệt hoặc sử dụng nguồn vốn ngân hàng.
+Admin không được tự ý sửa điểm FTS, thay đổi kết quả xét duyệt hoặc sử dụng nguồn vốn ngân hàng.
 5. Đối tượng và phân quyền
 Giữ nguyên sáu vai trò đã thiết kế trong MVP.
 Role	Phạm vi hoạt động
@@ -226,10 +226,10 @@ Thanh toán	Bank Payment API	Mock
 Các nguồn thật chỉ được tích hợp khi đáp ứng điều kiện pháp lý, có thỏa thuận hợp tác và được cấp quyền truy cập.
 
 Kiến trúc Backend phải tách riêng Data Provider Interface và Implementation để có thể chuyển đổi giữa Mock, Sandbox và Live.
-7. Financial Health Score — FHS
+7. FinTrust Score — FTS
 Điểm sức khỏe tài chính sử dụng thang điểm 0–100.
 \[
-FHS = 0.30D+0.25A+0.25R+0.20I
+FTS = 0.30D+0.25A+0.25R+0.20I
 \]
 
 30%
@@ -264,7 +264,7 @@ Mức độ ổn định thu nhập
 
 AI hỗ trợ phân loại giao dịch, phân tích thu nhập, chi tiêu và giải thích tình trạng tài chính.
 
-FHS Engine thực hiện tính toán dựa trên công thức và bảng quy đổi được nhóm Kinh tế cung cấp.
+FTS Engine thực hiện tính toán dựa trên công thức và bảng quy đổi được nhóm Kinh tế cung cấp.
 
 Không sử dụng AI để tùy ý quyết định điểm số mà không có quy tắc nghiệp vụ rõ ràng.
 
@@ -282,7 +282,7 @@ Số tiền, kỳ hạn, mục đích vay
 Data Engine
 Thu thập dữ liệu ngân hàng và tín dụng
 
-AI & FHS Engine
+AI & FTS Engine
 Phân tích và tính điểm tài chính
 
 Backend Assessment
@@ -385,7 +385,7 @@ PostgreSQL / Backend
 - Số dư và giao dịch.
 - Báo cáo CIC.
 - Thu nhập và chi tiêu.
-- Điểm FHS.
+- Điểm FTS.
 - DTI, SR, EF, CV.
 - Kết quả AI.
 - Hồ sơ vay chi tiết.
@@ -417,7 +417,7 @@ Stellar / Soroban
 
 Các dữ liệu nghiệp vụ On-chain có khả năng tiết lộ tình trạng tài chính chỉ sử dụng với dữ liệu giả lập trong Testnet; phải đánh giá lại quyền riêng tư khi triển khai thật.
 
-Không công khai FHS, danh tính hay lịch sử tài chính cá nhân trên Blockchain.
+Không công khai FTS, danh tính hay lịch sử tài chính cá nhân trên Blockchain.
 12. Database mới
 55
 Bảng dữ liệu
@@ -441,7 +441,7 @@ Borrower & Integration
 
 
 
-Financial Data & FHS
+Financial Data & FTS
 
 9
 
@@ -581,7 +581,7 @@ Backend API	Hoạt động thật
 Database	Hoạt động thật
 Authentication	Hoạt động thật
 Phân quyền	Hoạt động thật
-FHS Engine	Công thức thử nghiệm chạy thật
+FTS Engine	Công thức thử nghiệm chạy thật
 Loan Assessment	Logic nghiệp vụ thật
 Smart Contract	Stellar Testnet thật
 Blockchain Transaction	Giao dịch Testnet thật
@@ -599,7 +599,7 @@ Giả lập nguồn dữ liệu và dịch vụ tài chính bên ngoài, không 
 15. Những thay đổi so với ngữ cảnh Website cũ
 Nội dung	Trước đây	Ngữ cảnh mới
 Vai trò Blockchain	Lưu bằng chứng	Thực thi quy tắc tài chính
-Điểm FHS	0–1000	0–100
+Điểm FTS	0–1000	0–100
 Gói vay	Điều kiện cơ bản	Điều kiện có phiên bản
 Ngân sách gói vay	Chưa rõ	Có Capital Allocation
 Xét duyệt	Backend xử lý toàn bộ	Backend + Oracle + Smart Contract
@@ -678,7 +678,7 @@ Kết luận — Ngữ cảnh cốt lõi cần thống nhất
 FinTrust là một Hybrid FinTech Platform, kết hợp hệ thống tài chính truyền thống với Blockchain.
 - Website: Công bố gói vay, quản lý tổ chức cho vay và vận hành hệ thống.
 - Mobile App: Đánh giá sức khỏe tài chính và thực hiện nghiệp vụ vay.
-- Backend: Xử lý dữ liệu, AI, FHS, phân quyền và điều phối API.
+- Backend: Xử lý dữ liệu, AI, FTS, phân quyền và điều phối API.
 - PostgreSQL: Lưu trữ dữ liệu nghiệp vụ và dữ liệu nhạy cảm.
 - Soroban: Thực thi các quy tắc tài chính và kiểm soát trạng thái nghiệp vụ.
 - Stellar: Cung cấp hạ tầng Blockchain và khả năng kiểm chứng.

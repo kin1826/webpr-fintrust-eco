@@ -509,6 +509,49 @@ a:hover {
   color: var(--ft-mint);
 }
 
+.ft-public-footer-grid {
+  display: grid;
+  grid-template-columns: 1.3fr repeat(3, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.ft-public-footer-grid nav {
+  font-size: 0.875rem;
+}
+
+.ft-public-footer-grid nav a {
+  width: fit-content;
+}
+
+.ft-public-footer-note {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 14px 24px;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #647a8890;
+  font-size: 0.8125rem;
+}
+
+.ft-public-footer-note p {
+  max-width: 62ch;
+  margin: 4px 0 0;
+}
+
+@media (max-width: 860px) {
+  .ft-public-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 400px) {
+  .ft-public-footer-grid > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Portal Layout */
 .ft-portal-shell {
   display: flex;

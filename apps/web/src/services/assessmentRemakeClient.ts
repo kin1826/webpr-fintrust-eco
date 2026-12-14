@@ -26,7 +26,7 @@ export function listItemFromLegacy(app: V2Application & { submittedAt: string })
     package: { name: app.packageName ?? null, version: app.packageVersionId },
     amountVnd: app.amountVnd,
     termMonths: app.termMonths,
-    fhsAtSubmission: app.fhsFloorAssessment?.score ?? null,
+    ftsAtSubmission: app.ftsFloorAssessment?.score ?? null,
     contract: {
       status: contractStatus,
       policyVersion: app.adjudication?.policyVersion ?? null,
@@ -87,10 +87,11 @@ export function exportAssessmentApplications(query: URLSearchParams) {
 export async function getAssessmentApplication(
   applicationId: string,
   signal: AbortSignal,
+  includeWorkflow = false,
 ): Promise<V2Result<AssessmentDetail>> {
   if (getAuthV2Mode() === 'api') {
     const { result } = await httpRequestV2<AssessmentDetail>(
-      `/admin/applications/${encodeURIComponent(applicationId)}`,
+      `/admin/applications/${encodeURIComponent(applicationId)}${includeWorkflow ? '?workflow=1' : ''}`,
       { token: token(), signal },
     );
     return result;

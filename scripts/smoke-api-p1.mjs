@@ -139,7 +139,7 @@ async function main() {
 
   const borrower = await select('user-borrower-1', 'ios');
   const borrowerAssessment = await data('GET', '/borrower/assessment', { token: borrower.token });
-  assert(borrowerAssessment.fhs === 720, 'iOS Borrower assessment smoke failed');
+  assert(borrowerAssessment.fts === 720, 'iOS Borrower assessment smoke failed');
   const submitBody = { packageId: 'pkg-hd-flex', amountVnd: 10000000, termMonths: 12, requestId: 'p1-ios-web-' + runId };
   const submitted = await data('POST', '/borrower/applications', { token: borrower.token, body: submitBody, expectedStatus: 201 });
   const retry = await data('POST', '/borrower/applications', { token: borrower.token, body: submitBody });

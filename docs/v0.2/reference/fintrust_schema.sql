@@ -133,7 +133,7 @@ CREATE TABLE lender_integration_authorizations (
     UNIQUE (id,provider_id), CHECK (valid_until IS NULL OR valid_until > valid_from)
 );
 
--- 03. Dữ liệu tài chính và FHS | Số dư tại thời điểm thu thập, không ghi đè lịch sử.
+-- 03. Dữ liệu tài chính và FTS | Số dư tại thời điểm thu thập, không ghi đè lịch sử.
 CREATE TABLE bank_balance_snapshots (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     borrower_id uuid NOT NULL, bank_account_id uuid NOT NULL, sync_run_id uuid NOT NULL, balance_vnd bigint NOT NULL, available_vnd bigint, observed_at timestamptz NOT NULL,
@@ -141,7 +141,7 @@ CREATE TABLE bank_balance_snapshots (
     FOREIGN KEY (bank_account_id,borrower_id) REFERENCES bank_accounts(id,borrower_id), FOREIGN KEY (sync_run_id,borrower_id) REFERENCES data_sync_runs(id,borrower_id), UNIQUE (bank_account_id,observed_at)
 );
 
--- 03. Dữ liệu tài chính và FHS | Giao dịch ngân hàng đã chuẩn hóa; số tiền dương + chiều.
+-- 03. Dữ liệu tài chính và FTS | Giao dịch ngân hàng đã chuẩn hóa; số tiền dương + chiều.
 CREATE TABLE bank_transactions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     borrower_id uuid NOT NULL, bank_account_id uuid NOT NULL, sync_run_id uuid NOT NULL, external_tx_ref text NOT NULL, direction text NOT NULL CHECK (direction IN ('IN','OUT')), amount_vnd bigint NOT NULL CHECK (amount_vnd > 0), occurred_at timestamptz NOT NULL, category text, description_ciphertext bytea, is_internal_transfer boolean NOT NULL DEFAULT false,
@@ -149,7 +149,7 @@ CREATE TABLE bank_transactions (
     FOREIGN KEY (bank_account_id,borrower_id) REFERENCES bank_accounts(id,borrower_id), FOREIGN KEY (sync_run_id,borrower_id) REFERENCES data_sync_runs(id,borrower_id), UNIQUE (bank_account_id,external_tx_ref)
 );
 
--- 03. Dữ liệu tài chính và FHS | Báo cáo tín dụng theo thời điểm; không đồng nghĩa CIC đã cấp quyền.
+-- 03. Dữ liệu tài chính và FTS | Báo cáo tín dụng theo thời điểm; không đồng nghĩa CIC đã cấp quyền.
 CREATE TABLE credit_reports (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     borrower_id uuid NOT NULL, sync_run_id uuid NOT NULL, external_report_ref text, observed_at timestamptz NOT NULL, total_debt_vnd bigint CHECK (total_debt_vnd >= 0), monthly_debt_payment_vnd bigint CHECK (monthly_debt_payment_vnd >= 0), active_loan_count integer CHECK (active_loan_count >= 0), credit_score numeric, worst_debt_group smallint CHECK (worst_debt_group BETWEEN 1 AND 5), completeness text NOT NULL CHECK (completeness IN ('COMPLETE','PARTIAL','UNKNOWN')), raw_report_ref text,
@@ -157,7 +157,7 @@ CREATE TABLE credit_reports (
     FOREIGN KEY (sync_run_id,borrower_id) REFERENCES data_sync_runs(id,borrower_id), UNIQUE (id,borrower_id)
 );
 
--- 03. Dữ liệu tài chính và FHS | Chi tiết nghĩa vụ nợ bên ngoài FinTrust; snapshot theo báo cáo.
+-- 03. Dữ liệu tài chính và FTS | Chi tiết nghĩa vụ nợ bên ngoài FinTrust; snapshot theo báo cáo.
 CREATE TABLE credit_obligations (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     credit_report_id uuid NOT NULL REFERENCES credit_reports(id), source_loan_ref text NOT NULL, creditor_name text, product_type text, outstanding_vnd bigint CHECK (outstanding_vnd >= 0), monthly_payment_vnd bigint CHECK (monthly_payment_vnd >= 0), debt_group smallint CHECK (debt_group BETWEEN 1 AND 5), status text, due_at date,
@@ -165,7 +165,7 @@ CREATE TABLE credit_obligations (
     UNIQUE (credit_report_id,source_loan_ref)
 );
 
--- 03. Dữ liệu tài chính và FHS | Tổng hợp dữ liệu đầu vào FHS có thời gian, độ đầy đủ và nguồn gốc.
+-- 03. Dữ liệu tài chính và FTS | Tổng hợp dữ liệu đầu vào FTS có thời gian, độ đầy đủ và nguồn gốc.
 CREATE TABLE financial_snapshots (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     borrower_id uuid NOT NULL REFERENCES borrower_profiles(id), window_start date NOT NULL, window_end date NOT NULL, monthly_income_vnd bigint CHECK (monthly_income_vnd >= 0), monthly_expense_vnd bigint CHECK (monthly_expense_vnd >= 0), essential_expense_vnd bigint CHECK (essential_expense_vnd >= 0), liquid_assets_vnd bigint CHECK (liquid_assets_vnd >= 0), monthly_debt_payment_vnd bigint CHECK (monthly_debt_payment_vnd >= 0), total_debt_vnd bigint CHECK (total_debt_vnd >= 0), income_cv numeric(12,6), completeness text NOT NULL CHECK (completeness IN ('COMPLETE','PARTIAL','UNKNOWN')), is_mock boolean NOT NULL DEFAULT true, observed_at timestamptz NOT NULL DEFAULT now(),
@@ -173,7 +173,7 @@ CREATE TABLE financial_snapshots (
     CHECK (window_end >= window_start), UNIQUE (id,borrower_id)
 );
 
--- 03. Dữ liệu tài chính và FHS | Liên kết snapshot với những lần thu thập cụ thể.
+-- 03. Dữ liệu tài chính và FTS | Liên kết snapshot với những lần thu thập cụ thể.
 CREATE TABLE snapshot_sources (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     snapshot_id uuid NOT NULL, borrower_id uuid NOT NULL, sync_run_id uuid NOT NULL,
@@ -181,25 +181,25 @@ CREATE TABLE snapshot_sources (
     FOREIGN KEY (snapshot_id,borrower_id) REFERENCES financial_snapshots(id,borrower_id), FOREIGN KEY (sync_run_id,borrower_id) REFERENCES data_sync_runs(id,borrower_id), UNIQUE (snapshot_id,sync_run_id)
 );
 
--- 03. Dữ liệu tài chính và FHS | Phiên bản công thức, bảng quy đổi và trạng thái thẩm định.
-CREATE TABLE fhs_model_versions (
+-- 03. Dữ liệu tài chính và FTS | Phiên bản công thức, bảng quy đổi và trạng thái thẩm định.
+CREATE TABLE fts_model_versions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     version text NOT NULL UNIQUE, weights jsonb NOT NULL, scoring_rules jsonb, status text NOT NULL CHECK (status IN ('DRAFT','DEMO','VALIDATED','RETIRED')), effective_at timestamptz, notes text,
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 03. Dữ liệu tài chính và FHS | Điểm FHS và các thành phần 0–100; bất biến theo mỗi lần tính.
-CREATE TABLE fhs_assessments (
+-- 03. Dữ liệu tài chính và FTS | Điểm FTS và các thành phần 0–100; bất biến theo mỗi lần tính.
+CREATE TABLE fts_assessments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    borrower_id uuid NOT NULL, snapshot_id uuid NOT NULL, model_version_id uuid NOT NULL REFERENCES fhs_model_versions(id), dti_ratio numeric(12,6), savings_ratio numeric(12,6), emergency_months numeric(12,6), income_cv numeric(12,6), d_score numeric(7,4) CHECK (d_score BETWEEN 0 AND 100), a_score numeric(7,4) CHECK (a_score BETWEEN 0 AND 100), r_score numeric(7,4) CHECK (r_score BETWEEN 0 AND 100), i_score numeric(7,4) CHECK (i_score BETWEEN 0 AND 100), fhs_score numeric(7,4) CHECK (fhs_score BETWEEN 0 AND 100), status text NOT NULL CHECK (status IN ('COMPLETE','INSUFFICIENT','ERROR')), is_fixture boolean NOT NULL DEFAULT false, calculated_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz, explanation text,
+    borrower_id uuid NOT NULL, snapshot_id uuid NOT NULL, model_version_id uuid NOT NULL REFERENCES fts_model_versions(id), dti_ratio numeric(12,6), savings_ratio numeric(12,6), emergency_months numeric(12,6), income_cv numeric(12,6), d_score numeric(7,4) CHECK (d_score BETWEEN 0 AND 100), a_score numeric(7,4) CHECK (a_score BETWEEN 0 AND 100), r_score numeric(7,4) CHECK (r_score BETWEEN 0 AND 100), i_score numeric(7,4) CHECK (i_score BETWEEN 0 AND 100), fts_score numeric(7,4) CHECK (fts_score BETWEEN 0 AND 100), status text NOT NULL CHECK (status IN ('COMPLETE','INSUFFICIENT','ERROR')), is_fixture boolean NOT NULL DEFAULT false, calculated_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz, explanation text,
     created_at timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (snapshot_id,borrower_id) REFERENCES financial_snapshots(id,borrower_id), UNIQUE (id,borrower_id), CHECK (status <> 'COMPLETE' OR (fhs_score IS NOT NULL AND d_score IS NOT NULL AND a_score IS NOT NULL AND r_score IS NOT NULL AND i_score IS NOT NULL))
+    FOREIGN KEY (snapshot_id,borrower_id) REFERENCES financial_snapshots(id,borrower_id), UNIQUE (id,borrower_id), CHECK (status <> 'COMPLETE' OR (fts_score IS NOT NULL AND d_score IS NOT NULL AND a_score IS NOT NULL AND r_score IS NOT NULL AND i_score IS NOT NULL))
 );
 
--- 03. Dữ liệu tài chính và FHS | Kết quả phân loại, giải thích AI và phiên bản model; không là quyết định cuối.
+-- 03. Dữ liệu tài chính và FTS | Kết quả phân loại, giải thích AI và phiên bản model; không là quyết định cuối.
 CREATE TABLE ai_analysis_runs (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    snapshot_id uuid NOT NULL REFERENCES financial_snapshots(id), assessment_id uuid REFERENCES fhs_assessments(id), model_name text NOT NULL, prompt_version text, status text NOT NULL CHECK (status IN ('PENDING','SUCCESS','FAILED')), result jsonb, error_code text,
+    snapshot_id uuid NOT NULL REFERENCES financial_snapshots(id), assessment_id uuid REFERENCES fts_assessments(id), model_name text NOT NULL, prompt_version text, status text NOT NULL CHECK (status IN ('PENDING','SUCCESS','FAILED')), result jsonb, error_code text,
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -219,7 +219,7 @@ CREATE TABLE loan_package_versions (
     UNIQUE (package_id,version_no), UNIQUE (id,package_id), CHECK (max_amount_vnd >= min_amount_vnd), CHECK (max_term_months >= min_term_months), CHECK (expires_at IS NULL OR effective_at IS NULL OR expires_at > effective_at), CHECK (status NOT IN ('PUBLISHED','SUPERSEDED') OR policy_hash IS NOT NULL)
 );
 
--- 04. Marketplace và chính sách | Các điều kiện FHS, DTI, thu nhập, độ tuổi, quốc tịch, nợ hiện có.
+-- 04. Marketplace và chính sách | Các điều kiện FTS, DTI, thu nhập, độ tuổi, quốc tịch, nợ hiện có.
 CREATE TABLE loan_package_rules (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     package_version_id uuid NOT NULL REFERENCES loan_package_versions(id), rule_code text NOT NULL, metric text NOT NULL, operator text NOT NULL CHECK (operator IN ('GTE','LTE','EQ','IN','BETWEEN')), expected_value jsonb NOT NULL, execution_layer text NOT NULL CHECK (execution_layer IN ('OFFCHAIN','ONCHAIN')), required boolean NOT NULL DEFAULT true,
@@ -251,12 +251,12 @@ CREATE TABLE application_assignments (
     FOREIGN KEY (application_id,organization_id) REFERENCES loan_applications(id,organization_id), FOREIGN KEY (member_id,organization_id) REFERENCES organization_members(id,organization_id), FOREIGN KEY (assigned_by,organization_id) REFERENCES organization_members(id,organization_id)
 );
 
--- 05. Hồ sơ, đánh giá và cam kết | Kết quả sàng lọc từng lần; FHS phải thuộc đúng người vay.
+-- 05. Hồ sơ, đánh giá và cam kết | Kết quả sàng lọc từng lần; FTS phải thuộc đúng người vay.
 CREATE TABLE loan_assessments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    application_id uuid NOT NULL, borrower_id uuid NOT NULL, fhs_assessment_id uuid NOT NULL, projected_dti_ratio numeric(12,6), result text NOT NULL CHECK (result IN ('PASS','FAIL','INSUFFICIENT','ERROR')), reason_codes text[] NOT NULL DEFAULT '{}', evaluated_at timestamptz NOT NULL DEFAULT now(),
+    application_id uuid NOT NULL, borrower_id uuid NOT NULL, fts_assessment_id uuid NOT NULL, projected_dti_ratio numeric(12,6), result text NOT NULL CHECK (result IN ('PASS','FAIL','INSUFFICIENT','ERROR')), reason_codes text[] NOT NULL DEFAULT '{}', evaluated_at timestamptz NOT NULL DEFAULT now(),
     created_at timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (application_id,borrower_id) REFERENCES loan_applications(id,borrower_id), FOREIGN KEY (fhs_assessment_id,borrower_id) REFERENCES fhs_assessments(id,borrower_id), UNIQUE (id,application_id)
+    FOREIGN KEY (application_id,borrower_id) REFERENCES loan_applications(id,borrower_id), FOREIGN KEY (fts_assessment_id,borrower_id) REFERENCES fts_assessments(id,borrower_id), UNIQUE (id,application_id)
 );
 
 -- 05. Hồ sơ, đánh giá và cam kết | Kết quả từng điều kiện, dữ liệu chi tiết riêng tư.
@@ -436,7 +436,7 @@ CREATE UNIQUE INDEX one_signed_agreement ON loan_agreements(application_id) WHER
 CREATE UNIQUE INDEX one_disbursement_in_flight ON disbursements(loan_id) WHERE status IN ('PENDING','SENT','UNKNOWN','SUCCESS');
 CREATE INDEX application_borrower_status ON loan_applications(borrower_id,status);
 CREATE INDEX application_org_status ON loan_applications(organization_id,status);
-CREATE INDEX assessment_history ON fhs_assessments(borrower_id,calculated_at DESC);
+CREATE INDEX assessment_history ON fts_assessments(borrower_id,calculated_at DESC);
 CREATE INDEX bank_tx_history ON bank_transactions(bank_account_id,occurred_at DESC);
 CREATE INDEX installment_due ON repayment_installments(loan_id,due_date);
 CREATE INDEX outbox_ready ON outbox_jobs(status,next_attempt_at);

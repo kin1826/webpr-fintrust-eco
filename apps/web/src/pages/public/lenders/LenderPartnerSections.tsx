@@ -290,7 +290,7 @@ export function PartnerBenefitsBentoSection({
                 {[
                   ['Công bố gói vay', 'Hoạt động'],
                   ['Phân công nhân sự', 'Theo vai trò'],
-                  ['Báo cáo FHS (0–100)', 'Đồng bộ PDF'],
+                  ['Báo cáo FTS (0–100)', 'Đồng bộ PDF'],
                 ].map(([label, state]) => (
                   <div
                     key={label}
@@ -392,7 +392,7 @@ export function PartnerBenefitsBentoSection({
                 </div>
                 <div className="ft-lp-mini-kpi">
                   <div style={{ fontSize: '0.65rem', color: '#64748B' }}>
-                    FHS TB
+                    FTS TB
                   </div>
                   <div
                     className="tabular-nums"
@@ -500,7 +500,7 @@ export function PartnerBenefitsBentoSection({
                 >
                   <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <BarChart3 size={13} color="#00664F" aria-hidden="true" />
-                    Phân bố FHS 0–100 (Minh họa)
+                    Phân bố FTS 0–100 (Minh họa)
                   </strong>
                   <span style={{ color: '#64748B' }}>D/A/R/I</span>
                 </div>
@@ -568,14 +568,14 @@ export function TechnologyShowcaseSection() {
         </div>
 
         <div className="ft-lp-grid-4">
-          {/* Card 01: Financial Health Score (0–100 D/A/R/I) */}
+          {/* Card 01: FinTrust Score (0–100 D/A/R/I) */}
           <article className="ft-lp-tech-card ft-ed-scroll-item">
             <div className="ft-stack-sm">
               <div className="ft-lp-icon-box">
                 <BarChart3 size={20} aria-hidden="true" />
               </div>
               <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>
-                Financial Health Score
+                FinTrust Score
               </h3>
               <p style={{ margin: 0, fontSize: '0.84375rem', color: '#475569', lineHeight: 1.55 }}>
                 Đánh giá sức khỏe tài chính người vay trên thang điểm 0–100 (Tốt,

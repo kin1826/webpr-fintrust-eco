@@ -106,7 +106,7 @@ describe('full-loan-demo-v1 apiClient wiring', () => {
       json: async () => ({
         ok: true,
         data: {
-          fhs: 720,
+          fts: 720,
           readinessStatus: 'READY',
           recordedAt: '2026-12-04T08:00:00.000Z',
         },
@@ -145,7 +145,7 @@ describe('full-loan-demo-v1 apiClient wiring', () => {
 
     if (score.ok && score.data) {
       expect(Object.keys(score.data).sort()).toEqual([
-        'fhs',
+        'fts',
         'readinessStatus',
         'recordedAt',
       ]);

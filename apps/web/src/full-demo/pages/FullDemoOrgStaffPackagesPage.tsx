@@ -554,7 +554,7 @@ export function FullDemoPackagesPage() {
         annualRateBps: Number(rateBps) || 1200,
         minTermMonths: 6,
         maxTermMonths: 36,
-        minFhs: 550,
+        minFts: 550,
         repaymentMethod: 'AMORTIZED_FIXED',
         conditions: ['Dữ liệu mô phỏng, không phải cam kết cấp vốn.'],
       },

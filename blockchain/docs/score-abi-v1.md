@@ -1,4 +1,4 @@
-# Soroban FHS-DEMO-5-V1
+# Soroban FTS-DEMO-5-V1
 
 Scorer mô phỏng dùng contract và WASM riêng. Backend kiểm nguồn dữ liệu tổng hợp và chuẩn hóa năm trường trước khi gọi. Hàm không đọc hoặc ghi storage, phát event hay yêu cầu authorization.
 

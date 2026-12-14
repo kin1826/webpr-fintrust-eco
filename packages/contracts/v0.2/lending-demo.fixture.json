@@ -62,7 +62,7 @@
       "productType": "Tín chấp",
       "conditions": "Dữ liệu mô phỏng.",
       "expectations": "Thu nhập đủ để trả theo lịch.",
-      "minFhs": 84,
+      "minFts": 84,
       "floorConfirmed": true,
       "disbursementMode": "AUTO",
       "rules": {
@@ -90,7 +90,7 @@
         "packageVersionId": "b0000000-0000-4000-8000-00000000000b",
         "version": 1,
         "policyVersion": "LENDING-DEMO-POLICY-1",
-        "minFhs": 84,
+        "minFts": 84,
         "rules": {
           "minCashFlow": 88,
           "minRepaymentCapacity": 70,
@@ -109,8 +109,8 @@
       },
       "financialScenario": {
         "bankAccountRef": "BIDV-VN01-V1",
-        "modelVersion": "FHS-DEMO-5-V1",
-        "fhs": 84,
+        "modelVersion": "FTS-DEMO-5-V1",
+        "fts": 84,
         "components": {
           "cashFlow": 88,
           "repaymentCapacity": 73,
@@ -142,9 +142,9 @@
             "submittedAt": "2026-12-10T03:00:00.000Z",
             "publicReason": null,
             "assignedMemberId": null,
-            "fhsFloorAssessment": {
+            "ftsFloorAssessment": {
               "score": 84,
-              "minFhs": 84,
+              "minFts": 84,
               "outcome": "MEETS_FLOOR"
             },
             "adjudication": {
@@ -182,9 +182,9 @@
           "submittedAt": "2026-12-10T03:00:00.000Z",
           "publicReason": null,
           "assignedMemberId": null,
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "adjudication": {
@@ -236,7 +236,7 @@
           "id": "b0000000-0000-4000-8000-000000000033",
           "applicationId": "b0000000-0000-4000-8000-00000000001f",
           "version": "lending-demo-report-v1",
-          "modelVersion": "FHS-DEMO-5-V1",
+          "modelVersion": "FTS-DEMO-5-V1",
           "score": 84,
           "components": {
             "cashFlow": 88,
@@ -263,7 +263,7 @@
           "id": "b0000000-0000-4000-8000-000000000033",
           "applicationId": "b0000000-0000-4000-8000-00000000001f",
           "version": "lending-demo-report-v1",
-          "modelVersion": "FHS-DEMO-5-V1",
+          "modelVersion": "FTS-DEMO-5-V1",
           "score": 84,
           "components": {
             "cashFlow": 88,
@@ -293,7 +293,7 @@
         "packageVersionId": "b0000000-0000-4000-8000-00000000000c",
         "version": 1,
         "policyVersion": "LENDING-DEMO-POLICY-1",
-        "minFhs": 84,
+        "minFts": 84,
         "rules": {
           "minCashFlow": 89,
           "minRepaymentCapacity": 70,
@@ -312,8 +312,8 @@
       },
       "financialScenario": {
         "bankAccountRef": "BIDV-VN01-V1",
-        "modelVersion": "FHS-DEMO-5-V1",
-        "fhs": 84,
+        "modelVersion": "FTS-DEMO-5-V1",
+        "fts": 84,
         "components": {
           "cashFlow": 88,
           "repaymentCapacity": 73,
@@ -345,9 +345,9 @@
             "submittedAt": "2026-12-10T03:00:00.000Z",
             "publicReason": null,
             "assignedMemberId": null,
-            "fhsFloorAssessment": {
+            "ftsFloorAssessment": {
               "score": 84,
-              "minFhs": 84,
+              "minFts": 84,
               "outcome": "MEETS_FLOOR"
             },
             "adjudication": {
@@ -385,9 +385,9 @@
           "submittedAt": "2026-12-10T03:00:00.000Z",
           "publicReason": null,
           "assignedMemberId": null,
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "adjudication": {
@@ -427,7 +427,7 @@
           "id": "b0000000-0000-4000-8000-000000000034",
           "applicationId": "b0000000-0000-4000-8000-000000000020",
           "version": "lending-demo-report-v1",
-          "modelVersion": "FHS-DEMO-5-V1",
+          "modelVersion": "FTS-DEMO-5-V1",
           "score": 84,
           "components": {
             "cashFlow": 88,
@@ -454,7 +454,7 @@
           "id": "b0000000-0000-4000-8000-000000000034",
           "applicationId": "b0000000-0000-4000-8000-000000000020",
           "version": "lending-demo-report-v1",
-          "modelVersion": "FHS-DEMO-5-V1",
+          "modelVersion": "FTS-DEMO-5-V1",
           "score": 84,
           "components": {
             "cashFlow": 88,
@@ -484,7 +484,7 @@
         "packageVersionId": "b0000000-0000-4000-8000-00000000000d",
         "version": 1,
         "policyVersion": "LENDING-DEMO-POLICY-1",
-        "minFhs": 84,
+        "minFts": 84,
         "rules": {
           "minCashFlow": 88,
           "minRepaymentCapacity": 70,
@@ -503,8 +503,8 @@
       },
       "financialScenario": {
         "bankAccountRef": "BIDV-VN03-V1",
-        "modelVersion": "FHS-DEMO-5-V1",
-        "fhs": 32,
+        "modelVersion": "FTS-DEMO-5-V1",
+        "fts": 32,
         "components": {
           "cashFlow": 10,
           "repaymentCapacity": 84,
@@ -536,9 +536,9 @@
             "submittedAt": "2026-12-10T03:00:00.000Z",
             "publicReason": null,
             "assignedMemberId": null,
-            "fhsFloorAssessment": {
+            "ftsFloorAssessment": {
               "score": 32,
-              "minFhs": 84,
+              "minFts": 84,
               "outcome": "BELOW_FLOOR"
             },
             "adjudication": {
@@ -576,9 +576,9 @@
           "submittedAt": "2026-12-10T03:00:00.000Z",
           "publicReason": null,
           "assignedMemberId": null,
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 32,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "BELOW_FLOOR"
           },
           "adjudication": {
@@ -586,7 +586,7 @@
             "outcome": "CONTRACT_FAIL",
             "source": "CONTRACT",
             "reasonCodes": [
-              "FHS_FLOOR"
+              "FTS_FLOOR"
             ],
             "policyId": "b0000000-0000-4000-8000-000000000017",
             "policyVersion": 1,
@@ -618,7 +618,7 @@
           "id": "b0000000-0000-4000-8000-000000000035",
           "applicationId": "b0000000-0000-4000-8000-000000000021",
           "version": "lending-demo-report-v1",
-          "modelVersion": "FHS-DEMO-5-V1",
+          "modelVersion": "FTS-DEMO-5-V1",
           "score": 32,
           "components": {
             "cashFlow": 10,
@@ -645,7 +645,7 @@
           "id": "b0000000-0000-4000-8000-000000000035",
           "applicationId": "b0000000-0000-4000-8000-000000000021",
           "version": "lending-demo-report-v1",
-          "modelVersion": "FHS-DEMO-5-V1",
+          "modelVersion": "FTS-DEMO-5-V1",
           "score": 32,
           "components": {
             "cashFlow": 10,

@@ -14,3 +14,6 @@ xcuserdata/
 # Generated credentials for local demo clients
 /apps/web/.local/
 /apps/ios/.local/
+
+# Local database archives may contain Supabase Auth data.
+/docs/private/backups/

@@ -47,6 +47,23 @@ const policyAdapter = {
 };
 
 try {
+  if (adminUrl.pathname.endsWith('_upgrade')) {
+    const previousId='b0000000-0000-4000-8000-0000000000a4';
+    const previous=(await admin.query('SELECT * FROM fintrust.fts_assessments WHERE id=$1',[previousId])).rows[0];
+    const returning={userId:previous.borrower_id,role:'BORROWER'};
+    const historical=await scores.get(returning);
+    assert.equal(historical.score,84);
+    assert.equal(historical.modelVersion,'FTS-DEMO-5-V1');
+    assert.equal(historical.requiresConsentRefresh,true);
+    await assert.rejects(scores.calculate(returning,{}),{code:'FTS_CONSENT_REFRESH_REQUIRED'});
+    const renewed=await banks.start(returning,{bankCode:'BIDV',accountNumber:'0000000001'});
+    const link=await banks.confirm(returning,renewed.id,{accepted:true,consentPolicyVersion:bankPolicy});
+    assert.notEqual(link.snapshotId,historical.snapshotId);
+    assert.equal((await scores.calculate(returning,{})).score,92);
+    assert.deepEqual((await admin.query('SELECT * FROM fintrust.fts_assessments WHERE id=$1',[previousId])).rows[0],previous);
+    console.log('Returning borrower renewed consent and received 92 while their stored FTS v1 stayed 84.');
+  }
+
   await admin.query(`INSERT INTO fintrust.users(id,email,display_name,kind)
     VALUES($1,$2,'Lending Intake Smoke','BORROWER')`,[borrower.userId,`ft-smoke-${run}@example.invalid`]);
   await admin.query(`INSERT INTO fintrust.borrowers(user_id,identity_status,identity_verified_at)
@@ -54,18 +71,18 @@ try {
 
   const started = await banks.start(borrower,{ bankCode:'BIDV',accountNumber:'0000000001' });
   const link = await banks.confirm(borrower,started.id,{ accepted:true,consentPolicyVersion:bankPolicy });
-  assert.equal((await scores.calculate(borrower,{})).score,84);
-  const snapshot = await admin.query(`SELECT f.cash_flow_score,f.repayment_capacity_score,f.model_version
-    FROM fintrust.fhs_assessments f JOIN fintrust.financial_snapshots s ON f.snapshot_id=s.id
+  assert.equal((await scores.calculate(borrower,{})).score,92);
+  const snapshot = await admin.query(`SELECT f.cash_flow_score,f.repayment_capacity_score,f.savings_score,f.reserve_score,f.income_stability_score,f.model_version
+    FROM fintrust.fts_assessments f JOIN fintrust.financial_snapshots s ON f.snapshot_id=s.id
     WHERE f.borrower_id=$1 AND s.id=$2`,[borrower.userId,link.snapshotId]);
-  assert.deepEqual(snapshot.rows,[{ cash_flow_score:88,repayment_capacity_score:73,model_version:'FHS-DEMO-5-V1' }]);
-  console.log('D01 Backend/FHS: active bank snapshot and both stored FHS components match.');
+  assert.deepEqual(snapshot.rows,[{ cash_flow_score:80,repayment_capacity_score:85,savings_score:85,reserve_score:100,income_stability_score:100,model_version:'FTS-DEMO-0.2' }]);
+  console.log('D01 Backend/FTS: active bank snapshot and all four stored FTS components match.');
 
   const draftInput = { ...fixture.wizard.draftInput,name:`Lending Intake Smoke ${run.slice(0,8)}` };
-  const { packageId,minFhs,floorConfirmed,disbursementMode,rules,...suggestionInput } = draftInput;
+  const { packageId,minFts,floorConfirmed,disbursementMode,rules,...suggestionInput } = draftInput;
   const suggestion = await floor.suggest(owner,suggestionInput);
   assert.throws(()=>catalog.draft(owner,{ ...draftInput,expectations:'Expectations changed.',
-    suggestionFingerprint:suggestion.suggestionFingerprint },randomUUID()),{ code:'FHS_SUGGESTION_STALE' });
+    suggestionFingerprint:suggestion.suggestionFingerprint },randomUUID()),{ code:'FTS_SUGGESTION_STALE' });
 
   const versions = [];
   for (const suffix of ['A','B']) {
@@ -103,11 +120,11 @@ try {
   const retry = await applications.submit(borrower,submits[winner].input,submits[winner].key);
   assert.equal(retry.id,results[winner].value.id);
   assert.equal((await applications.borrowerList(borrower)).length,1);
-  const pinned = await admin.query(`SELECT f.fhs_total,app.proposed_monthly_payment_vnd
+  const pinned = await admin.query(`SELECT f.fts_total,app.proposed_monthly_payment_vnd
     FROM fintrust.lending_application_states app JOIN fintrust.lending_financial_states f
       ON (app.borrower_id,app.borrower_revision)=(f.borrower_id,f.revision)
     WHERE app.borrower_id=$1`,[borrower.userId]);
-  assert.deepEqual(pinned.rows,[{ fhs_total:84,proposed_monthly_payment_vnd:'1866667' }]);
+  assert.deepEqual(pinned.rows,[{ fts_total:92,proposed_monthly_payment_vnd:'1866667' }]);
   assert.deepEqual((await applications.eligibility(borrower,versions[0].packageVersionId)).code,'APPLICATION_IN_PROGRESS');
   console.log('D06 Backend/intake: two concurrent package requests, one application and idempotent retry.');
 
@@ -260,7 +277,7 @@ try {
     assert.equal(alreadyPaid.rows[0].count,1);
     assert.equal((await admin.query(`SELECT count(*)::int AS count FROM fintrust.lending_payments
       WHERE loan_id=$1 AND installment_id=$2 AND kind='AUTOPAY'`,[loanId,first.id])).rows[0].count,0);
-    console.log('D08 Backend/payment: manual receipt, AutoPay 19.000 ₫ once per loan, no debit for an already-paid installment and FHS obligation refresh.');
+    console.log('D08 Backend/payment: manual receipt, AutoPay 19.000 ₫ once per loan, no debit for an already-paid installment and FTS obligation refresh.');
 
     const next = schedule[1];
     const dueDate = next.dueDate;

@@ -6,7 +6,7 @@ DANH SÁCH                          [Xuất Excel nếu API hỗ trợ]
 [Tìm mã/tên] [Tổ chức] [Trạng thái] [Ngày] [AUTO/MANUAL] [Sắp xếp]
 ┌ Mã hồ sơ · giờ nộp · cập nhật                       [Trạng thái] ┐
 │ Icon + Người vay         ↔         Logo + Ngân hàng              │
-│ Gói vay        Số tiền đề nghị          Kỳ hạn           FHS     │
+│ Gói vay        Số tiền đề nghị          Kỳ hạn           FTS     │
 └ Smart Contract: Đang kiểm tra/PASS/FAIL · Policy · Tx  [Chi tiết] ┘
 [Trang trước] [Trang hiện tại] [Trang sau]
 
@@ -19,7 +19,7 @@ Người vay ↔ Ngân hàng | Gói/policy | Số tiền | Kỳ hạn | Lãi | H
 Tổng quan:   [Người vay]    [Khoản vay]    [Kết quả / Ai xử lý tiếp]
              [Tóm tắt FinTrustAI hoặc trạng thái đang tạo] [Xem PDF]
 
-Thẩm định:   [FHS / sàn]   [Điểm thành phần]   [Nghĩa vụ / quá hạn]
+Thẩm định:   [FTS / sàn]   [Điểm thành phần]   [Nghĩa vụ / quá hạn]
              [Bảng rule: mã | mô tả | thực tế | ngưỡng | thực thi | kết quả]
              [FinTrustAI: đang chuẩn bị / đã có / dự phòng] [Xem báo cáo]
 

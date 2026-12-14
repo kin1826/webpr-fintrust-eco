@@ -21,9 +21,9 @@
         "termMonths": 12,
         "status": "ANALYZING",
         "submittedAt": "2026-12-10T16:16:10.309Z",
-        "fhsFloorAssessment": {
+        "ftsFloorAssessment": {
           "score": 84,
-          "minFhs": 84,
+          "minFts": 84,
           "outcome": "MEETS_FLOOR"
         },
         "publicReason": null,
@@ -78,9 +78,9 @@
         "termMonths": 12,
         "status": "AWAITING_TERMS_ACCEPTANCE",
         "submittedAt": "2026-12-10T16:16:10.309Z",
-        "fhsFloorAssessment": {
+        "ftsFloorAssessment": {
           "score": 84,
-          "minFhs": 84,
+          "minFts": 84,
           "outcome": "MEETS_FLOOR"
         },
         "publicReason": null,
@@ -163,9 +163,9 @@
           "termMonths": 12,
           "status": "DISBURSED",
           "submittedAt": "2026-12-10T16:16:10.309Z",
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "publicReason": null,
@@ -264,9 +264,9 @@
           "termMonths": 12,
           "status": "DISBURSED",
           "submittedAt": "2026-12-10T16:16:10.309Z",
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "publicReason": null,
@@ -547,9 +547,9 @@
         "termMonths": 12,
         "status": "ANALYZING",
         "submittedAt": "2026-12-10T16:16:11.044Z",
-        "fhsFloorAssessment": {
+        "ftsFloorAssessment": {
           "score": 84,
-          "minFhs": 84,
+          "minFts": 84,
           "outcome": "MEETS_FLOOR"
         },
         "publicReason": null,
@@ -604,9 +604,9 @@
         "termMonths": 12,
         "status": "AWAITING_TERMS_ACCEPTANCE",
         "submittedAt": "2026-12-10T16:16:11.044Z",
-        "fhsFloorAssessment": {
+        "ftsFloorAssessment": {
           "score": 84,
-          "minFhs": 84,
+          "minFts": 84,
           "outcome": "MEETS_FLOOR"
         },
         "publicReason": null,
@@ -689,9 +689,9 @@
           "termMonths": 12,
           "status": "PAYOUT_UNKNOWN",
           "submittedAt": "2026-12-10T16:16:11.044Z",
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "publicReason": null,
@@ -778,9 +778,9 @@
           "termMonths": 12,
           "status": "DISBURSED",
           "submittedAt": "2026-12-10T16:16:11.044Z",
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "publicReason": null,
@@ -856,9 +856,9 @@
           "termMonths": 12,
           "status": "DISBURSED",
           "submittedAt": "2026-12-10T16:16:11.044Z",
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "publicReason": null,
@@ -1149,9 +1149,9 @@
         "termMonths": 12,
         "status": "ANALYZING",
         "submittedAt": "2026-12-10T16:16:11.573Z",
-        "fhsFloorAssessment": {
+        "ftsFloorAssessment": {
           "score": 84,
-          "minFhs": 84,
+          "minFts": 84,
           "outcome": "MEETS_FLOOR"
         },
         "publicReason": null,
@@ -1206,9 +1206,9 @@
         "termMonths": 12,
         "status": "AWAITING_TERMS_ACCEPTANCE",
         "submittedAt": "2026-12-10T16:16:11.573Z",
-        "fhsFloorAssessment": {
+        "ftsFloorAssessment": {
           "score": 84,
-          "minFhs": 84,
+          "minFts": 84,
           "outcome": "MEETS_FLOOR"
         },
         "publicReason": null,
@@ -1291,9 +1291,9 @@
           "termMonths": 12,
           "status": "PAYOUT_FAILED",
           "submittedAt": "2026-12-10T16:16:11.573Z",
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "publicReason": null,
@@ -1380,9 +1380,9 @@
           "termMonths": 12,
           "status": "PAYOUT_FAILED",
           "submittedAt": "2026-12-10T16:16:11.573Z",
-          "fhsFloorAssessment": {
+          "ftsFloorAssessment": {
             "score": 84,
-            "minFhs": 84,
+            "minFts": 84,
             "outcome": "MEETS_FLOOR"
           },
           "publicReason": null,

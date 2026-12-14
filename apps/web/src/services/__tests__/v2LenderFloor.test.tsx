@@ -8,10 +8,10 @@ import { V2PackageCard } from '../../components/V2PackageCard';
 import { RegisterOrganizationPage } from '../../pages/auth/RegisterOrganizationPage';
 import { LenderPackagesPanel } from '../../pages/portal/LenderPackagesPanel';
 import {
-  formatMinFhsLabel,
-  getFhsBand,
+  formatMinFtsLabel,
+  getFtsBand,
   getFloorSourceLabel,
-} from '../../utils/fhsFloor';
+} from '../../utils/ftsFloor';
 import { v2AuthFixture } from '../v2AuthFixture';
 import { v2HttpPhase04Client } from '../v2Phase04Client';
 import {
@@ -56,20 +56,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
-  it('formats FHS bands, source labels, and minFhs labels accurately', () => {
+describe('v0.4 Lender FTS Floor helpers, client, fixture, and UI', () => {
+  it('formats FTS bands, source labels, and minFts labels accurately', () => {
     expect(getFloorSourceLabel('DEMO_FALLBACK')).toBe('Gợi ý mô phỏng');
     expect(getFloorSourceLabel('AI_PROVIDER')).toBe('Gợi ý AI');
-    expect(getFhsBand(85).label).toBe('Tốt');
-    expect(getFhsBand(70).label).toBe('Khá');
-    expect(getFhsBand(55).label).toBe('Trung bình');
-    expect(getFhsBand(40).label).toBe('Yếu');
-    expect(formatMinFhsLabel(70)).toBe('≥ 70/100');
-    expect(formatMinFhsLabel(null)).toBe('Không đặt điểm sàn');
-    expect(formatMinFhsLabel(undefined)).toBe('Không đặt điểm sàn');
+    expect(getFtsBand(85).label).toBe('Tốt');
+    expect(getFtsBand(70).label).toBe('Khá');
+    expect(getFtsBand(55).label).toBe('Trung bình');
+    expect(getFtsBand(40).label).toBe('Yếu');
+    expect(formatMinFtsLabel(70)).toBe('≥ 70/100');
+    expect(formatMinFtsLabel(null)).toBe('Không đặt điểm sàn');
+    expect(formatMinFtsLabel(undefined)).toBe('Không đặt điểm sàn');
   });
 
-  it('wires HTTP client for suggestFhsFloor and createPackageVersion (suggested, manual, null floor)', async () => {
+  it('wires HTTP client for suggestFtsFloor and createPackageVersion (suggested, manual, null floor)', async () => {
     writeStoredAuthToken({
       token: 'lender-bearer-token',
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
@@ -82,7 +82,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
         json: async () => ({
           ok: true,
           data: {
-            suggestedMinFhs: 68,
+            suggestedMinFts: 68,
             reason: 'Gợi ý mô phỏng theo hạn mức và kỳ hạn.',
             source: 'DEMO_FALLBACK',
             suggestionFingerprint: 'fp-abc-123',
@@ -92,7 +92,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    const suggestRes = await v2HttpPhase04Client.lender.suggestFhsFloor({
+    const suggestRes = await v2HttpPhase04Client.lender.suggestFtsFloor({
       name: '  Vay tiêu dùng  ',
       productType: '  Tín chấp  ',
       minAmountVnd: 10_000_000,
@@ -118,7 +118,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
         annualInterestPct: 12,
         repaymentMethod: 'EQUAL_PRINCIPAL',
         conditions: 'Thu nhập ổn định',
-        minFhs: 70,
+        minFts: 70,
         floorConfirmed: true,
         suggestionFingerprint: 'fp-abc-123',
       },
@@ -138,13 +138,13 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
         annualInterestPct: 14,
         repaymentMethod: 'AMORTIZED_FIXED',
         conditions: null,
-        minFhs: 62,
+        minFts: 62,
         floorConfirmed: true,
       },
       'idem-floor-2',
     );
 
-    // No floor (minFhs: null)
+    // No floor (minFts: null)
     await v2HttpPhase04Client.lender.createPackageVersion(
       {
         packageId: null,
@@ -155,16 +155,16 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
         maxTermMonths: 12,
         annualInterestPct: 15,
         repaymentMethod: 'AMORTIZED_FIXED',
-        minFhs: null,
+        minFts: null,
       },
       'idem-floor-3',
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(4);
 
-    // Call 0: POST /lender/fhs-floor/suggestions
+    // Call 0: POST /lender/fts-floor/suggestions
     expect(fetchMock.mock.calls[0][0]).toBe(
-      '/api/v2/lender/fhs-floor/suggestions',
+      '/api/v2/lender/fts-floor/suggestions',
     );
     expect(fetchMock.mock.calls[0][1].method).toBe('POST');
     expect(
@@ -184,7 +184,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
 
     // Call 1: suggested + confirmed
     const body1 = JSON.parse(fetchMock.mock.calls[1][1].body ?? '{}');
-    expect(body1.minFhs).toBe(70);
+    expect(body1.minFts).toBe(70);
     expect(body1.floorConfirmed).toBe(true);
     expect(body1.suggestionFingerprint).toBe('fp-abc-123');
     expect(body1.productType).toBe('Tín chấp');
@@ -192,13 +192,13 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
 
     // Call 2: manual + confirmed (no suggestionFingerprint)
     const body2 = JSON.parse(fetchMock.mock.calls[2][1].body ?? '{}');
-    expect(body2.minFhs).toBe(62);
+    expect(body2.minFts).toBe(62);
     expect(body2.floorConfirmed).toBe(true);
     expect(body2.suggestionFingerprint).toBeUndefined();
 
     // Call 3: no floor
     const body3 = JSON.parse(fetchMock.mock.calls[3][1].body ?? '{}');
-    expect(body3.minFhs).toBeNull();
+    expect(body3.minFts).toBeNull();
     expect(body3.floorConfirmed).toBeUndefined();
     expect(body3.suggestionFingerprint).toBeUndefined();
   });
@@ -228,20 +228,20 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
       conditions: 'Thu nhập ổn định',
     };
 
-    const sug = await v2Phase04Fixture.suggestFhsFloor(baseInput);
+    const sug = await v2Phase04Fixture.suggestFtsFloor(baseInput);
     expect(sug.ok).toBe(true);
     if (!sug.ok) return;
     expect(sug.data.source).toBe('DEMO_FALLBACK');
     expect(sug.data.reason).toContain('hạn mức');
-    expect(sug.data.suggestedMinFhs).toBeGreaterThanOrEqual(0);
-    expect(sug.data.suggestedMinFhs).toBeLessThanOrEqual(100);
+    expect(sug.data.suggestedMinFts).toBeGreaterThanOrEqual(0);
+    expect(sug.data.suggestedMinFts).toBeLessThanOrEqual(100);
 
     // Rejects missing confirmation
     const unconfirmed = await v2Phase04Fixture.createPackageVersion(
       {
         packageId: null,
         ...baseInput,
-        minFhs: 70,
+        minFts: 70,
         floorConfirmed: false,
         suggestionFingerprint: sug.data.suggestionFingerprint,
       },
@@ -258,7 +258,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
         packageId: null,
         ...baseInput,
         maxAmountVnd: 350_000_000,
-        minFhs: 70,
+        minFts: 70,
         floorConfirmed: true,
         suggestionFingerprint: sug.data.suggestionFingerprint,
       },
@@ -266,7 +266,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
     );
     expect(stale.ok).toBe(false);
     if (!stale.ok) {
-      expect(stale.error.code).toBe('FHS_SUGGESTION_STALE');
+      expect(stale.error.code).toBe('FTS_SUGGESTION_STALE');
     }
 
     // Accepts edited floor with matching fingerprint + confirmation, then publishes
@@ -274,7 +274,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
       {
         packageId: null,
         ...baseInput,
-        minFhs: 72,
+        minFts: 72,
         floorConfirmed: true,
         suggestionFingerprint: sug.data.suggestionFingerprint,
       },
@@ -282,7 +282,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
     );
     expect(draft.ok).toBe(true);
     if (!draft.ok) return;
-    expect(draft.data.minFhs).toBe(72);
+    expect(draft.data.minFts).toBe(72);
 
     const pub = await v2Phase04Fixture.publishPackageVersion(
       draft.data.packageVersionId,
@@ -290,12 +290,12 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
     );
     expect(pub.ok).toBe(true);
     if (!pub.ok) return;
-    expect(pub.data.minFhs).toBe(72);
+    expect(pub.data.minFts).toBe(72);
     expect(pub.data.productType).toBe('Tín chấp');
     expect(pub.data.conditions).toBe('Thu nhập ổn định');
   });
 
-  it('renders floor guidance on RegisterOrganizationPage, floor controls in LenderPackagesPanel, and minFhs on V2PackageCard', () => {
+  it('renders floor guidance on RegisterOrganizationPage, floor controls in LenderPackagesPanel, and minFts on V2PackageCard', () => {
     const wrap = (node: React.ReactNode, path = '/') =>
       renderToStaticMarkup(
         <MemoryRouter initialEntries={[path]}>
@@ -308,14 +308,14 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
       );
 
     const registerHtml = wrap(<RegisterOrganizationPage />, '/register');
-    expect(registerHtml).toContain('Hướng dẫn điểm FHS và điểm sàn gói vay');
+    expect(registerHtml).toContain('Hướng dẫn điểm FTS và điểm sàn gói vay');
     expect(registerHtml).toContain('85–100 Tốt');
     expect(registerHtml).toContain('Gợi ý điểm sàn');
 
     const lenderPanelHtml = wrap(<LenderPackagesPanel />, '/lender/packages');
-    expect(lenderPanelHtml).toContain('Điểm sàn sức khỏe tài chính (FHS)');
+    expect(lenderPanelHtml).toContain('Điểm sàn sức khỏe tài chính (FTS)');
     expect(lenderPanelHtml).toContain('Gợi ý điểm sàn');
-    expect(lenderPanelHtml).toContain('Không đặt điểm sàn');
+    expect(lenderPanelHtml).toContain('Chưa thiết lập điểm sàn');
 
     const cardWithFloor = wrap(
       <V2PackageCard
@@ -330,7 +330,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
           maxTermMonths: 24,
           annualInterestPct: 12,
           repaymentMethod: 'EQUAL_PRINCIPAL',
-          minFhs: 70,
+          minFts: 70,
           organizationName: 'Ngân hàng Demo',
         }}
       />,
@@ -350,7 +350,7 @@ describe('v0.4 Lender FHS Floor helpers, client, fixture, and UI', () => {
           maxTermMonths: 24,
           annualInterestPct: 13,
           repaymentMethod: 'AMORTIZED_FIXED',
-          minFhs: null,
+          minFts: null,
           organizationName: 'Ngân hàng Demo',
         }}
       />,

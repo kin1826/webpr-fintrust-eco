@@ -104,7 +104,7 @@ function drawFinancialFace(ctx: CanvasRenderingContext2D, face: Exclude<CardFace
   }
 
   ctx.font = `600 35px ${FONT}`;
-  ctx.fillText('Financial Health Score', 64, 296);
+  ctx.fillText('FinTrust Score', 64, 296);
   ctx.fillStyle = '#fff';
   ctx.font = `700 124px ${FONT}`;
   ctx.fillText('87', 61, 426);

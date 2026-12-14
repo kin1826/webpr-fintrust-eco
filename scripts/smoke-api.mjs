@@ -83,7 +83,7 @@ async function main() {
       annualRateBps: 0,
       minTermMonths: 1,
       maxTermMonths: 24,
-      minFhs: null,
+      minFts: null,
       repaymentMethod: 'AMORTIZED_FIXED',
       conditions: ['Dữ liệu smoke test tổng hợp.']
     },
@@ -99,10 +99,10 @@ async function main() {
   const standardEstimate = await data('POST', '/public/packages/pkg-hd-flex/estimate', { body: { amountVnd: 10000000, termMonths: 12 } });
   assert(standardEstimate.monthlyVnd === 888488 && standardEstimate.totalInterestVnd === 661855, 'standard estimator result differs from contract example: ' + JSON.stringify(standardEstimate));
 
-  // Model the iOS client: select a Borrower session, fetch FHS, submit, then retry.
+  // Model the iOS client: select a Borrower session, fetch FTS, submit, then retry.
   const borrower = await select('user-borrower-1', 'ios');
   const borrowerAssessment = await data('GET', '/borrower/assessment', { token: borrower.token });
-  assert(borrowerAssessment.fhs === 720 && borrowerAssessment.mockInsight && borrowerAssessment.recordedAt, 'Borrower FHS DTO is incomplete');
+  assert(borrowerAssessment.fts === 720 && borrowerAssessment.mockInsight && borrowerAssessment.recordedAt, 'Borrower FTS DTO is incomplete');
   const requestBody = { packageId: 'pkg-hd-flex', amountVnd: 12000000, termMonths: 12, requestId: 'regression-ios-web-' + runId };
   const application = await data('POST', '/borrower/applications', { token: borrower.token, body: requestBody, expectedStatus: 201 });
   assert(application.status === 'WAITING_FINTRUST_ADMIN' && application.packageName === 'Hải Đăng Linh Hoạt' && application.organizationName === 'Hải Đăng Demo', 'Borrower application DTO is incomplete');
@@ -111,7 +111,7 @@ async function main() {
   await request('POST', '/borrower/applications', { token: borrower.token, body: { ...requestBody, amountVnd: 13000000 }, expectedStatus: 409 });
   const borrowerTwo = await select('user-borrower-2', 'ios');
   const secondBorrowerAssessment = await data('GET', '/borrower/assessment', { token: borrowerTwo.token });
-  assert(secondBorrowerAssessment.fhs === null, 'missing Borrower FHS fixture should be represented by null');
+  assert(secondBorrowerAssessment.fts === null, 'missing Borrower FTS fixture should be represented by null');
   await request('GET', '/borrower/applications/' + application.id, { token: borrowerTwo.token, expectedStatus: 404 });
 
   // Model the Web client: the org-scoped Lender sees exactly the submitted code.
@@ -122,7 +122,7 @@ async function main() {
   assert(newApplicationDetail.application.id === application.id && newApplicationDetail.application.packageName === 'Hải Đăng Linh Hoạt', 'new application detail DTO is incomplete');
   assert(newApplicationDetail.assessment === null && newApplicationDetail.transaction === null, 'new application should show assessment/evidence empty state');
   const assessedApplicationDetail = await lender(owner.token, 'getApplication', { id: 'app-demo-001' });
-  assert(assessedApplicationDetail.assessment?.fhs === 720 && assessedApplicationDetail.transaction?.reference === 'SIM-TRANSFER-001', 'Lender detail assessment or simulated evidence is missing');
+  assert(assessedApplicationDetail.assessment?.fts === 720 && assessedApplicationDetail.transaction?.reference === 'SIM-TRANSFER-001', 'Lender detail assessment or simulated evidence is missing');
   await request('GET', '/borrower/assessment', { token: owner.token, expectedStatus: 403 });
 
   // Owner/Manager assignment and progress permissions; Staff sees assigned rows only.
@@ -164,7 +164,7 @@ async function main() {
   assert(auditRows.some((item) => item.targetId === application.id && item.action === 'APPLICATION_PROGRESS_UPDATED'), 'progress audit record missing');
 
   console.log(JSON.stringify({
-    check: 'fhs-lender-detail-assignment-ios-to-web-regression',
+    check: 'fts-lender-detail-assignment-ios-to-web-regression',
     health,
     apiBase: base,
     webAccounts: webAccounts.length,

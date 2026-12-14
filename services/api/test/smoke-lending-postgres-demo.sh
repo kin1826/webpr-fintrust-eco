@@ -42,6 +42,9 @@ apply_lending() {
     sql "$db" -qf "$migration"
     echo "$db applied ${migration##*/}"
   done
+  for migration in "$root"/supabase/migrations/202612120001_*.sql "$root"/supabase/migrations/20261213000[12345]_*.sql "$root"/supabase/migrations/20261214000[12345]_*.sql; do
+    sql "$db" -qf "$migration"
+  done
 }
 
 seed() {
@@ -60,18 +63,33 @@ seed "$upgrade"
 sql "$upgrade" -qf "$root/services/api/test/lending-upgrade-v04.fixture.sql"
 apply_lending "$upgrade"
 readback="$(sql "$upgrade" -Atc \
-  "SELECT score || ':' || cash_flow_score || ':' || repayment_capacity_score FROM fintrust.fhs_assessments
+  "SELECT score || ':' || cash_flow_score || ':' || repayment_capacity_score FROM fintrust.fts_assessments
     WHERE id='b0000000-0000-4000-8000-0000000000a4'")"
 [[ "$readback" = "84:88:73" ]]
 legacy="$(sql "$upgrade" -Atc \
-  "SELECT fhs_floor_outcome || ':' || fhs_score_at_submission FROM fintrust.applications
+  "SELECT fts_floor_outcome || ':' || fts_score_at_submission FROM fintrust.applications
     WHERE id='fc37641b-9712-50e2-8f4c-e688e95a227a'")"
 [[ "$legacy" = "NO_FLOOR:82" ]]
 echo 'Upgrade preserved the legacy application and backfilled both components for the pre-existing v0.4 assessment.'
 
 sql postgres -qc 'ALTER ROLE fintrust_runtime LOGIN'
+if [[ "${FINTRUST_TESTNET_LENDING_SMOKE:-0}" = '1' ]]; then
+  FINTRUST_LENDING_SMOKE_RUNTIME_URL="postgresql://fintrust_runtime@localhost/$clean?host=$cluster&port=$port" \
+    node "$root/services/api/test/smoke-lending-testnet.mjs"
+fi
 for db in "$clean" "$upgrade"; do
   FINTRUST_LENDING_SMOKE_ADMIN_URL="postgresql://$admin@localhost/$db?host=$cluster&port=$port" \
   FINTRUST_LENDING_SMOKE_RUNTIME_URL="postgresql://fintrust_runtime@localhost/$db?host=$cluster&port=$port" \
     node "$root/services/api/test/smoke-lending-intake-demo.mjs"
 done
+
+if [[ "${FINTRUST_FTS_LOOKUP_SMOKE:-0}" = '1' ]]; then
+  lookup_db=fintrust_lending_smoke_lookup
+  sql postgres -qc "CREATE DATABASE $lookup_db"
+  apply_baseline "$lookup_db"
+  apply_lending "$lookup_db"
+  seed "$lookup_db"
+  FINTRUST_LENDING_SMOKE_ADMIN_URL="postgresql://$admin@localhost/$lookup_db?host=$cluster&port=$port" \
+  FINTRUST_LENDING_SMOKE_RUNTIME_URL="postgresql://fintrust_runtime@localhost/$lookup_db?host=$cluster&port=$port" \
+    node "$root/services/api/test/smoke-fts-lookup.mjs"
+fi

@@ -99,8 +99,8 @@ Thang khoảng cách **4 / 8 / 12 / 16 / 24 / 32 / 48 / 64**. Padding thẻ 16�
 
 - **Worktree** `fintrust-worktree-gemini-ios`. Bắt đầu từ `apps/ios/FinTrust/App/RootTabView.swift` và `apps/ios/FinTrust/DesignSystem/BrandTokens.swift`. Chỉ tra phần session, điều hướng và state liên quan trong `AppState.swift`. Sửa view Trang chủ và phần điều hướng hoặc token trực tiếp phục vụ màn này.
 - **Điều hướng đề xuất** Thêm Trang chủ làm tab đầu. Sau đăng nhập thông thường, mở Trang chủ. Giữ các tab Gói vay, Hồ sơ, Sức khỏe và Tài khoản, cùng các luồng đã có điểm đến riêng. Khách thấy lối vào đăng nhập và khám phá gói.
-- **Thứ tự nội dung** Header gọn → một thẻ **Việc cần làm tiếp** theo trạng thái → FHS tổng khi có → hồ sơ gần nhất → lối vào gói vay. Các bước tương ứng dẫn đến xác thực CCCD, liên kết ngân hàng, chi tiết hồ sơ chờ ký, theo dõi hồ sơ hoặc khám phá gói.
-- **Nghiệm thu** Khách, tài khoản mới, đã liên kết có FHS, hồ sơ chờ ký, đã giải ngân và đổi tài khoản. Kiểm đường dẫn CTA, Dynamic Type, VoiceOver và Reduce Motion. Chạy build và test Simulator liên quan. Ghi phiên bản iOS thực tế đã chạy và phần fallback chưa kiểm nếu thiếu runtime. Bàn giao `reports/home-redesign-ios.md`.
+- **Thứ tự nội dung** Header gọn → một thẻ **Việc cần làm tiếp** theo trạng thái → FTS tổng khi có → hồ sơ gần nhất → lối vào gói vay. Các bước tương ứng dẫn đến xác thực CCCD, liên kết ngân hàng, chi tiết hồ sơ chờ ký, theo dõi hồ sơ hoặc khám phá gói.
+- **Nghiệm thu** Khách, tài khoản mới, đã liên kết có FTS, hồ sơ chờ ký, đã giải ngân và đổi tài khoản. Kiểm đường dẫn CTA, Dynamic Type, VoiceOver và Reduce Motion. Chạy build và test Simulator liên quan. Ghi phiên bản iOS thực tế đã chạy và phần fallback chưa kiểm nếu thiếu runtime. Bàn giao `reports/home-redesign-ios.md`.
 
 ## 6. Cách giao việc và bàn giao
 

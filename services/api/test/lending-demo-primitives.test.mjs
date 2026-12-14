@@ -9,7 +9,7 @@ import { fingerprint, opaqueRef, policyProjection } from '../src/lending-wire.mj
 import { processLendingReview } from '../src/lending-review-worker.mjs';
 import { calculateLocally } from '../src/score-engine-v04.mjs';
 
-test('preserves every FHS v0.4 vector and exposes the two assessed components', () => {
+test('preserves every FTS v0.4 vector and exposes the two assessed components', () => {
   const vectors = JSON.parse(readFileSync(new URL('../../../blockchain/scoring/vectors.json', import.meta.url)));
   for (const { id, input, expected } of vectors.vectors) {
     const { status, score, components } = calculateLocally(input);
@@ -59,8 +59,8 @@ test('proposed payment and schedule share the same VND rounding', () => {
 });
 
 const assessment = {
-  source:'FINTRUST_SYNTHETIC_VN', modelVersion:'FHS-DEMO-5-V1',
-  amountVnd:10_000_000, termMonths:12, score:84, minFhs:84, outcome:'CONTRACT_FAIL', reasonCodes:['CASH_FLOW'],
+  source:'FINTRUST_SYNTHETIC_VN', modelVersion:'FTS-DEMO-5-V1',
+  amountVnd:10_000_000, termMonths:12, score:84, minFts:84, outcome:'CONTRACT_FAIL', reasonCodes:['CASH_FLOW'],
   components:{ cashFlow:88, repaymentCapacity:73, privateNote:'never-include' },
   name:'never-include', realBankAccount:'never-include', rawReport:'never-include'
 };
@@ -117,12 +117,12 @@ test('an uncertain RPC enters reconciliation and retry reads back without a seco
   const applicationId='b0000000-0000-4000-8000-000000000031';
   const borrowerId='b0000000-0000-4000-8000-000000000032';
   const row={application_id:applicationId,borrower_id:borrowerId,organization_id:'b0000000-0000-4000-8000-000000000033',
-    package_id:'b0000000-0000-4000-8000-000000000034',version_number:1,min_fhs:70,
+    package_id:'b0000000-0000-4000-8000-000000000034',version_number:1,min_fts:70,
     rules:{minCashFlow:60,minRepaymentCapacity:60,minSavings:null,minReserve:null,minIncomeStability:null,
       maxActiveOverdueDays:0,maxLateInstallments:1,maxMonthlyObligationVnd:5_000_000},
     min_vnd:1_000_000,max_vnd:50_000_000,min_months:6,max_months:24,amount_vnd:10_000_000,term_months:12,
     borrower_revision:'7',snapshot_issued_at:new Date(Math.floor(Date.now()/1000)*1000-2_000),
-    snapshot_expires_at:new Date(Math.floor(Date.now()/1000)*1000+898_000),fhs_total:84,cash_flow_score:88,
+    snapshot_expires_at:new Date(Math.floor(Date.now()/1000)*1000+898_000),fts_total:84,cash_flow_score:88,
     repayment_capacity_score:73,outstanding_vnd:'35000000',monthly_obligation_vnd:'2500000',
     proposed_monthly_payment_vnd:'933334',active_overdue_days:0,late_installments:0,deployment_ref:'rpc-fixture',outcome:null};
   const job={application_id:applicationId,kind:'EVALUATE',lease_token:null,lease_expires_at:null,
@@ -206,7 +206,7 @@ test('Backend adapter reads back real local Soroban PASS, FAIL and DATA_REQUIRED
   for (const [index, demo] of cases.entries()) {
     const policy = demo.fixture.policy;
     const row = {
-      package_id:demo.fixture.submit.response.data.packageId,version_number:index+1,min_fhs:policy.minFhs,
+      package_id:demo.fixture.submit.response.data.packageId,version_number:index+1,min_fts:policy.minFts,
       rules: { ...policy.rules,...(demo.minSavings?{ minSavings:demo.minSavings }:{}) },
       min_vnd:1_000_000,max_vnd:50_000_000,min_months:6,max_months:24
     };
@@ -217,7 +217,7 @@ test('Backend adapter reads back real local Soroban PASS, FAIL and DATA_REQUIRED
       borrower_ref:borrowerRef, policy_ref:policyRef, amount_vnd:'10000000', term_months:12,
       snapshot:{
         borrower_ref:borrowerRef, borrower_revision:'1', policy_ref:policyRef, issued_at:'1796871600', expires_at:'1796872500',
-        fhs_total:84, component_scores:{cash_flow:88,debt_capacity:73,savings:null,reserve:null,income_stability:null},
+        fts_total:84, component_scores:{cash_flow:88,debt_capacity:73,savings:null,reserve:null,income_stability:null},
         active_overdue_days:0,late_installments:0,current_monthly_obligation_vnd:'2500000',
         outstanding_debt_vnd:'35000000',proposed_monthly_payment_vnd:'933334'
       }

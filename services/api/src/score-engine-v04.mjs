@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
+import { calculateFourFactor, currentScoreModel, normalizeFourFactorInput } from './score-engine-fts.mjs';
 
-export const scoreModel = 'FHS-DEMO-5-V1';
+export const scoreModel = 'FTS-DEMO-5-V1';
 const maxU64 = (1n << 64n) - 1n;
 const invalidInput = () => { throw new Error('Invalid normalized score input'); };
 
@@ -81,7 +82,8 @@ function runSoroban(executable, wasm, input) {
 export function createScoreEngine(env) {
   const engineSource = env.FINTRUST_SCORE_ENGINE || 'backend-local';
   if (engineSource === 'backend-local') {
-    return { engineSource, calculate: async input => calculateLocally(input) };
+    return { engineSource, calculate: async (input, model = scoreModel) =>
+      model === currentScoreModel ? calculateFourFactor(input) : calculateLocally(input) };
   }
   const runner = env.FINTRUST_SCORE_RUNNER || '';
   const wasm = env.FINTRUST_SCORE_WASM || '';
@@ -90,12 +92,15 @@ export function createScoreEngine(env) {
   }
   return {
     engineSource,
-    async calculate(input) {
-      const normalized = normalizeScoreInput(input);
-      const result = await runSoroban(runner, wasm, normalized);
-      const expected = calculateLocally(normalized);
-      if (result?.engineSource !== engineSource || result.modelVersion !== scoreModel
-        || result.status !== expected.status || result.score !== expected.score) {
+    async calculate(input, model = scoreModel) {
+      const fourFactor = model === currentScoreModel;
+      const normalized = fourFactor ? normalizeFourFactorInput(input) : normalizeScoreInput(input);
+      const result = await runSoroban(runner, wasm, fourFactor ? { ...normalized, modelVersion:model } : normalized);
+      const expected = fourFactor ? calculateFourFactor(normalized) : calculateLocally(normalized);
+      if (result?.engineSource !== engineSource || result.modelVersion !== model
+        || result.status !== expected.status || result.score !== expected.score
+        || (fourFactor && expected.components && ['repaymentCapacity','savings','reserve','incomeStability']
+          .some(key => result.components?.[key] !== expected.components[key]))) {
         throw new Error('Soroban score result does not match the model');
       }
       // The versioned JS projection derives the components from the same

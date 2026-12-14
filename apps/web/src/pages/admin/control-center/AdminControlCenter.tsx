@@ -25,7 +25,7 @@ import { daysForAdminRangeKey } from '../../../utils/adminRevenue';
 import {
   ApplicationStatusChart,
   CapitalOverviewCard,
-  FHSDistributionChart,
+  FTSDistributionChart,
   LoanActivityChart,
 } from './AdminCharts';
 import { AdminControlShell } from './AdminControlShell';
@@ -354,7 +354,7 @@ export function AdminControlCenter() {
           </div>
 
           <div className="ft-acc-analytics-row-2">
-            <FHSDistributionChart fhs={data.fhs} />
+            <FTSDistributionChart fts={data.fts} />
             <CapitalOverviewCard capital={data.capital} />
           </div>
 

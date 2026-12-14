@@ -1,0 +1,25 @@
+services:
+  - type: web
+    runtime: docker
+    name: fintrust-demo
+    plan: free
+    region: singapore
+    healthCheckPath: /api/v2/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: OTP_SECRET
+        sync: false
+      - key: FINTRUST_INVITATION_SECRET
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: EMAIL_FROM
+        value: FinTrust Security <otp@fintrust.tvbang.io.vn>
+      - key: RESEND_API_KEY
+        sync: false

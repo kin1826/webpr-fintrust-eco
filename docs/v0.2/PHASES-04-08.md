@@ -14,7 +14,7 @@ Baseline đã nghiệm thu trước lượt này là develop `f48d4c8`. Phase 01
 | Lượt | Phạm vi | Điều kiện bàn giao |
 |---|---|---|
 | 04 · Hoàn tất tổ chức và sàn gói vay | Backend làm nhân sự, version gói và danh mục công khai. Web làm portal + marketplace. iOS làm tìm, lọc và chi tiết gói. | Owner có quyền mời, sửa vai trò và thu hồi theo contract. Manager/Staff bị chặn thao tác ngoài quyền. Gói nháp không hiện công khai. Publish một lần, Web/iOS thấy cùng ID và version. |
-| 05 · Hồ sơ người vay | Backend + iOS nối CCCD, consent và thử kết nối ngân hàng mô phỏng. FHS bật sau khi bảng quy đổi đã duyệt. | Retry không tạo bản ghi trùng, dữ liệu đúng chủ thể, thiếu dữ liệu có trạng thái rõ. Bộ quy tắc điểm có version, ca biên và cách làm tròn được duyệt. |
+| 05 · Hồ sơ người vay | Backend + iOS nối CCCD, consent và thử kết nối ngân hàng mô phỏng. FTS bật sau khi bảng quy đổi đã duyệt. | Retry không tạo bản ghi trùng, dữ liệu đúng chủ thể, thiếu dữ liệu có trạng thái rõ. Bộ quy tắc điểm có version, ca biên và cách làm tròn được duyệt. |
 | 06 · Hồ sơ vay và quyết định | Backend mở API nộp hồ sơ, báo cáo, inbox và Admin quyết định. Web làm hàng đợi. iOS làm nộp và theo dõi. | Một mã hồ sơ xuyên hai client. Cùng version báo cáo đến Admin và ngân hàng đúng tenant, có audit. Nhân sự chỉ thấy dữ liệu đúng phạm vi. |
 | 07 · Giải ngân | Ngân hàng xác nhận hoặc từ chối, borrower chấp nhận điều khoản, mock provider trả kết quả. | Thử thành công, ngân hàng từ chối, điều khoản hết hạn, request lặp và payout chưa rõ kết quả. iOS chỉ cộng đúng một giao dịch SUCCESS. |
 | 08 · Nghiệm thu bản demo | Leader chạy kịch bản trong WORKFLOW trên bản đã gom. Ba worker xử lý lỗi theo phạm vi. | Build/test qua, restart vẫn giữ dữ liệu, đúng người và đúng trạng thái từ iOS qua Web rồi về iOS. |
@@ -101,11 +101,11 @@ commit/push/merge. Bàn giao reports/gemini-ios/v02-p04-*.md.
 CODEX(BACKEND)
 Giao Phase 05 từ develop `0317d6c`, giữ diff worktree cũ. Đọc AGENTS.md, kế hoạch
 và contract v0.2. Chốt contract borrower onboarding, CCCD mock, consent,
-ngân hàng mock, snapshot và API đọc FHS. Kiểm quyền borrower sở hữu;
+ngân hàng mock, snapshot và API đọc FTS. Kiểm quyền borrower sở hữu;
 consent được ghi trước đồng bộ dữ liệu, retry không tạo liên kết trùng.
 Bàn giao fixture trạng thái đạt, lỗi và thiếu dữ liệu cho iOS.
 
-Chỉ kích hoạt điểm FHS khi Bằng đã duyệt bảng quy đổi có version, cách
+Chỉ kích hoạt điểm FTS khi Bằng đã duyệt bảng quy đổi có version, cách
 làm tròn và xử lý dữ liệu thiếu. Khi chờ, làm phần onboarding độc lập
 và trả trạng thái chưa đủ dữ liệu. Smoke DB tạm, demo-only, không áp
 migration hosted hay push. Bàn giao contract + report v02-p05.
@@ -115,7 +115,7 @@ migration hosted hay push. Bàn giao contract + report v02-p05.
 IOS
 Giao Phase 05 từ develop `0317d6c`, giữ diff worktree cũ. Đọc AGENTS.md và
 contract onboarding Backend. Nối màn CCCD mock, đồng ý dữ liệu,
-liên kết tài khoản ngân hàng mock, tiến độ và FHS tổng. Có thử lại,
+liên kết tài khoản ngân hàng mock, tiến độ và FTS tổng. Có thử lại,
 empty/loading/error và trạng thái thiếu dữ liệu. Nếu chưa có bảng điểm
 đã duyệt thì hiển thị trạng thái chờ theo API. Không tự tính điểm trong app.
 
@@ -125,7 +125,7 @@ Build/test Simulator, không tự áp migration hay push. Ghi report v02-p05.
 
 ## Prompt gửi ngay · Phase 06
 
-Baseline `develop e321280`. Backend bàn giao contract và fixture cho Web/iOS trước. Phase 06 kết thúc khi Admin quyết định và iOS đọc được trạng thái mới. Bảng quy đổi FHS vẫn chờ chốt. Nếu ca test cần điểm, dùng fixture mô phỏng trên DB thử và giữ nguyên điều kiện nộp hồ sơ.
+Baseline `develop e321280`. Backend bàn giao contract và fixture cho Web/iOS trước. Phase 06 kết thúc khi Admin quyết định và iOS đọc được trạng thái mới. Bảng quy đổi FTS vẫn chờ chốt. Nếu ca test cần điểm, dùng fixture mô phỏng trên DB thử và giữ nguyên điều kiện nộp hồ sơ.
 
 ### Báo cáo PDF và xác nhận đã xem
 

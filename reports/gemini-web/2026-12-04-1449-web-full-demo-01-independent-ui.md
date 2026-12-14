@@ -14,7 +14,7 @@ Toàn bộ phần Web của Phase 01–13 đã được dựng tách biệt tron
 
 - **Model, Fixture & State Machine (`types.ts`, `fixtures.ts`, `store.ts`, `FullDemoContext.tsx`, `labels.tsx`):**
   - Đầy đủ trạng thái: tổ chức (`DRAFT` / `PENDING_VERIFICATION` / `ACTIVE` / `REJECTED` / `SUSPENDED`), xác minh người vay (`ID-DEMO-*`), liên kết tài khoản nhận tiền (`LINKED` / `DISCONNECTED`), hồ sơ (`SUBMITTED` / `ANALYZING` / `WAITING_FINTRUST_ADMIN` / `FINTRUST_APPROVED` / `FINTRUST_DECLINED` / `NEEDS_MORE_INFO`), lệnh giải ngân riêng (`PENDING_BANK_CONFIRMATION` / `DISBURSED` / `BANK_DECLINED` / `DEFERRED`), bút toán demo chống trùng (`idempotencyKey` + `SIM-RCPT-*`) và audit log.
-  - Fixture sẵn 6 hồ sơ phủ các kịch bản: `APP-FULL-001` (chờ Admin FinTrust duyệt, AI report v1 FHS 745), `APP-FULL-002` (Admin đã duyệt, chờ Ngân hàng Hải Đăng giải ngân/từ chối), `APP-FULL-003` (Admin đã duyệt nhưng tài khoản khóa bị `DISCONNECTED` → hoãn giải ngân), `APP-FULL-004` (`ANALYZING` chưa có báo cáo AI), `APP-FULL-005` (`FINTRUST_DECLINED`), `APP-FULL-MA-01` (thuộc Mộc Ánh Demo kiểm tra cách ly tổ chức).
+  - Fixture sẵn 6 hồ sơ phủ các kịch bản: `APP-FULL-001` (chờ Admin FinTrust duyệt, AI report v1 FTS 745), `APP-FULL-002` (Admin đã duyệt, chờ Ngân hàng Hải Đăng giải ngân/từ chối), `APP-FULL-003` (Admin đã duyệt nhưng tài khoản khóa bị `DISCONNECTED` → hoãn giải ngân), `APP-FULL-004` (`ANALYZING` chưa có báo cáo AI), `APP-FULL-005` (`FINTRUST_DECLINED`), `APP-FULL-MA-01` (thuộc Mộc Ánh Demo kiểm tra cách ly tổ chức).
 - **Phase 01–02 (`FullDemoHomePage.tsx`):** Đăng ký tài khoản Owner & công ty mới (`DRAFT`), đăng nhập công ty theo fixture email `@example.invalid`, chuyển nhanh vai trò Owner/Manager/Staff/Admin.
 - **Phase 03–05 (`FullDemoOrgStaffPackagesPage.tsx`):**
   - `/full-demo/lender/organization`: gửi hồ sơ xác minh tổ chức mẫu (`PENDING_VERIFICATION`).
@@ -45,7 +45,7 @@ Toàn bộ phần Web của Phase 01–13 đã được dựng tách biệt tron
   - `BE-02`: Onboarding tổ chức & kích hoạt Admin
   - `BE-03`: Membership & Staff trên auth mới
   - `BE-04`: Gói vay & danh mục công khai trên auth mới
-  - `BE-05`, `BE-06`, `BE-07`, `BE-08`: trạng thái xác minh ID, link tài khoản nhận tiền, FHS tổng/thành phần phân quyền, nộp hồ sơ khóa snapshot & tài khoản
+  - `BE-05`, `BE-06`, `BE-07`, `BE-08`: trạng thái xác minh ID, link tài khoản nhận tiền, FTS tổng/thành phần phân quyền, nộp hồ sơ khóa snapshot & tài khoản
   - `BE-09`, `BE-10`: báo cáo AI mô phỏng có phiên bản, thông báo song song Admin/Ngân hàng, hàng đợi Admin & quyền đọc báo cáo
   - `BE-11`: endpoint `recordFinTrustAdminDecision` / `getFinTrustDecision`
   - `BE-12`: endpoint `confirmDemoDisbursement` / `declineDemoDisbursement`, demo ledger & số dư

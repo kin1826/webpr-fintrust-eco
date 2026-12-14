@@ -7,7 +7,7 @@ Mốc chung đề xuất: `integration/fintrust-ollama` tại `988c492`. Các wo
 - `AdminApplicationsPanel` hiện gọi `/admin/review-queue`. `adminQueue` yêu cầu báo cáo đã tồn tại và tập trung vào ngoại lệ chưa có quyết định. Trang Admin mới cần danh sách hồ sơ theo phạm vi đọc khác với hàng đợi xử lý đó.
 - Đã có route chi tiết, phạm vi đọc Admin, danh sách Lender, hai PDF theo quyền, thao tác xác nhận xem đúng phiên bản, quyết định ngoại lệ, dashboard, proof và SSE preview. Detail ngoài scope hiện chỉ trả bản tóm tắt. Khi mở rộng giữ nguyên ranh giới dữ liệu và quyền thao tác.
 - Worker đã tách evaluate và report, có `REPORT_PENDING`. Bản hiện tại tạo báo cáo theo quy tắc, AI đã có adapter cho diễn giải khi phát hành lại. Cần trạng thái cho từng tác vụ và cơ chế tự xếp việc diễn giải AI khi bật tính năng.
-- ABI hiện có đầy đủ mã lý do cơ bản. Luồng mới đã kiểm dưới sàn gọi Soroban local và nhận `FHS_FLOOR`. Mọi hồ sơ mới đều qua contract theo yêu cầu mới nhất. Mục TH3 trong tài liệu đính kèm chỉ áp dụng khi đọc hồ sơ cũ có bằng chứng bỏ qua evaluate.
+- ABI hiện có đầy đủ mã lý do cơ bản. Luồng mới đã kiểm dưới sàn gọi Soroban local và nhận `FTS_FLOOR`. Mọi hồ sơ mới đều qua contract theo yêu cầu mới nhất. Mục TH3 trong tài liệu đính kèm chỉ áp dụng khi đọc hồ sơ cũ có bằng chứng bỏ qua evaluate.
 - Hình minh họa định hướng bố cục. Network, mã giao dịch, tài liệu, thời điểm và số liệu hiển thị theo dữ liệu được xác nhận. Mức độ sẵn sàng Stellar Testnet cần audit riêng.
 
 ## Phase và bàn giao

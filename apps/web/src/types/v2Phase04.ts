@@ -22,8 +22,36 @@ export type V2OrganizationReviewAction =
   | 'REACTIVATE';
 
 export interface V2OrganizationDetail extends V2Organization {
+  kind?: V2OrganizationKind;
   submissionSummary?: string;
   lendingStatus?: V2OrganizationLendingStatus;
+}
+
+export type V2OrganizationKind = 'BANK' | 'FINANCE_COMPANY' | 'OTHER_CREDIT_INSTITUTION';
+
+export interface V2OrganizationBrandText {
+  shortDescription: string;
+  detailedDescription: string;
+  website: string;
+  publicContact: string;
+}
+
+export interface V2PublicOrganizationBrand extends V2OrganizationBrandText {
+  id: string;
+  name: string;
+  kind?: V2OrganizationKind;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+}
+
+export interface V2OrganizationBrandProfile extends V2PublicOrganizationBrand {
+  version: number;
+}
+
+export interface V2OrganizationBrandUpdate extends V2OrganizationBrandText {
+  version: number;
+  avatar?: string | null;
+  cover?: string | null;
 }
 
 export interface V2Membership {
@@ -60,7 +88,7 @@ export type V2MemberPatchInput =
   | { role: 'LENDER_MANAGER' | 'LENDER_STAFF' }
   | { status: 'REVOKED' };
 
-export type V2FhsFloorSource = 'AI_PROVIDER' | 'DEMO_FALLBACK';
+export type V2FtsFloorSource = 'AI_PROVIDER' | 'DEMO_FALLBACK';
 
 export interface V2PackagePolicyRules {
   minCashFlow?: number | null;
@@ -69,6 +97,7 @@ export interface V2PackagePolicyRules {
   minReserve?: number | null;
   minIncomeStability?: number | null;
   maxMonthlyObligationVnd?: number | null;
+  maxProjectedDtiBps?: number | null;
   maxActiveOverdueDays?: number | null;
   maxLateInstallments?: number | null;
 }
@@ -78,7 +107,7 @@ export interface V2PackagePolicy {
   packageVersionId: string;
   version: number;
   policyVersion: string;
-  minFhs: number | null;
+  minFts: number | null;
   rules: V2PackagePolicyRules;
   disbursementMode: V2DisbursementMode;
   syncStatus: V2PolicySyncStatus;
@@ -93,7 +122,7 @@ export interface V2PublishPackageInput {
   automaticDelegationAccepted?: boolean;
 }
 
-export interface V2FhsFloorSuggestionInput {
+export interface V2FtsFloorSuggestionInput {
   name: string;
   productType?: string | null;
   minAmountVnd: number;
@@ -106,10 +135,10 @@ export interface V2FhsFloorSuggestionInput {
   expectations?: string | null;
 }
 
-export interface V2FhsFloorSuggestion {
-  suggestedMinFhs: number;
+export interface V2FtsFloorSuggestion {
+  suggestedMinFts: number;
   reason: string;
-  source: V2FhsFloorSource;
+  source: V2FtsFloorSource;
   suggestionFingerprint: string;
 }
 
@@ -125,7 +154,7 @@ export interface V2PackageVersionInput {
   repaymentMethod: V2RepaymentMethod;
   conditions?: string | null;
   expectations?: string | null;
-  minFhs?: number | null;
+  minFts?: number | null;
   floorConfirmed?: boolean;
   suggestionFingerprint?: string | null;
   disbursementMode?: V2DisbursementMode;
@@ -147,7 +176,7 @@ export interface V2ManagedPackageVersion {
   repaymentMethod: V2RepaymentMethod;
   conditions?: string | null;
   expectations?: string | null;
-  minFhs?: number | null;
+  minFts?: number | null;
   disbursementMode?: V2DisbursementMode;
   rules?: V2PackagePolicyRules;
   policySyncStatus?: V2PolicySyncStatus | null;
@@ -175,7 +204,7 @@ export interface V2PublicPackage {
   annualInterestPct: number;
   repaymentMethod: V2RepaymentMethod;
   conditions?: string | null;
-  minFhs?: number | null;
+  minFts?: number | null;
   organizationName?: string;
 }
 

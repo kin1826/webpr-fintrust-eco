@@ -14,7 +14,7 @@ Bốn worktree của Backend, Blockchain, Web và iOS dùng chung baseline mã B
 
 Nộp một hồ sơ mẫu qua API hiện có. Backend lưu hồ sơ trong PostgreSQL, gửi bằng chứng lên một smart contract Soroban trên Stellar Testnet, đọc lại và trả trạng thái xác nhận qua API. Dùng một hồ sơ mới để chứng minh trọn đường đi. Hồ sơ cũ và môi trường chưa bật tích hợp vẫn chạy theo hành vi hiện tại.
 
-PostgreSQL giữ dữ liệu hồ sơ, FHS, CCCD, ngân hàng, PDF và trạng thái nghiệp vụ. Contract chỉ giữ mã bằng chứng ngẫu nhiên, phiên bản và hash. Khóa ký Testnet nằm ở runtime phía máy chủ. Hạn mức, chính sách vay on-chain, ví người dùng, token và chuyển tiền thuộc các lượt sau. Triển khai bằng tài khoản dự án Testnet và dữ liệu thử.
+PostgreSQL giữ dữ liệu hồ sơ, FTS, CCCD, ngân hàng, PDF và trạng thái nghiệp vụ. Contract chỉ giữ mã bằng chứng ngẫu nhiên, phiên bản và hash. Khóa ký Testnet nằm ở runtime phía máy chủ. Hạn mức, chính sách vay on-chain, ví người dùng, token và chuyển tiền thuộc các lượt sau. Triển khai bằng tài khoản dự án Testnet và dữ liệu thử.
 
 ## Giao tiếp, dữ liệu và xử lý
 

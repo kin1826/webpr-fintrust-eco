@@ -13,7 +13,7 @@
 
 - Manual payment: `POST /borrower/loans/{id}/installments/{installmentId}/payments`, empty body, `Idempotency-Key` required. Success marks the installment `PAID`, returns a receipt and updates the loan/obligation state.
 - One in-flight guard per installment. Pending/unknown retries reuse the provider key; an unknown result is reconciled on the next request. An already-paid installment is a no-op.
-- Loan `SETTLED` only after every installment has a confirmed payment. Catch-up and settlement recompute the FinTrust obligation source and FHS revision.
+- Loan `SETTLED` only after every installment has a confirmed payment. Catch-up and settlement recompute the FinTrust obligation source and FTS revision.
 - AutoPay: `GET/POST /borrower/loans/{id}/autopay`, `POST /borrower/loans/{id}/autopay/cancel`. Separate authorization plus a `19000` VND fee once per loan; the agreement is `ACTIVE` only after the fee is confirmed.
 - Reminders use `lending_business_date()` (`Asia/Ho_Chi_Minh` plus the demo offset). Free loans get `FREE_T3`/`FREE_T1`; AutoPay loans get `AUTOPAY_T10`, `T5`, `T3`, `T1`, `DUE`, `INSUFFICIENT` and `LATE`. Insufficient balance does not mark the installment paid.
 - One overdue proof per installment and local business day, stored in `lending_lifecycle_proofs` with the ABI-compatible hash helper. Running the same day twice does not duplicate reminders or proofs.
@@ -23,7 +23,7 @@
 
 The PostgreSQL smoke passed on clean and v0.4 upgrade databases:
 
-- `D08` manual payment receipt, AutoPay active, one `19000` fee across two enable calls, no AutoPay debit for the installment already paid manually, and an FHS obligation refresh.
+- `D08` manual payment receipt, AutoPay active, one `19000` fee across two enable calls, no AutoPay debit for the installment already paid manually, and an FTS obligation refresh.
 - `D09` a single `AUTOPAY_T3` reminder after two runs for the same day, two overdue daily proofs on consecutive days, and `OVERDUE`/`overdue_days=2`.
 - `D10` forced `INSUFFICIENT_FUNDS` created an `AUTOPAY_INSUFFICIENT` reminder and left the installment `DUE` with no payment.
 - The auth regression (`scripts/smoke-auth-v02.mjs`) passed with the new tables and joins.

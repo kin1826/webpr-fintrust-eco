@@ -57,12 +57,29 @@ struct LoanProfilePayload: Codable, Sendable, Equatable, Hashable {
 
 // MARK: - OL-02 Multi-Step Form Enums & Draft
 
-enum LoanApplicationStep: Int, CaseIterable, Identifiable, Sendable {
+enum LoanApplicationStep: Int, CaseIterable, Identifiable, Sendable, Codable {
     case personal = 1
     case employment = 2
     case debts = 3
     case purpose = 4
     case review = 5
+
+    static let inputSteps: [Self] = [.personal, .employment, .debts, .purpose]
+
+    static func inputStep(for field: String) -> Self? {
+        switch field {
+        case "borrower_confirmed", "consentPolicyVersion": return nil
+        case "monthly_debt_obligation": return .debts
+        case "amountVnd", "termMonths", "payoutAccountId", "loan_purpose", "repayment_source": return .purpose
+        default:
+            if field.hasPrefix("debt_") || field.hasPrefix("overdue_") { return .debts }
+            if ["employer_", "employment_", "contract_", "monthly_", "salary_", "industry"]
+                .contains(where: field.hasPrefix) { return .employment }
+            if ["borrower_", "spouse_", "life_insurance_", "education_", "housing_", "marital_", "dependents_"]
+                .contains(where: field.hasPrefix) { return .personal }
+            return nil
+        }
+    }
 
     var id: Int { rawValue }
 
@@ -87,7 +104,7 @@ enum LoanApplicationStep: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum EducationLevel: String, CaseIterable, Identifiable, Sendable, Hashable {
+enum EducationLevel: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
     case university = "education_university"
     case college = "education_college"
     case vocational = "education_vocational"
@@ -105,7 +122,7 @@ enum EducationLevel: String, CaseIterable, Identifiable, Sendable, Hashable {
     }
 }
 
-enum HousingStatus: String, CaseIterable, Identifiable, Sendable, Hashable {
+enum HousingStatus: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
     case owned = "housing_owned"
     case family = "housing_family"
     case rented = "housing_rented"
@@ -123,7 +140,7 @@ enum HousingStatus: String, CaseIterable, Identifiable, Sendable, Hashable {
     }
 }
 
-enum MaritalStatus: String, CaseIterable, Identifiable, Sendable, Hashable {
+enum MaritalStatus: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
     case single = "marital_single"
     case married = "marital_married"
     case divorced = "marital_divorced"
@@ -141,7 +158,7 @@ enum MaritalStatus: String, CaseIterable, Identifiable, Sendable, Hashable {
     }
 }
 
-enum EmploymentContractType: String, CaseIterable, Identifiable, Sendable, Hashable {
+enum EmploymentContractType: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
     case indefinite = "contract_indefinite"
     case threeYears = "contract_3_years"
     case oneYear = "contract_1_year"
@@ -159,7 +176,7 @@ enum EmploymentContractType: String, CaseIterable, Identifiable, Sendable, Hasha
     }
 }
 
-enum OverdueHistory: String, CaseIterable, Identifiable, Sendable, Hashable {
+enum OverdueHistory: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
     case never = "overdue_never"
     case past = "overdue_past"
     case current = "overdue_current"
@@ -175,7 +192,7 @@ enum OverdueHistory: String, CaseIterable, Identifiable, Sendable, Hashable {
     }
 }
 
-enum RepaymentPreference: String, CaseIterable, Identifiable, Sendable, Hashable {
+enum RepaymentPreference: String, CaseIterable, Identifiable, Sendable, Hashable, Codable {
     case manual = "repayment_manual"
     case autopay = "repayment_autopay"
 
@@ -189,7 +206,7 @@ enum RepaymentPreference: String, CaseIterable, Identifiable, Sendable, Hashable
     }
 }
 
-struct ExistingDebtEntry: Identifiable, Equatable, Hashable, Sendable {
+struct ExistingDebtEntry: Identifiable, Equatable, Hashable, Sendable, Codable {
     let id: UUID
     var lender: String
     var limitVnd: String
@@ -222,7 +239,7 @@ struct ExistingDebtEntry: Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
-struct LoanProfileDraft: Equatable, Hashable, Sendable {
+struct LoanProfileDraft: Equatable, Hashable, Sendable, Codable {
     // Step 1: Cá nhân & liên hệ
     var borrowerName: String = ""
     var borrowerDob: String = ""
@@ -294,19 +311,20 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
         let salary = Self.parseDigits(monthlySalary) ?? 0
         let other = Self.parseDigits(monthlyOtherIncome) ?? 0
         let total = salary + other
-        return total > 0 ? total : nil
+        return total > 0 && total <= Self.maximumVnd ? total : nil
     }
 
     var computedMonthlyExpensesVnd: Int? {
-        let living = Self.parseDigits(monthlyLivingExpenses) ?? 0
-        let other = Self.parseDigits(monthlyOtherExpenses) ?? 0
-        let total = living + other
-        return total > 0 ? total : nil
+        let living = Self.parseDigits(monthlyLivingExpenses)
+        let other = Self.parseDigits(monthlyOtherExpenses)
+        guard living != nil || other != nil else { return nil }
+        let total = (living ?? 0) + (other ?? 0)
+        return total <= Self.maximumVnd ? total : nil
     }
 
     var computedMonthlyNetIncomeVnd: Int? {
         guard let income = computedMonthlyIncomeVnd else { return nil }
-        let expenses = computedMonthlyExpensesVnd ?? 0
+        guard let expenses = computedMonthlyExpensesVnd else { return nil }
         return income - expenses
     }
 
@@ -329,7 +347,7 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
             draft.borrowerDob = formattedDob
         }
 
-        if let ref = kyc.referenceCode?.trimmingCharacters(in: .whitespacesAndNewlines), !ref.isEmpty {
+        if let ref = kyc.referenceCode.map(Self.trimmed), Self.isIdentityNumber(ref) {
             draft.borrowerId = ref
         }
 
@@ -345,114 +363,134 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
     func validate(step: LoanApplicationStep) -> [String: String] {
         var errors: [String: String] = [:]
 
+        func require(_ field: String, _ value: String, _ message: String) {
+            if Self.trimmed(value).isEmpty { errors[field] = message }
+        }
+
+        func checkMoney(_ field: String, _ value: String, positive: Bool = false) {
+            if Self.trimmed(value).isEmpty && !positive { return }
+            guard let amount = Self.parseDigits(value), !positive || amount > 0 else {
+                errors[field] = positive
+                    ? "Nhập số tiền VND nguyên lớn hơn 0, tối đa 15 chữ số."
+                    : "Nhập số tiền VND nguyên không âm, tối đa 15 chữ số."
+                return
+            }
+        }
+
         switch step {
         case .personal:
-            if Self.trimmed(borrowerName).isEmpty {
-                errors["borrower_name"] = "Vui lòng nhập họ và tên."
-            }
-            if Self.trimmed(borrowerDob).isEmpty {
-                errors["borrower_dob"] = "Vui lòng nhập ngày sinh (dd/mm/yyyy)."
-            }
-            if Self.trimmed(borrowerId).isEmpty {
-                errors["borrower_id"] = "Vui lòng nhập số CCCD / hộ chiếu."
-            }
-            if Self.trimmed(borrowerAddress).isEmpty {
-                errors["borrower_address"] = "Vui lòng nhập địa chỉ thường trú."
-            }
-            let normalizedPhone = Self.trimmed(borrowerPhone).replacingOccurrences(of: " ", with: "")
-            if normalizedPhone.isEmpty {
-                errors["borrower_phone"] = "Vui lòng nhập số điện thoại di động."
-            } else if normalizedPhone.range(of: #"^\+?[0-9]{8,15}$"#, options: .regularExpression) == nil {
-                errors["borrower_phone"] = "Số điện thoại chưa đúng định dạng."
-            }
-            let email = Self.trimmed(borrowerEmail)
-            if email.isEmpty {
-                errors["borrower_email"] = "Vui lòng nhập email liên hệ."
-            } else if !email.contains("@") || !email.contains(".") {
-                errors["borrower_email"] = "Email chưa đúng định dạng."
-            }
-            if Self.trimmed(borrowerOccupation).isEmpty {
-                errors["borrower_occupation"] = "Vui lòng nhập nghề nghiệp."
-            }
-
+            require("borrower_name", borrowerName, "Vui lòng nhập họ và tên.")
+            require("borrower_dob", borrowerDob, "Vui lòng nhập ngày sinh (dd/mm/yyyy).")
+            require("borrower_id", borrowerId, "Vui lòng nhập số CCCD / hộ chiếu.")
+            require("borrower_address", borrowerAddress, "Vui lòng nhập địa chỉ thường trú.")
+            require("borrower_phone", borrowerPhone, "Vui lòng nhập số điện thoại di động.")
+            require("borrower_email", borrowerEmail, "Vui lòng nhập email liên hệ.")
+            require("borrower_occupation", borrowerOccupation, "Vui lòng nhập nghề nghiệp.")
             if hasLifeInsurance {
-                if Self.trimmed(lifeInsuranceProvider).isEmpty {
-                    errors["life_insurance_provider"] = "Vui lòng nhập công ty bảo hiểm."
-                }
-                if (Self.parseDigits(lifeInsuranceValue) ?? 0) <= 0 {
-                    errors["life_insurance_value"] = "Vui lòng nhập giá trị bảo hiểm lớn hơn 0."
-                }
+                require("life_insurance_provider", lifeInsuranceProvider, "Vui lòng nhập công ty bảo hiểm.")
+                checkMoney("life_insurance_value", lifeInsuranceValue, positive: true)
             }
-
             if showsSpouseSection {
-                if Self.trimmed(spouseName).isEmpty {
-                    errors["spouse_name"] = "Vui lòng nhập họ tên vợ/chồng."
-                }
-                let sPhone = Self.trimmed(spousePhone).replacingOccurrences(of: " ", with: "")
-                if sPhone.isEmpty {
-                    errors["spouse_phone"] = "Vui lòng nhập số di động vợ/chồng."
-                } else if sPhone.range(of: #"^\+?[0-9]{8,15}$"#, options: .regularExpression) == nil {
-                    errors["spouse_phone"] = "Số di động vợ/chồng chưa đúng định dạng."
-                }
+                require("spouse_name", spouseName, "Vui lòng nhập họ tên vợ/chồng.")
+                require("spouse_phone", spousePhone, "Vui lòng nhập số di động vợ/chồng.")
             }
 
         case .employment:
             if hasEmployerDetails {
-                if Self.trimmed(employerName).isEmpty {
-                    errors["employer_name"] = "Vui lòng nhập tên đơn vị công tác."
-                }
-                if Self.trimmed(employmentPosition).isEmpty {
-                    errors["employment_position"] = "Vui lòng nhập vị trí / chức danh công tác."
-                }
+                require("employer_name", employerName, "Vui lòng nhập tên đơn vị công tác.")
+                require("employment_position", employmentPosition, "Vui lòng nhập vị trí / chức danh công tác.")
             }
-            if (computedMonthlyIncomeVnd ?? 0) <= 0 {
-                errors["monthly_salary"] = "Vui lòng nhập thu nhập hàng tháng lớn hơn 0."
+            checkMoney("monthly_salary", monthlySalary)
+            checkMoney("monthly_other_income", monthlyOtherIncome)
+            checkMoney("monthly_living_expenses", monthlyLivingExpenses)
+            checkMoney("monthly_other_expenses", monthlyOtherExpenses)
+            if errors["monthly_salary"] == nil && errors["monthly_other_income"] == nil,
+               computedMonthlyIncomeVnd == nil {
+                errors["monthly_salary"] = "Tổng thu nhập hàng tháng phải lớn hơn 0 và tối đa 15 chữ số."
             }
-            if Self.trimmed(monthlyLivingExpenses).isEmpty && Self.trimmed(monthlyOtherExpenses).isEmpty {
-                errors["monthly_living_expenses"] = "Vui lòng nhập chi phí sinh hoạt hàng tháng."
+            if errors["monthly_living_expenses"] == nil && errors["monthly_other_expenses"] == nil,
+               computedMonthlyExpensesVnd == nil {
+                errors["monthly_living_expenses"] = "Nhập chi phí hàng tháng (nhập 0 nếu không có), tổng tối đa 15 chữ số."
             }
 
         case .debts:
             if hasExistingDebts {
-                let activeRows = existingDebts.prefix(3).filter { !$0.isBlank }
-                if activeRows.isEmpty {
+                checkMoney("monthly_debt_obligation", monthlyDebtObligation)
+                if existingDebts.prefix(3).allSatisfy(\.isBlank) {
                     errors["debt_1_lender"] = "Vui lòng nhập ít nhất 1 khoản nợ hiện có hoặc tắt mục này."
-                } else {
-                    for (idx, row) in existingDebts.prefix(3).enumerated() where !row.isBlank {
-                        let num = idx + 1
-                        if Self.trimmed(row.lender).isEmpty {
-                            errors["debt_\(num)_lender"] = "Vui lòng nhập tổ chức tín dụng cho khoản nợ \(num)."
-                        }
-                        if (Self.parseDigits(row.balanceVnd) ?? 0) <= 0 {
-                            errors["debt_\(num)_balance_vnd"] = "Vui lòng nhập dư nợ hiện tại cho khoản nợ \(num)."
-                        }
-                    }
+                }
+                for (index, row) in existingDebts.prefix(3).enumerated() where !row.isBlank {
+                    let prefix = "debt_\(index + 1)_"
+                    require(prefix + "lender", row.lender, "Vui lòng nhập tổ chức tín dụng cho khoản nợ.")
+                    checkMoney(prefix + "limit_vnd", row.limitVnd)
+                    checkMoney(prefix + "balance_vnd", row.balanceVnd, positive: true)
                 }
             }
 
         case .purpose:
-            if Self.trimmed(loanPurpose).isEmpty {
-                errors["loan_purpose"] = "Vui lòng nhập mục đích vay vốn."
-            }
-            if Self.trimmed(repaymentSource).isEmpty {
-                errors["repayment_source"] = "Vui lòng nhập nguồn trả nợ."
-            }
+            require("loan_purpose", loanPurpose, "Vui lòng nhập mục đích vay vốn.")
+            require("repayment_source", repaymentSource, "Vui lòng nhập nguồn trả nợ.")
 
         case .review:
             break
         }
 
+        for (field, value) in toLoanProfilePayload(borrowerConfirmed: false).fields
+        where LoanApplicationStep.inputStep(for: field) == step && errors[field] == nil {
+            guard case .text(let text) = value else { continue }
+            if let message = Self.fieldFormatError(field, text) { errors[field] = message }
+        }
         return errors
     }
 
     func validateAllInputSteps() -> [String: String] {
-        var combined: [String: String] = [:]
-        for step in [LoanApplicationStep.personal, .employment, .debts, .purpose] {
-            for (k, v) in validate(step: step) {
-                combined[k] = v
+        LoanApplicationStep.inputSteps.reduce(into: [:]) { errors, step in
+            errors.merge(validate(step: step)) { first, _ in first }
+        }
+    }
+
+    private static func fieldFormatError(_ field: String, _ value: String) -> String? {
+        if value.utf16.count > 180 || value.range(of: #"[\p{Cc}\p{Cf}]"#, options: .regularExpression) != nil {
+            return "Nhập tối đa 180 ký tự trên một dòng."
+        }
+
+        if field.hasSuffix("_dob") || field.hasSuffix("_issue_date") || field == "contract_expiry" {
+            guard let date = parseDate(value) else { return "Nhập ngày hợp lệ theo định dạng dd/mm/yyyy." }
+            if field != "contract_expiry", date > Date() { return "Ngày này không được ở tương lai." }
+        }
+        if ["borrower_id", "spouse_id"].contains(field) && !isIdentityNumber(value) {
+            return "Số CCCD / hộ chiếu cần từ 6 đến 20 chữ cái hoặc chữ số, không có dấu cách."
+        }
+        if field.hasSuffix("_phone") {
+            let digitCount = value.filter { $0.isASCII && $0.isNumber }.count
+            if !(7...15).contains(digitCount)
+                || value.range(of: #"^\+?[0-9 .()-]{7,20}$"#, options: .regularExpression) == nil {
+                return "Số điện thoại chưa đúng định dạng."
             }
         }
-        return combined
+        if field.hasSuffix("_email"),
+           value.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) == nil {
+            return "Email chưa đúng định dạng."
+        }
+        if field == "dependents_count", value.range(of: #"^(?:0|[1-9][0-9]?)$"#, options: .regularExpression) == nil {
+            return "Nhập số người phụ thuộc từ 0 đến 99."
+        }
+        return nil
+    }
+
+    private static func isIdentityNumber(_ value: String) -> Bool {
+        value.range(of: #"^[A-Za-z0-9]{6,20}$"#, options: .regularExpression) != nil
+    }
+
+    private static func parseDate(_ raw: String) -> Date? {
+        guard raw.range(of: #"^[0-9]{2}/[0-9]{2}/[0-9]{4}$"#, options: .regularExpression) != nil else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "dd/MM/yyyy"
+        formatter.isLenient = false
+        guard let date = formatter.date(from: raw), formatter.string(from: date) == raw else { return nil }
+        return date
     }
 
     /// Serializes user-entered fields into exact PDF field names from FinTrust_Loan_Form_Fields.json.
@@ -466,6 +504,10 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
             if !value.isEmpty {
                 fields[key] = .text(value)
             }
+        }
+
+        func putMoney(_ key: String, _ raw: String) {
+            if let value = Self.parseDigits(raw) { fields[key] = .text(String(value)) }
         }
 
         // Step 1: Personal & contact
@@ -495,7 +537,7 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
 
         if hasLifeInsurance {
             putText("life_insurance_provider", lifeInsuranceProvider)
-            putText("life_insurance_value", lifeInsuranceValue)
+            putMoney("life_insurance_value", lifeInsuranceValue)
         }
 
         if showsSpouseSection {
@@ -522,21 +564,21 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
             for option in EmploymentContractType.allCases {
                 fields[option.rawValue] = .bool(option == contractType)
             }
-            putText("contract_expiry", contractExpiry)
+            if contractType != .indefinite { putText("contract_expiry", contractExpiry) }
         }
         putText("salary_bank", salaryBank)
 
         if let totalIncome = computedMonthlyIncomeVnd {
             fields["monthly_income"] = .text("\(totalIncome)")
         }
-        putText("monthly_salary", monthlySalary)
-        putText("monthly_other_income", monthlyOtherIncome)
+        putMoney("monthly_salary", monthlySalary)
+        putMoney("monthly_other_income", monthlyOtherIncome)
 
         if let totalExpenses = computedMonthlyExpensesVnd {
             fields["monthly_expenses"] = .text("\(totalExpenses)")
         }
-        putText("monthly_living_expenses", monthlyLivingExpenses)
-        putText("monthly_other_expenses", monthlyOtherExpenses)
+        putMoney("monthly_living_expenses", monthlyLivingExpenses)
+        putMoney("monthly_other_expenses", monthlyOtherExpenses)
 
         if let netIncome = computedMonthlyNetIncomeVnd {
             fields["monthly_net_income"] = .text("\(netIncome)")
@@ -544,12 +586,12 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
 
         // Step 3: Debts & overdue history
         if hasExistingDebts {
-            putText("monthly_debt_obligation", monthlyDebtObligation)
+            putMoney("monthly_debt_obligation", monthlyDebtObligation)
             for (idx, row) in existingDebts.prefix(3).enumerated() where !row.isBlank {
                 let n = idx + 1
                 putText("debt_\(n)_lender", row.lender)
-                putText("debt_\(n)_limit_vnd", row.limitVnd)
-                putText("debt_\(n)_balance_vnd", row.balanceVnd)
+                putMoney("debt_\(n)_limit_vnd", row.limitVnd)
+                putMoney("debt_\(n)_balance_vnd", row.balanceVnd)
                 putText("debt_\(n)_term", row.term)
                 putText("debt_\(n)_security", row.security)
             }
@@ -571,9 +613,15 @@ struct LoanProfileDraft: Equatable, Hashable, Sendable {
         return LoanProfilePayload(fields: fields)
     }
 
+    private static let maximumVnd = 999_999_999_999_999
+
     static func parseDigits(_ raw: String) -> Int? {
-        let digits = raw.filter(\.isNumber)
-        return digits.isEmpty ? nil : Int(digits)
+        let text = trimmed(raw)
+        guard text.range(of: #"^(?:[0-9]+|[0-9]{1,3}([., ])[0-9]{3}(?:\1[0-9]{3})*)$"#,
+                         options: .regularExpression) != nil else { return nil }
+        let digits = text.filter(\.isNumber)
+        guard digits.count <= 15 else { return nil }
+        return Int(digits)
     }
 
     private static func trimmed(_ value: String) -> String {
