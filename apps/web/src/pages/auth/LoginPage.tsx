@@ -3,7 +3,6 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
-  ChevronDown,
   LogIn,
   ShieldCheck,
   Smartphone,
@@ -13,25 +12,16 @@ import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { PasswordInput } from '../../components/PasswordInput';
 import { LoadingState } from '../../components/StateBlocks';
-import { OrgStatusBadge, RoleBadge } from '../../components/StatusBadge';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
-import {
-  MISSING_LOCAL_PASSWORD_GUIDANCE,
-  applySampleAccountSelection,
-  loadDevDemoAutofill,
-  type V2DevDemoCredential,
-} from '../../services/v2DevDemoAutofill';
 import { resolvePostLoginPath } from '../../services/v2AuthNavigation';
 import {
   normalizeGmail,
   validateV2Credentials,
 } from '../../services/v2AuthValidation';
-import type { V2SampleAccount } from '../../types/v2Auth';
 import { PublicLayout } from '../../layouts/PublicLayout';
 import {
   formatCleanErrorMessage,
-  formatCleanOrgName,
   formatCleanPersonName,
 } from '../../utils/displayText';
 
@@ -47,7 +37,6 @@ export function LoginPage() {
     loading,
     sessionNotice,
     sessionError,
-    sampleAccounts,
     login,
     clearSessionNotice,
   } = useSession();
@@ -62,34 +51,15 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [passwordGuidance, setPasswordGuidance] = useState<string | null>(null);
-  const [devAccounts, setDevAccounts] = useState<
-    Record<string, V2DevDemoCredential>
-  >({});
-  const [devAutofillLoaded, setDevAutofillLoaded] = useState(false);
 
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
-  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
-  const selectionSeqRef = useRef(0);
 
   useEffect(() => {
     if (redirectState?.prefillEmail) {
       setEmail(redirectState.prefillEmail);
     }
   }, [redirectState?.prefillEmail]);
-
-  useEffect(() => {
-    let active = true;
-    void loadDevDemoAutofill().then((payload) => {
-      if (!active) return;
-      setDevAccounts(payload.accounts);
-      setDevAutofillLoaded(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   if (loading) {
     return (
@@ -110,43 +80,7 @@ export function LoginPage() {
     );
   }
 
-  const normalizedEmail = normalizeGmail(email);
   const bannerNotice = redirectState?.notice || sessionNotice;
-
-  const handleSelectSampleAccount = async (acc: V2SampleAccount) => {
-    const seq = ++selectionSeqRef.current;
-    clearSessionNotice();
-    let effectiveDevAccounts = devAccounts;
-    if (!devAutofillLoaded) {
-      const payload = await loadDevDemoAutofill();
-      if (seq !== selectionSeqRef.current) return;
-      effectiveDevAccounts = payload.accounts;
-      setDevAccounts(payload.accounts);
-      setDevAutofillLoaded(true);
-    }
-    const selection = applySampleAccountSelection(acc, effectiveDevAccounts);
-    setEmail(selection.email);
-    setPassword(selection.password);
-    setShowPassword(false);
-    setPasswordGuidance(
-      selection.hasPassword ? null : MISSING_LOCAL_PASSWORD_GUIDANCE,
-    );
-    setFieldErrors((prev) => {
-      if (!prev.email && !prev.password) return prev;
-      const next = { ...prev };
-      delete next.email;
-      delete next.password;
-      return next;
-    });
-    setSubmitError(null);
-    window.requestAnimationFrame(() => {
-      if (selection.hasPassword) {
-        submitButtonRef.current?.focus();
-      } else {
-        passwordInputRef.current?.focus();
-      }
-    });
-  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -299,29 +233,12 @@ export function LoginPage() {
                         onVisibleChange={setShowPassword}
                         showLabel="Hiện mật khẩu FinTrust"
                         hideLabel="Ẩn mật khẩu FinTrust"
-                        onChange={(e) => {
-                          const nextVal = e.target.value;
-                          setPassword(nextVal);
-                          if (nextVal) {
-                            setPasswordGuidance(null);
-                          }
-                        }}
+                        onChange={(e) => setPassword(e.target.value)}
                       />
                     )}
                   </FormField>
 
-                  {passwordGuidance && (
-                    <div
-                      className="ft-alert ft-alert-warning"
-                      role="status"
-                      data-testid="login-manual-password-guidance"
-                    >
-                      <span>{passwordGuidance}</span>
-                    </div>
-                  )}
-
                   <Button
-                    ref={submitButtonRef}
                     type="submit"
                     loading={submitting}
                     style={{ width: '100%', minHeight: 48 }}
@@ -373,7 +290,7 @@ export function LoginPage() {
                 </div>
               </section>
 
-              {/* Cột phụ: Hướng dẫn vai trò & chọn nhanh tài khoản */}
+              {/* Cột phụ: Hướng dẫn vai trò */}
               <div className="ft-stack-md ft-ed-hero-animate ft-ed-hero-animate--delay-2">
                 <section className="ft-ed-surface-card ft-stack-sm">
                   <div className="ft-row" style={{ gap: 8 }}>
@@ -430,70 +347,6 @@ export function LoginPage() {
                   </p>
                 </section>
 
-                {sampleAccounts.length > 0 && (
-                  <details className="ft-ed-quick-accounts">
-                    <summary>
-                      <span>Chọn nhanh tài khoản theo vai trò</span>
-                      <ChevronDown size={18} aria-hidden="true" />
-                    </summary>
-                    <div className="ft-stack-sm" style={{ padding: 16 }}>
-                      {sampleAccounts.map((acc) => {
-                        const effectiveEmail =
-                          devAccounts[acc.fixtureKey]?.email ?? acc.email;
-                        const isSelected = normalizedEmail === effectiveEmail;
-                        const cleanName = formatCleanPersonName(acc.displayName);
-                        const cleanOrg = formatCleanOrgName(
-                          acc.organizationName,
-                        );
-                        const showEmailHint = !/demo/i.test(effectiveEmail);
-
-                        return (
-                          <button
-                            key={acc.fixtureKey}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={() => {
-                              void handleSelectSampleAccount(acc);
-                            }}
-                            className="ft-ed-account-tile"
-                          >
-                            <div
-                              className="ft-row-between"
-                              style={{ width: '100%', gap: 8 }}
-                            >
-                              <strong style={{ fontSize: '0.9375rem' }}>
-                                {cleanName}
-                              </strong>
-                              <div className="ft-row" style={{ gap: 6 }}>
-                                <RoleBadge role={acc.role} />
-                                {acc.organizationStatus && (
-                                  <OrgStatusBadge
-                                    status={acc.organizationStatus}
-                                  />
-                                )}
-                              </div>
-                            </div>
-                            <div
-                              className="ft-row-between"
-                              style={{
-                                width: '100%',
-                                fontSize: '0.8125rem',
-                                color: 'var(--ed-muted)',
-                              }}
-                            >
-                              <span>
-                                {showEmailHint
-                                  ? effectiveEmail
-                                  : 'Điền sẵn Gmail theo vai trò'}
-                              </span>
-                              {cleanOrg && <span>{cleanOrg}</span>}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </details>
-                )}
               </div>
             </div>
           </div>

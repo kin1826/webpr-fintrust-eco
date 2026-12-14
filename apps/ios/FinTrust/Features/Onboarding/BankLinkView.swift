@@ -250,10 +250,6 @@ struct BankLinkView: View {
                                 simulatedBadge
                             }
                         }
-                        Text("\(bank.sampleAccounts.count) số tài khoản mẫu")
-                            .font(.caption)
-                            .foregroundStyle(BrandColors.textSecondary)
-                            .lineLimit(1)
                     }
 
                     Spacer(minLength: BrandSpacing.xs)
@@ -319,60 +315,15 @@ struct BankLinkView: View {
 
                         FTFormField(
                             label: "Số tài khoản mẫu",
-                            helperText: "Nhập bằng bàn phím số hoặc chọn nhanh một số mẫu bên dưới.",
+                            helperText: "Nhập số tài khoản được cấp cho môi trường mô phỏng.",
                             isFocused: isAccountNumberFocused
                         ) {
-                            TextField("Ví dụ: 012010001001", text: $sampleAccountNumber)
+                            TextField("Nhập số tài khoản", text: $sampleAccountNumber)
                                 .keyboardType(.numberPad)
                                 .monospacedDigit()
                                 .focused($isAccountNumberFocused)
                                 .accessibilityLabel("Số tài khoản mẫu")
                                 .accessibilityIdentifier("bank-account-number-field")
-                        }
-
-                        if !bank.sampleAccounts.isEmpty {
-                            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                                Text("Điền nhanh số tài khoản mẫu")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(BrandColors.textSecondary)
-
-                                ForEach(Array(bank.sampleAccounts.enumerated()), id: \.element.id) { index, sample in
-                                    Button {
-                                        sampleAccountNumber = sample.accountNumber
-                                        stepError = nil
-                                        isAccountNumberFocused = false
-                                    } label: {
-                                        HStack(spacing: BrandSpacing.xs) {
-                                            VStack(alignment: .leading, spacing: 1) {
-                                                Text(sample.accountNumber)
-                                                    .font(.subheadline.weight(.semibold))
-                                                    .monospacedDigit()
-                                                    .foregroundStyle(BrandColors.greenDeep)
-                                                Text(sample.label)
-                                                    .font(.caption)
-                                                    .foregroundStyle(BrandColors.textSecondary)
-                                            }
-                                            Spacer()
-                                            Text("Điền")
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(BrandColors.greenDeep)
-                                                .padding(.horizontal, BrandSpacing.xs)
-                                                .padding(.vertical, 4)
-                                                .background(Capsule().fill(BrandColors.mint))
-                                        }
-                                        .padding(.horizontal, BrandSpacing.sm)
-                                        .padding(.vertical, BrandSpacing.xs)
-                                        .frame(minHeight: 44)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                                                .fill(BrandColors.surfaceMuted)
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("bank-sample-fill-\(index)")
-                                    .accessibilityLabel("Điền số tài khoản mẫu \(sample.accountNumber), \(sample.label)")
-                                }
-                            }
                         }
 
                         FTPrimaryButton("Liên kết", systemImage: "link.badge.plus") {

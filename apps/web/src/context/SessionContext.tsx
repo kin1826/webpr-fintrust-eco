@@ -25,7 +25,6 @@ import type {
   V2RegisterLenderInput,
   V2Registration,
   V2Result,
-  V2SampleAccount,
   V2Session,
 } from '../types/v2Auth';
 
@@ -51,7 +50,6 @@ interface SessionContextValue {
   sessionNotice: string | null;
   cachedOrganization: V2Organization | null;
   authMode: AuthV2TransportMode;
-  sampleAccounts: V2SampleAccount[];
   refreshSession: () => Promise<void>;
   login: (credentials: V2Credentials) => Promise<V2Result<V2LoginResponse>>;
   registerLenderOwner: (
@@ -78,7 +76,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const activeUserIdRef = useRef<string | null>(null);
   activeUserIdRef.current = session?.userId ?? null;
 
-  const sampleAccounts = v2AuthClient.listSampleAccounts();
 
   const applyUnauthenticatedState = useCallback(
     (notice: string | null, errorMsg: string | null = null) => {
@@ -314,7 +311,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         sessionNotice,
         cachedOrganization,
         authMode: v2AuthClient.mode,
-        sampleAccounts,
         refreshSession,
         login,
         registerLenderOwner,

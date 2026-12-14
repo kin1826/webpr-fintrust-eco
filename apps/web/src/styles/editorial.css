@@ -1311,59 +1311,6 @@
   align-items: start;
 }
 
-.ft-ed-quick-accounts {
-  border: 1px solid var(--ed-line);
-  border-radius: 10px;
-  background: var(--ed-surface);
-  overflow: hidden;
-}
-
-.ft-ed-quick-accounts summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 20px;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 14.5px;
-  color: var(--ed-ink);
-}
-
-.ft-ed-quick-accounts summary::-webkit-details-marker {
-  display: none;
-}
-
-.ft-ed-quick-accounts[open] summary {
-  border-bottom: 1px solid var(--ed-line);
-  background: var(--ed-paper);
-}
-
-.ft-ed-account-tile {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--ed-line);
-  border-radius: 8px;
-  background: var(--ed-surface);
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  transition: background-color 150ms ease, border-color 150ms ease;
-}
-
-.ft-ed-account-tile:hover {
-  background: #f6faf7;
-  border-color: var(--ed-emerald);
-}
-
-.ft-ed-account-tile[aria-pressed="true"] {
-  background: var(--ed-mint);
-  border-color: var(--ed-emerald);
-}
-
 /* Portal Shell Editorial Harmonization */
 .ft-portal-shell--editorial .ft-portal-sidebar,
 .ft-portal-shell--editorial .ft-drawer-panel {

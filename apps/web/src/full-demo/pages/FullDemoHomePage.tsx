@@ -1,24 +1,17 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, LogIn, UserPlus } from 'lucide-react';
+import { LogIn, UserPlus } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { FormField } from '../../components/FormField';
 import { PasswordInput } from '../../components/PasswordInput';
-import { ErrorState, LoadingState } from '../../components/StateBlocks';
-import { OrgStatusBadge, RoleBadge } from '../../components/StatusBadge';
 import { useLegacySession as useSession } from '../../services/LegacySessionContext';
 import { useToast } from '../../context/ToastContext';
 import { apiClient } from '../../services/apiClient';
-import type { DemoAccount } from '../../types/contracts';
 import { FullDemoShell } from '../FullDemoShell';
 
 export function FullDemoHomePage() {
-  const { session, refreshSession, selectAccount } = useSession();
+  const { refreshSession } = useSession();
   const { pushToast } = useToast();
-
-  const [accounts, setAccounts] = useState<DemoAccount[]>([]);
-  const [loadingAccounts, setLoadingAccounts] = useState(true);
-  const [accountsError, setAccountsError] = useState<string | null>(null);
 
   // Registration form (POST /api/v1/auth/register)
   const [displayName, setDisplayName] = useState('');
@@ -34,22 +27,6 @@ export function FullDemoHomePage() {
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
-
-  const loadAccounts = useCallback(async () => {
-    setLoadingAccounts(true);
-    setAccountsError(null);
-    const res = await apiClient.auth.listAccounts();
-    if (!res.ok) {
-      setAccountsError(res.error.message);
-    } else {
-      setAccounts(res.data);
-    }
-    setLoadingAccounts(false);
-  }, []);
-
-  useEffect(() => {
-    void loadAccounts();
-  }, [loadAccounts]);
 
   const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
@@ -72,7 +49,6 @@ export function FullDemoHomePage() {
     }
 
     await refreshSession();
-    await loadAccounts();
     pushToast(
       `Đã đăng ký công ty "${res.data.organization?.name ?? orgName}" (${res.data.organization?.status ?? 'DRAFT'}).`,
       'success',
@@ -222,7 +198,7 @@ export function FullDemoHomePage() {
             </Button>
           </form>
 
-          {/* Login + Quick Switcher */}
+          {/* Login */}
           <div className="ft-stack-md">
             <form
               onSubmit={handleLogin}
@@ -275,89 +251,6 @@ export function FullDemoHomePage() {
               </Button>
             </form>
 
-            <section className="ft-card ft-card-pad ft-stack-md">
-              <div className="ft-row">
-                <Building2
-                  size={19}
-                  color="var(--ft-primary)"
-                  aria-hidden="true"
-                />
-                <h2 style={{ margin: 0, fontSize: '1.1875rem' }}>
-                  Hoặc chọn tài khoản seed (<code>/demo/sessions</code>)
-                </h2>
-              </div>
-
-              {loadingAccounts ? (
-                <LoadingState label="Đang tải danh sách tài khoản từ API..." />
-              ) : accountsError ? (
-                <ErrorState description={accountsError} onRetry={loadAccounts} />
-              ) : (
-                <ul
-                  style={{
-                    listStyle: 'none',
-                    margin: 0,
-                    padding: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
-                  }}
-                >
-                  {accounts.map((u) => {
-                    const active = session?.userId === u.userId;
-                    return (
-                      <li
-                        key={u.userId}
-                        style={{
-                          padding: 12,
-                          borderRadius: 'var(--ft-radius-sm)',
-                          border: '1px solid var(--ft-border)',
-                          backgroundColor: active
-                            ? 'var(--ft-mint-soft)'
-                            : 'var(--ft-bg)',
-                        }}
-                        className="ft-row-between"
-                      >
-                        <div className="ft-stack-sm" style={{ gap: 4 }}>
-                          <div className="ft-row">
-                            <strong>{u.displayName}</strong>
-                            <RoleBadge role={u.role} />
-                            {u.orgStatus && (
-                              <OrgStatusBadge status={u.orgStatus} />
-                            )}
-                          </div>
-                          <span
-                            style={{
-                              fontSize: '0.8125rem',
-                              color: 'var(--ft-text-muted)',
-                            }}
-                          >
-                            {u.email} {u.orgName ? `• ${u.orgName}` : ''}
-                          </span>
-                        </div>
-
-                        <Button
-                          size="sm"
-                          variant={active ? 'secondary' : 'outline'}
-                          onClick={async () => {
-                            const res = await selectAccount(u.userId, u.orgId);
-                            if (!res.ok) {
-                              pushToast(res.error.message, 'error');
-                            } else {
-                              pushToast(
-                                `Đã chuyển phiên: ${res.data.displayName}`,
-                                'success',
-                              );
-                            }
-                          }}
-                        >
-                          {active ? 'Đang chọn' : 'Chọn'}
-                        </Button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
           </div>
         </div>
 

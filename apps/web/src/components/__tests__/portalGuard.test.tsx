@@ -34,7 +34,6 @@ function makeSessionState({
     sessionNotice: null,
     cachedOrganization,
     authMode: 'fixture' as const,
-    sampleAccounts: [],
     refreshSession: vi.fn(),
     login: vi.fn(),
     registerLenderOwner: vi.fn(),
